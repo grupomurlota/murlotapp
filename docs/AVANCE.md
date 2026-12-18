@@ -5,7 +5,7 @@ Este archivo lo mantiene Claude Code al terminar cada bloque: qué quedó, cómo
 ## Estado
 
 - Rama de trabajo: `piloto/bloques-0-4` (un commit por bloque).
-- Bloques 0 y 1 terminados. Siguiente paso: modo demostración (base local con datos inventados) y bloque 2 (captura sin señal).
+- Bloques 0 y 1 y modo demostración terminados. Siguiente paso: bloque 2 (captura sin señal).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -108,3 +108,36 @@ En Supabase: aplicar 0004 y 0005, luego `seed.sql` y, para ver contenido, `seed/
 ### Siguiente paso
 
 Modo demostración con base local y datos inventados; después, bloque 2 (captura sin señal).
+
+---
+
+## Modo demostración (base local con datos inventados)
+
+Pedido por Jorge el 18 de diciembre: mientras no haya Supabase, la app se puede usar completa con datos inventados.
+
+### Qué quedó
+
+- Si faltan las variables de Supabase (o con `VITE_MODO_DEMO=1`), la app corre **PostgreSQL dentro del navegador** (PGlite, guardado en IndexedDB) con **las mismas migraciones** que Supabase: los permisos por rol (RLS) funcionan igual que en el servidor.
+- Un cliente local con la misma forma que el de Supabase responde consultas, funciones, acceso, archivos y Edge Functions. Con Supabase configurado, nada de esto se descarga.
+- **Entrada sin contraseña:** botones por persona inventada y rol (Dirección, Admin de la app, MVZ, Responsable y Campo de Veranda, Responsable, Campo y Logística de CDMX, Administración, y "Nueva en la app" para probar el cambio obligatorio de contraseña).
+- **Datos inventados reproducibles:** áreas, parvadas y 30 días de historial de rutinas (la mayoría enviadas o revisadas, algunas faltantes u omitidas). Al abrir la app otro día, el historial se pone al día.
+- Aviso fijo "Demostración · datos inventados" y botón **Reiniciar datos de demostración** (Centros → Más y menú del Mando).
+
+### Cómo probarlo
+
+```bash
+npm run dev     # sin .env.local: abre en modo demostración
+```
+
+Abrir http://localhost:5173, elegir una persona y recorrer la app. En Cloudflare Pages, publicar **sin** variables de Supabase da la misma demostración.
+
+### Supuestos
+
+- La contraseña de las personas de demostración es interna; en pantalla se entra con botones.
+- El Admin de la app de demostración tiene solo `admin_app` (no ve montos de caja chica ni asigna los roles Dirección o Administración).
+- Una rutina faltante no tiene fila en la base (la fila nace al capturar).
+- La demostración funciona en una sola pestaña a la vez.
+
+### Pendiente
+
+- Probar el uso sin señal de la demostración (modo avión después de abrirla una vez) en un celular real.

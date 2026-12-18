@@ -5,8 +5,9 @@ import { ROLES_DE_CENTRO, esRol, tieneRolDeRed, type RolApp } from './roles'
 import { SesionContexto, type EstadoSesion } from './sesionContexto'
 import { esMembresiaVigente, type CentroResumen, type Membresia, type Persona } from './tipos'
 
-const CLAVE_CENTRO_ACTIVO = 'murlotapp.centroActivo'
-const PREFIJO_PERFIL = 'murlotapp.perfil.'
+/** Llaves de localStorage de la sesión (también las borra «Reiniciar datos de demostración»). */
+export const CLAVE_CENTRO_ACTIVO = 'murlotapp.centroActivo'
+export const PREFIJO_PERFIL = 'murlotapp.perfil.'
 
 interface Perfil {
   persona: Persona | null

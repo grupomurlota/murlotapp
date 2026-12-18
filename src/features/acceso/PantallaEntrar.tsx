@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { Boton } from '../../components/Boton'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { useModoDemo } from '../demo/contextoDemo'
+import { SeleccionPersonaDemo } from '../demo/SeleccionPersonaDemo'
 import { AvisoError } from './AvisoError'
 import { CampoContrasena } from './CampoContrasena'
 import { MENSAJES_ACCESO, mensajeErrorEntrar } from './erroresAcceso'
@@ -17,6 +19,7 @@ function rutaDeRegreso(estado: unknown): string {
 
 export function PantallaEntrar() {
   const { cliente, sesion } = useSesion()
+  const modoDemo = useModoDemo()
   const location = useLocation()
   const [usuario, setUsuario] = useState('')
   const [contrasena, setContrasena] = useState('')
@@ -38,7 +41,8 @@ export function PantallaEntrar() {
       return
     }
     if (!cliente) return
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    // En modo demostración la base es local: se entra aunque no haya señal.
+    if (!modoDemo && typeof navigator !== 'undefined' && navigator.onLine === false) {
       setError(MENSAJES_ACCESO.sinSenal)
       return
     }
@@ -54,8 +58,8 @@ export function PantallaEntrar() {
     }
   }
 
-  return (
-    <MarcoAcceso titulo="Entrar">
+  const formulario = (
+    <>
       <form onSubmit={entrar} noValidate className="flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="usuario" className="text-base font-semibold text-tinta">
@@ -100,6 +104,21 @@ export function PantallaEntrar() {
       </form>
 
       <p className="text-base text-tinta-2">Si olvidaste tu contraseña, pídele una nueva a quien administra la app.</p>
+    </>
+  )
+
+  if (!modoDemo) return <MarcoAcceso titulo="Entrar">{formulario}</MarcoAcceso>
+
+  // Modo demostración: primero la selección de persona; el formulario normal queda plegado debajo.
+  return (
+    <MarcoAcceso titulo="Entrar">
+      <SeleccionPersonaDemo />
+      <details className="rounded-2xl border-2 border-pulpa p-3">
+        <summary className="flex min-h-12 cursor-pointer items-center rounded-xl px-2 text-base font-semibold text-boton focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta">
+          Entrar con correo y contraseña
+        </summary>
+        <div className="mt-4 flex flex-col gap-6">{formulario}</div>
+      </details>
     </MarcoAcceso>
   )
 }

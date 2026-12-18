@@ -3,6 +3,8 @@ import { Link, NavLink, useLocation } from 'react-router'
 import { Icono, type NombreIcono } from '../../components/Icono'
 import { ROLES_ADMINISTRACION, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { BotonReiniciarDemo } from '../demo/BotonReiniciarDemo'
+import { useModoDemo } from '../demo/contextoDemo'
 
 interface Seccion {
   a: string
@@ -27,6 +29,7 @@ const CLASE_ENLACE =
 function ListaMenu({ id }: { id?: string }) {
   const { roles } = useSesion()
   const { pathname } = useLocation()
+  const modoDemo = useModoDemo()
   const puedeIrACentros = espaciosPermitidos(roles).includes('centros')
   const visibles = SECCIONES.filter((s) => !s.soloRoles || tieneAlgunRol(roles, s.soloRoles))
   return (
@@ -67,6 +70,11 @@ function ListaMenu({ id }: { id?: string }) {
             <span>Salir</span>
           </Link>
         </li>
+        {modoDemo ? (
+          <li>
+            <BotonReiniciarDemo enMenu />
+          </li>
+        ) : null}
       </ul>
     </div>
   )

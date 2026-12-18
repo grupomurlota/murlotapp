@@ -3,8 +3,74 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vite'
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+/**
+ * Modo demostración (docs/TECNICO-PILOTO.md §10): PGlite, el cliente de demostración y el SQL que
+ * construye la base local van en chunks «modo-demo-*», que solo se descargan en modo demostración.
+ * El service worker no los precachea (no se bajan cuando hay Supabase real), pero los guarda la
+ * primera vez que se usan (CacheFirst): después de abrir la demostración una vez, funciona sin señal.
+ */
+const PREFIJO_CHUNK_DEMO = 'modo-demo-'
+
+function esModuloDemo(id: string): boolean {
+  return (
+    id.includes('/node_modules/@electric-sql/pglite/') ||
+    // Lo pesado del modo demostración; personas.ts, funcionesDemo.ts y clienteDiferido.ts son ligeros
+    // y pueden ir en el paquete principal si alguna pantalla los importa.
+    /\/src\/lib\/demo\/(baseLocal|clienteDemo|consultas|authDemo|storageDemo|errores|candado|datos|azar)\.ts$/.test(id) ||
+    /\/supabase\/(migrations|seed|sustituto)\/.+\.sql/.test(id)
+  )
+}
+
+/**
+ * Huella de lo que genera los datos inventados del modo demostración. Va a la huella de la base
+ * local (src/lib/demo/baseLocal.ts): si cambia, los celulares que ya tienen la base la reconstruyen.
+ * Incluye todos los src/lib/demo/datos*.ts, el generador pseudoaleatorio y el motor de tareas.
+ * Si el generador empieza a usar otro módulo que cambie los datos, agrégalo aquí.
+ */
+const ARCHIVOS_GENERADOR_DEMO = [
+  'src/lib/demo/azar.ts',
+  'src/lib/routines/tareas.ts',
+  'src/lib/routines/catalogo.ts',
+  'src/lib/routines/tipos.ts',
+]
+
+function huellaGeneradorDemo(): string {
+  const raiz = fileURLToPath(new URL('.', import.meta.url))
+  const datos = readdirSync(`${raiz}src/lib/demo`)
+    .filter((nombre) => /^datos.*\.ts$/.test(nombre) && !nombre.includes('.test.'))
+    .sort()
+    .map((nombre) => `src/lib/demo/${nombre}`)
+  const hash = createHash('sha256')
+  for (const ruta of [...datos, ...ARCHIVOS_GENERADOR_DEMO]) {
+    hash.update(ruta)
+    hash.update(readFileSync(`${raiz}${ruta}`, 'utf8'))
+  }
+  return hash.digest('hex').slice(0, 16)
+}
 
 export default defineConfig({
+  define: {
+    'import.meta.env.VITE_HUELLA_GENERADOR_DEMO': JSON.stringify(huellaGeneradorDemo()),
+  },
+  // PGlite trae su propio WebAssembly: Vite no debe pre-empaquetarlo en desarrollo.
+  optimizeDeps: { exclude: ['@electric-sql/pglite'] },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Un chunk es del modo demostración si solo tiene módulos de demostración, o si es la entrada
+        // dinámica del cliente de demostración (solo se pide en modo demostración).
+        chunkFileNames: (chunk) =>
+          (chunk.facadeModuleId?.endsWith('/src/lib/demo/clienteDemo.ts') ?? false) ||
+          (chunk.moduleIds.length > 0 && chunk.moduleIds.every(esModuloDemo))
+            ? `assets/${PREFIJO_CHUNK_DEMO}[name]-[hash].js`
+            : 'assets/[name]-[hash].js',
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -31,6 +97,22 @@ export default defineConfig({
       workbox: {
         navigateFallback: '/index.html',
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Lo del modo demostración no se precachea (ver arriba): se cachea al usarlo.
+        globIgnores: [`**/${PREFIJO_CHUNK_DEMO}*.js`, '**/*.wasm', '**/*.data', '**/*.tar*.gz'],
+        runtimeCaching: [
+          {
+            // Expresión literal: workbox copia la regla tal cual al service worker (no puede usar
+            // constantes de este archivo). «modo-demo-» = PREFIJO_CHUNK_DEMO. Solo coincide en el mismo origen.
+            urlPattern: /\/assets\/(?:modo-demo-[^/]+\.js|[^/]+\.(?:wasm|data|gz))$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'murlotapp-modo-demo',
+              // Los nombres llevan hash: cada versión nueva es otra entrada; las viejas salen solas.
+              expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
         // Las llamadas a Supabase nunca se sirven desde caché: la captura sin señal vive en IndexedDB.
         navigateFallbackDenylist: [/^\/api\//],
       },

@@ -4,11 +4,14 @@ import { Icono } from '../../components/Icono'
 import { Tarjeta } from '../../components/Tarjeta'
 import { ETIQUETAS_ROL, espaciosPermitidos } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { BotonReiniciarDemo } from '../demo/BotonReiniciarDemo'
+import { useModoDemo } from '../demo/contextoDemo'
 
 /** Más: secciones que llegan en los siguientes bloques, tu cuenta y salir. */
 export function PaginaMas() {
   const { persona, sesion, roles } = useSesion()
   const puedeIrAMando = espaciosPermitidos(roles).includes('mando')
+  const modoDemo = useModoDemo()
   return (
     <div className="flex flex-col gap-4">
       <EstadoVacio
@@ -37,6 +40,15 @@ export function PaginaMas() {
           </EnlaceBoton>
         </div>
       </Tarjeta>
+
+      {modoDemo ? (
+        <Tarjeta titulo="Modo demostración">
+          <p className="mb-4 text-base">
+            Los datos son inventados y viven solo en este dispositivo. Si los reinicias, vuelven los del inicio.
+          </p>
+          <BotonReiniciarDemo />
+        </Tarjeta>
+      ) : null}
     </div>
   )
 }
