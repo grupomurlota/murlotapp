@@ -50,12 +50,13 @@ tests/                   Pruebas de interfaz y de la cola sin señal
   - `public.tengo_rol_en_centro(centro uuid, roles public.rol_app[])` → rol en ese centro, o rol de red de esa lista.
 - **Roles** (`public.rol_app`): `direccion, mvz, responsable_centro, campo, logistica, compras, comercial, administracion, formacion, cliente_admin, cliente_usuario, agente, admin_app`.
 - **Roles de red** (membresía con `centro_id` nulo = ven todos los centros): `direccion, mvz, compras, comercial, administracion, admin_app`. SUPUESTO: en el piloto estos roles son de toda la red.
-- Una membresía vigente: `(hasta is null or hasta >= current_date)` y `desde <= current_date`.
+- Una membresía vigente: `(hasta is null or hasta >= public.hoy_mx())` y `desde <= public.hoy_mx()`. «Hoy» es siempre la fecha de la Ciudad de México (`public.hoy_mx()` en SQL, `fechaHoyMexico()` en la app), nunca `current_date`: el servidor está en UTC. Lo mismo para las columnas `fecha` con valor por omisión.
+- Toda función nueva lleva su `revoke ... from public, anon` y su `grant execute ... to authenticated`: 0001 quita el EXECUTE que PostgreSQL da a PUBLIC por omisión, así que sin `grant` la app no puede usarla.
 - Permisos de escritura según la matriz de docs/02 sección 9. La pantalla nunca es la única barrera.
-- **Esquema `finanzas`** separado: solo `direccion` y `administracion` leen todo; quien captura ve sus propios movimientos (`creado_por = auth.uid()`). Hay que exponerlo en la API de Supabase (Settings → API → Exposed schemas) — se explica en `supabase/APLICAR.md`.
-- **Auditoría** (`public.auditoria`): un disparador genérico `public.auditar()` en cada tabla de operación y de finanzas guarda tabla, registro, acción, persona, antes y después (jsonb). Solo `direccion` y `admin_app` la leen; nadie la edita.
+- **Esquema `finanzas`** separado: solo `direccion` y `administracion` leen todo; quien captura ve sus propios movimientos mientras siga activa (`creado_por = public.mi_persona_id()`; «lo propio» siempre con `mi_persona_id()`, que es nulo para una persona desactivada). Hay que exponerlo en la API de Supabase (Settings → API → Exposed schemas) — se explica en `supabase/APLICAR.md`.
+- **Auditoría** (`public.auditoria`): un disparador genérico `public.auditar()` en cada tabla de operación y de finanzas guarda tabla, registro, acción, persona, antes y después (jsonb). Solo `direccion` de red y `admin_app` (sin lo de finanzas) la leen; nadie la edita.
 - **Idempotencia:** el celular crea el UUID; el servidor inserta con `on conflict (id) do nothing` (o una RPC que lo haga) y responde igual si ya existía. Reenviar nunca duplica.
-- **Cambio de contraseña obligatorio:** el cliente no puede modificar `app_metadata`. La RPC `public.marcar_contrasena_cambiada()` (`security definer`) quita `must_change_password` de `auth.users.raw_app_meta_data` solo para `auth.uid()`. Después el cliente refresca la sesión.
+- **Cambio de contraseña obligatorio:** el cliente no puede modificar `app_metadata`. La marca se pone con `public.exigir_cambio_de_contrasena(uuid)` (solo SQL Editor o llave de servicio), que guarda además una huella de la contraseña temporal. La RPC `public.marcar_contrasena_cambiada()` (`security definer`) quita `must_change_password` de `auth.users.raw_app_meta_data` solo para `auth.uid()` y solo si la contraseña ya no es la temporal (error `MU001` si sigue igual). Después el cliente refresca la sesión.
 - Ninguna tabla guarda facturación, crédito ni utilidad. Montos solo en `finanzas`.
 
 ### Pruebas de permisos (PGlite)

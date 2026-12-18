@@ -41,6 +41,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    /* Sin esto, una animación infinita (animate-spin) brincaría cada 0.01 ms. */
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

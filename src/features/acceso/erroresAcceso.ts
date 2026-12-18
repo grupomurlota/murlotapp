@@ -1,0 +1,81 @@
+/** Mensajes en palabras simples para los errores de acceso de Supabase. */
+
+interface ErrorConCodigo {
+  code?: string
+  status?: number
+  name?: string
+  message?: string
+}
+
+function comoError(error: unknown): ErrorConCodigo {
+  return typeof error === 'object' && error !== null ? (error as ErrorConCodigo) : {}
+}
+
+/** true si el error parece de red (sin señal o el servidor no respondió). */
+export function esErrorDeRed(error: unknown): boolean {
+  const e = comoError(error)
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
+  if (e.name === 'AuthRetryableFetchError' || e.status === 0) return true
+  return /failed to fetch|networkerror|network request failed|load failed/i.test(e.message ?? '')
+}
+
+export const MENSAJES_ACCESO = {
+  credenciales: 'El correo o usuario y la contraseña no coinciden. Revisa e intenta de nuevo.',
+  sinSenal: 'No hay señal. Conéctate a internet para entrar.',
+  desactivada: 'Tu cuenta está desactivada. Habla con quien administra la app.',
+  demasiados: 'Hubo demasiados intentos. Espera unos minutos y vuelve a intentar.',
+  otro: 'No pudimos entrar. Intenta de nuevo en un momento.',
+} as const
+
+export function mensajeErrorEntrar(error: unknown): string {
+  const e = comoError(error)
+  if (esErrorDeRed(error)) return MENSAJES_ACCESO.sinSenal
+  switch (e.code) {
+    case 'invalid_credentials':
+    case 'user_not_found':
+    case 'email_address_invalid':
+    case 'validation_failed':
+      return MENSAJES_ACCESO.credenciales
+    case 'user_banned':
+      return MENSAJES_ACCESO.desactivada
+    case 'over_request_rate_limit':
+      return MENSAJES_ACCESO.demasiados
+  }
+  // Versiones de Supabase sin `code`: se reconoce por el mensaje en inglés.
+  if (/invalid login credentials/i.test(e.message ?? '')) return MENSAJES_ACCESO.credenciales
+  if (/banned/i.test(e.message ?? '')) return MENSAJES_ACCESO.desactivada
+  if (e.status === 429) return MENSAJES_ACCESO.demasiados
+  return MENSAJES_ACCESO.otro
+}
+
+export const MENSAJES_CONTRASENA = {
+  corta: 'Usa al menos 10 caracteres.',
+  noCoinciden: 'Las dos contraseñas no coinciden.',
+  igual: 'La nueva contraseña debe ser distinta a la temporal.',
+  debil: 'Esa contraseña es fácil de adivinar. Prueba con una más larga o con varias palabras.',
+  sinSenal: 'No hay señal. Conéctate a internet para cambiar tu contraseña.',
+  vencida: 'Tu sesión venció. Sal y vuelve a entrar con tu contraseña temporal.',
+  sigueTemporal: 'Tu contraseña sigue siendo la temporal. Escribe una nueva y guárdala otra vez.',
+  otro: 'No pudimos guardar tu contraseña. Intenta de nuevo en un momento.',
+} as const
+
+export function mensajeErrorContrasena(error: unknown): string {
+  const e = comoError(error)
+  if (esErrorDeRed(error)) return MENSAJES_CONTRASENA.sinSenal
+  switch (e.code) {
+    case 'same_password':
+      return MENSAJES_CONTRASENA.igual
+    // La base revisa que la contraseña ya no sea la temporal (0003_cuentas.sql).
+    case 'MU001':
+      return MENSAJES_CONTRASENA.sigueTemporal
+    case 'weak_password':
+      return MENSAJES_CONTRASENA.debil
+    case 'session_expired':
+    case 'session_not_found':
+    case 'refresh_token_not_found':
+    case 'reauthentication_needed':
+    case 'bad_jwt':
+      return MENSAJES_CONTRASENA.vencida
+  }
+  return MENSAJES_CONTRASENA.otro
+}

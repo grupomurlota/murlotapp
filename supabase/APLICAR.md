@@ -1,0 +1,217 @@
+# Cómo aplicar la base de datos en Supabase
+
+Pasos para dejar lista la base del proyecto `murlotapp-piloto` desde el panel de Supabase, sin instalar nada. Toma unos 15 minutos.
+
+> Nunca pegues aquí ni en el repositorio contraseñas, llaves o correos reales. Donde veas `CORREO_DEL_ADMIN` o `NOMBRE_COMPLETO`, escríbelos solo en el SQL Editor, al momento.
+
+## 1. Migraciones (en orden)
+
+En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su contenido, pégalo y presiona **Run**. Espera "Success" antes de pasar al siguiente.
+
+1. `supabase/migrations/0001_base.sql`: organizaciones, personas, centros, membresías, dispositivos, auditoría, funciones de permisos y RLS.
+2. `supabase/migrations/0002_finanzas.sql`: esquema `finanzas` y caja chica.
+3. `supabase/migrations/0003_cuentas.sql`: función para el cambio obligatorio de contraseña.
+4. Las migraciones que agreguen los bloques siguientes (`0004_...`, `0005_...`), siempre en orden numérico.
+
+Reglas:
+
+- Cada migración se aplica **una sola vez**. Si una falla a la mitad, no la vuelvas a pegar completa: copia el mensaje de error y revísalo antes.
+- Nunca se edita una migración ya aplicada; los cambios van en una migración nueva.
+
+## 2. Datos base (seed)
+
+Con las migraciones aplicadas, pega y ejecuta `supabase/seed/seed.sql`. Crea la organización Grupo Murlota y los cinco centros (Veranda y CDMX activos; Veracruz, Tetela y Colmena inactivos). Se puede correr más de una vez sin duplicar. **No crea personas ni cuentas.**
+
+Los estados y municipios de los centros son provisionales (marcados `SUPUESTO` en el archivo). Corrígelos cuando haya datos confirmados:
+
+```sql
+update public.centros set estado = 'ESTADO', municipio = 'MUNICIPIO' where codigo = 'VER';
+```
+
+## 3. Exponer el esquema `finanzas` en la API
+
+La caja chica vive en un esquema aparte. Para que la app pueda usarlo:
+
+1. **Project Settings → Data API** (en algunos paneles aparece como **Settings → API**).
+2. En **Exposed schemas**, agrega `finanzas` (deja `public` y `graphql_public` como están).
+3. Guarda.
+
+Exponerlo no lo abre: solo pueden leer quienes las políticas permiten (dirección y administración todo; quien capturó, lo suyo).
+
+## 4. Desactivar el registro público
+
+**Authentication → Sign In / Providers** (en algunos paneles, **Authentication → Providers**, sección general):
+
+- **Allow new users to sign up**: desactivado.
+- Proveedor **Email**: activado (para entrar con correo y contraseña).
+
+Así solo existen las cuentas que crea el administrador.
+
+En el mismo proveedor **Email** (o en **Authentication → Policies / Passwords**, según el panel):
+
+- **Minimum password length**: `10`. La app ya pide 10 caracteres, pero así Supabase también lo exige aunque alguien intente cambiar su contraseña sin pasar por la pantalla (por omisión el mínimo es 6).
+
+## 5. Bucket privado para fotos (si aplica)
+
+Las fotos de evidencias y comprobantes se usan desde el bloque 2. Puedes crearlo ya:
+
+1. **Storage → New bucket**.
+2. Nombre: `evidencias`. **Public bucket: desactivado**.
+3. Las políticas de acceso del bucket llegan con la migración del bloque 2; mientras no existan, nadie puede subir ni leer.
+
+## 6. Crear el primer usuario `admin_app`
+
+1. **Authentication → Users → Add user → Create new user**.
+2. Escribe el correo del administrador y una contraseña temporal. Marca **Auto Confirm User**. Guarda la contraseña temporal en el gestor de contraseñas, nunca en un chat ni en un documento.
+3. En el **SQL Editor**, pega lo siguiente, cambia `CORREO_DEL_ADMIN` y `NOMBRE_COMPLETO` y presiona **Run**:
+
+```sql
+do $$
+declare
+  v_id uuid;
+begin
+  select id into v_id from auth.users where email = lower('CORREO_DEL_ADMIN');
+  if v_id is null then
+    raise exception 'No existe la cuenta. Créala primero en Authentication → Users.';
+  end if;
+
+  -- Obliga a cambiar la contraseña temporal en el primer acceso
+  -- (y guarda su huella para comprobar que de verdad se cambió).
+  perform public.exigir_cambio_de_contrasena(v_id);
+
+  -- Perfil (usa el mismo id que la cuenta).
+  insert into public.personas (id, nombre, correo)
+  values (v_id, 'NOMBRE_COMPLETO', lower('CORREO_DEL_ADMIN'))
+  on conflict (id) do nothing;
+
+  -- Rol admin_app para toda la red (sin centro).
+  insert into public.membresias (persona_id, rol) values (v_id, 'admin_app');
+end $$;
+```
+
+`admin_app` da de alta usuarios y configura la app, pero **no ve la caja chica** ni la auditoría de finanzas. Si esa persona también es de Dirección, agrégale otra membresía:
+
+```sql
+insert into public.membresias (persona_id, rol)
+select id, 'direccion' from auth.users where email = lower('CORREO_DEL_ADMIN');
+```
+
+### Dar de alta a más personas (mientras no exista la pantalla de usuarios)
+
+Igual que arriba: crea la cuenta en **Authentication → Users** (si la persona no tiene correo, usa `usuario@equipo.grupomurlota.com`) y luego:
+
+```sql
+do $$
+declare
+  v_id uuid;
+begin
+  select id into v_id from auth.users where email = lower('CORREO_DE_LA_PERSONA');
+  if v_id is null then
+    raise exception 'No existe la cuenta. Créala primero en Authentication → Users.';
+  end if;
+  perform public.exigir_cambio_de_contrasena(v_id);
+  insert into public.personas (id, nombre, correo)
+  values (v_id, 'NOMBRE_COMPLETO', lower('CORREO_DE_LA_PERSONA'))
+  on conflict (id) do nothing;
+  -- Roles de centro: responsable_centro, campo, logistica, formacion. Códigos: VER, CDMX.
+  insert into public.membresias (persona_id, centro_id, rol)
+  select v_id, c.id, 'campo' from public.centros c where c.codigo = 'VER';
+end $$;
+```
+
+`admin_app` no puede asignarse roles a sí mismo, y los roles `direccion` y `administracion` (los que ven la caja chica) solo los puede asignar desde la app quien además es Dirección de red. Desde el SQL Editor no hay esa limitación: asígnalos con cuidado.
+
+Si a una persona le vuelves a poner una contraseña temporal (Authentication → Users → la persona → Reset password o cambiar contraseña), corre otra vez `select public.exigir_cambio_de_contrasena(id) from auth.users where email = lower('CORREO_DE_LA_PERSONA');` para que la cambie al entrar.
+
+Para dar de baja: `update public.personas set activa = false where correo = lower('CORREO_DE_LA_PERSONA');` (nunca se borra a una persona).
+
+Para quitar un rol se usa la fecha de México (`public.hoy_mx()`), no `current_date`, que en Supabase es la de Londres (UTC) y después de las 18:00 ya es «mañana»:
+
+```sql
+-- Rol que se usó al menos un día: termina ayer (queda el historial).
+update public.membresias m
+   set hasta = public.hoy_mx() - 1
+  from public.personas p, public.centros c
+ where m.persona_id = p.id and m.centro_id = c.id
+   and p.correo = lower('CORREO_DE_LA_PERSONA') and c.codigo = 'VER' and m.rol = 'campo'
+   and m.desde < public.hoy_mx();
+
+-- Rol asignado por error HOY (empezó hoy): bórralo; poner «hasta = ayer» chocaría con «desde = hoy».
+delete from public.membresias m
+ using public.personas p, public.centros c
+ where m.persona_id = p.id and m.centro_id = c.id
+   and p.correo = lower('CORREO_DE_LA_PERSONA') and c.codigo = 'VER' and m.rol = 'campo'
+   and m.desde >= public.hoy_mx();
+```
+
+Para un rol de red (sin centro), quita la tabla `centros` y cambia la condición por `m.centro_id is null`.
+
+## 7. Verificar que RLS está activo en todas las tablas
+
+Esta consulta debe regresar **cero filas** (cada fila sería una tabla sin permisos por fila):
+
+```sql
+select n.nspname as esquema, c.relname as tabla
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where c.relkind in ('r', 'p')
+  and n.nspname in ('public', 'finanzas')
+  and not c.relrowsecurity;
+```
+
+Para ver todas las tablas con su estado y su número de políticas:
+
+```sql
+select n.nspname as esquema,
+       c.relname as tabla,
+       c.relrowsecurity as rls_activo,
+       (select count(*) from pg_policies p where p.schemaname = n.nspname and p.tablename = c.relname) as politicas
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where c.relkind in ('r', 'p')
+  and n.nspname in ('public', 'finanzas')
+order by 1, 2;
+```
+
+Y esta debe regresar **cero filas** (tablas que un visitante sin sesión podría leer o modificar):
+
+```sql
+select n.nspname || '.' || c.relname as tabla
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where c.relkind in ('r', 'p', 'v')
+  and n.nspname in ('public', 'finanzas')
+  and (has_table_privilege('anon', c.oid, 'select') or has_table_privilege('anon', c.oid, 'insert')
+    or has_table_privilege('anon', c.oid, 'update') or has_table_privilege('anon', c.oid, 'delete'));
+```
+
+Revisa también **Database → Advisors → Security Advisor**: no debe marcar tablas sin RLS.
+
+### Probar lo que ve un rol desde el SQL Editor
+
+El SQL Editor entra como dueño de las tablas y ve todo. Para ver lo que vería una persona, simula su sesión dentro de una transacción (cambia `ID_DE_LA_PERSONA` por el id de `auth.users`):
+
+```sql
+begin;
+select set_config('request.jwt.claims', '{"sub":"ID_DE_LA_PERSONA","role":"authenticated"}', true);
+set local role authenticated;
+select codigo, nombre from public.centros;   -- solo sus centros
+select count(*) from finanzas.movimientos_caja;
+rollback;
+```
+
+### Comprobar la función de cambio de contraseña
+
+La función `public.marcar_contrasena_cambiada()` modifica `auth.users`. Confirma que el dueño de las funciones puede hacerlo (debe decir `true`):
+
+```sql
+select has_table_privilege('postgres', 'auth.users', 'update');
+```
+
+`public.marcar_contrasena_cambiada()` solo quita la marca si la contraseña ya no es la temporal: compara contra la huella que guardó `public.exigir_cambio_de_contrasena()`. Por eso las altas de arriba usan esa función y no un `update` a mano.
+
+Si dijera `false`, avisa antes de abrir el piloto: el primer acceso no podría completarse.
+
+## 8. Pruebas locales (para desarrollo)
+
+Las mismas migraciones y el seed se prueban sin Supabase con `npm test` (PGlite en memoria, `supabase/tests/`). Si una migración nueva rompe un permiso, esas pruebas fallan antes de llegar al proyecto real.
