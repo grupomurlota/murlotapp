@@ -5,7 +5,7 @@ Este archivo lo mantiene Claude Code al terminar cada bloque: qué quedó, cómo
 ## Estado
 
 - Rama de trabajo: `piloto/bloques-0-4` (un commit por bloque).
-- Bloque 0 terminado. Siguiente paso: bloque 1 (centros y rutinas).
+- Bloques 0 y 1 terminados. Siguiente paso: modo demostración (base local con datos inventados) y bloque 2 (captura sin señal).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -55,3 +55,56 @@ Con `.env.local` (copiar `.env.example`) y las migraciones aplicadas según `sup
 ### Siguiente paso
 
 Bloque 1: módulos, áreas, líneas genéticas, parvadas, motor de plantillas de rutina e importación del catálogo, pantalla Hoy con la trentera del día.
+
+---
+
+## Bloque 1 · Centros y rutinas
+
+### Qué quedó
+
+- **Base de datos** (`0004_centros_rutinas.sql`): módulos de cada centro, áreas (casetas, corrales, incubadoras, bodegas), líneas genéticas, plan semanal, parvadas, plantillas de rutina versionadas y tareas del día. RLS según la matriz de docs/02: cada rol ve solo lo de su centro y solo captura las rutinas que le tocan (`roles_captura` de la plantilla). Una tarea no puede apuntar a otro centro ni falsear su identificador.
+- **Plantillas de fase 1** (`0005_plantillas_fase1.sql`, generada): las 16 rutinas de fase 1 que aplican a Veranda o CDMX (R-01, 02, 03, 04, 05, 07, 08, 10, 14, 15, 16, 17, 19, 20, 21, 24). Cada una tiene su definición de campos en `routines/campos/R-XX.json` (pasos de captura, unidades, rangos, campos calculados como total de huevo, % de postura, % de nacimiento y merma, y validaciones). `scripts/importar-catalogo.ts` combina el catálogo CSV con esos JSON; solo emite versiones nuevas y nunca cambia una versión ya publicada.
+- **Motor de rutinas** (`src/lib/routines`): validaciones de captura con mensajes de "tú", cálculos sin `eval`, y generación de las tareas del día que funciona igual sin señal: el identificador de cada tarea es un UUID v5 de (centro, rutina, fecha, área o parvada), así el celular y el servidor coinciden sin hablar.
+- **Centros:** pantalla **Hoy** con la trentera del día (cada rutina es un huevo: vacío, borrador, enviado, alerta; "¡trentera llena!" al completar), la actividad del plan semanal y las tarjetas de rutina. **Capturar** con las rutinas por evento agrupadas por módulo. **Parvadas** con lista, edad calculada y detalle. Todo se guarda en el celular (Dexie) y abre sin señal. La captura real llega en el bloque 2 (por ahora, vista previa de los campos).
+- **Mando → Administración → Catálogos:** centros, módulos (activar o desactivar), áreas (alta, edición, archivar), plan semanal y líneas genéticas (RF-ADM-01).
+- **Datos:** `seed.sql` agrega módulos, líneas genéticas y plan semanal; `seed/demo.sql` (opcional) trae 17 áreas y 6 parvadas inventadas, con el SQL para borrarlas.
+- **Pruebas:** 265 en verde (35 nuevas de permisos de centros).
+
+### Cómo probarlo
+
+```bash
+npm test                                   # incluye permisos de centros y la migración 0005 aplicada en PGlite
+npm run rutinas:importar -- --salida supabase/migrations/0006_plantillas_vN.sql   # solo al cambiar una plantilla
+```
+
+En Supabase: aplicar 0004 y 0005, luego `seed.sql` y, para ver contenido, `seed/demo.sql` (ver `supabase/APLICAR.md`).
+
+### Supuestos
+
+- Plan semanal de CDMX inventado (lunes limpieza, martes recolección y empaque, miércoles vacunas, jueves inventario, viernes limpieza de corrales, sábado informes, domingo recolección); el de Veranda sale de R-20.
+- Líneas Domi, Tetra y Coral sin color de huevo ni origen, por confirmar con el MVZ.
+- Campo no da de alta parvadas; solo responsable de centro y MVZ.
+- Quién captura cada rutina: campo y responsable (R-01, 02, 03, 10); responsable y campo (R-04); responsable y MVZ (R-05, 07); responsable, campo y logística (R-08); logística (R-14, 15, 16); responsable, campo, logística y administración (R-17); responsable (R-19, 20, 21, 24).
+- R-10 (limpieza) es una tarea por centro los lunes y viernes; R-19 (apertura y cierre) una diaria con hora sugerida 16:15.
+- Los rangos máximos de aves, alimento, agua, km, huevos y frascos son provisionales para detectar errores de dedo; los rangos "razonables" dan aviso, no error.
+- % de postura = huevo total / hembras presentes × 100; % de nacimiento = nacidos vivos / huevos ingresados × 100; merma de acopio = rota + picada + frágil.
+- Caja chica (R-17): sin monto máximo en el código; el comprobante es obligatorio.
+- Comercial y administración no ven bitácoras; logística no ve parvadas (la pestaña le aparece vacía).
+- Números: la coma separa miles ("1,250" = 1250).
+
+### Preguntas para Murlota
+
+1. ¿Qué color de huevo y origen tienen las líneas Domi, Tetra y Coral?
+2. ¿Cuál es el plan semanal real de CDMX?
+3. ¿Qué rangos usa el MVZ para temperatura de criadora, aves por caseta o corral y alimento diario?
+4. ¿Qué tipos de alimento y qué vías de vacunación se usan?
+5. ¿Qué categorías de caja chica quiere Administración? ¿Se permite un gasto sin comprobante, con aviso?
+6. Limpieza (R-10): ¿una tarea por centro o una por área? Apertura y cierre (R-19): ¿dos tareas al día o basta el cierre?
+7. ¿El % de nacimiento se calcula sobre huevos ingresados o sobre huevos fértiles?
+8. ¿Quién captura acopio, entregas y vehículos en CDMX: solo logística o también el responsable?
+9. ¿Una rutina omitida con motivo cuenta como cumplida en la trentera?
+10. ¿Quién edita los catálogos de cada centro (áreas, módulos)? ¿También el MVZ o el responsable?
+
+### Siguiente paso
+
+Modo demostración con base local y datos inventados; después, bloque 2 (captura sin señal).

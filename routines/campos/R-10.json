@@ -1,0 +1,30 @@
+{
+  "codigo": "R-10",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "semanal", "dias": [1, 5], "momento": "Lunes equipo y nidos; viernes corrales (plan de Veranda)" },
+  "rolesCaptura": ["campo", "responsable_centro"],
+  "campos": [
+    { "id": "area", "etiqueta": "Área", "tipo": "area", "obligatorio": true, "paso": "Limpieza" },
+    { "id": "tipo", "etiqueta": "Tipo de limpieza", "tipo": "opcion", "obligatorio": true, "paso": "Limpieza", "opciones": [
+      { "valor": "gallinaza", "etiqueta": "Gallinaza" },
+      { "valor": "equipo", "etiqueta": "Equipo" },
+      { "valor": "nidos", "etiqueta": "Nidos" },
+      { "valor": "incubadora", "etiqueta": "Incubadora" },
+      { "valor": "nacedora", "etiqueta": "Nacedora" },
+      { "valor": "planta", "etiqueta": "Planta" },
+      { "valor": "areas_comunes", "etiqueta": "Áreas comunes" }
+    ] },
+    { "id": "producto", "etiqueta": "Producto usado", "tipo": "texto", "obligatorio": true, "paso": "Limpieza" },
+    { "id": "foto_antes", "etiqueta": "Foto de antes", "tipo": "foto", "obligatorio": true, "paso": "Fotos" },
+    { "id": "foto_despues", "etiqueta": "Foto de después", "tipo": "foto", "obligatorio": true, "paso": "Fotos" }
+  ],
+  "validaciones": [],
+  "notas": [
+    "Una tarea por centro los lunes y viernes; la actividad del día (plan semanal) dice qué toca limpiar."
+  ],
+  "supuestos": [
+    "Días de Veranda (lunes y viernes) para todos los centros mientras el plan semanal no diga otra cosa.",
+    "Una sola tarea por centro (no una por área) para no llenar Hoy; el área se elige al capturar."
+  ]
+}

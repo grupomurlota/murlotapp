@@ -91,3 +91,131 @@ export function esMembresiaVigente(membresia: Pick<Membresia, 'desde' | 'hasta'>
   const hasta = membresia.hasta ? membresia.hasta.slice(0, 10) : null
   return desde <= hoy && (hasta === null || hasta >= hoy)
 }
+
+/* ------------------------------------------------------------------------------------------
+ * Bloque 1 · Red de centros y producción (docs/04, secciones 2 y 3; migración 0004).
+ * Filas tal como las devuelve Supabase (snake_case). La app las guarda igual en Dexie.
+ * ---------------------------------------------------------------------------------------- */
+
+/** Módulos de un centro (RF-CEN-01). */
+export type TipoModulo =
+  | 'planta_alimentos'
+  | 'reproductora'
+  | 'incubacion'
+  | 'crecedora'
+  | 'ponedora'
+  | 'empaque'
+  | 'capacitacion'
+  | 'acopio'
+
+export interface ModuloCentro {
+  id: string
+  centro_id: string
+  tipo: TipoModulo
+  activo: boolean
+}
+
+/** Casetas, corrales, cuartos de incubación, bodegas. */
+export interface Area {
+  id: string
+  centro_id: string
+  modulo_id: string | null
+  /** Caseta 1, Corral 5A, Incubadora INC3 */
+  nombre: string
+  tipo_area: string | null
+  capacidad: number | null
+  activa: boolean
+}
+
+export interface LineaGenetica {
+  id: string
+  /** Por ejemplo Domi, Tetra, Coral */
+  nombre: string
+  color_huevo: string | null
+}
+
+/** Actividad principal de cada día de la semana por centro (R-20). */
+export interface PlanSemanal {
+  centro_id: string
+  /** 0 = domingo … 6 = sábado (igual que `Date.getDay()` y `extract(dow)` de PostgreSQL). */
+  dia_semana: number
+  actividad: string
+}
+
+export type EtapaParvada = 'iniciacion' | 'crecimiento' | 'desarrollo' | 'prepostura' | 'postura' | 'reproductora'
+
+export interface Parvada {
+  id: string
+  centro_id: string
+  area_id: string | null
+  linea_id: string | null
+  codigo: string
+  lote_origen: string | null
+  /** Fecha `AAAA-MM-DD` */
+  fecha_nacimiento: string
+  hembras_iniciales: number
+  machos_iniciales: number
+  etapa: EtapaParvada
+  /** propia | cliente */
+  destino: string | null
+  activa: boolean
+}
+
+export type EstadoTareaRutina = 'pendiente' | 'borrador' | 'enviada' | 'revisada' | 'omitida'
+
+/** La rutina que toca un día en un centro (RF-CEN-02). El id coincide con el que calcula el celular. */
+export interface TareaRutina {
+  id: string
+  centro_id: string
+  plantilla_id: string
+  plantilla_version: number
+  /** Fecha `AAAA-MM-DD` */
+  fecha: string
+  area_id: string | null
+  parvada_id: string | null
+  estado: EstadoTareaRutina
+  motivo_omision: string | null
+}
+
+export type FotoPlantilla = 'no' | 'opcional' | 'obligatoria'
+export type TipoFrecuencia = 'diaria' | 'semanal' | 'por_evento' | 'calendario' | 'trimestral'
+
+/** Campo de una plantilla tal como viene en `plantillas_rutina.campos` (docs/TECNICO-PILOTO.md §6). */
+export interface CampoPlantillaFila {
+  id: string
+  etiqueta: string
+  tipo: string
+  unidad?: string
+  min?: number
+  max?: number
+  obligatorio?: boolean
+  /** `{ valor, etiqueta }` (formato de `src/lib/routines`); se aceptan también textos sueltos. */
+  opciones?: Array<string | { valor: string; etiqueta: string }>
+  formula?: string
+  paso?: string
+  ayuda?: string
+}
+
+/** Fila de `plantillas_rutina` (migración 0004). Una versión nueva es una fila nueva. */
+export interface PlantillaRutinaFila {
+  id: string
+  codigo: string
+  version: number
+  vigente: boolean
+  nombre: string
+  modulo: string
+  /** Códigos de centro donde aplica ('VER', 'CDMX', ...). */
+  centros: string[]
+  frecuencia: { tipo: TipoFrecuencia; dias?: number[]; momento?: string }
+  frecuencia_texto: string | null
+  /** Una tarea por centro, por área o por parvada. */
+  por: 'centro' | 'area' | 'parvada'
+  quien_captura: string | null
+  roles_captura: string[]
+  campos: CampoPlantillaFila[]
+  validaciones: unknown[]
+  foto: FotoPlantilla
+  sop: string | null
+  indicador: string | null
+  fase: number
+}

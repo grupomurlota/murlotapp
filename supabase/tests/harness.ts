@@ -4,8 +4,10 @@
  * Arranca PostgreSQL en memoria, crea un SUSTITUTO MÍNIMO de lo que Supabase ya
  * trae (roles anon/authenticated/service_role, esquema auth con auth.users,
  * auth.uid(), auth.jwt() y auth.role(), esquema storage con buckets y objects,
- * y los permisos por omisión que Supabase da en el esquema public), aplica TODAS
- * las migraciones de supabase/migrations en orden y luego supabase/seed/seed.sql.
+ * esquema extensions con uuid-ossp disponible, y los permisos por omisión que Supabase da en el esquema public), aplica TODAS
+ * las migraciones de supabase/migrations en orden (incluida 0005_plantillas_fase1.sql
+ * cuando exista) y luego supabase/seed/seed.sql. Con { demo: true } carga además
+ * supabase/seed/demo.sql (áreas y parvadas inventadas).
  *
  * El sustituto es solo de pruebas: las migraciones nunca crean el esquema auth.
  *
@@ -20,6 +22,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { PGlite, type Transaction } from '@electric-sql/pglite'
+import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp'
 
 export type RolApp =
   | 'direccion'
@@ -82,6 +85,7 @@ export interface BaseDePrueba {
 const RAIZ_SUPABASE = fileURLToPath(new URL('../', import.meta.url))
 const DIR_MIGRACIONES = `${RAIZ_SUPABASE}migrations/`
 const ARCHIVO_SEED = `${RAIZ_SUPABASE}seed/seed.sql`
+const ARCHIVO_DEMO = `${RAIZ_SUPABASE}seed/demo.sql`
 
 /**
  * Sustituto mínimo de Supabase. Imita también los permisos por omisión que
@@ -135,6 +139,10 @@ $$;
 
 grant execute on function auth.uid(), auth.role(), auth.jwt() to anon, authenticated, service_role;
 
+-- Supabase instala las extensiones (uuid-ossp, pgcrypto, ...) en el esquema extensions.
+create schema extensions;
+grant usage on schema extensions to anon, authenticated, service_role;
+
 create schema storage;
 grant usage on schema storage to anon, authenticated, service_role;
 
@@ -181,6 +189,8 @@ export function listarMigraciones(): string[] {
 export interface OpcionesBaseDePrueba {
   /** Aplicar supabase/seed/seed.sql (por omisión, sí). */
   seed?: boolean
+  /** Aplicar también supabase/seed/demo.sql después del seed (por omisión, no). Requiere el seed. */
+  demo?: boolean
   /** SQL extra que se aplica después del seed (por ejemplo, para pruebas que quitan una política). */
   sqlExtra?: string
 }
@@ -197,7 +207,8 @@ async function fijarSesion(tx: Transaction, rol: 'authenticated' | 'anon' | 'ser
 }
 
 export async function crearBaseDePrueba(opciones: OpcionesBaseDePrueba = {}): Promise<BaseDePrueba> {
-  const db = await PGlite.create()
+  // uuid-ossp: 0004 lo usa para comprobar el id determinista de cada tarea (public.id_tarea).
+  const db = await PGlite.create({ extensions: { uuid_ossp } })
   await db.exec(SUSTITUTO_SUPABASE)
 
   for (const archivo of listarMigraciones()) {
@@ -211,6 +222,9 @@ export async function crearBaseDePrueba(opciones: OpcionesBaseDePrueba = {}): Pr
 
   if (opciones.seed !== false) {
     await db.exec(readFileSync(ARCHIVO_SEED, 'utf8'))
+  }
+  if (opciones.demo) {
+    await db.exec(readFileSync(ARCHIVO_DEMO, 'utf8'))
   }
   if (opciones.sqlExtra) {
     await db.exec(opciones.sqlExtra)

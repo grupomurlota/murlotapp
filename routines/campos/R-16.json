@@ -1,0 +1,33 @@
+{
+  "codigo": "R-16",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "por_evento", "momento": "Al recibir huevo de productores" },
+  "rolesCaptura": ["logistica"],
+  "campos": [
+    { "id": "productor", "etiqueta": "Productor", "tipo": "texto", "obligatorio": true, "paso": "Recepción" },
+    { "id": "fecha", "etiqueta": "Fecha", "tipo": "fecha", "obligatorio": true, "paso": "Recepción" },
+    { "id": "huevo_primera", "etiqueta": "Primera", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Piezas" },
+    { "id": "huevo_jumbo", "etiqueta": "Jumbo", "tipo": "entero", "unidad": "piezas", "min": 0, "paso": "Piezas" },
+    { "id": "huevo_segunda", "etiqueta": "Segunda o canica", "tipo": "entero", "unidad": "piezas", "min": 0, "paso": "Piezas" },
+    { "id": "merma_rota", "etiqueta": "Rota", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Merma" },
+    { "id": "merma_picada", "etiqueta": "Picada", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Merma" },
+    { "id": "merma_fragil", "etiqueta": "Frágil", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Merma" },
+    { "id": "merma", "etiqueta": "Merma", "tipo": "calculado", "unidad": "piezas", "formula": "suma(merma_rota, merma_picada, merma_fragil)", "paso": "Merma" },
+    { "id": "total_piezas", "etiqueta": "Total recibido", "tipo": "calculado", "unidad": "piezas", "formula": "suma(huevo_primera, huevo_jumbo, huevo_segunda, merma)", "paso": "Merma" },
+    { "id": "porcentaje_merma", "etiqueta": "% de merma", "tipo": "calculado", "unidad": "%", "formula": "porcentaje(merma, total_piezas)", "paso": "Merma" },
+    { "id": "porcentaje_primera", "etiqueta": "% de primera", "tipo": "calculado", "unidad": "%", "formula": "porcentaje(huevo_primera, total_piezas)", "paso": "Merma" },
+    { "id": "foto", "etiqueta": "Foto", "tipo": "foto", "paso": "Merma" }
+  ],
+  "validaciones": [
+    { "tipo": "umbral", "indicador": "merma_por_productor", "campo": "porcentaje_merma" }
+  ],
+  "notas": [
+    "Por evento: no genera tarea diaria. Recepción de acopio completa: bloque 3 (RF-CEN-13).",
+    "La alerta si la merma de un productor sube la evalúa el bloque 4."
+  ],
+  "supuestos": [
+    "Clases de huevo recibido iguales a las de R-03 (primera, jumbo, segunda o canica); la merma es rota, picada y frágil.",
+    "Productor como texto libre hasta que exista el catálogo de productores en la app."
+  ]
+}

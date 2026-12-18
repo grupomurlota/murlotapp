@@ -1,0 +1,48 @@
+{
+  "codigo": "R-04",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "por_evento", "momento": "Carga, paso a nacedora y eclosión", "nota": "Plan de Veranda: jueves carga, martes nacedora. Un lote se captura en tres momentos." },
+  "rolesCaptura": ["responsable_centro", "campo"],
+  "campos": [
+    { "id": "incubadora", "etiqueta": "Incubadora", "tipo": "area", "obligatorio": true, "paso": "Carga" },
+    { "id": "fecha_ingreso", "etiqueta": "Fecha de ingreso", "tipo": "fecha", "obligatorio": true, "paso": "Carga" },
+    { "id": "hora_ingreso", "etiqueta": "Hora de ingreso", "tipo": "hora", "obligatorio": true, "paso": "Carga" },
+    { "id": "huevos_ingresados", "etiqueta": "Huevos ingresados", "tipo": "entero", "unidad": "huevos", "min": 1, "max": 50000, "obligatorio": true, "paso": "Carga" },
+    { "id": "linea", "etiqueta": "Línea", "tipo": "opcion", "obligatorio": true, "paso": "Carga", "opciones": [
+      { "valor": "domi", "etiqueta": "Domi" },
+      { "valor": "tetra", "etiqueta": "Tetra" },
+      { "valor": "coral", "etiqueta": "Coral" },
+      { "valor": "otra", "etiqueta": "Otra" }
+    ] },
+    { "id": "descartados", "etiqueta": "Descartados", "tipo": "entero", "unidad": "huevos", "min": 0, "paso": "Carga" },
+    { "id": "nacedora", "etiqueta": "Nacedora", "tipo": "area", "paso": "Nacedora" },
+    { "id": "fecha_nacedora", "etiqueta": "Fecha a nacedora", "tipo": "fecha", "paso": "Nacedora" },
+    { "id": "fecha_eclosion", "etiqueta": "Fecha de eclosión", "tipo": "fecha", "paso": "Eclosión" },
+    { "id": "nacidos_vivos", "etiqueta": "Nacidos vivos", "tipo": "entero", "unidad": "aves", "min": 0, "paso": "Eclosión" },
+    { "id": "nacidos_muertos", "etiqueta": "Nacidos muertos", "tipo": "entero", "unidad": "aves", "min": 0, "paso": "Eclosión" },
+    { "id": "no_nacidos", "etiqueta": "No nacidos", "tipo": "entero", "unidad": "huevos", "min": 0, "paso": "Eclosión" },
+    { "id": "hembras", "etiqueta": "Hembras", "tipo": "entero", "unidad": "aves", "min": 0, "paso": "Eclosión" },
+    { "id": "machos", "etiqueta": "Machos", "tipo": "entero", "unidad": "aves", "min": 0, "paso": "Eclosión" },
+    { "id": "resultado_total", "etiqueta": "Vivos, muertos y no nacidos", "tipo": "calculado", "unidad": "huevos", "formula": "suma(nacidos_vivos, nacidos_muertos, no_nacidos)", "paso": "Eclosión" },
+    { "id": "sexados", "etiqueta": "Hembras y machos", "tipo": "calculado", "unidad": "aves", "formula": "suma(hembras, machos)", "paso": "Eclosión" },
+    { "id": "porcentaje_nacimiento", "etiqueta": "% de nacimiento", "tipo": "calculado", "unidad": "%", "formula": "porcentaje(nacidos_vivos, huevos_ingresados)", "paso": "Eclosión", "ayuda": "Nacidos vivos entre huevos ingresados, por 100." },
+    { "id": "foto", "etiqueta": "Foto", "tipo": "foto", "paso": "Eclosión" }
+  ],
+  "validaciones": [
+    { "tipo": "no_mayor_que", "campo": "descartados", "otro": "huevos_ingresados", "mensaje": "Los huevos descartados no pueden ser más que los ingresados." },
+    { "tipo": "no_mayor_que", "campo": "resultado_total", "otro": "huevos_ingresados", "mensaje": "Nacidos vivos, muertos y no nacidos no pueden sumar más que los huevos ingresados." },
+    { "tipo": "no_mayor_que", "campo": "sexados", "otro": "nacidos_vivos", "mensaje": "Hembras y machos no pueden ser más que los nacidos vivos." },
+    { "tipo": "umbral", "indicador": "nacimiento_por_lote", "campo": "porcentaje_nacimiento" }
+  ],
+  "notas": [
+    "Por evento: no genera tarea diaria. El lote completo (carga, nacedora y eclosión) lo maneja el bloque 3 (RF-CEN-11).",
+    "El aviso si el lote baja del umbral lo evalúa el bloque 4."
+  ],
+  "supuestos": [
+    "% de nacimiento sobre huevos ingresados (no sobre huevos fértiles).",
+    "Líneas fijas (Domi, Tetra, Coral, Otra) mientras la captura no lea el catálogo de líneas genéticas de la base.",
+    "Máximo duro de 50 000 huevos por carga, inventado para detectar dedazos.",
+    "No hay rol de «responsable de incubación»: capturan responsable_centro y campo."
+  ]
+}

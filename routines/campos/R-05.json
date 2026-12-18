@@ -1,0 +1,44 @@
+{
+  "codigo": "R-05",
+  "version": 1,
+  "por": "parvada",
+  "frecuencia": { "tipo": "calendario", "momento": "Miércoles (plan de Veranda) o fecha programada", "nota": "Las tareas salen del calendario de vacunación de cada parvada (bloque 3, RF-CEN-09)." },
+  "rolesCaptura": ["responsable_centro", "mvz"],
+  "campos": [
+    { "id": "parvada", "etiqueta": "Parvada", "tipo": "parvada", "obligatorio": true, "paso": "Vacuna" },
+    { "id": "vacuna", "etiqueta": "Vacuna", "tipo": "opcion", "obligatorio": true, "paso": "Vacuna", "opciones": [
+      { "valor": "marek", "etiqueta": "Marek" },
+      { "valor": "gumboro", "etiqueta": "Gumboro" },
+      { "valor": "bronquitis", "etiqueta": "Bronquitis" },
+      { "valor": "viruela", "etiqueta": "Viruela" },
+      { "valor": "triple", "etiqueta": "Triple" },
+      { "valor": "nc_bronquitis", "etiqueta": "NC + Bronquitis" },
+      { "valor": "encefalomielitis", "etiqueta": "Encefalomielitis" },
+      { "valor": "otra", "etiqueta": "Otra" }
+    ] },
+    { "id": "via", "etiqueta": "Vía", "tipo": "opcion", "obligatorio": true, "paso": "Vacuna", "opciones": [
+      { "valor": "ocular", "etiqueta": "Ocular" },
+      { "valor": "nasal", "etiqueta": "Nasal" },
+      { "valor": "agua", "etiqueta": "Agua de bebida" },
+      { "valor": "aspersion", "etiqueta": "Aspersión" },
+      { "valor": "puncion_ala", "etiqueta": "Punción en el ala" },
+      { "valor": "subcutanea", "etiqueta": "Subcutánea" },
+      { "valor": "intramuscular", "etiqueta": "Intramuscular" }
+    ] },
+    { "id": "frascos", "etiqueta": "Frascos", "tipo": "entero", "unidad": "frascos", "min": 1, "max": 100, "obligatorio": true, "paso": "Biológico" },
+    { "id": "lote_biologico", "etiqueta": "Lote del biológico", "tipo": "texto", "obligatorio": true, "paso": "Biológico" },
+    { "id": "aves_vacunadas", "etiqueta": "Aves vacunadas", "tipo": "entero", "unidad": "aves", "min": 1, "obligatorio": true, "paso": "Biológico" },
+    { "id": "foto_frasco", "etiqueta": "Foto del frasco con el lote", "tipo": "foto", "obligatorio": true, "paso": "Biológico" }
+  ],
+  "validaciones": [
+    { "tipo": "no_mayor_que", "campo": "aves_vacunadas", "otro": "contexto.aves_presentes", "mensaje": "Las aves vacunadas no pueden ser más que las presentes en la parvada." }
+  ],
+  "notas": [
+    "Tipo calendario: no genera tarea diaria aquí; el bloque 3 arma el calendario por parvada.",
+    "«Solo vacunas del plan de esa etapa» y «aviso de vacunas vencidas» dependen del plan del MVZ (bloque 3)."
+  ],
+  "supuestos": [
+    "Vías de aplicación por confirmar con el MVZ.",
+    "Máximo duro de 100 frascos por aplicación, inventado."
+  ]
+}

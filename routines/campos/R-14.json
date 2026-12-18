@@ -1,0 +1,37 @@
+{
+  "codigo": "R-14",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "por_evento", "momento": "Al salir y al regresar" },
+  "rolesCaptura": ["logistica"],
+  "campos": [
+    { "id": "vehiculo", "etiqueta": "Vehículo", "tipo": "texto", "obligatorio": true, "paso": "Salida", "ayuda": "Placas o nombre de la unidad." },
+    { "id": "chofer", "etiqueta": "Chofer", "tipo": "texto", "obligatorio": true, "paso": "Salida" },
+    { "id": "km_inicial", "etiqueta": "Kilometraje inicial", "tipo": "entero", "unidad": "km", "min": 0, "max": 2000000, "obligatorio": true, "paso": "Salida" },
+    { "id": "combustible", "etiqueta": "Combustible", "tipo": "opcion", "obligatorio": true, "paso": "Salida", "opciones": [
+      { "valor": "0", "etiqueta": "Vacío" },
+      { "valor": "1", "etiqueta": "1/4" },
+      { "valor": "2", "etiqueta": "1/2" },
+      { "valor": "3", "etiqueta": "3/4" },
+      { "valor": "4", "etiqueta": "Lleno" }
+    ], "ayuda": "En cuartos de tanque." },
+    { "id": "destino", "etiqueta": "Destino", "tipo": "texto", "obligatorio": true, "paso": "Salida" },
+    { "id": "carga", "etiqueta": "Carga", "tipo": "texto", "paso": "Salida" },
+    { "id": "foto_odometro", "etiqueta": "Foto del odómetro", "tipo": "foto", "obligatorio": true, "paso": "Salida" },
+    { "id": "km_final", "etiqueta": "Kilometraje final", "tipo": "entero", "unidad": "km", "min": 0, "max": 2000000, "paso": "Regreso", "ayuda": "Escríbelo al regresar." },
+    { "id": "km_recorridos", "etiqueta": "Kilómetros recorridos", "tipo": "calculado", "unidad": "km", "formula": "resta(km_final, km_inicial)", "paso": "Regreso" }
+  ],
+  "validaciones": [
+    { "tipo": "no_mayor_que", "campo": "km_inicial", "otro": "km_final", "mensaje": "El kilometraje final no puede ser menor que el inicial." },
+    { "tipo": "no_mayor_que", "campo": "contexto.km_anterior", "otro": "km_inicial", "mensaje": "El kilometraje no puede ser menor que el último registrado de este vehículo." },
+    { "tipo": "rango", "campo": "km_recorridos", "max": 1500, "severidad": "aviso" }
+  ],
+  "notas": [
+    "Por evento: no genera tarea diaria. contexto.km_anterior (último kilometraje del mismo vehículo) lo da el bloque 3 (RF-CEN-12)."
+  ],
+  "supuestos": [
+    "Vehículo como texto libre hasta que exista el catálogo de vehículos.",
+    "Aviso si en una salida se recorren más de 1 500 km; inventado.",
+    "Centros: solo CDMX en el piloto («y centros con vehículo» se agrega cuando se definan)."
+  ]
+}

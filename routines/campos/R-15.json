@@ -1,0 +1,30 @@
+{
+  "codigo": "R-15",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "por_evento", "momento": "Al entregar" },
+  "rolesCaptura": ["logistica"],
+  "campos": [
+    { "id": "destino_tipo", "etiqueta": "Tipo de destino", "tipo": "opcion", "obligatorio": true, "paso": "Destino", "opciones": [
+      { "valor": "cliente", "etiqueta": "Cliente" },
+      { "valor": "cedis", "etiqueta": "CEDIS" },
+      { "valor": "centro", "etiqueta": "Centro" }
+    ] },
+    { "id": "destino", "etiqueta": "Destino", "tipo": "texto", "obligatorio": true, "paso": "Destino", "ayuda": "Nombre del cliente, CEDIS o centro." },
+    { "id": "solicitud", "etiqueta": "Solicitud o pedido", "tipo": "texto", "paso": "Destino", "ayuda": "Folio de la solicitud o del pedido que se entrega." },
+    { "id": "productos", "etiqueta": "Productos y cantidades", "tipo": "texto", "obligatorio": true, "paso": "Entrega", "ayuda": "Por ejemplo: 30 cajas de huevo, 200 pollitas." },
+    { "id": "recibio", "etiqueta": "Recibió (nombre)", "tipo": "texto", "obligatorio": true, "paso": "Entrega" },
+    { "id": "incidencias", "etiqueta": "Incidencias", "tipo": "texto", "paso": "Entrega" },
+    { "id": "foto_evidencia", "etiqueta": "Foto de la entrega", "tipo": "foto", "obligatorio": true, "paso": "Evidencia" },
+    { "id": "foto_firma", "etiqueta": "Foto de la firma de quien recibió", "tipo": "foto", "obligatorio": true, "paso": "Evidencia" }
+  ],
+  "validaciones": [],
+  "notas": [
+    "Por evento: no genera tarea diaria. La liga con la solicitud o el pedido llega con esas tablas (después del piloto); por ahora es un folio de texto."
+  ],
+  "supuestos": [
+    "La firma es una foto de la firma en papel (no hay firma en pantalla en el piloto).",
+    "Productos y cantidades en texto libre hasta tener catálogo de productos.",
+    "El folio de solicitud no es obligatorio mientras no existan solicitudes en la app."
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "codigo": "R-24",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "por_evento", "momento": "Cuando falta algo" },
+  "rolesCaptura": ["responsable_centro"],
+  "campos": [
+    { "id": "insumo_tipo", "etiqueta": "Insumo", "tipo": "opcion", "obligatorio": true, "paso": "Pedido", "opciones": [
+      { "valor": "vacunas", "etiqueta": "Vacunas" },
+      { "valor": "alimento", "etiqueta": "Alimento" },
+      { "valor": "etiquetas", "etiqueta": "Etiquetas" },
+      { "valor": "cajas", "etiqueta": "Cajas" },
+      { "valor": "nitrogeno", "etiqueta": "Nitrógeno" },
+      { "valor": "otro", "etiqueta": "Otro" }
+    ] },
+    { "id": "descripcion", "etiqueta": "Qué necesitas", "tipo": "texto", "obligatorio": true, "paso": "Pedido", "ayuda": "Por ejemplo: vacuna de Marek, 10 frascos de 1 000 dosis." },
+    { "id": "cantidad", "etiqueta": "Cantidad", "tipo": "decimal", "min": 0.01, "max": 100000, "obligatorio": true, "paso": "Pedido" },
+    { "id": "unidad", "etiqueta": "Unidad", "tipo": "texto", "obligatorio": true, "paso": "Pedido", "ayuda": "Frascos, bultos, piezas, litros..." },
+    { "id": "fecha_requerida", "etiqueta": "Fecha requerida", "tipo": "fecha", "obligatorio": true, "paso": "Pedido" }
+  ],
+  "validaciones": [],
+  "notas": [
+    "Por evento: no genera tarea diaria. El aviso a compras y abasto y el seguimiento del pedido llegan con la bandeja (bloque 4, RF-CEN-17)."
+  ],
+  "supuestos": [
+    "Se agregó «Qué necesitas» para describir el insumo además del tipo.",
+    "Máximo duro de 100 000 inventado para detectar dedazos."
+  ]
+}

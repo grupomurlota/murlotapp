@@ -1,0 +1,23 @@
+{
+  "codigo": "R-20",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "semanal", "dias": [], "nota": "Se configura una vez (tabla plan_semanal) y se edita cuando cambia. No genera tarea en Hoy: la actividad de cada día aparece en Hoy como «actividad del día»." },
+  "rolesCaptura": ["responsable_centro"],
+  "campos": [
+    { "id": "lunes", "etiqueta": "Lunes", "tipo": "texto", "paso": "Plan", "ayuda": "Ejemplo: limpieza de equipo y nidos." },
+    { "id": "martes", "etiqueta": "Martes", "tipo": "texto", "paso": "Plan", "ayuda": "Ejemplo: nacedora." },
+    { "id": "miercoles", "etiqueta": "Miércoles", "tipo": "texto", "paso": "Plan", "ayuda": "Ejemplo: vacunas." },
+    { "id": "jueves", "etiqueta": "Jueves", "tipo": "texto", "paso": "Plan", "ayuda": "Ejemplo: incubadora." },
+    { "id": "viernes", "etiqueta": "Viernes", "tipo": "texto", "paso": "Plan", "ayuda": "Ejemplo: limpieza de corrales." },
+    { "id": "sabado", "etiqueta": "Sábado", "tipo": "texto", "paso": "Plan", "ayuda": "Ejemplo: informes." },
+    { "id": "domingo", "etiqueta": "Domingo", "tipo": "texto", "paso": "Plan", "ayuda": "Ejemplo: recolección." }
+  ],
+  "validaciones": [],
+  "notas": [
+    "Los valores se guardan en public.plan_semanal (una fila por día, 0 = domingo). Lo edita Administración (RF-ADM-01) o el responsable de su centro."
+  ],
+  "supuestos": [
+    "Tipo «semanal» sin días: no genera tareas; existe como plantilla para versionar el formulario del plan."
+  ]
+}

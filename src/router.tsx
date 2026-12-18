@@ -8,6 +8,8 @@ import { RedireccionInicio, RequiereEspacio, RequiereSesion } from './features/a
 import { Salir } from './features/acceso/Salir'
 import { LayoutCentros } from './features/centros/LayoutCentros'
 import { PaginaCapturar } from './features/centros/PaginaCapturar'
+import { PaginaCapturaNueva, PaginaCapturaTarea } from './features/centros/PaginaVistaPrevia'
+import { PaginaDetalleParvada } from './features/centros/PaginaDetalleParvada'
 import { PaginaHoy } from './features/centros/PaginaHoy'
 import { PaginaInventario } from './features/centros/PaginaInventario'
 import { PaginaMas } from './features/centros/PaginaMas'
@@ -48,7 +50,11 @@ export const rutas: RouteObject[] = [
               { index: true, element: <Navigate to="hoy" replace /> },
               { path: 'hoy', element: <PaginaHoy />, handle: titulo('Hoy') },
               { path: 'capturar', element: <PaginaCapturar />, handle: titulo('Capturar') },
+              // SUPUESTO: vista previa de solo lectura; el bloque 2 pone aquí la captura real.
+              { path: 'capturar/nueva/:codigo', element: <PaginaCapturaNueva />, handle: titulo('Capturar') },
+              { path: 'capturar/:tareaId', element: <PaginaCapturaTarea />, handle: titulo('Capturar') },
               { path: 'parvadas', element: <PaginaParvadas />, handle: titulo('Parvadas') },
+              { path: 'parvadas/:id', element: <PaginaDetalleParvada />, handle: titulo('Parvada') },
               { path: 'inventario', element: <PaginaInventario />, handle: titulo('Inventario') },
               { path: 'mas', element: <PaginaMas />, handle: titulo('Más') },
               { path: '*', element: <Navigate to="/centros/hoy" replace /> },

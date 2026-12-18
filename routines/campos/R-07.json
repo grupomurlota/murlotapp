@@ -1,0 +1,31 @@
+{
+  "codigo": "R-07",
+  "version": 1,
+  "por": "parvada",
+  "frecuencia": { "tipo": "por_evento", "momento": "Al mover aves" },
+  "rolesCaptura": ["responsable_centro", "mvz"],
+  "campos": [
+    { "id": "parvada", "etiqueta": "Parvada", "tipo": "parvada", "obligatorio": true, "paso": "Movimiento" },
+    { "id": "tipo", "etiqueta": "Tipo de movimiento", "tipo": "opcion", "obligatorio": true, "paso": "Movimiento", "opciones": [
+      { "valor": "traslado", "etiqueta": "Traslado" },
+      { "valor": "salida_cliente", "etiqueta": "Salida a cliente" },
+      { "valor": "descarte", "etiqueta": "Descarte" },
+      { "valor": "sexado", "etiqueta": "Sexado" }
+    ] },
+    { "id": "de_corral", "etiqueta": "De corral", "tipo": "area", "obligatorio": true, "paso": "Movimiento" },
+    { "id": "a_corral", "etiqueta": "A corral", "tipo": "area", "obligatorio": true, "paso": "Movimiento", "visibleSi": { "campo": "tipo", "igual": ["traslado", "sexado"] } },
+    { "id": "aves", "etiqueta": "Número de aves", "tipo": "entero", "unidad": "aves", "min": 1, "obligatorio": true, "paso": "Movimiento" },
+    { "id": "cliente_granja", "etiqueta": "Cliente o granja", "tipo": "texto", "obligatorio": true, "paso": "Salida", "visibleSi": { "campo": "tipo", "igual": "salida_cliente" } },
+    { "id": "foto_salida", "etiqueta": "Foto de la salida", "tipo": "foto", "obligatorio": true, "paso": "Salida", "visibleSi": { "campo": "tipo", "igual": "salida_cliente" } }
+  ],
+  "validaciones": [
+    { "tipo": "no_mayor_que", "campo": "aves", "otro": "contexto.aves_presentes", "mensaje": "Las aves que mueves no pueden ser más que las presentes en la parvada." }
+  ],
+  "notas": [
+    "Por evento: no genera tarea diaria. Movimientos e historia de la parvada: bloque 3 (RF-CEN-08).",
+    "La foto solo se pide (y es obligatoria) en salida a cliente."
+  ],
+  "supuestos": [
+    "«A corral» solo se pide en traslado y sexado; en salida a cliente y descarte las aves dejan el centro."
+  ]
+}

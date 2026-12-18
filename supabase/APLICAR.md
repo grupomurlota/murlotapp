@@ -11,7 +11,9 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 1. `supabase/migrations/0001_base.sql`: organizaciones, personas, centros, membresías, dispositivos, auditoría, funciones de permisos y RLS.
 2. `supabase/migrations/0002_finanzas.sql`: esquema `finanzas` y caja chica.
 3. `supabase/migrations/0003_cuentas.sql`: función para el cambio obligatorio de contraseña.
-4. Las migraciones que agreguen los bloques siguientes (`0004_...`, `0005_...`), siempre en orden numérico.
+4. `supabase/migrations/0004_centros_rutinas.sql` (bloque 1): módulos de cada centro, áreas, líneas genéticas, plan semanal, parvadas, plantillas de rutina (vacías) y tareas del día, con RLS y auditoría. Usa la extensión `uuid-ossp` (Supabase ya la trae en el esquema `extensions`; la migración solo se asegura de que esté) para comprobar el id de cada tarea.
+5. `supabase/migrations/0005_plantillas_fase1.sql` (bloque 1): las rutinas de fase 1 de Veranda y CDMX. La generó `scripts/importar-catalogo.ts` a partir de `routines/catalogo.csv` y `routines/campos/`; no la edites a mano. Necesita 0004. Para cambiar una rutina después, sube su `"version"` en `routines/campos/R-XX.json` y corre `npm run rutinas:importar -- --salida supabase/migrations/00NN_plantillas_vN.sql`: genera una migración nueva solo con las versiones nuevas (nunca reescribe una que ya existe).
+6. Las migraciones que agreguen los bloques siguientes (`0006_...`), siempre en orden numérico.
 
 Reglas:
 
@@ -27,6 +29,29 @@ Los estados y municipios de los centros son provisionales (marcados `SUPUESTO` e
 ```sql
 update public.centros set estado = 'ESTADO', municipio = 'MUNICIPIO' where codigo = 'VER';
 ```
+
+Desde el bloque 1 el seed agrega también (necesita 0004):
+
+- Los **módulos** de cada centro (docs/04 §2), incluida incubación en Veranda y Veracruz, acopio en CDMX y capacitación en Colmena.
+- Las **líneas genéticas** Domi, Tetra y Coral, sin color de huevo ni origen (no constan en los documentos): llénalos en Mando → Administración cuando el MVZ los confirme.
+- El **plan semanal** de Veranda (el ejemplo de R-20 del catálogo) y uno provisional de CDMX (`SUPUESTO`), que el responsable del centro corrige desde la app.
+
+Las áreas (casetas, corrales, incubadoras) y las parvadas reales **no** van en el seed: se dan de alta en la app (Administración y Parvadas).
+
+### 2.1 Datos de demostración (opcional, solo para probar)
+
+`supabase/seed/demo.sql` carga áreas y 6 parvadas **inventadas** de Veranda y CDMX para ver la app con contenido antes del piloto. Pégalo después del seed si quieres probar. Se puede correr más de una vez sin duplicar.
+
+**Bórralos antes de empezar el piloto real** (todos sus identificadores empiezan con `de000000-`):
+
+```sql
+delete from public.tareas_rutina
+ where area_id::text like 'de000000-%' or parvada_id::text like 'de000000-%';
+delete from public.parvadas where id::text like 'de000000-%';
+delete from public.areas where id::text like 'de000000-%';
+```
+
+Si ya hay capturas de los bloques siguientes ligadas a esas parvadas o áreas, el borrado fallará por las referencias: bórralas primero (o pide ayuda antes de seguir).
 
 ## 3. Exponer el esquema `finanzas` en la API
 
@@ -214,4 +239,4 @@ Si dijera `false`, avisa antes de abrir el piloto: el primer acceso no podría c
 
 ## 8. Pruebas locales (para desarrollo)
 
-Las mismas migraciones y el seed se prueban sin Supabase con `npm test` (PGlite en memoria, `supabase/tests/`). Si una migración nueva rompe un permiso, esas pruebas fallan antes de llegar al proyecto real.
+Las mismas migraciones (incluida `0005_plantillas_fase1.sql` cuando exista), el seed y el demo se prueban sin Supabase con `npm test` (PGlite en memoria, `supabase/tests/`; `crearBaseDePrueba({ demo: true })` carga además `demo.sql`). Si una migración nueva rompe un permiso, esas pruebas fallan antes de llegar al proyecto real.

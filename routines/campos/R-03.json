@@ -1,0 +1,30 @@
+{
+  "codigo": "R-03",
+  "version": 1,
+  "por": "area",
+  "frecuencia": { "tipo": "diaria", "momento": "Después de la recolección" },
+  "rolesCaptura": ["campo", "responsable_centro"],
+  "campos": [
+    { "id": "area", "etiqueta": "Área", "tipo": "area", "obligatorio": true, "paso": "Área", "ayuda": "La app la llena con el área de la tarea." },
+    { "id": "huevo_primera", "etiqueta": "Primera", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_jumbo", "etiqueta": "Jumbo", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_segunda", "etiqueta": "Segunda o canica", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_fragil", "etiqueta": "Frágil", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_deforme", "etiqueta": "Deforme", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_roto", "etiqueta": "Roto", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_picado", "etiqueta": "Picado", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "total_huevo", "etiqueta": "Total", "tipo": "calculado", "unidad": "piezas", "formula": "suma(huevo_primera, huevo_jumbo, huevo_segunda, huevo_fragil, huevo_deforme, huevo_roto, huevo_picado)", "paso": "Huevo" },
+    { "id": "roto_picado", "etiqueta": "Roto y picado", "tipo": "calculado", "unidad": "piezas", "formula": "suma(huevo_roto, huevo_picado)", "paso": "Huevo" },
+    { "id": "porcentaje_roto_picado", "etiqueta": "% roto y picado", "tipo": "calculado", "unidad": "%", "formula": "porcentaje(roto_picado, total_huevo)", "paso": "Huevo" }
+  ],
+  "validaciones": [
+    { "tipo": "umbral", "indicador": "roto_picado", "campo": "porcentaje_roto_picado" }
+  ],
+  "notas": [
+    "Una tarea por área activa del módulo ponedora.",
+    "La alerta de roto más picado contra el umbral la evalúa el bloque 4."
+  ],
+  "supuestos": [
+    "El umbral de roto más picado se mide en % del total de la recolección."
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "codigo": "R-02",
+  "version": 1,
+  "por": "parvada",
+  "frecuencia": { "tipo": "diaria", "momento": "Cierre del día" },
+  "rolesCaptura": ["campo", "responsable_centro"],
+  "campos": [
+    { "id": "parvada", "etiqueta": "Corral y parvada", "tipo": "parvada", "obligatorio": true, "paso": "Aves", "ayuda": "La app la llena con la parvada de la tarea." },
+    { "id": "hembras_presentes", "etiqueta": "Hembras presentes", "tipo": "entero", "unidad": "aves", "min": 0, "max": 20000, "obligatorio": true, "paso": "Aves" },
+    { "id": "mortalidad", "etiqueta": "Aves muertas", "tipo": "entero", "unidad": "aves", "min": 0, "obligatorio": true, "paso": "Mortalidad" },
+    { "id": "alimento_etapa", "etiqueta": "Alimento por etapa", "tipo": "opcion", "obligatorio": true, "paso": "Alimento", "opciones": [
+      { "valor": "iniciador", "etiqueta": "Iniciador" },
+      { "valor": "crecimiento", "etiqueta": "Crecimiento" },
+      { "valor": "desarrollo", "etiqueta": "Desarrollo" }
+    ] },
+    { "id": "alimento_cantidad", "etiqueta": "Cantidad de alimento", "tipo": "decimal", "min": 0, "max": 5000, "obligatorio": true, "paso": "Alimento" },
+    { "id": "alimento_unidad", "etiqueta": "Unidad del alimento", "tipo": "opcion", "obligatorio": true, "paso": "Alimento", "opciones": [
+      { "valor": "kg", "etiqueta": "Kilos" },
+      { "valor": "costal_20", "etiqueta": "Costales de 20 kg" },
+      { "valor": "costal_25", "etiqueta": "Costales de 25 kg" }
+    ] },
+    { "id": "alimento_kg", "etiqueta": "Alimento en kilos", "tipo": "calculado", "unidad": "kg", "formula": "convertir_a_kg(alimento_cantidad, alimento_unidad)", "paso": "Alimento" },
+    { "id": "agua_litros", "etiqueta": "Agua", "tipo": "decimal", "unidad": "L", "min": 0, "max": 20000, "obligatorio": true, "paso": "Agua" },
+    { "id": "temperatura_criadora", "etiqueta": "Temperatura de la criadora", "tipo": "decimal", "unidad": "°C", "min": 0, "max": 50, "paso": "Ambiente", "ayuda": "Si el corral ya no usa criadora, déjalo vacío." },
+    { "id": "comportamiento", "etiqueta": "Comportamiento", "tipo": "opcion", "obligatorio": true, "paso": "Ambiente", "opciones": [
+      { "valor": "normal", "etiqueta": "Normal" },
+      { "valor": "decaido", "etiqueta": "Decaído" },
+      { "valor": "picaje", "etiqueta": "Picaje" }
+    ] },
+    { "id": "foto", "etiqueta": "Foto", "tipo": "foto", "paso": "Ambiente", "ayuda": "Tómala si hay mortalidad alta o algo raro en el corral." }
+  ],
+  "validaciones": [
+    { "tipo": "no_mayor_que", "campo": "mortalidad", "otro": "hembras_presentes", "mensaje": "Las aves muertas no pueden ser más que las presentes." },
+    { "tipo": "no_mayor_que", "campo": "hembras_presentes", "otro": "contexto.hembras_actuales", "severidad": "aviso", "mensaje": "Anotaste más aves de las que tiene la parvada. ¿Hubo un movimiento sin registrar?" },
+    { "tipo": "rango", "campo": "temperatura_criadora", "min": 18, "max": 38, "severidad": "aviso" },
+    { "tipo": "repite_ayer", "campos": ["hembras_presentes", "mortalidad", "alimento_cantidad", "agua_litros", "temperatura_criadora"] },
+    { "tipo": "umbral", "indicador": "mortalidad_diaria", "campo": "mortalidad" },
+    { "tipo": "umbral", "indicador": "mortalidad_acumulada_12_semanas" }
+  ],
+  "notas": [
+    "Una tarea por parvada activa del módulo crecedora.",
+    "La mortalidad acumulada necesita las capturas anteriores: la calcula el bloque 3 (lib/dominio) y la alerta el bloque 4.",
+    "La foto es opcional; el catálogo la pide obligatoria con mortalidad alta, que depende del umbral del MVZ (bloque 4)."
+  ],
+  "supuestos": [
+    "Temperatura de criadora: límite duro de 0 a 50 °C y aviso fuera de 18 a 38 °C; por confirmar con el MVZ.",
+    "Máximos duros (20 000 aves, 5 000 de alimento, 20 000 L de agua) inventados para detectar dedazos.",
+    "La temperatura no es obligatoria porque las aves grandes ya no usan criadora."
+  ]
+}

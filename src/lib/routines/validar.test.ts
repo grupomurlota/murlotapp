@@ -1,0 +1,310 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { analizarFormula, aNumero, calcularCampos, conCalculados } from './calcular'
+import { PLANTILLAS_FASE_1 } from './plantillasFase1'
+import type { Plantilla, ValoresCaptura } from './tipos'
+import { campoVisible, validarCaptura, validarPlantilla } from './validar'
+
+function plantilla(codigo: string): Plantilla {
+  const p = PLANTILLAS_FASE_1.find((x) => x.codigo === codigo)
+  if (!p) throw new Error(`No existe ${codigo}`)
+  return p
+}
+
+/** Bitácora de reproductoras completa y válida (números inventados). */
+const R01_OK: ValoresCaptura = {
+  parvada: 'p-rep-domi',
+  hembras_presentes: 400,
+  machos_presentes: 40,
+  mortalidad_hembras: 1,
+  mortalidad_machos: 0,
+  alimento_tipo: 'reproductora',
+  alimento_cantidad: 2,
+  alimento_unidad: 'costal_25',
+  agua_litros: 90,
+  huevo_primera_incubable: 250,
+  huevo_primera_no_incubable: 30,
+  huevo_jumbo: 10,
+  huevo_canica: 8,
+  huevo_fragil: 4,
+  huevo_deforme: 3,
+  huevo_roto: 2,
+  huevo_picado: 1,
+}
+
+describe('plantillas de fase 1', () => {
+  it('son las 16 rutinas de fase 1 que aplican a Veranda o CDMX', () => {
+    expect(PLANTILLAS_FASE_1.map((p) => p.codigo)).toEqual([
+      'R-01', 'R-02', 'R-03', 'R-04', 'R-05', 'R-07', 'R-08', 'R-10',
+      'R-14', 'R-15', 'R-16', 'R-17', 'R-19', 'R-20', 'R-21', 'R-24',
+    ])
+  })
+
+  it.each(PLANTILLAS_FASE_1.map((p) => [p.codigo, p] as const))('%s pasa validarPlantilla', (_codigo, p) => {
+    expect(validarPlantilla(p).errores).toEqual([])
+  })
+
+  it('caja chica (R-17) va a finanzas, también marcada en sus campos', () => {
+    const p = plantilla('R-17')
+    expect(p.destino).toBe('finanzas.movimientos_caja')
+    expect(p.campos.find((c) => c.id === 'monto')?.destino).toBe('finanzas.movimientos_caja')
+  })
+
+  it('ninguna plantilla trae montos fijos (solo el campo de caja chica habla de dinero)', () => {
+    const conDinero = PLANTILLAS_FASE_1.flatMap((p) => p.campos.filter((c) => c.unidad === 'MXN').map((c) => `${p.codigo}.${c.id}`))
+    expect(conDinero).toEqual(['R-17.monto'])
+    expect(plantilla('R-17').campos.find((c) => c.id === 'monto')?.max).toBeUndefined()
+  })
+})
+
+describe('validarPlantilla rechaza estructuras malas', () => {
+  const base = plantilla('R-01')
+
+  it('id repetido, tipo desconocido y opciones vacías', () => {
+    const mala = {
+      ...base,
+      campos: [
+        ...base.campos,
+        { id: 'hembras_presentes', etiqueta: 'Otra vez', tipo: 'entero' },
+        { id: 'raro', etiqueta: 'Raro', tipo: 'color' },
+        { id: 'sin_opciones', etiqueta: 'Sin opciones', tipo: 'opcion', opciones: [] },
+      ],
+    }
+    const { valida, errores } = validarPlantilla(mala)
+    expect(valida).toBe(false)
+    expect(errores.join('\n')).toMatch(/id repetido/)
+    expect(errores.join('\n')).toMatch(/tipo desconocido «color»/)
+    expect(errores.join('\n')).toMatch(/necesita opciones/)
+  })
+
+  it('fórmula con función desconocida, campo inexistente o ciclo', () => {
+    const mala = {
+      ...base,
+      campos: [
+        ...base.campos,
+        { id: 'c1', etiqueta: 'C1', tipo: 'calculado', formula: 'raiz(hembras_presentes)' },
+        { id: 'c2', etiqueta: 'C2', tipo: 'calculado', formula: 'suma(no_existe)' },
+        { id: 'c3', etiqueta: 'C3', tipo: 'calculado', formula: 'suma(c4)' },
+        { id: 'c4', etiqueta: 'C4', tipo: 'calculado', formula: 'suma(c3)' },
+        { id: 'c5', etiqueta: 'C5', tipo: 'calculado', formula: 'alert(1); suma(a)' },
+      ],
+    }
+    const texto = validarPlantilla(mala).errores.join('\n')
+    expect(texto).toMatch(/función desconocida «raiz»/)
+    expect(texto).toMatch(/usa «no_existe»/)
+    expect(texto).toMatch(/ciclo/)
+    expect(texto).toMatch(/fórmula no válida/)
+  })
+
+  it('validaciones que apuntan a campos que no existen, centros y roles desconocidos', () => {
+    const mala = {
+      ...base,
+      centros: ['VER', 'XYZ'],
+      rolesCaptura: ['campo', 'jefe'],
+      validaciones: [{ tipo: 'no_mayor_que', campo: 'mortalidad_hembras', otro: 'no_existe' }],
+    }
+    const texto = validarPlantilla(mala).errores.join('\n')
+    expect(texto).toMatch(/centro desconocido «XYZ»/)
+    expect(texto).toMatch(/rol desconocido «jefe»/)
+    expect(texto).toMatch(/apunta a «no_existe»/)
+  })
+
+  it('foto obligatoria sin campo de foto obligatorio, y semanal sin días ni nota', () => {
+    const mala = {
+      ...base,
+      foto: 'obligatoria',
+      frecuencia: { tipo: 'semanal', dias: [] },
+    }
+    const texto = validarPlantilla(mala).errores.join('\n')
+    expect(texto).toMatch(/foto es obligatoria/)
+    expect(texto).toMatch(/semanal sin días/)
+  })
+
+  it('no acepta algo que no es plantilla', () => {
+    expect(validarPlantilla(null).valida).toBe(false)
+    expect(validarPlantilla('R-01').valida).toBe(false)
+  })
+})
+
+describe('calcular', () => {
+  it('analiza fórmulas sin evaluar código', () => {
+    expect(analizarFormula('porcentaje(total_huevo, hembras_presentes)')).toEqual({
+      funcion: 'porcentaje',
+      argumentos: [
+        { tipo: 'campo', id: 'total_huevo' },
+        { tipo: 'campo', id: 'hembras_presentes' },
+      ],
+    })
+    expect(analizarFormula('suma(a, 2.5)')?.argumentos[1]).toEqual({ tipo: 'numero', valor: 2.5 })
+    expect(analizarFormula('suma(a); borrar()')).toBeNull()
+    expect(analizarFormula('suma(resta(a, b))')).toBeNull()
+  })
+
+  it('R-01: total de huevo y % de postura = total / hembras presentes × 100', () => {
+    const c = calcularCampos(plantilla('R-01'), R01_OK)
+    expect(c.total_huevo).toBe(308)
+    expect(c.porcentaje_postura).toBe(77) // 308 / 400 × 100
+    expect(c.alimento_kg).toBe(50) // 2 costales de 25 kg
+    expect(c.porcentaje_incubable).toBe(81.2) // 250 / 308 × 100 con un decimal
+  })
+
+  it('% de postura con un decimal y nulo si no hay hembras', () => {
+    expect(calcularCampos(plantilla('R-01'), { ...R01_OK, hembras_presentes: 380 }).porcentaje_postura).toBe(81.1)
+    expect(calcularCampos(plantilla('R-01'), { ...R01_OK, hembras_presentes: 0 }).porcentaje_postura).toBeNull()
+    expect(calcularCampos(plantilla('R-01'), { hembras_presentes: 400 }).porcentaje_postura).toBeNull()
+  })
+
+  it('aNumero lee la coma como separador de miles (es-MX) y el punto como decimal', () => {
+    expect(aNumero('1,250')).toBe(1250)
+    expect(aNumero('1,250.5')).toBe(1250.5)
+    expect(aNumero('12,500,000')).toBe(12500000)
+    expect(aNumero(' 3.25 ')).toBe(3.25)
+    expect(aNumero('-1,000')).toBe(-1000)
+    // Coma decimal solo si no hay punto y no son exactamente tres dígitos.
+    expect(aNumero('12,5')).toBe(12.5)
+    expect(aNumero('0,1234')).toBe(0.1234)
+    // Ambiguos o mal escritos: no se adivinan.
+    expect(aNumero('1234,567')).toBeNull()
+    expect(aNumero('1,25.5')).toBeNull()
+    expect(aNumero('1.250,5')).toBeNull()
+    expect(aNumero('doce')).toBeNull()
+    expect(aNumero('')).toBeNull()
+  })
+
+  it('«1,520» hembras es un entero válido y «1,250» kg no se lee como 1.25', () => {
+    expect(validarCaptura(plantilla('R-01'), { ...R01_OK, hembras_presentes: '1,520' }).errores).toEqual([])
+    expect(calcularCampos(plantilla('R-08'), { cantidad: '1,250', unidad: 'kg' }).cantidad_kg).toBe(1250)
+  })
+
+  it('acepta números escritos como texto, con coma decimal', () => {
+    expect(calcularCampos(plantilla('R-08'), { cantidad: '3,5', unidad: 'bulto_20' }).cantidad_kg).toBe(70)
+    expect(calcularCampos(plantilla('R-08'), { cantidad: 10, unidad: 'piezas' }).cantidad_kg).toBeNull()
+  })
+
+  it('R-04: % de nacimiento y R-16: merma', () => {
+    const r04 = calcularCampos(plantilla('R-04'), { huevos_ingresados: 1000, nacidos_vivos: 850, nacidos_muertos: 20, no_nacidos: 100 })
+    expect(r04.porcentaje_nacimiento).toBe(85)
+    expect(r04.resultado_total).toBe(970)
+    const r16 = conCalculados(plantilla('R-16'), {
+      huevo_primera: 900, huevo_jumbo: 40, huevo_segunda: 30, merma_rota: 15, merma_picada: 10, merma_fragil: 5,
+    })
+    expect(r16.merma).toBe(30)
+    expect(r16.total_piezas).toBe(1000)
+    expect(r16.porcentaje_merma).toBe(3)
+  })
+
+  it('R-14: kilómetros recorridos', () => {
+    expect(calcularCampos(plantilla('R-14'), { km_inicial: 120500, km_final: 120740 }).km_recorridos).toBe(240)
+  })
+})
+
+describe('validarCaptura', () => {
+  it('una bitácora completa y coherente no tiene errores ni avisos', () => {
+    const r = validarCaptura(plantilla('R-01'), R01_OK)
+    expect(r.errores).toEqual([])
+    expect(r.avisos).toEqual([])
+    expect(r.calculados.porcentaje_postura).toBe(77)
+  })
+
+  it('mortalidad mayor que las presentes es error con mensaje claro', () => {
+    const r = validarCaptura(plantilla('R-01'), { ...R01_OK, mortalidad_hembras: 401 })
+    expect(r.errores).toContainEqual({ campo: 'mortalidad_hembras', mensaje: 'Las hembras muertas no pueden ser más que las presentes.' })
+  })
+
+  it('aviso si repite exactamente los números de ayer', () => {
+    const r = validarCaptura(plantilla('R-01'), R01_OK, { ayer: { ...R01_OK } })
+    expect(r.errores).toEqual([])
+    expect(r.avisos).toContainEqual({ campo: 'hembras_presentes', mensaje: 'Estos números son iguales a los de ayer. ¿Los revisaste?' })
+  })
+
+  it('no avisa si algún número cambió o si no hay captura de ayer', () => {
+    expect(validarCaptura(plantilla('R-01'), R01_OK, { ayer: { ...R01_OK, mortalidad_hembras: 2 } }).avisos).toEqual([])
+    expect(validarCaptura(plantilla('R-01'), R01_OK, {}).avisos).toEqual([])
+  })
+
+  it('pide los obligatorios con mensajes de «tú»', () => {
+    const r = validarCaptura(plantilla('R-01'), {})
+    expect(r.errores).toContainEqual({ campo: 'hembras_presentes', mensaje: 'Escribe «Hembras presentes».' })
+    expect(r.errores).toContainEqual({ campo: 'alimento_tipo', mensaje: 'Elige «Tipo de alimento».' })
+    expect(r.errores.find((e) => e.campo === 'observaciones')).toBeUndefined()
+    expect(r.errores.find((e) => e.campo === 'total_huevo')).toBeUndefined()
+  })
+
+  it('revisa tipos y límites duros', () => {
+    const r = validarCaptura(plantilla('R-01'), { ...R01_OK, hembras_presentes: 10.5, machos_presentes: -1, alimento_unidad: 'toneladas' })
+    expect(r.errores).toContainEqual({ campo: 'hembras_presentes', mensaje: '«Hembras presentes» debe ser un número entero, sin decimales.' })
+    expect(r.errores).toContainEqual({ campo: 'machos_presentes', mensaje: '«Machos presentes» no puede ser menor que 0 aves.' })
+    expect(r.errores).toContainEqual({ campo: 'alimento_unidad', mensaje: 'Elige una opción de la lista en «Unidad del alimento».' })
+  })
+
+  it('avisa (sin bloquear) si la postura pasa de 100 %', () => {
+    const r = validarCaptura(plantilla('R-01'), { ...R01_OK, hembras_presentes: 200, mortalidad_hembras: 0 })
+    expect(r.errores).toEqual([])
+    expect(r.avisos.map((a) => a.campo)).toContain('porcentaje_postura')
+  })
+
+  it('usa datos de la app (contexto): aves que se mueven contra las presentes', () => {
+    const r07 = plantilla('R-07')
+    const valores = { parvada: 'p1', tipo: 'descarte', de_corral: 'a1', aves: 600 }
+    expect(validarCaptura(r07, valores, { referencias: { aves_presentes: 500 } }).errores).toContainEqual({
+      campo: 'aves',
+      mensaje: 'Las aves que mueves no pueden ser más que las presentes en la parvada.',
+    })
+    // Sin el dato de la app no se puede revisar: no hay error.
+    expect(validarCaptura(r07, valores).errores).toEqual([])
+  })
+
+  it('kilometraje: el final no baja del inicial ni el inicial del último registrado', () => {
+    const r14 = plantilla('R-14')
+    const base = { vehiculo: 'Unidad 1', chofer: 'Chofer de prueba', km_inicial: 1000, combustible: '2', destino: 'CEDIS', foto_odometro: 'f1' }
+    expect(validarCaptura(r14, { ...base, km_final: 900 }).errores.map((e) => e.mensaje)).toContain(
+      'El kilometraje final no puede ser menor que el inicial.',
+    )
+    expect(validarCaptura(r14, base, { referencias: { km_anterior: 1200 } }).errores.map((e) => e.mensaje)).toContain(
+      'El kilometraje no puede ser menor que el último registrado de este vehículo.',
+    )
+    expect(validarCaptura(r14, base, { referencias: { km_anterior: 950 } }).errores).toEqual([])
+  })
+
+  it('campos condicionales: la foto y el cliente solo se exigen en salida a cliente', () => {
+    const r07 = plantilla('R-07')
+    const traslado = { parvada: 'p1', tipo: 'traslado', de_corral: 'a1', a_corral: 'a2', aves: 10 }
+    expect(validarCaptura(r07, traslado).errores).toEqual([])
+    const salida = { parvada: 'p1', tipo: 'salida_cliente', de_corral: 'a1', aves: 10 }
+    const campos = validarCaptura(r07, salida).errores.map((e) => e.campo)
+    expect(campos).toEqual(['cliente_granja', 'foto_salida'])
+    const aCorral = r07.campos.find((c) => c.id === 'a_corral')
+    expect(aCorral && campoVisible(r07, aCorral, salida)).toBe(false)
+  })
+
+  it('suma de ingredientes igual al total (validación suma_igual)', () => {
+    const lote: Plantilla = {
+      ...plantilla('R-24'),
+      codigo: 'R-09',
+      nombre: 'Lote de alimento elaborado (prueba)',
+      campos: [
+        { id: 'maiz', etiqueta: 'Maíz', tipo: 'decimal', unidad: 'kg', min: 0 },
+        { id: 'soya', etiqueta: 'Pasta de soya', tipo: 'decimal', unidad: 'kg', min: 0 },
+        { id: 'calcio', etiqueta: 'Calcio', tipo: 'decimal', unidad: 'kg', min: 0 },
+        { id: 'total', etiqueta: 'Total producido', tipo: 'decimal', unidad: 'kg', min: 0, obligatorio: true },
+      ],
+      validaciones: [{ tipo: 'suma_igual', campos: ['maiz', 'soya', 'calcio'], total: 'total' }],
+    }
+    expect(validarPlantilla(lote).errores).toEqual([])
+    expect(validarCaptura(lote, { maiz: 600, soya: 300, calcio: 100, total: 1000 }).errores).toEqual([])
+    const r = validarCaptura(lote, { maiz: 600, soya: 300, calcio: 90, total: 1000 })
+    expect(r.errores).toHaveLength(1)
+    expect(r.errores[0].campo).toBe('total')
+    expect(r.errores[0].mensaje).toMatch(/La suma \(990\) no es igual a «Total producido» \(1,000\)/)
+  })
+
+  it('lista de opciones y booleano', () => {
+    const r19 = plantilla('R-19')
+    expect(validarCaptura(r19, { momento: 'cierre', hora: '16:15', revision: ['agua', 'luz'] }).errores).toEqual([])
+    expect(validarCaptura(r19, { momento: 'cierre', hora: '25:00', revision: ['agua', 'wifi'] }).errores.map((e) => e.campo)).toEqual([
+      'hora',
+      'revision',
+    ])
+    expect(validarCaptura(plantilla('R-21'), {}).errores).toEqual([{ campo: 'firma', mensaje: 'Marca «Reviso y firmo el reporte».' }])
+  })
+})
