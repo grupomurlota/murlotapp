@@ -1,0 +1,25 @@
+name: Revisión
+on:
+  push:
+  pull_request:
+jobs:
+  revision:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Revisión de tipos
+        run: npm run typecheck
+      - name: Pruebas (incluye permisos por fila con PGlite)
+        run: npm test
+      - name: Build
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://ejemplo.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: llave-publicable-de-ejemplo

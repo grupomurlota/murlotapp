@@ -1,0 +1,97 @@
+# MurlotApp · Convenciones técnicas del piloto
+
+Contrato técnico que siguen todos los bloques del piloto (D-021). Complementa a CLAUDE.md y docs/07. Si algo aquí contradice a docs/07, manda docs/07; avisa en docs/AVANCE.md.
+
+## 1. Comandos (todos deben quedar en verde antes de cada commit)
+
+| Comando | Qué hace |
+|---|---|
+| `npm run lint` | oxlint con `--deny-warnings` sobre `src`, `tests`, `supabase/tests`, `scripts` |
+| `npm run typecheck` | `tsc -b` (TypeScript 7, modo estricto) |
+| `npm test` | Vitest (jsdom + fake-indexeddb). Incluye las pruebas de permisos por fila con PGlite |
+| `npm run build` | `tsc -b && vite build` → `dist/` (Cloudflare Pages) |
+
+No se usa `any` salvo con comentario que lo justifique. Las Edge Functions (Deno) viven en `supabase/functions/` y quedan fuera de `tsc` y del lint del proyecto web.
+
+## 2. Estructura
+
+```
+src/
+  main.tsx, App.tsx, router.tsx
+  components/            Componentes Trentera reutilizables (Boton, Tarjeta, Trentera, BarraConexion, EstadoVacio, CampoNumero, ...)
+  features/acceso/       Entrar, cambiar contraseña, guardas de sesión
+  features/centros/      Espacio Centros (celular, barra inferior: Hoy · Capturar · Parvadas · Inventario · Más)
+  features/mando/        Espacio Mando (menú lateral noche)
+  features/admin/        Administración (usuarios, umbrales, catálogos)
+  lib/supabase/          Cliente, tipos de la base, sesión y roles
+  lib/offline/           Dexie, cola de envío, sincronización, fotos
+  lib/routines/          Tipos de plantilla, validaciones, generación de tareas del día
+  lib/dominio/           Lógica pura (edad de parvada, días de alimento, % postura, % nacimiento, ...)
+supabase/
+  migrations/            SQL numerado: 0001_base.sql, 0002_..., nunca se edita una ya aplicada
+  seed/                  Datos INVENTADOS (seed.sql) — sin personas reales
+  functions/             Edge Functions (Deno)
+  tests/                 Pruebas de permisos (Vitest + PGlite)
+  APLICAR.md             Cómo aplicar las migraciones en el SQL Editor
+routines/                catalogo.csv (fuente) y campos/R-XX.json (definición de campos)
+scripts/                 importar-catalogo.ts y otros (Node 22, TypeScript con type stripping)
+tests/                   Pruebas de interfaz y de la cola sin señal
+```
+
+## 3. Base de datos (Supabase / PostgreSQL 15+)
+
+- Nombres en español y `snake_case`, como en docs/04.
+- Columnas comunes en cada tabla de operación: `id uuid primary key default gen_random_uuid()` (el celular puede mandar su propio UUID), `creado_en timestamptz default now()`, `creado_por uuid default auth.uid()`, `actualizado_en`, `actualizado_por`, y `archivado_en` donde aplique (no se borra).
+- **RLS activado en todas las tablas**, sin excepción, incluidas las de catálogo. Las políticas llaman a funciones auxiliares `security definer` con `set search_path = ''` (evitan recursión en `membresias`):
+  - `public.mi_persona_id()` → id de `personas` del usuario (`personas.id = auth.uid()`; la persona usa el mismo UUID que `auth.users`).
+  - `public.tengo_rol(roles public.rol_app[])` → tiene alguno de esos roles en cualquier membresía vigente.
+  - `public.es_admin_app()`.
+  - `public.puedo_ver_centro(centro uuid)` → tiene membresía vigente en ese centro, o un rol de red.
+  - `public.tengo_rol_en_centro(centro uuid, roles public.rol_app[])` → rol en ese centro, o rol de red de esa lista.
+- **Roles** (`public.rol_app`): `direccion, mvz, responsable_centro, campo, logistica, compras, comercial, administracion, formacion, cliente_admin, cliente_usuario, agente, admin_app`.
+- **Roles de red** (membresía con `centro_id` nulo = ven todos los centros): `direccion, mvz, compras, comercial, administracion, admin_app`. SUPUESTO: en el piloto estos roles son de toda la red.
+- Una membresía vigente: `(hasta is null or hasta >= current_date)` y `desde <= current_date`.
+- Permisos de escritura según la matriz de docs/02 sección 9. La pantalla nunca es la única barrera.
+- **Esquema `finanzas`** separado: solo `direccion` y `administracion` leen todo; quien captura ve sus propios movimientos (`creado_por = auth.uid()`). Hay que exponerlo en la API de Supabase (Settings → API → Exposed schemas) — se explica en `supabase/APLICAR.md`.
+- **Auditoría** (`public.auditoria`): un disparador genérico `public.auditar()` en cada tabla de operación y de finanzas guarda tabla, registro, acción, persona, antes y después (jsonb). Solo `direccion` y `admin_app` la leen; nadie la edita.
+- **Idempotencia:** el celular crea el UUID; el servidor inserta con `on conflict (id) do nothing` (o una RPC que lo haga) y responde igual si ya existía. Reenviar nunca duplica.
+- **Cambio de contraseña obligatorio:** el cliente no puede modificar `app_metadata`. La RPC `public.marcar_contrasena_cambiada()` (`security definer`) quita `must_change_password` de `auth.users.raw_app_meta_data` solo para `auth.uid()`. Después el cliente refresca la sesión.
+- Ninguna tabla guarda facturación, crédito ni utilidad. Montos solo en `finanzas`.
+
+### Pruebas de permisos (PGlite)
+
+`supabase/tests/harness.ts` arranca PGlite en memoria, crea un **sustituto mínimo** de lo que Supabase ya trae (roles `anon`, `authenticated`, `service_role`; esquema `auth` con `auth.users` (id, email, raw_app_meta_data, raw_user_meta_data), `auth.uid()` y `auth.jwt()` leyendo `request.jwt.claim.sub` / `request.jwt.claims`; esquema `storage` con `storage.buckets` y `storage.objects` si las migraciones los usan), aplica **todas** las migraciones en orden y el seed, y ofrece `comoUsuario(uid, fn)` que dentro de una transacción hace `set local role authenticated` y fija los claims. El sustituto es solo de pruebas: las migraciones nunca crean el esquema `auth`.
+
+## 4. Acceso
+
+- `normalizarUsuario(texto)`: recorta, pasa a minúsculas y, si no lleva `@`, añade `@equipo.grupomurlota.com`.
+- `supabase.auth.signInWithPassword`. Sin registro público (en la app no existe pantalla de registro).
+- Si `session.user.app_metadata.must_change_password === true`, la única ruta permitida es `/cambiar-contrasena` (mínimo 10 caracteres, confirmación). Tras `updateUser({ password })` se llama a la RPC y a `refreshSession()`.
+- Si faltan `VITE_SUPABASE_URL` o `VITE_SUPABASE_PUBLISHABLE_KEY`, la app muestra una pantalla clara "Falta configurar la conexión" en lugar de romperse.
+- Tras entrar: roles de red → Mando (`/mando`); el resto → Centros (`/centros/hoy`). Quien tiene ambos puede cambiar de espacio.
+
+## 5. Sin señal (espacio Centros)
+
+- Dexie, base `murlotapp`. Tablas mínimas: `cola` (envíos pendientes: `id` UUID, `tipo`, `payload`, `intentos`, `estado` = pendiente|enviando|error|enviado, `ultimoError`, `siguienteIntento`, `creadoEn`), `fotos` (blob comprimido + metadatos), y cachés de lectura (`plantillas`, `centros`, `areas`, `parvadas`, `tareas`, ...).
+- Toda captura se guarda primero en Dexie y después se intenta enviar. Reintentos con espera exponencial (máximo ~5 min), al volver el evento `online`, al abrir la app y con el botón "Reintentar".
+- La capa de transporte es inyectable (`Transporte`) para que las pruebas simulen pérdida de señal, errores 5xx y respuestas duplicadas.
+- Conflictos (RF-CEN-05): gana el último cambio por campo (marca de tiempo por campo en el celular) y queda constancia en `conflictos_sincronizacion`.
+- Fotos: se comprimen en el celular con canvas (JPEG, lado mayor 1600 px, ~200 KB), guardan fecha, hora y autor, y suben a Storage (bucket privado `evidencias`, ruta `centro/AAAA-MM/uuid.jpg`) de forma idempotente.
+
+## 6. Rutinas
+
+- Plantilla = fila de `plantillas_rutina` con `codigo` (R-01…), `version` (entero), `vigente`, `campos` (JSON), `validaciones`, `foto` (no|opcional|obligatoria), `sop`, `frecuencia`, `modulo`, `centros` aplicables.
+- Formato JSON de campos (tipado en `src/lib/routines/tipos.ts`): `{ id, etiqueta, tipo: 'entero'|'decimal'|'texto'|'opcion'|'opciones'|'fecha'|'hora'|'booleano'|'foto'|'parvada'|'area'|'calculado', unidad?, min?, max?, obligatorio?, opciones?, formula?, paso? (bloque de captura), ayuda? }`.
+- Las definiciones de campos viven en `routines/campos/R-XX.json`; `scripts/importar-catalogo.ts` combina el CSV con esos JSON y genera la migración/seed de plantillas.
+- Las tareas del día se calculan con una función pura y determinista (`generarTareasDelDia(centro, fecha, plantillas, planSemanal, areas/parvadas)`) que funciona igual en el celular sin señal. El id de la tarea es un UUID v5 de `(centro, plantilla, fecha, área|parvada)`: así el celular y el servidor coinciden sin hablar.
+- Cada captura guarda la `version` de la plantilla con la que se hizo.
+
+## 7. Diseño
+
+- Tokens Trentera en `src/index.css` (`@theme`): `bg-costal`, `bg-pulpa`, `text-tinta`, `text-tinta-2`, `bg-murlota`, `bg-boton`, `bg-noche`, `bg-yema` + `text-yema-texto`, `bg-granate`, `text-verde-texto`, `bg-verde-huevo`; fuentes `font-sans` (Libre Franklin), `font-titulo` (Bricolage Grotesque), `font-marcador` (Permanent Marker, solo estados vacíos y celebraciones).
+- Texto mínimo 16 px (18 px en captura). Zonas táctiles 48 px (56 px en captura). El color nunca va solo: ícono + palabra.
+- Español de México. Centros de "tú". Sin promesas de producción, rentabilidad o sobrevivencia. Nunca "orgánico".
+
+## 8. Datos de prueba
+
+Todo inventado: personas ficticias con correos `@ejemplo.test`, nunca `@grupomurlota.com`; números de aves y huevo verosímiles pero inventados; ningún monto real. Las contraseñas de prueba solo existen en el harness de PGlite, nunca en `seed.sql` que se aplica en Supabase.
