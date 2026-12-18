@@ -13,7 +13,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 3. `supabase/migrations/0003_cuentas.sql`: función para el cambio obligatorio de contraseña.
 4. `supabase/migrations/0004_centros_rutinas.sql` (bloque 1): módulos de cada centro, áreas, líneas genéticas, plan semanal, parvadas, plantillas de rutina (vacías) y tareas del día, con RLS y auditoría. Usa la extensión `uuid-ossp` (Supabase ya la trae en el esquema `extensions`; la migración solo se asegura de que esté) para comprobar el id de cada tarea.
 5. `supabase/migrations/0005_plantillas_fase1.sql` (bloque 1): las rutinas de fase 1 de Veranda y CDMX. La generó `scripts/importar-catalogo.ts` a partir de `routines/catalogo.csv` y `routines/campos/`; no la edites a mano. Necesita 0004. Para cambiar una rutina después, sube su `"version"` en `routines/campos/R-XX.json` y corre `npm run rutinas:importar -- --salida supabase/migrations/00NN_plantillas_vN.sql`: genera una migración nueva solo con las versiones nuevas (nunca reescribe una que ya existe).
-6. Las migraciones que agreguen los bloques siguientes (`0006_...`), siempre en orden numérico.
+6. `supabase/migrations/0006_capturas.sql` (bloque 2): capturas de rutina, conflictos de sincronización, la función `public.enviar_captura(jsonb)` que usa el celular para enviar sin duplicar, y el bucket privado `evidencias` con sus políticas de Storage. Necesita 0004 y 0005. Ver la sección 5 para comprobar el bucket.
+7. Las migraciones que agreguen los bloques siguientes (`0007_...`), siempre en orden numérico.
 
 Reglas:
 
@@ -45,6 +46,20 @@ Las áreas (casetas, corrales, incubadoras) y las parvadas reales **no** van en 
 **Bórralos antes de empezar el piloto real** (todos sus identificadores empiezan con `de000000-`):
 
 ```sql
+-- Desde 0006: primero los conflictos y las capturas de esas áreas, parvadas o sus tareas.
+delete from public.conflictos_sincronizacion
+ where captura_id in (
+   select k.id from public.capturas k
+     left join public.tareas_rutina t on t.id = k.tarea_id
+    where k.area_id::text like 'de000000-%' or k.parvada_id::text like 'de000000-%'
+       or t.area_id::text like 'de000000-%' or t.parvada_id::text like 'de000000-%'
+ );
+delete from public.capturas k
+ using public.tareas_rutina t
+ where t.id = k.tarea_id
+   and (t.area_id::text like 'de000000-%' or t.parvada_id::text like 'de000000-%');
+delete from public.capturas
+ where area_id::text like 'de000000-%' or parvada_id::text like 'de000000-%';
 delete from public.tareas_rutina
  where area_id::text like 'de000000-%' or parvada_id::text like 'de000000-%';
 delete from public.parvadas where id::text like 'de000000-%';
@@ -76,13 +91,40 @@ En el mismo proveedor **Email** (o en **Authentication → Policies / Passwords*
 
 - **Minimum password length**: `10`. La app ya pide 10 caracteres, pero así Supabase también lo exige aunque alguien intente cambiar su contraseña sin pasar por la pantalla (por omisión el mínimo es 6).
 
-## 5. Bucket privado para fotos (si aplica)
+## 5. Bucket privado para fotos (`evidencias`)
 
-Las fotos de evidencias y comprobantes se usan desde el bloque 2. Puedes crearlo ya:
+La migración `0006_capturas.sql` crea el bucket `evidencias` (privado, hasta 5 MB por foto, solo JPEG, PNG o WebP) y sus políticas. No hace falta crearlo a mano; si ya lo habías creado desde **Storage → New bucket**, la migración lo respeta (no lo duplica), pero revisa que **Public bucket** esté desactivado.
 
-1. **Storage → New bucket**.
-2. Nombre: `evidencias`. **Public bucket: desactivado**.
-3. Las políticas de acceso del bucket llegan con la migración del bloque 2; mientras no existan, nadie puede subir ni leer.
+Cómo funciona:
+
+- Cada foto se guarda en `ID_DEL_CENTRO/AAAA-MM/uuid.jpg`: la primera carpeta es el id del centro (`public.centros.id`).
+- **Suben** quienes capturan alguna rutina en ese centro. **Leen** quienes pueden ver la captura que trae esa foto (la misma regla que `public.capturas`) y quien la subió. Así, por ejemplo, Comercial o Logística no ven las fotos de las bitácoras. **Nadie** reemplaza ni borra fotos: subir dos veces el mismo nombre responde «ya existe» y la app lo toma como subida hecha.
+- Las capturas solo se escriben con `public.enviar_captura(jsonb)`: la app no tiene permiso de insertar ni cambiar filas de `public.capturas` directo.
+- Los comprobantes de caja chica van en `ID_DEL_CENTRO/finanzas/...` y solo los leen Dirección y Administración.
+
+Para comprobarlo, en el **SQL Editor**:
+
+```sql
+-- Debe regresar una fila con public = false.
+select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'evidencias';
+
+-- Debe regresar evidencias_subir (INSERT) y evidencias_ver (SELECT), y ninguna de UPDATE o DELETE.
+select policyname, cmd from pg_policies
+ where schemaname = 'storage' and tablename = 'objects' and policyname like 'evidencias_%'
+ order by policyname;
+```
+
+Y para probar las capturas como una persona (cambia `ID_DE_LA_PERSONA`; todo se deshace con `rollback`):
+
+```sql
+begin;
+select set_config('request.jwt.claims', '{"sub":"ID_DE_LA_PERSONA","role":"authenticated"}', true);
+set local role authenticated;
+select count(*) from public.capturas;                    -- solo las de sus centros y rutinas
+select count(*) from public.conflictos_sincronizacion;   -- responsable, MVZ y Dirección; campo ve 0
+select count(*) from storage.objects where bucket_id = 'evidencias';
+rollback;
+```
 
 ## 6. Crear el primer usuario `admin_app`
 
@@ -239,4 +281,4 @@ Si dijera `false`, avisa antes de abrir el piloto: el primer acceso no podría c
 
 ## 8. Pruebas locales (para desarrollo)
 
-Las mismas migraciones (incluida `0005_plantillas_fase1.sql` cuando exista), el seed y el demo se prueban sin Supabase con `npm test` (PGlite en memoria, `supabase/tests/`; `crearBaseDePrueba({ demo: true })` carga además `demo.sql`). Si una migración nueva rompe un permiso, esas pruebas fallan antes de llegar al proyecto real.
+Las mismas migraciones (incluidas `0005_plantillas_fase1.sql` y `0006_capturas.sql`, con las políticas de Storage sobre un sustituto mínimo de `storage.objects`), el seed y el demo se prueban sin Supabase con `npm test` (PGlite en memoria, `supabase/tests/`; `crearBaseDePrueba({ demo: true })` carga además `demo.sql`). Si una migración nueva rompe un permiso, esas pruebas fallan antes de llegar al proyecto real.

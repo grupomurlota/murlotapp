@@ -5,7 +5,7 @@ Este archivo lo mantiene Claude Code al terminar cada bloque: qué quedó, cómo
 ## Estado
 
 - Rama de trabajo: `piloto/bloques-0-4` (un commit por bloque).
-- Bloques 0 y 1 y modo demostración terminados. Siguiente paso: bloque 2 (captura sin señal).
+- Bloques 0, 1 y 2 y modo demostración terminados. Siguiente paso: bloque 3 (operación diaria).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -141,3 +141,46 @@ Abrir http://localhost:5173, elegir una persona y recorrer la app. En Cloudflare
 ### Pendiente
 
 - Probar el uso sin señal de la demostración (modo avión después de abrirla una vez) en un celular real.
+
+---
+
+## Bloque 2 · Captura sin señal
+
+### Qué quedó
+
+- **Formulario de captura por pasos** para todas las rutinas (Aves, Mortalidad, Alimento, Agua, Huevo, Observaciones, Revisa y envía…): botones +/− de 56 px, teclado numérico, el valor de ayer como pista, campos calculados al vuelo (total de huevo, % de postura, % incubable, costales convertidos a kg), errores que bloquean el paso ("Las hembras muertas no pueden ser más que las presentes") y avisos que dejan seguir (rango raro, "igual que ayer"). Borrador automático: si cierras la app, sigues donde te quedaste.
+- **Fotos** desde la cámara del celular, comprimidas en el celular (~200 KB), con fecha, hora y autor; la foto obligatoria bloquea el envío.
+- **Sin señal:** todo se guarda primero en el celular (IndexedDB) y se envía solo al volver la señal, con reintentos cada vez más espaciados. Un solo envío a la vez; si la app se cierra a medio envío, se reenvía sin duplicar (el servidor es idempotente). En un celular compartido, cada captura se envía solo con la sesión de quien la hizo.
+- **Pendientes por enviar** (desde la barra de conexión o Más): lista con estado, último intento, "Reintentar" y "Descartar". La barra dice "Sin señal · 1 por enviar" o "En línea · todo enviado".
+- **Choques entre celulares** (RF-CEN-05): gana el último cambio por campo y queda constancia; el responsable y el MVZ los revisan en Más → "Revisar choques de datos".
+- **Base de datos** (`0006_capturas.sql`): capturas y conflictos con RLS; solo se escribe con la función `enviar_captura`, que revisa permisos, versión de plantilla, fecha, carpeta de las fotos y que caja chica no traiga montos; recalcula los campos calculados en el servidor. Bucket privado `evidencias`: cada quien sube en su centro y ve solo las fotos de capturas que puede ver.
+- **Demostración:** las tareas del historial inventado ya tienen su captura (con algunos días de mortalidad alta o postura baja para las alertas del bloque 4) y dos choques de ejemplo.
+- **Pruebas:** 424 en verde, incluidas las que simulan pérdida de señal, respuesta perdida, recarga a mitad de envío y doble envío.
+
+### Cómo probarlo
+
+En modo demostración (`npm run dev`), entrar como Efraín (campo de Veranda), capturar una bitácora de Hoy de punta a punta. Para probar sin señal: DevTools → Network → Offline, capturar otra y ver "Guardada en tu celular"; al volver a Online se envía sola. Revisado así en el navegador el 18 de diciembre.
+
+### Supuestos
+
+- La captura de una rutina de hoy usa el mismo identificador que su tarea: si dos celulares la capturan sin señal, se juntan campo por campo en vez de duplicarse.
+- Lo que está guardado en el celular y falta por enviar cuenta como hecho en la trentera ("Por enviar" con reloj).
+- Una tarea revisada no vuelve a "enviada", pero una corrección tardía sí se fusiona en la captura.
+- Las marcas de hora del celular se recortan a 10 minutos en el futuro (celulares con la hora mal).
+- El aviso "igual que ayer" solo sale en el resumen final.
+- El celular guarda 7 días de capturas enviadas (RNF-01).
+- Caja chica (R-17) se captura aparte en el bloque 3, porque sus montos van a `finanzas`.
+
+### Preguntas para Murlota
+
+1. Una bitácora guardada en el celular que aún no llega, ¿cuenta como hecha en el cumplimiento o debe esperar a llegar al servidor?
+2. ¿Se puede corregir una bitácora después de enviarla? ¿Quién y hasta cuándo?
+3. En un choque de datos, ¿el responsable solo lo marca como revisado o debe poder elegir qué valor se queda?
+4. Si el servidor rechaza una captura, ¿la persona puede descartarla o la debe revisar el responsable?
+5. El aviso "igual que ayer", ¿basta como aviso o el responsable debe enterarse?
+6. ¿Qué valores de mortalidad diaria y caída de postura son alerta? (P-035)
+
+### Pendiente
+
+- Probar en un Android de gama de entrada: cámara real, tiempo de compresión de fotos de 12 MP y espacio con 200 fotos.
+- El MVZ ve las fotos de vehículos (R-14) porque ve todas las rutinas; separar si no debe.

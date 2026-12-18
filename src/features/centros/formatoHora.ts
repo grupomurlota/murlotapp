@@ -1,0 +1,26 @@
+import { fechaConAnio } from '../../lib/dominio/fechas'
+import { fechaHoyMexico, ZONA_HORARIA_MEXICO } from '../../lib/supabase/tipos'
+
+const formatoHora = new Intl.DateTimeFormat('es-MX', {
+  timeZone: ZONA_HORARIA_MEXICO,
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: false,
+})
+
+/**
+ * Marca ISO en palabras, con la hora de la Ciudad de México: «hoy a las 14:05», «ayer a las 9:30»
+ * o «16 de diciembre de 2026 a las 18:00». Vacío si la marca no es válida.
+ */
+export function cuandoFue(iso: string | null | undefined, ahora: Date = new Date()): string {
+  if (!iso) return ''
+  const fecha = new Date(iso)
+  if (Number.isNaN(fecha.getTime())) return ''
+  const dia = fechaHoyMexico(fecha)
+  const hoy = fechaHoyMexico(ahora)
+  const ayer = fechaHoyMexico(new Date(ahora.getTime() - 24 * 60 * 60 * 1000))
+  const hora = formatoHora.format(fecha)
+  if (dia === hoy) return `hoy a las ${hora}`
+  if (dia === ayer) return `ayer a las ${hora}`
+  return `${fechaConAnio(dia)} a las ${hora}`
+}

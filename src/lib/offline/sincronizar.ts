@@ -1,0 +1,580 @@
+import { supabase } from '../supabase/cliente'
+import { db as baseLocal, esDe, type BaseMurlotApp, type CapturaLocal, type FotoLocal } from './db'
+import { guardarAnterior } from './anterior'
+import { clasificarError, esperaReintento, ErrorFotoFaltante, ErrorTiempoAgotado } from './errores'
+import { crearTransporteSupabase, type PayloadCaptura, type Transporte } from './transporte'
+
+export { crearTransporteSupabase, BUCKET_EVIDENCIAS, type PayloadCaptura, type Transporte } from './transporte'
+export { capturaAnterior, type ConsultaAnterior } from './anterior'
+export { clasificarError, esperaReintento, ErrorTransporte, MENSAJES_ENVIO } from './errores'
+
+/**
+ * Motor de envío sin señal (RF-CEN-04, docs/TECNICO-PILOTO.md §5).
+ *
+ * - Toda captura vive primero en Dexie (`cola.ts`); este motor la envía cuando hay señal.
+ * - Por captura: primero sube sus fotos (idempotente: «ya existía» cuenta como subida), después la
+ *   RPC `enviar_captura` con las rutas. El servidor es idempotente: reenviar nunca duplica.
+ * - Sin red / tiempo agotado / 5xx / 429 → reintento con espera exponencial (tope ~5 min, con azar).
+ *   Permiso o validación → estado «error», sin reintento automático (Reintentar sí).
+ * - Un solo envío a la vez, también entre pestañas: navigator.locks si existe; si no, una marca en
+ *   Dexie con caducidad.
+ * - Al empezar cada vuelta (con el candado tomado), lo que quedó «enviando» es huérfano (la app se
+ *   cerró a la mitad) y vuelve a «pendiente».
+ * - Intentos: al iniciar (`iniciarSincronizacion`), al volver la señal, al volver a la app, cada
+ *   minuto, al encolar y con `reintentarAhora`.
+ * - Tras el éxito: «enviada», se guarda el resultado y se libera el blob de las fotos (queda la ruta).
+ *   Las capturas enviadas se conservan 7 días (para «ayer» e historial local) y luego se limpian.
+ * - Celular compartido: cada captura guarda su autor (`autorId`). En cada vuelta se pregunta al
+ *   transporte de quién es la sesión y solo se envían las de esa persona; las de otra esperan a que
+ *   vuelva a entrar. Sin sesión (después de salir) no se envía nada y nada pasa a «error».
+ */
+
+const NOMBRE_CANDADO = 'murlotapp-envio-capturas'
+const CADUCIDAD_CANDADO_MS = 2 * 60_000
+const INTERVALO_MS = 60_000
+const ESPERA_OTRA_PESTANA_MS = 5_000
+const TIEMPO_LIMITE_RPC_MS = 30_000
+const TIEMPO_LIMITE_FOTO_MS = 60_000
+/** RNF-01: al menos 7 días de capturas en el celular. */
+export const DIAS_CONSERVAR_ENVIADAS = 7
+const DIA_MS = 24 * 60 * 60_000
+const CADA_CUANTO_LIMPIAR_MS = 60 * 60_000
+
+export interface OpcionesMotor {
+  /** Por omisión, el transporte real sobre el cliente de la app. */
+  transporte?: Transporte
+  base?: BaseMurlotApp
+  /** Milisegundos desde 1970. */
+  ahora?: () => number
+  /** Número en [0, 1) para el azar de la espera. */
+  azar?: () => number
+  /** ¿Hay señal? Por omisión, `navigator.onLine`. */
+  enLinea?: () => boolean
+  /** Usa navigator.locks si existe (por omisión). Con false, la marca en Dexie. */
+  usarLocks?: boolean
+  tiempoLimiteRpcMs?: number
+  tiempoLimiteFotoMs?: number
+  /** Identificador de este celular (por omisión, `idDispositivo()`). */
+  dispositivo?: () => string | null
+}
+
+type ResultadoUno = 'enviada' | 'reintentar' | 'error' | 'omitida'
+
+function enLineaNavegador(): boolean {
+  return typeof navigator === 'undefined' ? true : navigator.onLine !== false
+}
+
+function hayLocks(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.locks?.request === 'function'
+}
+
+async function conTiempoLimite<T>(promesa: Promise<T>, ms: number): Promise<T> {
+  let temporizador: ReturnType<typeof setTimeout> | undefined
+  const limite = new Promise<never>((_, rechazar) => {
+    temporizador = setTimeout(() => rechazar(new ErrorTiempoAgotado()), ms)
+  })
+  try {
+    return await Promise.race([promesa, limite])
+  } finally {
+    clearTimeout(temporizador)
+  }
+}
+
+/**
+ * Ruta de la foto en el bucket `evidencias`: `${centroId}/${AAAA-MM}/${fotoId}.jpg`.
+ * SUPUESTO: el mes es el de la fecha de la captura (fecha de México), no el de la hora UTC de la foto.
+ */
+export function rutaFoto(centroId: string, fecha: string, fotoId: string): string {
+  return `${centroId}/${fecha.slice(0, 7)}/${fotoId}.jpg`
+}
+
+const CLAVE_DISPOSITIVO = 'murlotapp.dispositivo'
+let dispositivoEnMemoria: string | null = null
+
+/**
+ * Identificador de este celular para la RPC (campo `dispositivo` de `capturas`).
+ * SUPUESTO: es un UUID aleatorio guardado en el celular (localStorage) la primera vez; todavía no se
+ * liga a la tabla `dispositivos`. Si no hay localStorage, dura lo que dure la pestaña.
+ */
+export function idDispositivo(): string {
+  try {
+    const almacen = globalThis.localStorage
+    const guardado = almacen?.getItem(CLAVE_DISPOSITIVO)
+    if (guardado) return guardado
+    const nuevo = dispositivoEnMemoria ?? globalThis.crypto.randomUUID()
+    almacen?.setItem(CLAVE_DISPOSITIVO, nuevo)
+    dispositivoEnMemoria = nuevo
+    return nuevo
+  } catch {
+    dispositivoEnMemoria ??= globalThis.crypto.randomUUID()
+    return dispositivoEnMemoria
+  }
+}
+
+export function construirPayload(c: CapturaLocal, fotos: FotoLocal[], dispositivo: string | null = null): PayloadCaptura {
+  return {
+    id: c.id,
+    tarea_id: c.tareaId,
+    centro_id: c.centroId,
+    plantilla_id: c.plantillaId,
+    plantilla_version: c.plantillaVersion,
+    plantilla_codigo: c.plantillaCodigo,
+    fecha: c.fecha,
+    area_id: c.areaId,
+    parvada_id: c.parvadaId,
+    datos: c.datos,
+    campos_actualizados_en: c.camposActualizadosEn,
+    fotos: fotos.map((f) => f.ruta ?? ''),
+    fotos_meta: fotos.map((f) => ({
+      ruta: f.ruta ?? '',
+      campo_id: f.campoId ?? null,
+      tomada_en: f.tomadaEn,
+    })),
+    capturado_en: c.capturadoEn,
+    dispositivo,
+  }
+}
+
+export class MotorSincronizacion {
+  readonly #base: BaseMurlotApp
+  readonly #transporte: Transporte
+  readonly #ahora: () => number
+  readonly #azar: () => number
+  readonly #enLinea: () => boolean
+  readonly #usarLocks: boolean
+  readonly #limiteRpc: number
+  readonly #limiteFoto: number
+  readonly #dispositivo: () => string | null
+  readonly #idMotor = globalThis.crypto.randomUUID()
+
+  #enCurso: Promise<void> | null = null
+  #otraVuelta = false
+  #iniciado = false
+  #temporizador: ReturnType<typeof setTimeout> | null = null
+  #intervalo: ReturnType<typeof setInterval> | null = null
+  #pausaHasta = 0
+  #otraPestana = false
+  #ultimaLimpieza = 0
+  #quitarEscuchas: (() => void) | null = null
+  /** Persona de la sesión en la última vuelta (`undefined`: el transporte no lo dice; nulo: sin sesión). */
+  #usuario: string | null | undefined = undefined
+
+  constructor(opciones: OpcionesMotor = {}) {
+    this.#base = opciones.base ?? baseLocal
+    this.#transporte = opciones.transporte ?? crearTransporteSupabase(() => supabase)
+    this.#ahora = opciones.ahora ?? (() => Date.now())
+    this.#azar = opciones.azar ?? Math.random
+    this.#enLinea = opciones.enLinea ?? enLineaNavegador
+    this.#usarLocks = opciones.usarLocks ?? hayLocks()
+    this.#limiteRpc = opciones.tiempoLimiteRpcMs ?? TIEMPO_LIMITE_RPC_MS
+    this.#limiteFoto = opciones.tiempoLimiteFotoMs ?? TIEMPO_LIMITE_FOTO_MS
+    this.#dispositivo = opciones.dispositivo ?? idDispositivo
+  }
+
+  get iniciado(): boolean {
+    return this.#iniciado
+  }
+
+  /** Monta escuchas (online, visibilitychange), el intervalo y hace el primer intento. Idempotente. */
+  iniciar(): void {
+    if (this.#iniciado) return
+    this.#iniciado = true
+    if (typeof window !== 'undefined') {
+      const alVolverSenal = () => void this.alVolverSenal()
+      const alVolverALaApp = () => {
+        if (typeof document === 'undefined' || document.visibilityState === 'visible') void this.intentar()
+      }
+      window.addEventListener('online', alVolverSenal)
+      document.addEventListener('visibilitychange', alVolverALaApp)
+      this.#quitarEscuchas = () => {
+        window.removeEventListener('online', alVolverSenal)
+        document.removeEventListener('visibilitychange', alVolverALaApp)
+      }
+    }
+    this.#intervalo = setInterval(() => void this.intentar(), INTERVALO_MS)
+    void this.intentar()
+  }
+
+  /** Quita escuchas y temporizadores (no cancela un envío en curso). */
+  detener(): void {
+    this.#iniciado = false
+    this.#quitarEscuchas?.()
+    this.#quitarEscuchas = null
+    if (this.#intervalo) clearInterval(this.#intervalo)
+    this.#intervalo = null
+    if (this.#temporizador) clearTimeout(this.#temporizador)
+    this.#temporizador = null
+  }
+
+  /** true mientras esta pestaña está en una vuelta de envío. */
+  get ocupado(): boolean {
+    return this.#enCurso !== null
+  }
+
+  /** Espera a que termine la vuelta en curso (si hay). Para pruebas y para el botón Reintentar. */
+  async esperarInactivo(): Promise<void> {
+    while (this.#enCurso) await this.#enCurso
+  }
+
+  /**
+   * Hace una vuelta de envío (si ya hay una en curso, pide otra al terminar). Nunca lanza: los
+   * errores quedan en cada captura.
+   */
+  intentar(): Promise<void> {
+    if (this.#enCurso) {
+      this.#otraVuelta = true
+      return this.#enCurso
+    }
+    const vuelta = (async () => {
+      try {
+        do {
+          this.#otraVuelta = false
+          await this.#vueltaConCandado()
+        } while (this.#otraVuelta)
+      } catch {
+        // Dexie falló (cuota, base cerrada): se intenta en la siguiente ocasión.
+      } finally {
+        this.#enCurso = null
+        await this.#programar().catch(() => undefined)
+      }
+    })()
+    this.#enCurso = vuelta
+    return vuelta
+  }
+
+  /** La señal volvió: se olvida la espera y se intenta de inmediato. */
+  async alVolverSenal(): Promise<void> {
+    this.#pausaHasta = 0
+    await this.#base.capturas
+      .where('estado')
+      .equals('pendiente')
+      .modify((c) => {
+        delete c.siguienteIntento
+      })
+      .catch(() => undefined)
+    await this.intentar()
+  }
+
+  /** Botón «Reintentar»: las capturas con error y las que esperan (de quien tiene la sesión) vuelven a intentarse ya. */
+  async reintentarAhora(): Promise<void> {
+    this.#pausaHasta = 0
+    const usuario = await this.#usuarioActual()
+    if (usuario === null) return
+    await this.#base.capturas
+      .where('estado')
+      .anyOf('pendiente', 'error')
+      .filter((c) => esDe(c, usuario))
+      .modify((c) => {
+        c.estado = 'pendiente'
+        delete c.siguienteIntento
+      })
+    await this.intentar()
+    await this.esperarInactivo()
+  }
+
+  // --- Candado ---------------------------------------------------------------------------------
+
+  async #vueltaConCandado(): Promise<void> {
+    this.#otraPestana = false
+    if (this.#usarLocks) {
+      const tomado = await navigator.locks.request(NOMBRE_CANDADO, { ifAvailable: true }, async (candado) => {
+        if (!candado) return false
+        await this.#vuelta()
+        return true
+      })
+      if (!tomado) this.#otraPestana = true
+      return
+    }
+    if (!(await this.#tomarMarca())) {
+      this.#otraPestana = true
+      return
+    }
+    try {
+      await this.#vuelta()
+    } finally {
+      await this.#soltarMarca().catch(() => undefined)
+    }
+  }
+
+  /** Toma o renueva la marca en Dexie. false si otra pestaña la tiene vigente. */
+  async #tomarMarca(): Promise<boolean> {
+    const base = this.#base
+    return base.transaction('rw', base.candados, async () => {
+      const marca = await base.candados.get(NOMBRE_CANDADO)
+      const ahora = this.#ahora()
+      if (marca && marca.dueno !== this.#idMotor && marca.caduca > ahora) return false
+      await base.candados.put({ nombre: NOMBRE_CANDADO, dueno: this.#idMotor, caduca: ahora + CADUCIDAD_CANDADO_MS })
+      return true
+    })
+  }
+
+  async #soltarMarca(): Promise<void> {
+    const base = this.#base
+    await base.transaction('rw', base.candados, async () => {
+      const marca = await base.candados.get(NOMBRE_CANDADO)
+      if (marca?.dueno === this.#idMotor) await base.candados.delete(NOMBRE_CANDADO)
+    })
+  }
+
+  // --- Vuelta de envío -------------------------------------------------------------------------
+
+  /** De quién es la sesión con la que se enviaría (ver `Transporte.usuarioActual`). */
+  async #usuarioActual(): Promise<string | null | undefined> {
+    const leer = this.#transporte.usuarioActual
+    if (!leer) return undefined
+    try {
+      return await conTiempoLimite(leer.call(this.#transporte), this.#limiteRpc)
+    } catch {
+      // No se pudo saber (sin red al renovar la sesión): mejor no enviar en esta vuelta.
+      return null
+    }
+  }
+
+  async #vuelta(): Promise<void> {
+    await this.#recuperarHuerfanas()
+    if (!this.#enLinea()) return
+    if (this.#ahora() < this.#pausaHasta) return
+    const usuario = await this.#usuarioActual()
+    this.#usuario = usuario
+    // Sin sesión (salió, o en la pantalla Entrar): nada se envía y nada se marca con error.
+    if (usuario === null) return
+
+    const intentadas = new Set<string>()
+    for (;;) {
+      if (!this.#enLinea()) break
+      const captura = await this.#siguienteCandidata(intentadas, usuario)
+      if (!captura) break
+      intentadas.add(captura.id)
+      const resultado = await this.#enviarUna(captura)
+      if (resultado === 'reintentar') break
+      if (!this.#usarLocks) await this.#tomarMarca()
+    }
+    await this.#limpiarViejas()
+  }
+
+  /** Lo que quedó «enviando» con el candado libre es de una pestaña que se cerró a la mitad. */
+  async #recuperarHuerfanas(): Promise<void> {
+    await this.#base.capturas
+      .where('estado')
+      .equals('enviando')
+      .modify((c) => {
+        c.estado = 'pendiente'
+      })
+  }
+
+  /**
+   * La siguiente pendiente cuya espera ya pasó: primero las de menos intentos (una captura que
+   * falla siempre no detiene a las demás) y luego la más antigua.
+   */
+  async #siguienteCandidata(intentadas: Set<string>, usuario: string | undefined): Promise<CapturaLocal | undefined> {
+    const ahora = this.#ahora()
+    const pendientes = await this.#base.capturas.where('estado').equals('pendiente').toArray()
+    return pendientes
+      .filter(
+        (c) =>
+          esDe(c, usuario) && !intentadas.has(c.id) && (!c.siguienteIntento || Date.parse(c.siguienteIntento) <= ahora),
+      )
+      .sort((a, b) => a.intentos - b.intentos || a.capturadoEn.localeCompare(b.capturadoEn))[0]
+  }
+
+  async #enviarUna(candidata: CapturaLocal): Promise<ResultadoUno> {
+    const base = this.#base
+    const inicioIso = new Date(this.#ahora()).toISOString()
+
+    // 1. Marcar «enviando» (si nadie la cambió mientras tanto).
+    const captura = await base.transaction('rw', base.capturas, async () => {
+      const actual = await base.capturas.get(candidata.id)
+      if (!actual || actual.estado !== 'pendiente') return null
+      await base.capturas.update(actual.id, { estado: 'enviando', ultimoIntento: inicioIso })
+      return actual
+    })
+    if (!captura) return 'omitida'
+    const revision = captura.revision ?? 0
+
+    try {
+      // 2. Fotos primero (idempotente).
+      const fotos: FotoLocal[] = []
+      for (const fotoId of captura.fotoIds) {
+        const foto = await base.fotos.get(fotoId)
+        if (!foto) throw new ErrorFotoFaltante(fotoId)
+        if (foto.estado === 'subida' && foto.ruta) {
+          fotos.push(foto)
+          continue
+        }
+        if (!foto.blob) throw new ErrorFotoFaltante(fotoId)
+        // La ruta se decide una vez y se guarda: los reintentos suben al mismo lugar.
+        const ruta = foto.ruta ?? rutaFoto(captura.centroId, captura.fecha, foto.id)
+        if (!foto.ruta || foto.colaId !== captura.id) await base.fotos.update(foto.id, { ruta, colaId: captura.id })
+        await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob), this.#limiteFoto)
+        await base.fotos.update(foto.id, { estado: 'subida' })
+        fotos.push({ ...foto, ruta, estado: 'subida' })
+      }
+
+      // 3. La captura, con las rutas.
+      const respuesta = await conTiempoLimite(this.#transporte.enviarCaptura(construirPayload(captura, fotos, this.#dispositivo())), this.#limiteRpc)
+
+      // 4. Éxito.
+      const enviadaEn = new Date(this.#ahora()).toISOString()
+      await base.transaction('rw', [base.capturas, base.fotos, base.anteriores], async () => {
+        const actual = await base.capturas.get(captura.id)
+        if (!actual) return
+        if ((actual.revision ?? 0) !== revision) {
+          // Se editó o se volvió a encolar mientras se enviaba: lo nuevo se manda en la siguiente vuelta.
+          await base.capturas.update(actual.id, {
+            resultado: respuesta,
+            ultimoError: undefined,
+            estado: actual.estado === 'enviando' ? 'pendiente' : actual.estado,
+          })
+          return
+        }
+        await base.capturas.update(actual.id, {
+          estado: 'enviada',
+          resultado: respuesta,
+          enviadaEn,
+          intentos: actual.intentos + 1,
+          ultimoError: undefined,
+          siguienteIntento: undefined,
+        })
+        // Se libera el espacio de las fotos: la ruta queda para verlas desde el servidor.
+        for (const foto of fotos) await base.fotos.update(foto.id, { blob: null, estado: 'subida' })
+        await guardarAnterior(base, actual)
+      })
+      return 'enviada'
+    } catch (error) {
+      const { reintentar, mensaje } = clasificarError(error)
+      const ahora = this.#ahora()
+      let pausa = 0
+      await base.transaction('rw', base.capturas, async () => {
+        const actual = await base.capturas.get(captura.id)
+        if (!actual) return
+        const intentos = actual.intentos + 1
+        const cambios: Partial<CapturaLocal> = { intentos, ultimoError: mensaje }
+        if (actual.estado === 'enviando') {
+          if (reintentar) {
+            pausa = ahora + esperaReintento(intentos, this.#azar)
+            cambios.estado = 'pendiente'
+            cambios.siguienteIntento = new Date(pausa).toISOString()
+          } else {
+            cambios.estado = 'error'
+            cambios.siguienteIntento = undefined
+          }
+        }
+        await base.capturas.update(actual.id, cambios)
+      })
+      if (reintentar) {
+        // Sin señal o servidor caído: las demás también esperan (no tiene caso intentarlas ya).
+        this.#pausaHasta = Math.max(this.#pausaHasta, pausa)
+        return 'reintentar'
+      }
+      return 'error'
+    }
+  }
+
+  // --- Programación y limpieza -----------------------------------------------------------------
+
+  async #programar(): Promise<void> {
+    if (this.#temporizador) clearTimeout(this.#temporizador)
+    this.#temporizador = null
+    if (!this.#iniciado) return
+    if (this.#otraPestana) {
+      this.#temporizador = setTimeout(() => void this.intentar(), ESPERA_OTRA_PESTANA_MS)
+      return
+    }
+    if (!this.#enLinea()) return // El evento «online» dispara el siguiente intento.
+    // Sin sesión no se programa nada: al entrar alguien, la pantalla pide un intento.
+    if (this.#usuario === null) return
+    const usuario = this.#usuario
+    const pendientes = (await this.#base.capturas.where('estado').equals('pendiente').toArray()).filter((c) => esDe(c, usuario))
+    if (pendientes.length === 0) return
+    const ahora = this.#ahora()
+    const proxima = Math.min(...pendientes.map((c) => (c.siguienteIntento ? Date.parse(c.siguienteIntento) : ahora)))
+    const cuando = Math.max(proxima, this.#pausaHasta)
+    // Si algo quedó listo sin espera (por ejemplo, se encoló durante la vuelta), se intenta en un momento.
+    const espera = Math.max(cuando - ahora, 250)
+    this.#temporizador = setTimeout(() => void this.intentar(), espera)
+  }
+
+  /** Borra capturas enviadas hace más de 7 días y fotos huérfanas viejas. */
+  async #limpiarViejas(): Promise<void> {
+    const ahora = this.#ahora()
+    if (ahora - this.#ultimaLimpieza < CADA_CUANTO_LIMPIAR_MS) return
+    this.#ultimaLimpieza = ahora
+    await limpiarCapturasViejas(this.#base, ahora)
+  }
+}
+
+/**
+ * Limpieza: capturas «enviada» con más de 7 días (y sus fotos, ya sin blob) y fotos que nadie usa
+ * con más de 7 días (se tomaron y se descartó el formulario). Borradores, pendientes y errores nunca
+ * se borran solos.
+ */
+export async function limpiarCapturasViejas(base: BaseMurlotApp = baseLocal, ahora: number = Date.now()): Promise<number> {
+  const corte = new Date(ahora - DIAS_CONSERVAR_ENVIADAS * DIA_MS).toISOString()
+  return base.transaction('rw', [base.capturas, base.fotos], async () => {
+    const viejas = await base.capturas.where('enviadaEn').below(corte).filter((c) => c.estado === 'enviada').toArray()
+    const fotosViejas = viejas.flatMap((c) => c.fotoIds)
+    await base.capturas.bulkDelete(viejas.map((c) => c.id))
+    await base.fotos.bulkDelete(fotosViejas)
+
+    const usadas = new Set<string>()
+    await base.capturas.each((c) => c.fotoIds.forEach((id) => usadas.add(id)))
+    const huerfanas = await base.fotos.filter((f) => !usadas.has(f.id) && f.tomadaEn < corte).primaryKeys()
+    await base.fotos.bulkDelete(huerfanas)
+    return viejas.length
+  })
+}
+
+// --- Motor de la app (uno por pestaña) -------------------------------------------------------
+
+let motor: MotorSincronizacion | null = null
+
+function motorDeLaApp(): MotorSincronizacion {
+  motor ??= new MotorSincronizacion()
+  return motor
+}
+
+/**
+ * Cambia el motor de la app (pruebas: transporte falso, reloj, señal). Detiene el anterior.
+ * Si el anterior estaba iniciado, el nuevo también se inicia.
+ */
+export function configurarSincronizacion(opciones: OpcionesMotor = {}): MotorSincronizacion {
+  const estabaIniciado = motor?.iniciado ?? false
+  motor?.detener()
+  motor = new MotorSincronizacion(opciones)
+  if (estabaIniciado) motor.iniciar()
+  return motor
+}
+
+/** El motor actual de la app. */
+export function obtenerMotor(): MotorSincronizacion {
+  return motorDeLaApp()
+}
+
+/**
+ * Arranca el envío automático: recupera lo que quedó a medias, intenta enviar y monta las escuchas
+ * de señal y el intervalo. Idempotente; se llama al abrir la app (y desde `useEstadoCola`).
+ * Devuelve una función para detenerlo.
+ */
+export function iniciarSincronizacion(): () => void {
+  const m = motorDeLaApp()
+  m.iniciar()
+  // Pide al navegador que no borre la base local cuando falte espacio (RNF-01: 7 días y 200 fotos).
+  if (typeof navigator !== 'undefined' && typeof navigator.storage?.persist === 'function') {
+    navigator.storage.persist().catch(() => undefined)
+  }
+  return () => m.detener()
+}
+
+export function detenerSincronizacion(): void {
+  motor?.detener()
+}
+
+/** Pide un intento de envío (si hay señal). No espera a que termine. */
+export function intentarEnviar(): Promise<void> {
+  return motorDeLaApp().intentar()
+}
+
+/** Botón «Reintentar»: incluye las capturas con error. Espera a que termine la vuelta. */
+export function reintentarAhora(): Promise<void> {
+  return motorDeLaApp().reintentarAhora()
+}

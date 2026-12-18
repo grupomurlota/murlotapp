@@ -1,7 +1,11 @@
+import { useEffect } from 'react'
 import { Outlet } from 'react-router'
 import { BarraConexion } from '../../components/BarraConexion'
 import { Encabezado } from '../../components/Encabezado'
 import { SaltarAlContenido } from '../../components/SaltarAlContenido'
+import { detenerSincronizacion, iniciarSincronizacion, intentarEnviar } from '../../lib/offline/sincronizar'
+import { useEstadoCola } from '../../lib/offline/useEstadoCola'
+import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useTituloRuta } from '../../lib/useTituloRuta'
 import { AvisoDemo, ExplicacionDemo } from '../demo/AvisoDemo'
 import { useExplicacionDemo } from '../demo/explicacionDemo'
@@ -14,6 +18,19 @@ export function LayoutCentros() {
   const titulo = useTituloRuta('Centros')
   const modoDemo = useModoDemo()
   const explicacionDemo = useExplicacionDemo()
+  const { sesion } = useSesion()
+  const personaId = sesion?.user?.id ?? null
+  const cola = useEstadoCola(personaId)
+  // Envío automático de lo guardado sin señal: se arranca al entrar al espacio Centros y se detiene
+  // al salir de él (por ejemplo, al cerrar sesión). El motor solo manda lo de quien tiene la sesión.
+  useEffect(() => {
+    iniciarSincronizacion()
+    return () => detenerSincronizacion()
+  }, [])
+  // Al entrar otra persona (o volver la misma), se intenta enviar lo suyo que quedó esperando.
+  useEffect(() => {
+    if (personaId) void intentarEnviar()
+  }, [personaId])
   return (
     <div className="flex min-h-dvh flex-col bg-costal text-tinta">
       <title>{`${titulo} · MurlotApp`}</title>
@@ -22,8 +39,8 @@ export function LayoutCentros() {
       <div className="sticky top-0 z-30">
         {/* En la franja fija solo va la línea corta del aviso; la explicación va abajo y se desplaza con la página. */}
         {modoDemo ? <AvisoDemo explicacionAparte={explicacionDemo} /> : null}
-        {/* SUPUESTO: 0 por enviar hasta que el bloque 2 conecte la cola sin señal. */}
-        <BarraConexion porEnviar={0} />
+        {/* Tocarla lleva a Pendientes por enviar. */}
+        <BarraConexion porEnviar={cola.porEnviar} conError={cola.conError} enviando={cola.enviando} a="/centros/pendientes" />
       </div>
       {modoDemo ? <ExplicacionDemo control={explicacionDemo} aparte /> : null}
       <Encabezado titulo={titulo} />

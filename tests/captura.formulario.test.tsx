@@ -1,0 +1,522 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { vi } from 'vitest'
+import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from '../src/features/centros/PaginaCaptura'
+import type { CapturaLocal } from '../src/lib/offline/db'
+import { db } from '../src/lib/offline/db'
+import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
+import { idTarea } from '../src/lib/routines/tareas'
+import type { Plantilla } from '../src/lib/routines/tipos'
+import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
+import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
+import { crearClienteFalso } from './apoyo/clienteFalso'
+
+/*
+ * Captura por pasos (RF-CEN-04 a 07). La cola sin señal y las fotos se simulan: aquí se prueba la
+ * pantalla (pasos, cálculos, validaciones, borrador, envío y foto obligatoria).
+ */
+
+const cola = vi.hoisted(() => {
+  const guardadas = new Map<string, CapturaLocal>()
+  return {
+    guardadas,
+    ayer: null as Record<string, unknown> | null,
+    guardarBorrador: vi.fn(async (c: CapturaLocal) => {
+      guardadas.set(c.id, { ...c, estado: 'borrador' })
+    }),
+    encolarCaptura: vi.fn(async (c: CapturaLocal) => {
+      guardadas.set(c.id, { ...c, estado: 'pendiente' })
+    }),
+  }
+})
+
+vi.mock('../src/lib/offline/cola', () => ({
+  guardarBorrador: cola.guardarBorrador,
+  encolarCaptura: cola.encolarCaptura,
+  leerCapturaLocal: vi.fn(async (id: string) => cola.guardadas.get(id)),
+  listarBorradores: vi.fn(async () => [...cola.guardadas.values()].filter((c) => c.estado === 'borrador')),
+  listarCapturasDeTarea: vi.fn(async (tareaId: string) => [...cola.guardadas.values()].filter((c) => c.tareaId === tareaId)),
+  capturaAnterior: vi.fn(async () => cola.ayer),
+}))
+
+const fotos = vi.hoisted(() => ({
+  comprimirFoto: vi.fn(async (b: Blob) => b),
+  guardarFoto: vi.fn(async () => 'foto-local-1'),
+  urlLocalFoto: vi.fn(async () => null),
+  fotoAceptable: vi.fn(() => true),
+}))
+vi.mock('../src/lib/offline/fotos', () => fotos)
+
+/* Datos INVENTADOS. */
+const CENTRO: CentroResumen = { id: 'c0000000-0000-4000-8000-000000000001', codigo: 'VER', nombre: 'CIIDENNA Prueba', activo: true }
+const MOD_REPRO = 'm0000000-0000-4000-8000-000000000001'
+const AREA_REPRO = 'a0000000-0000-4000-8000-000000000001'
+const PARVADA = 'p0000000-0000-4000-8000-000000000001'
+const HOY = '2026-12-18'
+const ID_TAREA_R01 = idTarea(CENTRO.id, 'R-01', HOY, PARVADA)
+
+function aFila(p: Plantilla, cambios: Partial<PlantillaRutinaFila> = {}): PlantillaRutinaFila {
+  return {
+    id: `t-${p.codigo}`,
+    codigo: p.codigo,
+    version: p.version,
+    vigente: true,
+    nombre: p.nombre,
+    modulo: p.modulo,
+    centros: [...p.centros],
+    frecuencia: p.frecuencia,
+    frecuencia_texto: p.frecuenciaTexto,
+    por: p.por,
+    quien_captura: p.quienCaptura,
+    roles_captura: [...p.rolesCaptura],
+    campos: p.campos as unknown as PlantillaRutinaFila['campos'],
+    validaciones: p.validaciones,
+    foto: p.foto,
+    sop: p.sop,
+    indicador: p.indicador,
+    fase: p.fase,
+    ...cambios,
+  }
+}
+
+const plantilla = (codigo: string) => PLANTILLAS_FASE_1.find((p) => p.codigo === codigo) as Plantilla
+
+/** Lo de «ayer» de la parvada: mismos números que se capturan en la prueba (para el aviso). */
+const AYER = {
+  hembras_presentes: 400,
+  machos_presentes: 40,
+  mortalidad_hembras: 1,
+  mortalidad_machos: 0,
+  alimento_cantidad: 2,
+  agua_litros: 50,
+  huevo_primera_incubable: 300,
+  huevo_primera_no_incubable: 10,
+  huevo_jumbo: 5,
+  huevo_canica: 3,
+  huevo_fragil: 2,
+  huevo_deforme: 0,
+  huevo_roto: 0,
+  huevo_picado: 0,
+}
+
+async function guardarCatalogo() {
+  await db.centros.put(CENTRO)
+  await db.modulos.put({ id: MOD_REPRO, centro_id: CENTRO.id, tipo: 'reproductora', activo: true })
+  await db.areas.put({ id: AREA_REPRO, centro_id: CENTRO.id, modulo_id: MOD_REPRO, nombre: 'Caseta Prueba 1', tipo_area: 'caseta', capacidad: 500, activa: true })
+  await db.parvadas.put({
+    id: PARVADA,
+    centro_id: CENTRO.id,
+    area_id: AREA_REPRO,
+    linea_id: null,
+    codigo: 'REP-DEMO-01',
+    lote_origen: null,
+    fecha_nacimiento: '2025-12-19',
+    hembras_iniciales: 410,
+    machos_iniciales: 41,
+    etapa: 'reproductora',
+    destino: 'propia',
+    activa: true,
+  })
+  await db.plantillas.bulkPut([
+    aFila(plantilla('R-01')),
+    // Vacunación como rutina por evento para probar la foto obligatoria del frasco.
+    aFila(plantilla('R-05'), { frecuencia: { tipo: 'por_evento' } }),
+  ])
+  await db.sincronizaciones.put({ centroId: CENTRO.id, sincronizadoEn: '2026-12-18T12:00:00.000Z', fechaTareas: HOY })
+}
+
+function fijarEnLinea(valor: boolean) {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => valor })
+}
+
+function sesion(): EstadoSesion {
+  const { comoSupabase } = crearClienteFalso({ errorConsultas: { message: 'Failed to fetch' } })
+  return {
+    cliente: comoSupabase,
+    cargando: false,
+    sesion: null,
+    sesionSinConexion: true,
+    persona: null,
+    errorPerfil: false,
+    reintentarPerfil: () => undefined,
+    membresias: [],
+    roles: ['campo', 'responsable_centro'],
+    esRolDeRed: false,
+    mustChangePassword: false,
+    centros: [CENTRO],
+    centrosDeTrabajo: [CENTRO],
+    centroActivo: CENTRO,
+    elegirCentro: () => undefined,
+    refrescarSesion: async () => undefined,
+    salir: async () => undefined,
+  }
+}
+
+function montar(ruta: string) {
+  const router = createMemoryRouter(
+    [
+      { path: '/centros/hoy', element: <p>Pantalla Hoy</p> },
+      { path: '/centros/pendientes', element: <p>Pantalla Pendientes</p> },
+      { path: '/centros/capturar/nueva/:codigo', element: <PaginaCapturaNueva /> },
+      { path: '/centros/capturar/:tareaId', element: <PaginaCapturaTarea /> },
+      { path: '/centros/capturas/:capturaId', element: <PaginaCapturaGuardada /> },
+    ],
+    { initialEntries: [ruta] },
+  )
+  return render(
+    <SesionContexto.Provider value={sesion()}>
+      <RouterProvider router={router} />
+    </SesionContexto.Provider>,
+  )
+}
+
+const pasoActual = () => screen.getByRole('heading', { level: 2, name: /^Paso \d+ de \d+:/ })
+
+async function escribir(user: ReturnType<typeof userEvent.setup>, etiqueta: string, valor: string) {
+  const campo = screen.getByLabelText(etiqueta)
+  await user.clear(campo)
+  await user.type(campo, valor)
+}
+
+async function siguiente(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /Siguiente/ }))
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-18T18:00:00Z'))
+  fijarEnLinea(false)
+  await Promise.all(db.tables.map((t) => t.clear()))
+  cola.guardadas.clear()
+  cola.ayer = null
+  vi.clearAllMocks()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  fijarEnLinea(true)
+})
+
+/** Llena R-01 hasta el resumen con los mismos números de ayer. */
+async function llenarR01(user: ReturnType<typeof userEvent.setup>) {
+  expect(await screen.findByText('Paso 1 de 7')).toBeInTheDocument()
+  expect(pasoActual()).toHaveTextContent('Aves')
+  await escribir(user, 'Hembras presentes', '400')
+  await escribir(user, 'Machos presentes', '40')
+  await siguiente(user)
+
+  expect(pasoActual()).toHaveTextContent('Mortalidad')
+  await escribir(user, 'Hembras muertas', '1')
+  await escribir(user, 'Machos muertos', '0')
+  await siguiente(user)
+
+  expect(pasoActual()).toHaveTextContent('Alimento')
+  await user.click(screen.getByRole('radio', { name: 'Reproductora' }))
+  await escribir(user, 'Alimento servido', '2')
+  await user.click(screen.getByRole('radio', { name: /Costales de 25 kg/ }))
+  // Conversión de costales a kg al vuelo.
+  expect(screen.getByText('50 kg')).toBeInTheDocument()
+  expect(screen.getByText('costales de 25 kg')).toBeInTheDocument()
+  await siguiente(user)
+
+  expect(pasoActual()).toHaveTextContent('Agua')
+  await escribir(user, 'Agua', '50')
+  await siguiente(user)
+
+  expect(pasoActual()).toHaveTextContent('Huevo')
+  await escribir(user, 'Primera incubable', '300')
+  await escribir(user, 'Primera no incubable', '10')
+  await escribir(user, 'Jumbo', '5')
+  await escribir(user, 'Canica', '3')
+  await escribir(user, 'Frágil', '2')
+  for (const e of ['Deforme', 'Roto', 'Picado']) await escribir(user, e, '0')
+  // Total y % de postura se calculan solos: 320 piezas / 400 hembras = 80 %.
+  expect(screen.getByText('320 piezas')).toBeInTheDocument()
+  expect(screen.getByText('80 %')).toBeInTheDocument()
+  await siguiente(user)
+
+  expect(pasoActual()).toHaveTextContent('Observaciones')
+  await siguiente(user)
+  expect(pasoActual()).toHaveTextContent('Revisa y envía')
+}
+
+describe('Captura de la bitácora R-01 por pasos', () => {
+  it('avanza por pasos, calcula total y % de postura, avisa «igual que ayer» y envía sin señal', async () => {
+    cola.ayer = AYER
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+
+    // La parvada la fija la tarea: se ve arriba, no se pregunta.
+    expect(await screen.findByText('R-01 · REP-DEMO-01 · Caseta Prueba 1')).toBeInTheDocument()
+    // El valor de ayer se sugiere.
+    expect(await screen.findByText('Ayer: 400 aves')).toBeInTheDocument()
+
+    await llenarR01(user)
+
+    // Resumen: calculados y el aviso de ayer, que no impide enviar.
+    expect(screen.getByText('% de postura')).toBeInTheDocument()
+    expect(screen.getByText(/iguales a los de ayer/)).toBeInTheDocument()
+    const enviar = screen.getByRole('button', { name: /Enviar bitácora/ })
+    expect(enviar).toBeEnabled()
+
+    // Doble toque: se encola una sola vez.
+    await user.dblClick(enviar)
+    expect(await screen.findByText('No hay señal. Tu bitácora quedó guardada y se enviará sola.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Volver a Hoy/ })).toHaveAttribute('href', '/centros/hoy')
+    expect(cola.encolarCaptura).toHaveBeenCalledTimes(1)
+
+    const enviada = cola.encolarCaptura.mock.calls[0][0]
+    // El id de la captura es el de la tarea (UUID v5): reenviar o capturar en otro celular nunca duplica.
+    expect(enviada).toMatchObject({
+      id: ID_TAREA_R01,
+      tareaId: ID_TAREA_R01,
+      centroId: CENTRO.id,
+      plantillaId: 't-R-01',
+      plantillaVersion: 1,
+      plantillaCodigo: 'R-01',
+      fecha: HOY,
+      parvadaId: PARVADA,
+      estado: 'pendiente',
+    })
+    expect(enviada.datos).toMatchObject({
+      parvada: PARVADA,
+      hembras_presentes: 400,
+      alimento_unidad: 'costal_25',
+      alimento_kg: 50,
+      total_huevo: 320,
+      porcentaje_postura: 80,
+    })
+    expect(enviada.camposActualizadosEn.hembras_presentes).toMatch(/^2026-12-18T/)
+  })
+
+  it('bloquea el paso si las hembras muertas son más que las presentes y pone el foco en el campo', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await screen.findByText('Paso 1 de 7')
+
+    // Sin datos no se avanza: el mensaje va junto al campo.
+    await siguiente(user)
+    expect(pasoActual()).toHaveTextContent('Aves')
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Escribe «Hembras presentes».')
+    expect(screen.getByLabelText('Hembras presentes')).toHaveFocus()
+
+    await escribir(user, 'Hembras presentes', '400')
+    await escribir(user, 'Machos presentes', '40')
+    await siguiente(user)
+    await escribir(user, 'Hembras muertas', '500')
+    await escribir(user, 'Machos muertos', '0')
+    await siguiente(user)
+
+    expect(pasoActual()).toHaveTextContent('Mortalidad')
+    expect(screen.getByRole('alert')).toHaveTextContent('Las hembras muertas no pueden ser más que las presentes.')
+    expect(screen.getByLabelText('Hembras muertas')).toHaveFocus()
+    expect(screen.getByLabelText('Hembras muertas')).toHaveAttribute('aria-invalid', 'true')
+
+    await escribir(user, 'Hembras muertas', '2')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await siguiente(user)
+    expect(pasoActual()).toHaveTextContent('Alimento')
+    // Atrás regresa sin perder lo capturado.
+    await user.click(screen.getByRole('button', { name: /Atrás/ }))
+    expect(screen.getByLabelText('Hembras muertas')).toHaveValue('2')
+  })
+
+  it('los botones + y − parten del valor de ayer', async () => {
+    cola.ayer = AYER
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await screen.findByText('Ayer: 400 aves')
+    await user.click(screen.getByRole('button', { name: 'Restar 1 a Hembras presentes' }))
+    expect(screen.getByLabelText('Hembras presentes')).toHaveValue('399')
+    await user.click(screen.getByRole('button', { name: 'Sumar 1 a Hembras presentes' }))
+    await user.click(screen.getByRole('button', { name: 'Sumar 1 a Hembras presentes' }))
+    expect(screen.getByLabelText('Hembras presentes')).toHaveValue('401')
+  })
+
+  it('guarda el borrador en cada cambio y lo retoma al volver a abrir la rutina', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    const vista = montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await screen.findByText('Paso 1 de 7')
+    await escribir(user, 'Hembras presentes', '398')
+
+    await waitFor(() => expect(cola.guardarBorrador).toHaveBeenCalled())
+    const ultimo = cola.guardarBorrador.mock.calls.at(-1)?.[0] as CapturaLocal
+    expect(ultimo).toMatchObject({ id: ID_TAREA_R01, estado: 'borrador', datos: { hembras_presentes: 398, parvada: PARVADA } })
+    expect(ultimo.camposActualizadosEn.hembras_presentes).toBe('2026-12-18T18:00:00.000Z')
+    expect(cola.encolarCaptura).not.toHaveBeenCalled()
+
+    vista.unmount()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    expect(await screen.findByText('Seguiste donde te quedaste.')).toBeInTheDocument()
+    // Retoma en el primer paso que falta, con lo capturado.
+    expect(pasoActual()).toHaveTextContent('Aves')
+    expect(screen.getByLabelText('Hembras presentes')).toHaveValue('398')
+  })
+
+  it('con señal, mientras la cola la manda dice «Enviando…», no «Enviada»', async () => {
+    fijarEnLinea(true)
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await llenarR01(user)
+    await user.click(screen.getByRole('button', { name: /Enviar bitácora/ }))
+    expect(await screen.findByRole('heading', { name: 'Enviando…' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Enviada' })).not.toBeInTheDocument()
+  })
+
+  it('«Enviada» solo cuando el servidor la confirmó', async () => {
+    fijarEnLinea(true)
+    cola.encolarCaptura.mockImplementationOnce(async (c: CapturaLocal) => {
+      cola.guardadas.set(c.id, { ...c, estado: 'enviada' })
+    })
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await llenarR01(user)
+    await user.click(screen.getByRole('button', { name: /Enviar bitácora/ }))
+    expect(await screen.findByRole('heading', { name: 'Enviada' })).toBeInTheDocument()
+  })
+
+  it('con señal pero con un intento fallido, avisa que quedó guardada en el celular', async () => {
+    fijarEnLinea(true)
+    cola.encolarCaptura.mockImplementationOnce(async (c: CapturaLocal) => {
+      cola.guardadas.set(c.id, { ...c, estado: 'pendiente', intentos: 1, ultimoError: 'No hay señal o el servidor no respondió.' })
+    })
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await llenarR01(user)
+    await user.click(screen.getByRole('button', { name: /Enviar bitácora/ }))
+    expect(await screen.findByRole('heading', { name: 'Guardada en tu celular' })).toBeInTheDocument()
+    expect(screen.getByText(/Todavía no llega al servidor/)).toBeInTheDocument()
+  })
+
+  it('una rutina que ya está por enviar no se vuelve a capturar', async () => {
+    await guardarCatalogo()
+    cola.guardadas.set(ID_TAREA_R01, {
+      id: ID_TAREA_R01,
+      tareaId: ID_TAREA_R01,
+      centroId: CENTRO.id,
+      plantillaId: 't-R-01',
+      plantillaVersion: 1,
+      plantillaCodigo: 'R-01',
+      fecha: HOY,
+      areaId: null,
+      parvadaId: PARVADA,
+      datos: {},
+      camposActualizadosEn: {},
+      fotoIds: [],
+      capturadoEn: '2026-12-18T17:00:00.000Z',
+      estado: 'pendiente',
+      intentos: 1,
+    })
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    expect(await screen.findByRole('heading', { name: 'Ya está por enviar' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver pendientes por enviar' })).toHaveAttribute('href', '/centros/pendientes')
+  })
+})
+
+describe('Capturas guardadas de otro día', () => {
+  it('una captura de ayer que regresó con error se abre con sus datos para corregirla', async () => {
+    await guardarCatalogo()
+    const ayer = '2026-12-17'
+    const tareaAyer = idTarea(CENTRO.id, 'R-01', ayer, PARVADA)
+    cola.guardadas.set(tareaAyer, {
+      id: tareaAyer,
+      tareaId: tareaAyer,
+      centroId: CENTRO.id,
+      plantillaId: 't-R-01',
+      plantillaVersion: 1,
+      plantillaCodigo: 'R-01',
+      fecha: ayer,
+      areaId: null,
+      parvadaId: PARVADA,
+      datos: { parvada: PARVADA, hembras_presentes: 400 },
+      camposActualizadosEn: { hembras_presentes: '2026-12-17T18:00:00.000Z' },
+      fotoIds: [],
+      capturadoEn: '2026-12-17T18:00:00.000Z',
+      estado: 'error',
+      intentos: 1,
+      ultimoError: 'El servidor no aceptó un dato de esta captura.',
+    })
+    // Desde la tarea (ya no es de hoy) se redirige a la captura guardada.
+    montar(`/centros/capturar/${tareaAyer}`)
+    expect(await screen.findByText('El servidor no aceptó un dato de esta captura.')).toBeInTheDocument()
+    expect(screen.getByText('Corrígela y vuelve a enviarla.')).toBeInTheDocument()
+    expect(screen.queryByText('Esta rutina ya no está en tu lista de hoy')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: /^Paso \d+ de \d+:/ })).toBeInTheDocument()
+  })
+
+  it('una tarea de otro día sin nada guardado dice que ya no está en la lista', async () => {
+    await guardarCatalogo()
+    montar(`/centros/capturar/${idTarea(CENTRO.id, 'R-01', '2026-12-10', PARVADA)}`)
+    expect(await screen.findByText('Esta rutina ya no está en tu lista de hoy')).toBeInTheDocument()
+  })
+})
+
+describe('Foto obligatoria', () => {
+  it('sin la foto del frasco no se avanza ni se envía; con la foto, sí', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar('/centros/capturar/nueva/R-05')
+
+    // Paso 1: la parvada se elige de las del centro (guardadas en el celular).
+    expect(await screen.findByText('Paso 1 de 3')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /REP-DEMO-01/ }))
+    await user.click(screen.getByRole('radio', { name: 'Gumboro' }))
+    await user.click(screen.getByRole('radio', { name: 'Ocular' }))
+    await siguiente(user)
+
+    expect(pasoActual()).toHaveTextContent('Biológico')
+    expect(screen.getByText('Que se vea el frasco con su lote.')).toBeInTheDocument()
+    await escribir(user, 'Frascos', '2')
+    await user.type(screen.getByLabelText(/Lote del biológico/), 'LOTE-DEMO-7')
+    await escribir(user, 'Aves vacunadas', '300')
+    await siguiente(user)
+
+    expect(pasoActual()).toHaveTextContent('Biológico')
+    expect(screen.getByRole('alert')).toHaveTextContent('Falta la foto del frasco con el lote.')
+    expect(cola.encolarCaptura).not.toHaveBeenCalled()
+
+    // Tomar foto: se comprime y se guarda en el celular.
+    const archivo = new File(['imagen'], 'frasco.jpg', { type: 'image/jpeg' })
+    await user.upload(screen.getByLabelText(/Tomar foto/), archivo)
+    expect(await screen.findByText('Foto guardada en tu celular')).toBeInTheDocument()
+    expect(fotos.comprimirFoto).toHaveBeenCalledWith(archivo)
+    expect(fotos.guardarFoto).toHaveBeenCalledWith(archivo, expect.objectContaining({ centroId: CENTRO.id, campoId: 'foto_frasco' }))
+    expect(screen.getByLabelText(/Repetir foto/)).toHaveAttribute('capture', 'environment')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await siguiente(user)
+    expect(pasoActual()).toHaveTextContent('Revisa y envía')
+    expect(screen.getByText('1 foto guardada')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Enviar vacunación/ }))
+    await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
+    const enviada = cola.encolarCaptura.mock.calls[0][0]
+    expect(enviada).toMatchObject({ tareaId: null, parvadaId: PARVADA, fotoIds: ['foto-local-1'], plantillaCodigo: 'R-05' })
+    expect(enviada.datos).toMatchObject({ foto_frasco: 'foto-local-1', lote_biologico: 'LOTE-DEMO-7', frascos: 2 })
+    expect(await screen.findByText(/Tu vacunación quedó guardada y se enviará sola/)).toBeInTheDocument()
+  })
+})
+
+describe('Foto que el servidor no aceptaría', () => {
+  it('si no se pudo convertir (por ejemplo, HEIC), pide tomarla otra vez y no la guarda', async () => {
+    await guardarCatalogo()
+    fotos.fotoAceptable.mockReturnValueOnce(false)
+    const user = userEvent.setup()
+    montar('/centros/capturar/nueva/R-05')
+    expect(await screen.findByText('Paso 1 de 3')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /REP-DEMO-01/ }))
+    await user.click(screen.getByRole('radio', { name: 'Gumboro' }))
+    await user.click(screen.getByRole('radio', { name: 'Ocular' }))
+    await siguiente(user)
+    await user.upload(screen.getByLabelText(/Tomar foto/), new File(['imagen'], 'frasco.heic', { type: 'image/heic' }))
+    expect(await screen.findByText('No pudimos usar esta foto. Tómala otra vez con la cámara.')).toBeInTheDocument()
+    expect(fotos.guardarFoto).not.toHaveBeenCalled()
+  })
+})

@@ -116,3 +116,10 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
   - Cada Edge Function nueva tiene su manejador local en el modo demostración.
 - **Pantalla:** aviso fijo "Modo demostración: datos inventados, guardados solo en este dispositivo", entrada con botones por persona y rol (sin contraseña) y botón "Reiniciar datos de demostración".
 - **Detalles de implementación:** la base de demostración la usa una sola pestaña a la vez (candado `navigator.locks` + `BroadcastChannel`; gana la última que se abre y la otra pide recargar). Al abrirla otro día, el historial se pone al día sin tocar lo capturado. `schema()` solo acepta `public` y `finanzas` (otro esquema responde `PGRST106`). Un manejador de `functions.invoke` no debe llamar al cliente desde dentro de `comoServicio` (el candado no es reentrante). El cliente aún no soporta `or()`, `not()`, `match()`, `contains()` ni alias en `select`: se agregan con su prueba cuando un bloque los necesite.
+
+## 11. Captura (bloque 2)
+
+- Las capturas solo se escriben con `public.enviar_captura(p jsonb)` (`security definer`, revisa permisos explícitamente); `authenticated` no tiene INSERT/UPDATE directo en `capturas`.
+- `capturas.fotos_meta` guarda ruta, campo y hora de cada foto; `tomada_por` lo pone el servidor.
+- Los campos calculados se recalculan en la base con `public.calcular_campos_captura`, con las mismas fórmulas que `src/lib/routines/calcular.ts` (una prueba compara ambos).
+- En el celular, las capturas viven en la tabla Dexie `capturas` (versión 2) con `autorId`; la tabla genérica `cola` queda para los envíos del bloque 3. Ruta para abrir una captura guardada: `/centros/capturas/:id`.

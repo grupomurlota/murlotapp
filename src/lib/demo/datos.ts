@@ -8,6 +8,8 @@
  * - Bloque 1: las tareas de rutina de los últimos 30 días y de hoy en Veranda y CDMX, calculadas con
  *   el mismo motor que el celular (`generarTareasDelDia`, ids UUID v5 que la base comprueba con
  *   `public.id_tarea`).
+ * - Bloque 2: la captura de cada tarea enviada o revisada, con sus fotos y un par de conflictos de
+ *   sincronización (`datosCapturas.ts`).
  *
  * Reglas (las mismas para los bloques que siguen):
  * - Todo es inventado. Nada de montos fuera del esquema `finanzas`; ninguna cifra de facturación,
@@ -30,6 +32,7 @@
 import { generarTareasDelDia, idTarea, type PlantillaParaTareas } from '../routines/tareas'
 import type { CodigoCentro, Frecuencia, PorPlantilla } from '../routines/tipos'
 import { crearAzar, semillaDeTexto, type Azar } from './azar'
+import { generarCapturas } from './datosCapturas'
 
 /** Lo mínimo de PGlite (o de una transacción de PGlite) que se usa aquí. */
 export interface BaseDemo {
@@ -448,15 +451,14 @@ export async function generarDatosDemo(db: BaseDemo, opciones: OpcionesDatosDemo
     // Bloque 1 · Centros y rutinas.
     await generarTareasRutina(ctx)
 
+    // Bloque 2 · Captura sin señal: valores de las tareas enviadas o revisadas de arriba.
+    await generarCapturas(ctx)
+
     // Cómo agregan sus datos los bloques siguientes: una función por bloque, en este archivo (o en
     // `datos.bloqueN.ts` si crece), que recibe `ctx`, usa SU PROPIA semilla y se llama aquí en orden.
     // Cada una lee lo que necesite de `ctx` (centros, personas por rol, parvadas, días) y, si hace
     // falta, de la base con `ctx.db.query` (ordenando por código o id fijo). Debe respetar
     // `ctx.desde` (no insertar nada con fecha anterior). Ejemplos:
-    //
-    //   // Bloque 2 · Captura sin señal: valores de las tareas enviadas o revisadas de arriba
-    //   // (capturas con la versión de la plantilla, números verosímiles por parvada y día).
-    //   await generarCapturas(ctx)          // crearAzar(semillaDeTexto('demo:capturas'))
     //
     //   // Bloque 3 · Operación diaria
     //   await generarMovimientosParvada(ctx) // mortalidad, traslados, salidas a cliente

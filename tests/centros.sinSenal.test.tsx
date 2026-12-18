@@ -5,7 +5,6 @@ import { PaginaCapturar } from '../src/features/centros/PaginaCapturar'
 import { PaginaDetalleParvada } from '../src/features/centros/PaginaDetalleParvada'
 import { PaginaHoy } from '../src/features/centros/PaginaHoy'
 import { PaginaParvadas } from '../src/features/centros/PaginaParvadas'
-import { PaginaCapturaNueva, PaginaCapturaTarea } from '../src/features/centros/PaginaVistaPrevia'
 import { db } from '../src/lib/offline/db'
 import { idTarea } from '../src/lib/routines/tareas'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
@@ -194,8 +193,6 @@ function montar(ruta: string, roles?: RolApp[]) {
     [
       { path: '/centros/hoy', element: <PaginaHoy /> },
       { path: '/centros/capturar', element: <PaginaCapturar /> },
-      { path: '/centros/capturar/nueva/:codigo', element: <PaginaCapturaNueva /> },
-      { path: '/centros/capturar/:tareaId', element: <PaginaCapturaTarea /> },
       { path: '/centros/parvadas', element: <PaginaParvadas /> },
       { path: '/centros/parvadas/:id', element: <PaginaDetalleParvada /> },
     ],
@@ -293,17 +290,6 @@ describe('Hoy sin señal', () => {
     expect(await screen.findByText('Hoy no tienes rutinas programadas')).toBeInTheDocument()
     expect(screen.queryByText('Bitácora diaria de reproductoras')).not.toBeInTheDocument()
   })
-
-  it('la vista previa de una rutina de hoy enseña sus campos y avisa que la captura llega después', async () => {
-    await guardarCatalogo()
-    montar(`/centros/capturar/${ID_TAREA_R01}`)
-    expect(await screen.findByRole('heading', { name: 'Bitácora diaria de reproductoras' })).toBeInTheDocument()
-    expect(screen.getByText(/La captura llega en la siguiente versión/)).toBeInTheDocument()
-    expect(screen.getByText('Hembras presentes')).toBeInTheDocument()
-    expect(screen.getByText('Número con decimales · L')).toBeInTheDocument()
-    expect(screen.getByText('Foto opcional')).toBeInTheDocument()
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-  })
 })
 
 describe('Capturar sin señal', () => {
@@ -326,13 +312,6 @@ describe('Capturar sin señal', () => {
     await guardarCatalogo()
     montar('/centros/capturar', ['responsable_centro'])
     expect(await screen.findByRole('link', { name: /Caja chica/ })).toHaveAttribute('href', '/centros/capturar/nueva/R-17')
-  })
-
-  it('abre la vista previa de una rutina por evento', async () => {
-    await guardarCatalogo()
-    montar('/centros/capturar/nueva/R-07')
-    expect(await screen.findByRole('heading', { name: 'Movimiento de parvada' })).toBeInTheDocument()
-    expect(screen.getByText('Esta rutina aún no tiene campos definidos.')).toBeInTheDocument()
   })
 })
 

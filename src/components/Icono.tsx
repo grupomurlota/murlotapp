@@ -145,6 +145,43 @@ const TRAZOS = {
       <path d="M4 8h13l-3-3M20 16H7l3 3" />
     </>
   ),
+  sumar: (
+    <>
+      <path d="M12 5v14M5 12h14" />
+    </>
+  ),
+  restar: (
+    <>
+      <path d="M5 12h14" />
+    </>
+  ),
+  siguiente: (
+    <>
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </>
+  ),
+  atras: (
+    <>
+      <path d="M19 12H5M11 6l-6 6 6 6" />
+    </>
+  ),
+  camara: (
+    <>
+      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" />
+      <circle cx="12" cy="13.5" r="3.5" />
+    </>
+  ),
+  reintentar: (
+    <>
+      <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" />
+    </>
+  ),
+  error: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v6M12 16.5h0" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>
 
 export type NombreIcono = keyof typeof TRAZOS

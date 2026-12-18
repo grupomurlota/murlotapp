@@ -5,20 +5,15 @@ import { TarjetaRutina } from '../../components/TarjetaRutina'
 import { Trentera } from '../../components/Trentera'
 import { contarDia, type EstadoHuevo } from '../../components/trenteraConteo'
 import { diaDeLaSemana, fechaLarga } from '../../lib/dominio/fechas'
-import type { EstadoTareaRutina } from '../../lib/supabase/tipos'
+import type { ValoresCaptura } from '../../lib/routines/tipos'
+import { validarCaptura } from '../../lib/routines/validar'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { aPlantillaMotor, valoresDesdeDatos } from './captura/logica'
+import { combinarEstado, huevoDe, type EstadoTarjeta } from './estadoHoy'
 import { rutinasDeHoy } from './rutinasCentro'
+import { useCapturasDelDia, type CapturaDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
-
-const HUEVO_POR_ESTADO: Record<EstadoTareaRutina, EstadoHuevo> = {
-  pendiente: 'vacio',
-  borrador: 'borrador',
-  enviada: 'enviado',
-  revisada: 'enviado',
-  // SUPUESTO: una rutina omitida no llena su huevo (no se envió).
-  omitida: 'vacio',
-}
 
 /** La charola se va llenando de izquierda a derecha: primero lo enviado, luego borradores, al final lo pendiente. */
 const ORDEN_HUEVO: Record<EstadoHuevo, number> = { alerta: 0, enviado: 1, borrador: 2, vacio: 3 }
@@ -30,17 +25,33 @@ const ORDEN_HUEVO: Record<EstadoHuevo, number> = { alerta: 0, enviado: 1, borrad
 export function PaginaHoy() {
   const { centro, catalogo, aviso } = useCatalogoActivo()
   const { roles } = useSesion()
+  const hoy = fechaHoyMexico()
+  // Lo capturado en este celular hoy (borradores, por enviar y enviadas), en vivo.
+  const locales = useCapturasDelDia(centro?.id ?? null, hoy)
   if (aviso || !catalogo || !centro) return <>{aviso}</>
 
-  const hoy = fechaHoyMexico()
   const dia = diaDeLaSemana(hoy)
   const actividad = catalogo.planSemanal.find((p) => p.dia_semana === dia)?.actividad ?? null
   // Solo las rutinas que tu rol captura (roles_captura), igual que revisa la base al guardar.
-  const rutinas = rutinasDeHoy(catalogo, centro, hoy, roles)
-  // SUPUESTO: las alertas por umbral llegan con el bloque 2 y 4; por ahora ninguna rutina se marca con alerta.
-  const huevos = rutinas.map((r) => HUEVO_POR_ESTADO[r.estado]).sort((a, b) => ORDEN_HUEVO[a] - ORDEN_HUEVO[b])
+  const porTarea = new Map<string, CapturaDelDia>()
+  for (const l of locales ?? []) if (l.captura.tareaId) porTarea.set(l.captura.tareaId, l)
+  const rutinas = rutinasDeHoy(catalogo, centro, hoy, roles).map((r) => {
+    const local = porTarea.get(r.id)
+    const estado: EstadoTarjeta = combinarEstado(r.estado, local?.captura.estado)
+    // Avisos de validación (por ejemplo, «igual que ayer») de lo ya capturado: huevo yema en la trentera.
+    // SUPUESTO: las alertas por umbral del MVZ llegan con el bloque 4.
+    const conAviso =
+      local !== undefined &&
+      local.captura.estado !== 'borrador' &&
+      validarCaptura(aPlantillaMotor(r.plantilla), valoresDesdeDatos(local.captura.datos), {
+        ayer: local.ayer ? (valoresDesdeDatos(local.ayer) as ValoresCaptura) : undefined,
+      }).avisos.length > 0
+    return { ...r, estadoTarjeta: estado, conAviso }
+  })
+  const huevos = rutinas.map((r) => huevoDe(r.estadoTarjeta, r.conAviso)).sort((a, b) => ORDEN_HUEVO[a] - ORDEN_HUEVO[b])
   const conteo = contarDia(huevos)
   const faltan = conteo.total - conteo.enviadas
+  const porEnviar = rutinas.filter((r) => r.estadoTarjeta === 'por_enviar').length
 
   return (
     <div className="flex flex-col gap-5">
@@ -82,6 +93,14 @@ export function PaginaHoy() {
                 {faltan === 1 ? 'Te falta 1 rutina por enviar' : `Te faltan ${faltan} rutinas por enviar`}
               </p>
             ) : null}
+            {porEnviar > 0 ? (
+              <p className="inline-flex items-center gap-2 text-lg">
+                <Icono nombre="pendiente" className="size-6 shrink-0" />
+                {porEnviar === 1
+                  ? '1 rutina guardada en tu celular; se envía sola.'
+                  : `${porEnviar} rutinas guardadas en tu celular; se envían solas.`}
+              </p>
+            ) : null}
           </section>
 
           <section aria-labelledby="titulo-rutinas" className="flex flex-col gap-3">
@@ -96,7 +115,8 @@ export function PaginaHoy() {
                     nombre={r.nombre}
                     lugar={r.lugar}
                     horaSugerida={r.horaSugerida}
-                    estado={r.estado}
+                    estado={r.estadoTarjeta}
+                    conAviso={r.conAviso}
                     a={`/centros/capturar/${r.id}`}
                   />
                 </li>

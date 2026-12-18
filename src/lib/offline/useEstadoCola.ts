@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react'
+import { liveQuery } from 'dexie'
+import { db as baseLocal, esDe, type BaseMurlotApp } from './db'
+import { iniciarSincronizacion } from './sincronizar'
+import { useEnLinea } from './useEnLinea'
+
+export interface EstadoCola {
+  /** Capturas que faltan por enviar (pendientes, enviando y con error; los borradores no cuentan). */
+  porEnviar: number
+  /** De esas, las que el servidor rechazó y esperan a la persona. */
+  conError: number
+  /** true mientras alguna captura se está enviando. */
+  enviando: boolean
+  /** Marca ISO del último intento de envío (con o sin éxito). */
+  ultimoIntento?: string
+  /** Capturas por enviar de otra persona que usó este celular: esperan a que vuelva a entrar. */
+  deOtraPersona: number
+  /** ¿Hay señal? */
+  enLinea: boolean
+}
+
+export type ConteoCola = Omit<EstadoCola, 'enLinea'>
+
+const VACIO: ConteoCola = { porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0 }
+
+/**
+ * Lee el conteo de la cola desde Dexie (sin React). Con `personaId`, cuenta solo lo de esa persona
+ * y aparte lo de otras personas que usaron el celular (sin `personaId`, todo es de la persona).
+ */
+export async function leerEstadoCola(base: BaseMurlotApp = baseLocal, personaId?: string | null): Promise<ConteoCola> {
+  let pendientes = 0
+  let enviando = 0
+  let conError = 0
+  let deOtraPersona = 0
+  let ultimoIntento: string | undefined
+  await base.capturas.each((c) => {
+    if (c.estado !== 'pendiente' && c.estado !== 'enviando' && c.estado !== 'error') return
+    if (!esDe(c, personaId ?? undefined)) {
+      deOtraPersona += 1
+      return
+    }
+    if (c.estado === 'pendiente') pendientes += 1
+    else if (c.estado === 'enviando') enviando += 1
+    else conError += 1
+    if (c.ultimoIntento && (!ultimoIntento || c.ultimoIntento > ultimoIntento)) ultimoIntento = c.ultimoIntento
+  })
+  return { porEnviar: pendientes + enviando + conError, conError, enviando: enviando > 0, ultimoIntento, deOtraPersona }
+}
+
+/**
+ * Estado de la cola de envío, en vivo (Dexie liveQuery): para la barra de conexión, el contador de
+ * «por enviar» y la pantalla de pendientes (RF-CEN-04). `personaId` es quien tiene la sesión: lo de
+ * otras personas que usaron el celular se cuenta aparte.
+ *
+ * También arranca el envío automático (`iniciarSincronizacion`, idempotente) para que la cola se
+ * mueva sola en cualquier pantalla que muestre el conteo.
+ */
+export function useEstadoCola(personaId?: string | null): EstadoCola {
+  const enLinea = useEnLinea()
+  const [conteo, setConteo] = useState<ConteoCola>(VACIO)
+
+  useEffect(() => {
+    iniciarSincronizacion()
+  }, [])
+
+  useEffect(() => {
+    const suscripcion = liveQuery(() => leerEstadoCola(baseLocal, personaId)).subscribe({
+      next: setConteo,
+      error: () => undefined,
+    })
+    return () => suscripcion.unsubscribe()
+  }, [personaId])
+
+  return { ...conteo, enLinea }
+}

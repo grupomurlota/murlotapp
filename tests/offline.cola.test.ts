@@ -1,0 +1,779 @@
+/**
+ * Cola de envío sin señal (RF-CEN-04, RF-CEN-06, RNF-01): pérdida de señal, reintentos con espera
+ * exponencial, respuestas perdidas, recarga a mitad de envío, errores de permiso y fotos.
+ * Usa fake-indexeddb (tests/setup.ts) y un transporte falso que imita un servidor idempotente.
+ * Todos los datos son INVENTADOS.
+ */
+import { act, renderHook } from '@testing-library/react'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { db, type CapturaLocal } from '../src/lib/offline/db'
+import {
+  encolarCaptura,
+  descartarBorrador,
+  guardarBorrador,
+  leerBorrador,
+  leerCapturaLocal,
+  listarPendientes,
+  type CapturaNueva,
+} from '../src/lib/offline/cola'
+import {
+  capturaAnterior,
+  clasificarError,
+  configurarSincronizacion,
+  crearTransporteSupabase,
+  detenerSincronizacion,
+  esperaReintento,
+  limpiarCapturasViejas,
+  MotorSincronizacion,
+  rutaFoto,
+  type OpcionesMotor,
+  type PayloadCaptura,
+  type Transporte,
+} from '../src/lib/offline/sincronizar'
+import { ErrorTransporte } from '../src/lib/offline/errores'
+import { comprimirFoto, fotoAceptable, guardarFoto, leerFoto, urlLocalFoto } from '../src/lib/offline/fotos'
+import { leerEstadoCola, useEstadoCola } from '../src/lib/offline/useEstadoCola'
+
+const CENTRO = 'c0000000-0000-4000-8000-0000000000aa'
+const PLANTILLA = 'p0000000-0000-4000-8000-000000000002'
+const AREA = 'a0000000-0000-4000-8000-000000000001'
+const PERSONA = 'd0000000-0000-4000-8000-0000000000ff'
+
+/** Servidor falso: guarda por id (idempotente) y lleva la bitácora de llamadas en orden. */
+function crearServidorFalso() {
+  const capturas = new Map<string, PayloadCaptura>()
+  const fotos = new Map<string, Blob>()
+  const llamadas: string[] = []
+  const control = {
+    /** Errores que lanzará la RPC, uno por llamada. */
+    fallosRpc: [] as unknown[],
+    fallosFoto: [] as unknown[],
+    /** Guarda y después «se pierde la respuesta» (la red se cae antes de que llegue). */
+    perderRespuesta: 0,
+  }
+  const transporte: Transporte = {
+    async subirFoto(ruta, blob) {
+      llamadas.push(`foto:${ruta}`)
+      const fallo = control.fallosFoto.shift()
+      if (fallo) throw fallo
+      if (fotos.has(ruta)) return 'ya_existia'
+      fotos.set(ruta, blob)
+      return 'ok'
+    },
+    async enviarCaptura(payload) {
+      llamadas.push(`rpc:${payload.id}`)
+      const fallo = control.fallosRpc.shift()
+      if (fallo) throw fallo
+      const resultado = capturas.has(payload.id) ? 'sin_cambios' : 'creada'
+      capturas.set(payload.id, structuredClone(payload))
+      if (control.perderRespuesta > 0) {
+        control.perderRespuesta -= 1
+        throw new TypeError('Failed to fetch')
+      }
+      return { id: payload.id, resultado, conflictos: 0 }
+    },
+  }
+  const rpcs = () => llamadas.filter((l) => l.startsWith('rpc:')).length
+  return { transporte, capturas, fotos, llamadas, control, rpcs }
+}
+
+function nuevaCaptura(cambios: Partial<CapturaNueva> = {}): CapturaNueva {
+  return {
+    id: crypto.randomUUID(),
+    tareaId: null,
+    centroId: CENTRO,
+    plantillaId: PLANTILLA,
+    plantillaVersion: 1,
+    plantillaCodigo: 'R-02',
+    fecha: '2026-12-18',
+    areaId: AREA,
+    parvadaId: null,
+    datos: { hembras: 120, machos: 12, huevo_total: 95 },
+    camposActualizadosEn: { hembras: '2026-12-18T14:00:00.000Z' },
+    fotoIds: [],
+    capturadoEn: '2026-12-18T14:00:00.000Z',
+    ...cambios,
+  }
+}
+
+function fotoFalsa(bytes = 2048): Blob {
+  return new Blob([new Uint8Array(bytes).fill(7)], { type: 'image/jpeg' })
+}
+
+let senal = true
+let servidor: ReturnType<typeof crearServidorFalso>
+let motor: MotorSincronizacion
+
+function nuevoMotor(opciones: OpcionesMotor = {}): MotorSincronizacion {
+  motor = configurarSincronizacion({
+    transporte: servidor.transporte,
+    enLinea: () => senal,
+    azar: () => 0.5, // factor 1.0: esperas exactas de 5 s, 10 s, 20 s…
+    usarLocks: false,
+    ...opciones,
+  })
+  return motor
+}
+
+beforeEach(async () => {
+  await Promise.all(db.tables.map((t) => t.clear()))
+  senal = true
+  servidor = crearServidorFalso()
+  nuevoMotor()
+})
+
+afterEach(async () => {
+  await motor.esperarInactivo()
+  detenerSincronizacion()
+  vi.useRealTimers()
+})
+
+const estado = async (id: string) => (await leerCapturaLocal(id))?.estado
+
+describe('Cola sin señal', () => {
+  it('sin señal se guarda en el celular y el conteo sube; al volver la señal se envía y baja', async () => {
+    senal = false
+    motor.iniciar()
+    const a = nuevaCaptura()
+    const b = nuevaCaptura({ capturadoEn: '2026-12-18T14:05:00.000Z' })
+    await encolarCaptura(a)
+    await encolarCaptura(b)
+    await motor.esperarInactivo()
+
+    expect(await leerEstadoCola()).toMatchObject({ porEnviar: 2, conError: 0, enviando: false })
+    expect((await listarPendientes()).map((c) => c.id)).toEqual([a.id, b.id])
+    expect(servidor.rpcs()).toBe(0)
+
+    // Vuelve la señal: el navegador avisa con el evento «online».
+    senal = true
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(async () => expect((await leerEstadoCola()).porEnviar).toBe(0))
+    await motor.esperarInactivo()
+
+    expect(servidor.capturas.size).toBe(2)
+    expect(await estado(a.id)).toBe('enviada')
+    const enviada = await leerCapturaLocal(a.id)
+    expect(enviada?.resultado).toEqual({ id: a.id, resultado: 'creada', conflictos: 0 })
+    expect(enviada?.enviadaEn).toBeTruthy()
+    expect(servidor.capturas.get(a.id)).toMatchObject({ id: a.id, centro_id: CENTRO, plantilla_codigo: 'R-02', area_id: AREA })
+  })
+
+  it('un borrador no se envía; al encolarlo sí, y descartarlo solo borra borradores', async () => {
+    const c = nuevaCaptura()
+    await guardarBorrador(c)
+    await motor.intentar()
+    expect(servidor.rpcs()).toBe(0)
+    expect((await leerBorrador(c.id))?.estado).toBe('borrador')
+    expect((await leerEstadoCola()).porEnviar).toBe(0)
+
+    await encolarCaptura(c)
+    await motor.esperarInactivo()
+    expect(await estado(c.id)).toBe('enviada')
+    expect(await leerBorrador(c.id)).toBeUndefined()
+    // Una captura enviada no se descarta como borrador.
+    await descartarBorrador(c.id)
+    expect(await leerCapturaLocal(c.id)).toBeDefined()
+
+    const otro = nuevaCaptura()
+    const fotoId = await guardarFoto(fotoFalsa(), { centroId: CENTRO, tomadaEn: '2026-12-18T14:00:00.000Z', tomadaPor: PERSONA, campoId: 'foto' })
+    await guardarBorrador({ ...otro, fotoIds: [fotoId] })
+    await descartarBorrador(otro.id)
+    expect(await leerCapturaLocal(otro.id)).toBeUndefined()
+    expect(await leerFoto(fotoId)).toBeUndefined()
+  })
+
+  it('error 5xx: reintenta solo con espera creciente (5 s, 10 s, 20 s)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date('2026-12-18T15:00:00.000Z'))
+    servidor.control.fallosRpc.push({ status: 503, message: 'Service Unavailable' }, { status: 502 }, { status: 500, code: '' })
+    motor.iniciar()
+    const c = nuevaCaptura()
+    await encolarCaptura(c)
+    await motor.esperarInactivo()
+
+    const esperas: number[] = []
+    const anotarEspera = async () => {
+      const guardada = await leerCapturaLocal(c.id)
+      expect(guardada?.estado).toBe('pendiente')
+      expect(guardada?.ultimoError).toMatch(/servidor/i)
+      esperas.push(Date.parse(guardada!.siguienteIntento!) - Date.now())
+    }
+
+    expect(servidor.rpcs()).toBe(1)
+    await anotarEspera()
+
+    for (const [i, espera] of [5_000, 10_000].entries()) {
+      await vi.advanceTimersByTimeAsync(espera - 1)
+      await motor.esperarInactivo()
+      expect(servidor.rpcs()).toBe(i + 1) // todavía no
+      await vi.advanceTimersByTimeAsync(1)
+      await motor.esperarInactivo()
+      expect(servidor.rpcs()).toBe(i + 2)
+      await anotarEspera()
+    }
+    expect(esperas).toEqual([5_000, 10_000, 20_000])
+
+    await vi.advanceTimersByTimeAsync(20_000)
+    await motor.esperarInactivo()
+    expect(servidor.rpcs()).toBe(4)
+    expect(await estado(c.id)).toBe('enviada')
+    expect((await leerCapturaLocal(c.id))?.intentos).toBe(4)
+  })
+
+  it('la espera tiene tope de ~5 min y algo de azar', () => {
+    expect(esperaReintento(1, () => 0.5)).toBe(5_000)
+    expect(esperaReintento(4, () => 0.5)).toBe(40_000)
+    expect(esperaReintento(30, () => 0.5)).toBe(300_000)
+    expect(esperaReintento(30, () => 0)).toBe(240_000)
+    expect(esperaReintento(30, () => 0.999999)).toBeLessThanOrEqual(360_000)
+  })
+
+  it('respuesta perdida después de que el servidor guardó: al reintentar no hay duplicado', async () => {
+    servidor.control.perderRespuesta = 1
+    const c = nuevaCaptura()
+    await encolarCaptura(c)
+    await motor.esperarInactivo()
+
+    expect(servidor.capturas.size).toBe(1)
+    expect(await estado(c.id)).toBe('pendiente')
+    expect((await leerCapturaLocal(c.id))?.ultimoError).toMatch(/señal/)
+
+    await motor.alVolverSenal()
+    await motor.esperarInactivo()
+    expect(servidor.rpcs()).toBe(2)
+    expect(servidor.capturas.size).toBe(1)
+    expect(await estado(c.id)).toBe('enviada')
+    expect((await leerCapturaLocal(c.id))?.resultado?.resultado).toBe('sin_cambios')
+  })
+
+  it('recarga a mitad de envío: lo que quedó «enviando» vuelve a pendiente y se envía', async () => {
+    const c = nuevaCaptura()
+    // Así queda en el celular si la app se cerró mientras enviaba.
+    await db.capturas.put({ ...c, estado: 'enviando', intentos: 0, ultimoIntento: '2026-12-18T14:01:00.000Z', revision: 1 })
+
+    // Sin señal: no se envía, pero deja de verse como «enviando».
+    senal = false
+    const sinSenal = nuevoMotor()
+    sinSenal.iniciar()
+    await sinSenal.esperarInactivo()
+    expect(await estado(c.id)).toBe('pendiente')
+    expect((await leerEstadoCola()).enviando).toBe(false)
+
+    // Con señal, un motor nuevo (otra apertura de la app) la manda.
+    senal = true
+    await db.capturas.update(c.id, { estado: 'enviando' })
+    const recargado = nuevoMotor()
+    recargado.iniciar()
+    await recargado.esperarInactivo()
+    expect(await estado(c.id)).toBe('enviada')
+    expect(servidor.capturas.size).toBe(1)
+  })
+
+  it('doble encolado del mismo id no duplica ni reenvía', async () => {
+    const c = nuevaCaptura()
+    await Promise.all([encolarCaptura(c), encolarCaptura({ ...c })])
+    await motor.esperarInactivo()
+    expect(await db.capturas.count()).toBe(1)
+    expect(servidor.capturas.size).toBe(1)
+    expect(servidor.rpcs()).toBe(1)
+
+    // Encolar otra vez lo mismo ya enviado no hace nada.
+    await encolarCaptura({ ...c })
+    await motor.esperarInactivo()
+    expect(servidor.rpcs()).toBe(1)
+    expect(await estado(c.id)).toBe('enviada')
+
+    // Una edición (mismo id, datos nuevos) sí se reenvía y el servidor la recibe con el mismo id.
+    await encolarCaptura({ ...c, datos: { ...c.datos, hembras: 119 }, camposActualizadosEn: { hembras: '2026-12-18T16:00:00.000Z' } })
+    await motor.esperarInactivo()
+    expect(servidor.rpcs()).toBe(2)
+    expect(servidor.capturas.size).toBe(1)
+    expect(servidor.capturas.get(c.id)?.datos.hembras).toBe(119)
+  })
+
+  it('si se edita mientras se envía, la versión nueva se manda en la siguiente vuelta', async () => {
+    const c = nuevaCaptura()
+    let soltar: () => void = () => undefined
+    const lento: Transporte = {
+      subirFoto: servidor.transporte.subirFoto,
+      async enviarCaptura(payload) {
+        if (servidor.rpcs() === 0) await new Promise<void>((r) => (soltar = r))
+        return servidor.transporte.enviarCaptura(payload)
+      },
+    }
+    nuevoMotor({ transporte: lento })
+    await encolarCaptura(c)
+    await vi.waitFor(async () => expect(await estado(c.id)).toBe('enviando'))
+    await encolarCaptura({ ...c, datos: { ...c.datos, machos: 11 } })
+    soltar()
+    await motor.esperarInactivo()
+    expect(await estado(c.id)).toBe('enviada')
+    expect(servidor.capturas.get(c.id)?.datos.machos).toBe(11)
+    expect(servidor.capturas.size).toBe(1)
+  })
+
+  it('error 42501 queda en «error» sin reintento automático; Reintentar lo vuelve a intentar', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    servidor.control.fallosRpc.push({ code: '42501', message: 'permission denied for function enviar_captura' })
+    motor.iniciar()
+    const c = nuevaCaptura()
+    await encolarCaptura(c)
+    await motor.esperarInactivo()
+
+    const conError = await leerCapturaLocal(c.id)
+    expect(conError?.estado).toBe('error')
+    expect(conError?.ultimoError).toMatch(/No tienes permiso/)
+    expect(conError?.siguienteIntento).toBeUndefined()
+    expect(await leerEstadoCola()).toMatchObject({ porEnviar: 1, conError: 1 })
+
+    // Pasan 10 minutos (intervalo de cada minuto incluido): no se reintenta solo.
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    await motor.esperarInactivo()
+    expect(servidor.rpcs()).toBe(1)
+    expect(await estado(c.id)).toBe('error')
+
+    await motor.reintentarAhora()
+    expect(servidor.rpcs()).toBe(2)
+    expect(await estado(c.id)).toBe('enviada')
+    expect(await leerEstadoCola()).toMatchObject({ porEnviar: 0, conError: 0 })
+  })
+
+  it('una captura que falla siempre no detiene a las demás', async () => {
+    const mala = nuevaCaptura({ capturadoEn: '2026-12-18T13:00:00.000Z' })
+    const buena = nuevaCaptura({ capturadoEn: '2026-12-18T14:00:00.000Z' })
+    const transporte: Transporte = {
+      subirFoto: servidor.transporte.subirFoto,
+      enviarCaptura: async (p) => {
+        if (p.id === mala.id) throw { status: 500 }
+        return servidor.transporte.enviarCaptura(p)
+      },
+    }
+    let reloj = Date.parse('2026-12-18T15:00:00.000Z')
+    nuevoMotor({ transporte, ahora: () => reloj })
+    await encolarCaptura(mala)
+    await motor.esperarInactivo()
+    await encolarCaptura(buena)
+    await motor.esperarInactivo()
+    // La mala falló y puso a esperar la cola; al pasar la espera, la buena (menos intentos) va primero.
+    reloj += 6_000
+    await motor.intentar()
+    expect(await estado(buena.id)).toBe('enviada')
+    expect(await estado(mala.id)).toBe('pendiente')
+  })
+
+  it('fotos: se suben antes que la captura, una ya existente cuenta como ok y luego se libera el blob', async () => {
+    const meta = { centroId: CENTRO, tomadaEn: '2026-12-18T14:00:00.000Z', tomadaPor: PERSONA, campoId: 'foto_caseta' }
+    const f1 = await guardarFoto(fotoFalsa(), meta)
+    const f2 = await guardarFoto(fotoFalsa(), meta)
+    const c = nuevaCaptura({ fotoIds: [f1, f2] })
+    // La segunda ya estaba en Storage (un intento anterior la subió y se perdió la respuesta).
+    servidor.fotos.set(rutaFoto(CENTRO, c.fecha, f2), fotoFalsa())
+
+    await encolarCaptura(c)
+    await motor.esperarInactivo()
+
+    const r1 = `${CENTRO}/2026-12/${f1}.jpg`
+    const r2 = `${CENTRO}/2026-12/${f2}.jpg`
+    expect(servidor.llamadas).toEqual([`foto:${r1}`, `foto:${r2}`, `rpc:${c.id}`])
+    expect(servidor.capturas.get(c.id)?.fotos).toEqual([r1, r2])
+    expect(servidor.capturas.get(c.id)?.fotos_meta[0]).toEqual({ ruta: r1, campo_id: 'foto_caseta', tomada_en: meta.tomadaEn })
+    expect(await estado(c.id)).toBe('enviada')
+    const subida = await leerFoto(f1)
+    expect(subida).toMatchObject({ estado: 'subida', ruta: r1, blob: null, colaId: c.id })
+    expect(await urlLocalFoto(f1)).toBeNull()
+  })
+
+  it('si una foto no sube, la captura no se envía y la foto se reintenta en la misma ruta', async () => {
+    const f1 = await guardarFoto(fotoFalsa(), { centroId: CENTRO, tomadaEn: '2026-12-18T14:00:00.000Z', tomadaPor: PERSONA, campoId: 'foto' })
+    const c = nuevaCaptura({ fotoIds: [f1] })
+    servidor.control.fallosFoto.push(new TypeError('Failed to fetch'))
+    await encolarCaptura(c)
+    await motor.esperarInactivo()
+    expect(servidor.rpcs()).toBe(0)
+    expect(await estado(c.id)).toBe('pendiente')
+    expect((await leerFoto(f1))?.blob).not.toBeNull()
+
+    await motor.alVolverSenal()
+    await motor.esperarInactivo()
+    const ruta = `${CENTRO}/2026-12/${f1}.jpg`
+    expect(servidor.llamadas).toEqual([`foto:${ruta}`, `foto:${ruta}`, `rpc:${c.id}`])
+    expect(await estado(c.id)).toBe('enviada')
+  })
+
+  it('si falta la foto en el celular, queda en «error» con un mensaje claro', async () => {
+    const c = nuevaCaptura({ fotoIds: ['no-existe'] })
+    await encolarCaptura(c)
+    await motor.esperarInactivo()
+    expect(await estado(c.id)).toBe('error')
+    expect((await leerCapturaLocal(c.id))?.ultimoError).toMatch(/foto/)
+    expect(servidor.rpcs()).toBe(0)
+  })
+
+  it('200 fotos pendientes no rompen la cola (RNF-01)', async () => {
+    senal = false
+    const meta = { centroId: CENTRO, tomadaEn: '2026-12-18T14:00:00.000Z', tomadaPor: PERSONA, campoId: 'foto' }
+    for (let i = 0; i < 50; i += 1) {
+      const fotoIds: string[] = []
+      for (let j = 0; j < 4; j += 1) fotoIds.push(await guardarFoto(fotoFalsa(4096), meta))
+      await encolarCaptura(nuevaCaptura({ fotoIds, capturadoEn: `2026-12-18T14:${String(i).padStart(2, '0')}:00.000Z` }))
+    }
+    await motor.esperarInactivo()
+    expect(await db.fotos.count()).toBe(200)
+    expect((await leerEstadoCola()).porEnviar).toBe(50)
+
+    senal = true
+    await motor.alVolverSenal()
+    await motor.esperarInactivo()
+    expect(servidor.fotos.size).toBe(200)
+    expect(servidor.capturas.size).toBe(50)
+    expect((await leerEstadoCola()).porEnviar).toBe(0)
+    expect(await db.fotos.filter((f) => f.blob !== null).count()).toBe(0)
+  })
+
+  it('un solo envío a la vez: si otra pestaña tiene la marca vigente, espera a que caduque', async () => {
+    let reloj = Date.parse('2026-12-18T15:00:00.000Z')
+    nuevoMotor({ ahora: () => reloj })
+    await db.candados.put({ nombre: 'murlotapp-envio-capturas', dueno: 'otra-pestana', caduca: reloj + 60_000 })
+    const c = nuevaCaptura()
+    await encolarCaptura(c)
+    await motor.esperarInactivo()
+    expect(servidor.rpcs()).toBe(0)
+    expect(await estado(c.id)).toBe('pendiente')
+
+    // La otra pestaña se cerró sin soltar la marca: al caducar, esta envía.
+    reloj += 61_000
+    await motor.intentar()
+    expect(await estado(c.id)).toBe('enviada')
+    expect(await db.candados.count()).toBe(0)
+  })
+
+  it('con navigator.locks, una sola pestaña envía', async () => {
+    const tomados = new Set<string>()
+    const locks = {
+      async request(nombre: string, _op: unknown, fn: (l: unknown) => Promise<unknown>) {
+        if (tomados.has(nombre)) return fn(null)
+        tomados.add(nombre)
+        try {
+          return await fn({ name: nombre })
+        } finally {
+          tomados.delete(nombre)
+        }
+      },
+    }
+    Object.defineProperty(navigator, 'locks', { value: locks, configurable: true })
+    try {
+      nuevoMotor({ usarLocks: true })
+      tomados.add('murlotapp-envio-capturas') // otra pestaña
+      const c = nuevaCaptura()
+      await encolarCaptura(c)
+      await motor.esperarInactivo()
+      expect(servidor.rpcs()).toBe(0)
+      tomados.clear()
+      await motor.intentar()
+      expect(await estado(c.id)).toBe('enviada')
+    } finally {
+      Reflect.deleteProperty(navigator, 'locks')
+    }
+  })
+})
+
+describe('Celular compartido: cada quien envía lo suyo', () => {
+  const A = 'd0000000-0000-4000-8000-00000000000a'
+  const B = 'd0000000-0000-4000-8000-00000000000b'
+  let sesionDe: string | null = A
+
+  function motorConSesion() {
+    return nuevoMotor({ transporte: { ...servidor.transporte, usuarioActual: async () => sesionDe } })
+  }
+
+  it('lo de A no se envía con la sesión de B; se envía cuando A vuelve a entrar', async () => {
+    senal = false
+    sesionDe = A
+    const m = motorConSesion()
+    const deA = nuevaCaptura({ autorId: A })
+    await encolarCaptura(deA)
+    await m.esperarInactivo()
+
+    // A sale y entra B en el mismo celular; vuelve la señal.
+    sesionDe = B
+    senal = true
+    const deB = nuevaCaptura({ autorId: B, capturadoEn: '2026-12-18T15:00:00.000Z' })
+    await encolarCaptura(deB)
+    await m.alVolverSenal()
+    await m.esperarInactivo()
+    expect(servidor.llamadas).toEqual([`rpc:${deB.id}`])
+    expect(await estado(deA.id)).toBe('pendiente')
+    expect(await estado(deB.id)).toBe('enviada')
+    expect(await leerEstadoCola(db, B)).toMatchObject({ porEnviar: 0, deOtraPersona: 1 })
+
+    // Reintentar de B tampoco toca lo de A.
+    await m.reintentarAhora()
+    expect(servidor.rpcs()).toBe(1)
+
+    // A vuelve a entrar: se envía lo suyo.
+    sesionDe = A
+    await m.intentar()
+    await m.esperarInactivo()
+    expect(await estado(deA.id)).toBe('enviada')
+    expect(servidor.rpcs()).toBe(2)
+  })
+
+  it('sin sesión (después de salir) no se envía nada ni pasa a «error»', async () => {
+    sesionDe = null
+    const m = motorConSesion()
+    const c = nuevaCaptura({ autorId: A })
+    await encolarCaptura(c)
+    await m.alVolverSenal()
+    await m.esperarInactivo()
+    expect(servidor.rpcs()).toBe(0)
+    const local = await leerCapturaLocal(c.id)
+    expect(local?.estado).toBe('pendiente')
+    expect(local?.ultimoError).toBeUndefined()
+
+    sesionDe = A
+    await m.intentar()
+    await m.esperarInactivo()
+    expect(await estado(c.id)).toBe('enviada')
+  })
+
+  it('el transporte real pregunta a supabase-js de quién es la sesión', async () => {
+    const conSesion = crearTransporteSupabase(
+      () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: A } } }, error: null }) } }) as unknown as SupabaseClient,
+    )
+    expect(await conSesion.usuarioActual?.()).toBe(A)
+    const sinSesion = crearTransporteSupabase(
+      () => ({ auth: { getSession: async () => ({ data: { session: null }, error: null }) } }) as unknown as SupabaseClient,
+    )
+    expect(await sinSesion.usuarioActual?.()).toBeNull()
+    expect(await crearTransporteSupabase(() => null).usuarioActual?.()).toBeNull()
+  })
+})
+
+describe('clasificarError', () => {
+  it.each([
+    [new TypeError('Failed to fetch'), true],
+    [{ name: 'AbortError' }, true],
+    [{ status: 0, message: 'TypeError: Failed to fetch', code: '' }, true],
+    [{ status: 503 }, true],
+    [{ status: 429 }, true],
+    [{ status: 401, code: 'PGRST301' }, true],
+    [{ code: '42501' }, false],
+    [{ status: 403 }, false],
+    [{ code: '22023', message: 'La fecha no puede ser futura.' }, false],
+    [{ code: '23505' }, false],
+    [{ code: '23503' }, false],
+    [{ status: 400 }, false],
+    [new ErrorTransporte('x', { status: 404, code: 'PGRST202' }), false],
+  ])('%o → reintentar %s', (error, reintentar) => {
+    expect(clasificarError(error).reintentar).toBe(reintentar)
+  })
+
+  it('los mensajes son de «tú» y sin jerga; la validación de la RPC se muestra como detalle', () => {
+    expect(clasificarError({ code: '22023', message: 'La fecha no puede ser futura.' }).mensaje).toBe(
+      'El servidor no aceptó un dato de esta captura. Revísala y vuelve a enviarla. Detalle: La fecha no puede ser futura.',
+    )
+    expect(clasificarError({ code: '42501' }).mensaje).not.toMatch(/42501|RLS|policy/i)
+  })
+})
+
+describe('transporte real (supabase-js o demostración)', () => {
+  function clienteCon({ upload, rpc }: { upload: () => Promise<unknown>; rpc: () => Promise<unknown> }) {
+    return { storage: { from: () => ({ upload }) }, rpc } as unknown as SupabaseClient
+  }
+
+  it('«already exists» de Storage cuenta como ya_existia y los errores de la RPC traen code y status', async () => {
+    const t = crearTransporteSupabase(() =>
+      clienteCon({
+        upload: async () => ({ data: null, error: { name: 'StorageApiError', statusCode: '409', status: 409, message: 'The resource already exists' } }),
+        rpc: async () => ({ data: null, error: { code: '42501', message: 'permission denied' }, status: 403 }),
+      }),
+    )
+    expect(await t.subirFoto('a/2026-12/b.jpg', fotoFalsa())).toBe('ya_existia')
+    const fallo = await t.enviarCaptura({ id: 'x' } as PayloadCaptura).catch((e: unknown) => e)
+    expect(fallo).toBeInstanceOf(ErrorTransporte)
+    expect(fallo).toMatchObject({ code: '42501', status: 403 })
+    expect(clasificarError(fallo).reintentar).toBe(false)
+  })
+
+  it('sin red en Storage se reintenta; la respuesta de la RPC se normaliza', async () => {
+    const t = crearTransporteSupabase(() =>
+      clienteCon({
+        upload: async () => ({ data: null, error: { name: 'StorageUnknownError', message: 'Failed to fetch' } }),
+        rpc: async () => ({ data: [{ id: 'x', resultado: 'fusionada', conflictos: 2 }], error: null, status: 200 }),
+      }),
+    )
+    const fallo = await t.subirFoto('a/b.jpg', fotoFalsa()).catch((e: unknown) => e)
+    expect(clasificarError(fallo).reintentar).toBe(true)
+    expect(await t.enviarCaptura({ id: 'x' } as PayloadCaptura)).toEqual({ id: 'x', resultado: 'fusionada', conflictos: 2 })
+  })
+
+  it('una foto que Storage rechaza por formato o tamaño dice que es la foto', async () => {
+    for (const error of [
+      { name: 'StorageApiError', statusCode: '413', message: 'Payload too large' },
+      { name: 'StorageApiError', statusCode: '415', message: 'mime type image/heic is not supported' },
+    ]) {
+      const t = crearTransporteSupabase(() => clienteCon({ upload: async () => ({ data: null, error }), rpc: async () => ({}) }))
+      const fallo = await t.subirFoto('a/2026-12/b.jpg', fotoFalsa()).catch((e: unknown) => e)
+      expect(clasificarError(fallo)).toEqual({ reintentar: false, mensaje: expect.stringMatching(/no aceptó una foto/) })
+    }
+  })
+
+  it('sin cliente configurado cuenta como sin señal', async () => {
+    const t = crearTransporteSupabase(() => null)
+    const fallo = await t.enviarCaptura({ id: 'x' } as PayloadCaptura).catch((e: unknown) => e)
+    expect(clasificarError(fallo).reintentar).toBe(true)
+  })
+})
+
+describe('limpieza y «ayer»', () => {
+  const ahora = Date.parse('2026-12-18T15:00:00.000Z')
+  const dias = (n: number) => new Date(ahora - n * 24 * 60 * 60_000).toISOString()
+  const fila = (cambios: Partial<CapturaLocal>): CapturaLocal => ({
+    ...nuevaCaptura(),
+    estado: 'enviada',
+    intentos: 1,
+    capturadoEn: `${cambios.fecha ?? '2026-12-18'}T14:00:00.000Z`,
+    ...cambios,
+  })
+
+  it('conserva las enviadas 7 días y luego las limpia; borradores, pendientes y errores no se tocan', async () => {
+    const fotoVieja = await guardarFoto(fotoFalsa(), { centroId: CENTRO, tomadaEn: dias(9), tomadaPor: PERSONA, campoId: 'foto' })
+    const huerfana = await guardarFoto(fotoFalsa(), { centroId: CENTRO, tomadaEn: dias(8), tomadaPor: PERSONA, campoId: 'foto' })
+    const reciente = await guardarFoto(fotoFalsa(), { centroId: CENTRO, tomadaEn: dias(1), tomadaPor: PERSONA, campoId: 'foto' })
+    await db.capturas.bulkPut([
+      fila({ id: 'vieja', enviadaEn: dias(8), fotoIds: [fotoVieja] }),
+      fila({ id: 'seis-dias', enviadaEn: dias(6) }),
+      fila({ id: 'borrador-viejo', estado: 'borrador', capturadoEn: dias(30) }),
+      fila({ id: 'error-viejo', estado: 'error', capturadoEn: dias(30) }),
+    ])
+    expect(await limpiarCapturasViejas(db, ahora)).toBe(1)
+    expect((await db.capturas.toCollection().primaryKeys()).sort()).toEqual(['borrador-viejo', 'error-viejo', 'seis-dias'])
+    expect(await leerFoto(fotoVieja)).toBeUndefined()
+    expect(await leerFoto(huerfana)).toBeUndefined()
+    expect(await leerFoto(reciente)).toBeDefined()
+  })
+
+  it('capturaAnterior busca sin señal en el celular: misma rutina y área, fecha anterior, sin borradores', async () => {
+    await db.capturas.bulkPut([
+      fila({ id: 'ayer', fecha: '2026-12-17', datos: { hembras: 121 } }),
+      fila({ id: 'antier', fecha: '2026-12-16', datos: { hembras: 122 } }),
+      fila({ id: 'borrador', fecha: '2026-12-17', estado: 'borrador', capturadoEn: '2026-12-17T23:00:00.000Z', datos: { hembras: 1 } }),
+      fila({ id: 'otra-area', fecha: '2026-12-17', areaId: 'otra', datos: { hembras: 2 } }),
+      fila({ id: 'hoy', fecha: '2026-12-18', datos: { hembras: 3 } }),
+      // Otra versión de la misma rutina (R-02) también cuenta.
+      fila({ id: 'pendiente-v2', plantillaId: 'otra-version', estado: 'pendiente', fecha: '2026-12-17', capturadoEn: '2026-12-17T20:00:00.000Z', datos: { hembras: 120 } }),
+    ])
+    const consulta = { plantillaId: PLANTILLA, plantillaCodigo: 'R-02', areaId: AREA, parvadaId: null, fecha: '2026-12-18' }
+    expect(await capturaAnterior(consulta, { cliente: null })).toEqual({ hembras: 120 })
+    expect(await capturaAnterior({ ...consulta, fecha: '2026-12-17' }, { cliente: null })).toEqual({ hembras: 122 })
+    expect(await capturaAnterior({ ...consulta, fecha: '2026-12-16' }, { cliente: null })).toBeNull()
+  })
+
+  it('al enviar se guarda como «última conocida» y, con señal, gana lo más reciente del servidor', async () => {
+    const c = nuevaCaptura({ fecha: '2026-12-16', datos: { hembras: 130 } })
+    await encolarCaptura(c)
+    await motor.esperarInactivo()
+    // Aunque se limpie del celular, queda la última conocida.
+    await db.capturas.clear()
+    const consulta = { plantillaId: PLANTILLA, areaId: AREA, parvadaId: null, fecha: '2026-12-18' }
+    expect(await capturaAnterior(consulta, { cliente: null })).toEqual({ hembras: 130 })
+
+    const filtros: string[] = []
+    const consultaFalsa = {
+      select: (cols: string) => (filtros.push(`select ${cols}`), consultaFalsa),
+      eq: (c: string, v: unknown) => (filtros.push(`eq ${c} ${String(v)}`), consultaFalsa),
+      is: (c: string, v: unknown) => (filtros.push(`is ${c} ${String(v)}`), consultaFalsa),
+      lt: (c: string, v: unknown) => (filtros.push(`lt ${c} ${String(v)}`), consultaFalsa),
+      order: () => consultaFalsa,
+      limit: async () => ({ data: [{ fecha: '2026-12-17', capturado_en: '2026-12-17T14:00:00Z', datos: { hembras: 128 } }], error: null }),
+    }
+    const cliente = { from: () => consultaFalsa } as unknown as SupabaseClient
+    expect(await capturaAnterior(consulta, { cliente, enLinea: true })).toEqual({ hembras: 128 })
+    expect(filtros).toEqual([
+      'select fecha, datos, capturado_en',
+      `eq plantilla_id ${PLANTILLA}`,
+      'lt fecha 2026-12-18',
+      `eq area_id ${AREA}`,
+      'is parvada_id null',
+    ])
+    // Y queda guardada para la próxima vez sin señal.
+    expect(await capturaAnterior(consulta, { cliente: null })).toEqual({ hembras: 128 })
+  })
+})
+
+describe('fotos comprimidas', () => {
+  it('solo se acepta lo que el bucket recibe: jpeg, png o webp de hasta 5 MB', () => {
+    expect(fotoAceptable(new Blob([new Uint8Array(10)], { type: 'image/jpeg' }))).toBe(true)
+    expect(fotoAceptable(new Blob([new Uint8Array(10)], { type: 'image/heic' }))).toBe(false)
+    expect(fotoAceptable(new Blob([new Uint8Array(6 * 1024 * 1024)], { type: 'image/jpeg' }))).toBe(false)
+    expect(fotoAceptable(new Blob([], { type: 'image/png' }))).toBe(false)
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('si el navegador no puede comprimir, guarda la foto original', async () => {
+    const original = fotoFalsa(300_000)
+    expect(await comprimirFoto(original)).toBe(original)
+    vi.stubGlobal('createImageBitmap', async () => {
+      throw new Error('formato no soportado')
+    })
+    expect(await comprimirFoto(original)).toBe(original)
+  })
+
+  it('reduce a 1600 px del lado mayor y baja la calidad hasta acercarse a ~200 KB', async () => {
+    const dibujos: number[][] = []
+    const calidades: number[] = []
+    let cerrada = false
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 4000, height: 3000, close: () => (cerrada = true) }))
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        width: number
+        height: number
+        constructor(width: number, height: number) {
+          this.width = width
+          this.height = height
+        }
+        getContext() {
+          return { fillStyle: '', fillRect: () => undefined, drawImage: (_i: unknown, ...r: number[]) => dibujos.push(r) }
+        }
+        async convertToBlob({ quality }: { quality: number }) {
+          calidades.push(quality)
+          // Más calidad, más peso: 0.8 → 400 KB, 0.65 → 325 KB, 0.5 → 250 KB.
+          return new Blob([new Uint8Array(Math.round(quality * 500_000))], { type: 'image/jpeg' })
+        }
+      },
+    )
+    const resultado = await comprimirFoto(fotoFalsa(3_000_000))
+    expect(dibujos[0]).toEqual([0, 0, 1600, 1200])
+    expect(calidades).toEqual([0.8, 0.65, 0.5])
+    expect(resultado.type).toBe('image/jpeg')
+    expect(resultado.size).toBe(250_000)
+    expect(cerrada).toBe(true)
+  })
+})
+
+describe('useEstadoCola', () => {
+  it('cuenta en vivo lo que falta por enviar y lo que tiene error', async () => {
+    senal = false
+    const { result } = renderHook(() => useEstadoCola())
+    expect(result.current.porEnviar).toBe(0)
+    await act(async () => {
+      await encolarCaptura(nuevaCaptura())
+      await motor.esperarInactivo()
+    })
+    await vi.waitFor(() => expect(result.current.porEnviar).toBe(1))
+    expect(result.current.conError).toBe(0)
+    expect(result.current.enviando).toBe(false)
+    expect(motor.iniciado).toBe(true)
+
+    servidor.control.fallosRpc.push({ code: '42501' })
+    senal = true
+    await act(async () => {
+      await motor.alVolverSenal()
+    })
+    await vi.waitFor(() => expect(result.current.conError).toBe(1))
+    expect(result.current.porEnviar).toBe(1)
+    expect(result.current.ultimoIntento).toBeTruthy()
+  })
+})
