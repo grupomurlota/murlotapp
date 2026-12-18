@@ -1,0 +1,145 @@
+# MurlotApp · Requisitos funcionales y no funcionales
+
+**Estado:** borrador v0.1 · **Fecha:** 18 de diciembre de 2026 · **Base:** PRD de MurlotApp v0.1
+
+**Prioridad:** **Debe** (sin esto no sale la fase), **Debería** (importante, puede esperar a la siguiente entrega), **Podría** (si sobra tiempo). **Fase:** la del PRD (1 Centros y Mando, 2 Portal, 3 Inteligencia, 4 Campo conectado).
+
+## 1. Acceso y permisos
+
+| ID | Requisito | Prioridad | Fase |
+|---|---|---|---|
+| RF-ACC-01 | Las personas entran con su correo o su número de celular y un código de un solo uso; no hay contraseñas que recordar. | Debe | 1 |
+| RF-ACC-02 | Cada persona tiene uno o más roles (ver matriz de permisos) y pertenece a uno o más centros u organizaciones cliente. | Debe | 1 |
+| RF-ACC-03 | Lo que cada persona ve y edita se decide en la base de datos (permisos por fila), no solo en la pantalla. | Debe | 1 |
+| RF-ACC-04 | Los roles de Dirección y Administración usan verificación en dos pasos. | Debe | 1 |
+| RF-ACC-05 | Un administrador invita, desactiva y cambia roles; nunca se borran personas con registros, se desactivan. | Debe | 1 |
+| RF-ACC-06 | La sesión en el celular del campo dura 30 días para no pedir código cada día; se puede cerrar a distancia si se pierde el teléfono. | Debe | 1 |
+| RF-ACC-07 | Cada cambio a un registro guarda quién, cuándo, desde qué dispositivo y el valor anterior. | Debe | 1 |
+
+## 2. Centros
+
+| ID | Requisito | Prioridad | Fase |
+|---|---|---|---|
+| RF-CEN-01 | Cada centro tiene sus módulos (planta de alimentos, reproductora, incubación, crecedora, ponedora, empaque, capacitación, acopio) y sus áreas (casetas y corrales). | Debe | 1 |
+| RF-CEN-02 | La pantalla Hoy muestra las rutinas del día según el plan semanal del centro y la frecuencia de cada rutina, con su estado: pendiente, en borrador, enviada, revisada. | Debe | 1 |
+| RF-CEN-03 | Las rutinas se definen como plantillas versionadas (campos, unidades, validaciones, foto obligatoria, SOP), sin programar, a partir del Catálogo de rutinas. | Debe | 1 |
+| RF-CEN-04 | Cada captura funciona sin conexión y se envía sola al volver la señal; la persona ve cuántos registros faltan por enviar. | Debe | 1 |
+| RF-CEN-05 | Si un registro se editó en dos celulares sin señal, gana el último cambio por campo y queda constancia del conflicto para el responsable. | Debe | 1 |
+| RF-CEN-06 | Las fotos se toman desde la app, se comprimen en el celular y guardan fecha, hora y quién la tomó. | Debe | 1 |
+| RF-CEN-07 | Validaciones de captura: totales calculados, rangos razonables por rutina, kilometraje que no baja, aviso cuando los números son idénticos al día anterior. | Debe | 1 |
+| RF-CEN-08 | Parvadas: alta, edad calculada, corral, línea genética, hembras y machos, movimientos (traslado, salida a cliente, descarte) y su historia. | Debe | 1 |
+| RF-CEN-09 | Calendario de vacunación por parvada según el plan del MVZ, con avisos de vacunas próximas y registro de aplicación con foto del frasco y lote. | Debe | 1 |
+| RF-CEN-10 | Inventario de alimento e insumos: entradas, salidas, conteo físico semanal y días de alimento restantes según la tabla de consumo por etapa. | Debe | 1 |
+| RF-CEN-11 | Lotes de incubación: carga, paso a nacedora, eclosión y porcentaje de nacimiento por lote. | Debe | 1 |
+| RF-CEN-12 | Salidas de vehículos y entregas con evidencia (foto y firma). | Debe | 1 |
+| RF-CEN-13 | Recepción de acopio por productor, con clases de huevo y merma. | Debería | 1 |
+| RF-CEN-14 | Caja chica con categoría y foto del comprobante; los montos solo los ven Administración, Dirección y quien capturó. | Debería | 1 |
+| RF-CEN-15 | El sábado la app arma el reporte semanal del centro con sus indicadores y alertas; el responsable lo revisa, comenta y firma. | Debe | 1 |
+| RF-CEN-16 | Incidencias internas (sanitaria, equipo, seguridad, abasto) con foto, prioridad y aviso al responsable y al MVZ. | Debe | 1 |
+| RF-CEN-17 | Pedido interno de insumos de un centro a CDMX (vacunas, alimento, etiquetas, cajas) con seguimiento. | Debería | 1 |
+| RF-CEN-18 | Registro de capacitaciones impartidas y visitas de seguimiento a granjas de clientes. | Debería | 2 |
+| RF-CEN-19 | Registro de visitantes y medidas de bioseguridad al entrar al centro. | Podría | 3 |
+
+## 3. Mando
+
+| ID | Requisito | Prioridad | Fase |
+|---|---|---|---|
+| RF-MAN-01 | Mapa de la red con los cinco centros y un semáforo por centro (captura, alertas, incidencias). | Debe | 1 |
+| RF-MAN-02 | Trentera del mes por centro: 30 días, uno por huevo, coloreados según la captura completa, parcial o faltante. | Debe | 1 |
+| RF-MAN-03 | Indicadores por centro y de la red (sección 7.2 del Análisis comercial 2027), con filtro por fecha y la fuente de cada número. | Debe | 1 |
+| RF-MAN-04 | Alertas configurables por umbral (mortalidad, postura, nacimiento, días de alimento, falta de captura) con aviso al rol que corresponde. | Debe | 1 |
+| RF-MAN-05 | Bandeja de incidencias y solicitudes de clientes con folio, responsable, estado y tiempo transcurrido. | Debe | 2 |
+| RF-MAN-06 | Vista de abasto: existencias por centro, pedidos internos y propuesta de compra consolidada para cuatro semanas. | Debería | 3 |
+| RF-MAN-07 | Clientes y programas: granjas entregadas, seguimiento, sobrevivencia a 6 y 12 meses, capacitaciones. | Debería | 2 |
+| RF-MAN-08 | Resumen semanal para la dirección preparado por un agente y revisado por una persona antes de enviarse. | Debería | 3 |
+| RF-MAN-09 | Exportar cualquier tabla a hoja de cálculo; las de finanzas solo a la carpeta 08. | Debe | 1 |
+| RF-MAN-10 | Los indicadores financieros (caja chica, costos) solo aparecen a Dirección y Administración. | Debe | 1 |
+
+## 4. Portal de clientes
+
+| ID | Requisito | Prioridad | Fase |
+|---|---|---|---|
+| RF-POR-01 | Inicio según el tipo de cliente: productor (Mi granja), empresa (Mis pedidos), gobierno o fundación (Mi programa), socio (Mi centro). | Debe | 2 |
+| RF-POR-02 | Una persona puede pertenecer a varias organizaciones cliente y cambiar entre ellas. | Debería | 2 |
+| RF-POR-03 | Biblioteca filtrada por tipo de cliente y paquete: Carpeta Murlota, manuales, formatos, SOPs para clientes, videos y preguntas frecuentes, con búsqueda y descarga para leer sin señal. | Debe | 2 |
+| RF-POR-04 | Abrir una incidencia en tres pasos (qué pasa, fotos o video corto, urgencia) y seguirla con folio, estado y conversación. | Debe | 2 |
+| RF-POR-05 | Las incidencias sanitarias llegan al MVZ; las de pedidos, a logística; las administrativas, a administración. Cada categoría tiene un tiempo objetivo de primera respuesta. | Debe | 2 |
+| RF-POR-06 | Solicitudes desde un catálogo visible según el tipo de cliente (aves de 12 semanas, insumos y aminoácidos, cajas y empaque, equipo, capacitación, huevo), con cantidades, fecha deseada y lugar de entrega. | Debe | 2 |
+| RF-POR-07 | Estados de solicitud: recibida, cotizada, confirmada, programada, entregada, cancelada. El cliente acepta la cotización en la app. | Debe | 2 |
+| RF-POR-08 | Para los insumos que Murlota no vende, la solicitud muestra el proveedor recomendado en lugar de un precio. | Debería | 2 |
+| RF-POR-09 | Mi granja: paquete, número de aves, fecha de entrega, edad de la parvada, próximas vacunas, capacitaciones tomadas, visitas de seguimiento. | Debe | 2 |
+| RF-POR-10 | Mis pedidos (empresas): pedidos recurrentes, entregas con evidencia, incidencias de calidad y origen del huevo por comunidad o productora. | Debería | 2 |
+| RF-POR-11 | Mi programa (gobiernos y fundaciones): beneficiarios, entregas, capacitaciones, seguimiento, sobrevivencia y documentos del programa, sin datos personales que el convenio no permita. | Debería | 2 |
+| RF-POR-12 | Mi centro (socios de CIIDENNA): indicadores y cumplimiento de rutinas de su centro, solicitudes de abasto y los datos que su acuerdo permita. | Debería | 2 |
+| RF-POR-13 | Todos los textos del portal respetan el FAQ: sin promesas de producción, rentabilidad, sobrevivencia, compra del huevo ni financiamiento. | Debe | 2 |
+| RF-POR-14 | Aviso de privacidad y aceptación al primer acceso. | Debe | 2 |
+| RF-POR-15 | Portal en inglés para socios y aliados internacionales. | Podría | 3 |
+
+## 5. Avisos
+
+| ID | Requisito | Prioridad | Fase |
+|---|---|---|---|
+| RF-AVI-01 | Bandeja de avisos dentro de la app para todos. | Debe | 1 |
+| RF-AVI-02 | Avisos por correo: alertas al equipo, reporte semanal listo, invitaciones. | Debe | 1 |
+| RF-AVI-03 | Avisos por WhatsApp con plantillas de utilidad aprobadas por Meta: incidencia respondida, solicitud cotizada, entrega programada, vacuna próxima, alerta sanitaria. | Debe | 2 |
+| RF-AVI-04 | Cada persona elige por qué canal recibe cada tipo de aviso; las alertas sanitarias críticas siempre llegan por los dos. | Debería | 2 |
+| RF-AVI-05 | Los avisos no repetitivos se agrupan (por ejemplo, un resumen diario) para controlar el costo de WhatsApp. | Debería | 2 |
+
+## 6. Biblioteca y conexión con el Brain
+
+| ID | Requisito | Prioridad | Fase |
+|---|---|---|---|
+| RF-BRA-01 | Los documentos para clientes se publican desde una carpeta del Brain ("Publicado para clientes"); la app muestra la versión publicada y su fecha. | Debe | 2 |
+| RF-BRA-02 | Cada noche la app exporta los registros operativos a hojas de Google Drive por centro y una hoja de red; las de finanzas van solo a la carpeta 08. | Debe | 1 |
+| RF-BRA-03 | Las plantillas de rutinas se importan desde la hoja Catálogo de rutinas del Brain. | Debería | 1 |
+| RF-BRA-04 | Los agentes de IA leen la base de datos con un usuario de solo lectura y vistas sin datos personales ni finanzas. | Debe | 3 |
+
+## 7. Administración
+
+| ID | Requisito | Prioridad | Fase |
+|---|---|---|---|
+| RF-ADM-01 | Alta y edición de centros, módulos, áreas y líneas genéticas. | Debe | 1 |
+| RF-ADM-02 | Editor de plantillas de rutina con vista previa y versión. | Debería | 3 |
+| RF-ADM-03 | Catálogo de productos y servicios con visibilidad por tipo de cliente. | Debe | 2 |
+| RF-ADM-04 | Umbrales de alerta por indicador, etapa y centro. | Debe | 1 |
+| RF-ADM-05 | Plantillas de mensajes (WhatsApp y correo) en un solo lugar. | Debería | 2 |
+
+## 8. Requisitos no funcionales
+
+| ID | Requisito | Prioridad |
+|---|---|---|
+| RNF-01 Sin conexión | Todas las rutinas del espacio Centros se capturan sin señal; la app guarda al menos 7 días de capturas y 200 fotos pendientes en el celular. | Debe |
+| RNF-02 Celulares sencillos | Funciona en un Android de gama de entrada con 2 GB de RAM y en iPhone; la pantalla Hoy abre en menos de 3 segundos con 3G. | Debe |
+| RNF-03 Instalable | Se instala desde el navegador como app web progresiva, con ícono y pantalla completa. | Debe |
+| RNF-04 Uso en campo | Botones de al menos 48 px (56 px en captura), texto de 16 px o más, contraste alto para leer al sol, teclado numérico en números. | Debe |
+| RNF-05 Accesibilidad | Pautas WCAG 2.2 nivel AA en el portal y el mando. | Debe |
+| RNF-06 Idioma | Español de México; el portal usa "usted" y el espacio Centros "tú". Inglés opcional en el portal. | Debe |
+| RNF-07 Seguridad | Permisos por fila en todas las tablas, llaves de servicio solo en el servidor, conexión cifrada, verificación en dos pasos para roles sensibles, límite de intentos de acceso. | Debe |
+| RNF-08 Privacidad | Datos personales mínimos, aviso de privacidad, ubicación de las fotos borrada en lo que ve un cliente, derecho a acceso y eliminación de datos. | Debe |
+| RNF-09 Respaldo | Respaldo diario automático de la base de datos y de los archivos, con prueba de restauración cada trimestre. | Debe |
+| RNF-10 Disponibilidad | 99.5 % al mes para el portal y el mando; los centros siguen capturando aunque el servidor no responda. | Debería |
+| RNF-11 Portabilidad | Base de datos estándar (PostgreSQL) y archivos exportables; se puede mover de proveedor sin perder datos (D-008). | Debe |
+| RNF-12 Trazabilidad | Auditoría de cambios en todas las tablas de operación y finanzas, conservada 5 años. | Debe |
+| RNF-13 Costos | Gasto mensual de servicios visible y con tope de gasto configurado en cada proveedor. | Debe |
+| RNF-14 Calidad | Pruebas automáticas en cada cambio, revisión antes de publicar y un entorno de pruebas separado del real. | Debe |
+
+## 9. Matriz de permisos
+
+V = ver, C = crear, E = editar, A = aprobar o firmar, — = sin acceso. "Propio" = solo lo de su centro u organización.
+
+| Área | Dirección | MVZ | Resp. de centro | Personal de campo | Acopio y logística | Compras | Comercial | Administración | Productor | Empresa | Gobierno o fundación | Socio CIIDENNA | Agente IA |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Bitácoras de producción | V | V E | V C E A (propio) | V C (propio) | — | V | — | — | — | — | — | V (propio) | V |
+| Parvadas y vacunación | V | V C E A | V C E (propio) | V C (propio) | — | V | V | — | V (su granja) | — | V (su programa) | V (propio) | V |
+| Inventario y abasto | V | V | V C E (propio) | V C (propio) | V C | V C E A | — | V | — | — | — | V (propio) | V |
+| Vehículos y entregas | V | — | V (propio) | — | V C E | — | V | V | — | V (sus entregas) | — | — | V |
+| Acopio | V | — | V (propio) | — | V C E | V | V | V | V (sus entregas) | — | — | — | V |
+| Caja chica y montos | V A | — | V C (propio) | C (sin ver totales) | C | — | — | V C E A | — | — | — | Según acuerdo | — |
+| Reporte semanal | V | V | V A (propio) | V (propio) | — | V | — | — | — | — | — | V (propio) | V (borrador) |
+| Incidencias de clientes | V | V E (sanitarias) | V (su centro) | — | V E (pedidos) | — | V C E | V E (administrativas) | V C (propias) | V C (propias) | V C (propias) | V C (propias) | V |
+| Solicitudes de clientes | V A | — | V (su centro) | — | V E | V E | V C E A | V | V C (propias) | V C (propias) | V C (propias) | V C (propias) | V |
+| Biblioteca | V C E | V C E | V | V | V | V | V C E | V | V (su tipo) | V (su tipo) | V (su tipo) | V (su tipo) | V |
+| Usuarios y permisos | V A | — | V (propio) | — | — | — | V C (clientes) | — | — | — | — | — | — |
+| Exportes al Brain | V | V | — | — | — | V | — | V (finanzas a 08) | — | — | — | — | V |
+
+Las celdas "Según acuerdo" dependen de la respuesta a la pregunta abierta sobre lo que ve un socio de CIIDENNA.
