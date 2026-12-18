@@ -96,3 +96,22 @@ tests/                   Pruebas de interfaz y de la cola sin señal
 ## 8. Datos de prueba
 
 Todo inventado: personas ficticias con correos `@ejemplo.test`, nunca `@grupomurlota.com`; números de aves y huevo verosímiles pero inventados; ningún monto real. Las contraseñas de prueba solo existen en el harness de PGlite, nunca en `seed.sql` que se aplica en Supabase.
+
+## 9. Funciones y herramientas agregadas en el bloque 1
+
+- `public.id_tarea(...)` recalcula en la base el UUID v5 de cada tarea (extensión `uuid-ossp` en el esquema `extensions`) y rechaza ids que no coincidan.
+- `public.puedo_capturar_rutina(...)`: solo quien tiene un rol en `roles_captura` de la plantilla crea una tarea o la pasa a borrador o enviada.
+- Importador: `npm run rutinas:importar -- --salida supabase/migrations/00NN_....sql`. Solo emite versiones nuevas de plantillas y se niega a sobrescribir una migración existente.
+
+## 10. Modo demostración (base local con datos inventados)
+
+Mientras no haya proyecto de Supabase, la app funciona completa con una base local:
+
+- **Cuándo se activa:** si faltan `VITE_SUPABASE_URL` o `VITE_SUPABASE_PUBLISHABLE_KEY`, o si `VITE_MODO_DEMO=1`. Con las variables reales configuradas, el código de demostración **no se descarga** (import dinámico).
+- **Base:** PGlite (PostgreSQL en WebAssembly) guardada en IndexedDB (`idb://murlotapp-demo`). Aplica el mismo sustituto de Supabase que las pruebas, **todas** las migraciones, `seed.sql`, `seed/demo.sql`, las personas de demostración y un historial generado. Si cambian las migraciones, la base local se reconstruye.
+- **Cliente:** `src/lib/demo/` expone un cliente con la misma forma que el de supabase-js para lo que usa la app: `from()` con `select, insert, upsert, update, delete, eq, neq, gt, gte, lt, lte, in, is, like, ilike, order, limit, range, single, maybeSingle` y `.select()` después de escribir; `schema('finanzas')`; `rpc()`; `auth` (`getSession, getUser, onAuthStateChange, signInWithPassword, signOut, updateUser, refreshSession`); `storage.from(bucket)` (`upload, download, createSignedUrl, remove`) y `functions.invoke()` con manejadores locales. Cada consulta corre en una transacción con `set local role authenticated` y los claims de la persona: **RLS se aplica igual que en Supabase**. Los errores traen el mismo `code` de PostgreSQL (`42501`, `23505`, …).
+- **Reglas para los bloques siguientes:**
+  - Las consultas de la app se limitan a lo que soporta el cliente de demostración (sin relaciones anidadas `tabla(columna)` en `select`). Si un bloque necesita algo más, lo agrega al cliente de demostración con su prueba.
+  - Cada bloque agrega datos inventados de sus tablas al generador de demostración (`src/lib/demo/datos.ts`), con un generador pseudoaleatorio con semilla para que sean reproducibles, y fechas relativas a hoy (`fechaHoyMexico()`).
+  - Cada Edge Function nueva tiene su manejador local en el modo demostración.
+- **Pantalla:** aviso fijo "Modo demostración: datos inventados, guardados solo en este dispositivo", entrada con botones por persona y rol (sin contraseña) y botón "Reiniciar datos de demostración".
