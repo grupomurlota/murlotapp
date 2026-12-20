@@ -14,7 +14,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 4. `supabase/migrations/0004_centros_rutinas.sql` (bloque 1): módulos de cada centro, áreas, líneas genéticas, plan semanal, parvadas, plantillas de rutina (vacías) y tareas del día, con RLS y auditoría. Usa la extensión `uuid-ossp` (Supabase ya la trae en el esquema `extensions`; la migración solo se asegura de que esté) para comprobar el id de cada tarea.
 5. `supabase/migrations/0005_plantillas_fase1.sql` (bloque 1): las rutinas de fase 1 de Veranda y CDMX. La generó `scripts/importar-catalogo.ts` a partir de `routines/catalogo.csv` y `routines/campos/`; no la edites a mano. Necesita 0004. Para cambiar una rutina después, sube su `"version"` en `routines/campos/R-XX.json` y corre `npm run rutinas:importar -- --salida supabase/migrations/00NN_plantillas_vN.sql`: genera una migración nueva solo con las versiones nuevas (nunca reescribe una que ya existe).
 6. `supabase/migrations/0006_capturas.sql` (bloque 2): capturas de rutina, conflictos de sincronización, la función `public.enviar_captura(jsonb)` que usa el celular para enviar sin duplicar, y el bucket privado `evidencias` con sus políticas de Storage. Necesita 0004 y 0005. Ver la sección 5 para comprobar el bucket.
-7. Las migraciones que agreguen los bloques siguientes (`0007_...`), siempre en orden numérico.
+7. `supabase/migrations/0007_operacion_diaria.sql` (bloque 3): catálogos de plan de vacunación (provisional, por definir con el MVZ), vehículos e insumos; vistas de operación sobre las capturas (aves actuales, movimientos, calendario de vacunas, lotes de incubación, existencias y días de alimento, salidas de vehículo, entregas y acopio); reglas que rechazan más aves que las presentes y kilometraje hacia atrás; y quién ve cada rutina de logística y acopio. Necesita 0006. No crea tablas de caja chica: usa `finanzas.movimientos_caja` de 0002.
+8. Las migraciones que agreguen los bloques siguientes (`0008_...`), siempre en orden numérico.
 
 Reglas:
 
@@ -281,4 +282,4 @@ Si dijera `false`, avisa antes de abrir el piloto: el primer acceso no podría c
 
 ## 8. Pruebas locales (para desarrollo)
 
-Las mismas migraciones (incluidas `0005_plantillas_fase1.sql` y `0006_capturas.sql`, con las políticas de Storage sobre un sustituto mínimo de `storage.objects`), el seed y el demo se prueban sin Supabase con `npm test` (PGlite en memoria, `supabase/tests/`; `crearBaseDePrueba({ demo: true })` carga además `demo.sql`). Si una migración nueva rompe un permiso, esas pruebas fallan antes de llegar al proyecto real.
+Las mismas migraciones (incluidas `0005_plantillas_fase1.sql`, `0006_capturas.sql` y `0007_operacion_diaria.sql`, con las políticas de Storage sobre un sustituto mínimo de `storage.objects`), el seed y el demo se prueban sin Supabase con `npm test` (PGlite en memoria, `supabase/tests/`; `crearBaseDePrueba({ demo: true })` carga además `demo.sql`). Si una migración nueva rompe un permiso, esas pruebas fallan antes de llegar al proyecto real.

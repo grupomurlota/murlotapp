@@ -49,6 +49,23 @@ export interface Transporte {
    * las capturas de esa persona. Si el transporte no lo implementa (pruebas), no se filtra.
    */
   usuarioActual?(): Promise<string | null>
+  /**
+   * Registra un movimiento de caja chica en `finanzas.movimientos_caja` (RF-CEN-14), idempotente por
+   * id: reenviar el mismo movimiento no lo duplica.
+   */
+  registrarCaja?(movimiento: MovimientoCajaEnvio): Promise<void>
+}
+
+/** Movimiento de caja chica tal como se inserta en finanzas (sin creado_por: lo pone la base). */
+export interface MovimientoCajaEnvio {
+  id: string
+  centro_id: string
+  fecha: string
+  concepto: string
+  categoria: string
+  tipo: 'ingreso' | 'gasto'
+  monto: number
+  comprobante_ruta: string
 }
 
 export const BUCKET_EVIDENCIAS = 'evidencias'
@@ -122,6 +139,16 @@ export function crearTransporteSupabase(obtenerCliente: () => SupabaseClient | n
         status: status ?? 0,
         code: fotoRechazada ? CODIGO_FOTO_RECHAZADA : status === 403 ? '42501' : '',
       })
+    },
+    async registrarCaja(movimiento) {
+      const { error, status } = await cliente()
+        .schema('finanzas')
+        .from('movimientos_caja')
+        .upsert(movimiento, { onConflict: 'id', ignoreDuplicates: true })
+      if (error) {
+        const e = error as { message?: string; code?: string }
+        throw new ErrorTransporte(e.message || 'No se pudo registrar el movimiento.', { status: status ?? 0, code: e.code ?? '' })
+      }
     },
     async usuarioActual() {
       const c = obtenerCliente()

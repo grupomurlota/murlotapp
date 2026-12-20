@@ -1,10 +1,14 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { PaginaCapturar } from '../src/features/centros/PaginaCapturar'
 import { PaginaDetalleParvada } from '../src/features/centros/PaginaDetalleParvada'
 import { PaginaHoy } from '../src/features/centros/PaginaHoy'
 import { PaginaParvadas } from '../src/features/centros/PaginaParvadas'
+import { PaginaCajaChica } from '../src/features/centros/operacion/PaginaCajaChica'
+import { PaginaFormularioParvada } from '../src/features/centros/operacion/PaginaFormularioParvada'
+import type { PayloadCajaLocal } from '../src/lib/offline/db'
 import { db } from '../src/lib/offline/db'
 import { idTarea } from '../src/lib/routines/tareas'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
@@ -194,7 +198,9 @@ function montar(ruta: string, roles?: RolApp[]) {
       { path: '/centros/hoy', element: <PaginaHoy /> },
       { path: '/centros/capturar', element: <PaginaCapturar /> },
       { path: '/centros/parvadas', element: <PaginaParvadas /> },
+      { path: '/centros/parvadas/nueva', element: <PaginaFormularioParvada /> },
       { path: '/centros/parvadas/:id', element: <PaginaDetalleParvada /> },
+      { path: '/centros/caja', element: <PaginaCajaChica /> },
     ],
     { initialEntries: [ruta] },
   )
@@ -332,12 +338,62 @@ describe('Parvadas sin señal', () => {
     expect(repro).toHaveTextContent('52 semanas')
   })
 
-  it('el detalle muestra los datos y deja el lugar para los movimientos', async () => {
+  it('el detalle muestra los datos y muestra que aún no hay movimientos', async () => {
     await guardarCatalogo()
     montar(`/centros/parvadas/${PARVADA_REPRO}`)
     expect(await screen.findByRole('heading', { name: 'REP-DEMO-01' })).toBeInTheDocument()
     expect(screen.getByText('19 de diciembre de 2025')).toBeInTheDocument()
     expect(screen.getByText('Línea Demo (huevo café)')).toBeInTheDocument()
-    expect(screen.getByText(/traslados y salidas de esta parvada/)).toBeInTheDocument()
+    expect(screen.getByText(/Sin traslados, salidas ni descartes/)).toBeInTheDocument()
+  })
+})
+
+describe('Operación sin señal (bloque 3)', () => {
+  it('Nueva parvada: solo responsable y MVZ; sin señal avisa y no deja guardar', async () => {
+    await guardarCatalogo()
+    montar('/centros/parvadas', ['campo'])
+    expect(await screen.findByText('REP-DEMO-01')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Nueva parvada/ })).not.toBeInTheDocument()
+  })
+
+  it('el responsable ve «Nueva parvada» y el formulario pide señal', async () => {
+    await guardarCatalogo()
+    montar('/centros/parvadas/nueva', ['responsable_centro'])
+    expect(await screen.findByText(/Necesitas señal para dar de alta una parvada/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Dar de alta/ })).toBeDisabled()
+  })
+
+  it('caja chica: sin comprobante no se guarda; con él queda en el celular por enviar y sin totales', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar('/centros/caja', ['campo'])
+    await user.click(await screen.findByRole('button', { name: /Guardar movimiento/ }))
+    expect(screen.getByText('Falta la foto del comprobante.')).toBeInTheDocument()
+    expect(screen.getByText('Escribe el monto (mayor que cero).')).toBeInTheDocument()
+    expect(await db.cola.count()).toBe(0)
+
+    await user.type(screen.getByLabelText('Concepto'), 'Escobas (inventado)')
+    await user.click(screen.getByRole('radio', { name: 'Limpieza' }))
+    await user.type(screen.getByLabelText('Monto'), '85.50')
+    await user.upload(screen.getByLabelText(/Tomar foto/), new File(['imagen'], 'ticket.jpg', { type: 'image/jpeg' }))
+    expect(await screen.findByText('Foto guardada en tu celular')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Guardar movimiento/ }))
+
+    expect(await screen.findByText(/Guardado en tu celular. Se enviará solo cuando haya señal./)).toBeInTheDocument()
+    await waitFor(async () => expect(await db.cola.count()).toBe(1))
+    const [envio] = await db.cola.toArray()
+    expect(envio).toMatchObject({ tipo: 'caja_chica', estado: 'pendiente' })
+    expect((envio!.payload as PayloadCajaLocal).movimiento).toMatchObject({ centro_id: CENTRO.id, monto: 85.5, categoria: 'limpieza', tipo: 'gasto' })
+    // Nunca va a la tabla general de capturas.
+    expect(await db.capturas.count()).toBe(0)
+    expect(await screen.findByText('Por enviar')).toBeInTheDocument()
+    expect(screen.queryByText(/saldo|total de caja|total gastado/i)).not.toBeInTheDocument()
+  })
+
+  it('caja chica: un rol sin permiso ve un aviso y no el formulario', async () => {
+    await guardarCatalogo()
+    montar('/centros/caja', ['mvz'])
+    expect(await screen.findByText(/La caja chica la manejan/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Guardar movimiento/ })).not.toBeInTheDocument()
   })
 })

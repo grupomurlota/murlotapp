@@ -17,6 +17,11 @@ import { PaginaMas } from './features/centros/PaginaMas'
 import { PaginaParvadas } from './features/centros/PaginaParvadas'
 import { PaginaPendientes } from './features/centros/PaginaPendientes'
 import { ROLES_CONFLICTOS } from './features/centros/permisosCentros'
+import { PaginaCajaChica } from './features/centros/operacion/PaginaCajaChica'
+import { PaginaFormularioParvada } from './features/centros/operacion/PaginaFormularioParvada'
+import { PaginaIncubacion } from './features/centros/operacion/PaginaIncubacion'
+import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from './features/centros/operacion/PaginasLogistica'
+import { PaginaVacunas } from './features/centros/operacion/PaginaVacunas'
 import { LayoutMando } from './features/mando/LayoutMando'
 import { PaginaAbasto } from './features/mando/PaginaAbasto'
 import { PaginaAdministracion } from './features/mando/PaginaAdministracion'
@@ -57,7 +62,15 @@ export const rutas: RouteObject[] = [
               { path: 'capturar/:tareaId', element: <PaginaCapturaTarea />, handle: titulo('Capturar') },
               { path: 'capturas/:capturaId', element: <PaginaCapturaGuardada />, handle: titulo('Capturar') },
               { path: 'parvadas', element: <PaginaParvadas />, handle: titulo('Parvadas') },
+              { path: 'parvadas/nueva', element: <PaginaFormularioParvada />, handle: titulo('Nueva parvada') },
               { path: 'parvadas/:id', element: <PaginaDetalleParvada />, handle: titulo('Parvada') },
+              { path: 'parvadas/:id/editar', element: <PaginaFormularioParvada />, handle: titulo('Editar parvada') },
+              { path: 'vacunas', element: <PaginaVacunas />, handle: titulo('Vacunas') },
+              { path: 'incubacion', element: <PaginaIncubacion />, handle: titulo('Incubación') },
+              { path: 'vehiculos', element: <PaginaVehiculos />, handle: titulo('Vehículos') },
+              { path: 'entregas', element: <PaginaEntregas />, handle: titulo('Entregas') },
+              { path: 'acopio', element: <PaginaAcopio />, handle: titulo('Acopio') },
+              { path: 'caja', element: <PaginaCajaChica />, handle: titulo('Caja chica') },
               { path: 'inventario', element: <PaginaInventario />, handle: titulo('Inventario') },
               { path: 'mas', element: <PaginaMas />, handle: titulo('Más') },
               { path: 'pendientes', element: <PaginaPendientes />, handle: titulo('Por enviar') },

@@ -14,6 +14,9 @@ import { combinarEstado, huevoDe, type EstadoTarjeta } from './estadoHoy'
 import { rutinasDeHoy } from './rutinasCentro'
 import { useCapturasDelDia, type CapturaDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
+import { useOperacionCentro } from '../../lib/offline/operacion'
+import { tieneAlgunRol } from '../../lib/supabase/roles'
+import { ROLES_VACUNA } from './permisosCentros'
 
 /** La charola se va llenando de izquierda a derecha: primero lo enviado, luego borradores, al final lo pendiente. */
 const ORDEN_HUEVO: Record<EstadoHuevo, number> = { alerta: 0, enviado: 1, borrador: 2, vacio: 3 }
@@ -28,6 +31,7 @@ export function PaginaHoy() {
   const hoy = fechaHoyMexico()
   // Lo capturado en este celular hoy (borradores, por enviar y enviadas), en vivo.
   const locales = useCapturasDelDia(centro?.id ?? null, hoy)
+  const { operacion } = useOperacionCentro(centro?.id ?? null, hoy)
   if (aviso || !catalogo || !centro) return <>{aviso}</>
 
   const dia = diaDeLaSemana(hoy)
@@ -69,6 +73,12 @@ export function PaginaHoy() {
           </p>
         ) : null}
       </section>
+
+      <AvisoVacunas
+        vencidas={(operacion?.calendario ?? []).filter((v) => v.estado === 'vencida').length}
+        hoy={(operacion?.calendario ?? []).filter((v) => v.estado === 'hoy').length}
+        registra={tieneAlgunRol(roles, ROLES_VACUNA)}
+      />
 
       {rutinas.length === 0 ? (
         <EstadoVacio
@@ -126,5 +136,28 @@ export function PaginaHoy() {
         </>
       )}
     </div>
+  )
+}
+
+/** Vacunas vencidas o de hoy (RF-CEN-09): un aviso con ícono y palabra, no solo color. */
+function AvisoVacunas({ vencidas, hoy, registra }: { vencidas: number; hoy: number; registra: boolean }) {
+  if (vencidas === 0 && hoy === 0) return null
+  const partes = [
+    vencidas > 0 ? (vencidas === 1 ? '1 vacuna vencida' : `${vencidas} vacunas vencidas`) : null,
+    hoy > 0 ? (hoy === 1 ? '1 vacuna toca hoy' : `${hoy} vacunas tocan hoy`) : null,
+  ].filter(Boolean)
+  return (
+    <section
+      aria-label="Vacunas"
+      className={`flex flex-col gap-3 rounded-2xl p-4 ${vencidas > 0 ? 'bg-granate text-white' : 'bg-yema text-yema-texto'}`}
+    >
+      <p className="flex items-center gap-2 text-lg font-semibold">
+        <Icono nombre="alertas" className="size-6 shrink-0" />
+        {partes.join(' · ')}
+      </p>
+      <EnlaceBoton to="/centros/vacunas" variante="secundario" tamano="captura" ancho>
+        {registra ? 'Ver y registrar vacunas' : 'Ver vacunas'}
+      </EnlaceBoton>
+    </section>
   )
 }

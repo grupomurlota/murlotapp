@@ -42,3 +42,21 @@ export function fechaConAnio(fecha: string): string {
   const { anio, mes, dia } = partes(fecha)
   return `${dia} de ${MESES[mes - 1]} de ${anio}`
 }
+
+/** «18 dic» (corta, para listas). Si la fecha no es válida, la regresa tal cual. */
+export function fechaCorta(fecha: string | null | undefined): string {
+  if (!fecha) return 'Sin fecha'
+  try {
+    const { mes, dia } = partes(fecha)
+    return `${dia} ${MESES[mes - 1]?.slice(0, 3) ?? ''}`
+  } catch {
+    return fecha
+  }
+}
+
+/** Días de `a` a `b` (b − a), las dos `AAAA-MM-DD`. */
+export function diasEntreFechas(a: string, b: string): number {
+  const x = partes(a)
+  const y = partes(b)
+  return Math.round((Date.UTC(y.anio, y.mes - 1, y.dia) - Date.UTC(x.anio, x.mes - 1, x.dia)) / 86_400_000)
+}

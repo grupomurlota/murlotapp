@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
-import { db as baseLocal, esDe, type BaseMurlotApp } from './db'
+import { db as baseLocal, esDe, esDeCola, type BaseMurlotApp } from './db'
 import { iniciarSincronizacion } from './sincronizar'
 import { useEnLinea } from './useEnLinea'
 
@@ -43,6 +43,17 @@ export async function leerEstadoCola(base: BaseMurlotApp = baseLocal, personaId?
     else if (c.estado === 'enviando') enviando += 1
     else conError += 1
     if (c.ultimoIntento && (!ultimoIntento || c.ultimoIntento > ultimoIntento)) ultimoIntento = c.ultimoIntento
+  })
+  // Caja chica y otros envíos de la cola genérica cuentan igual (sin mostrar montos).
+  await base.cola.each((e) => {
+    if (e.estado !== 'pendiente' && e.estado !== 'enviando' && e.estado !== 'error') return
+    if (!esDeCola(e, personaId ?? undefined)) {
+      deOtraPersona += 1
+      return
+    }
+    if (e.estado === 'pendiente') pendientes += 1
+    else if (e.estado === 'enviando') enviando += 1
+    else conError += 1
   })
   return { porEnviar: pendientes + enviando + conError, conError, enviando: enviando > 0, ultimoIntento, deOtraPersona }
 }

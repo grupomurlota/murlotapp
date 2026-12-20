@@ -603,7 +603,8 @@ describe('quién ve capturas y conflictos', () => {
     expect(await centros(u.campoVer)).toEqual(['VER'])
     expect(await centros(u.respVer)).toEqual(['VER'])
     expect(await centros(u.direccion)).toEqual(['CDMX', 'VER'])
-    expect(await centros(u.mvz)).toEqual(['CDMX', 'VER'])
+    // Desde 0007 el MVZ no ve las rutinas de logística (R-14 vehículos), que es lo único de CDMX aquí.
+    expect(await centros(u.mvz)).toEqual(['VER'])
     // Campo de CDMX no ve Veranda ni la rutina de logística de su centro.
     expect(await centros(u.campoCdmx)).toEqual([])
     // Logística de CDMX ve su R-14, no las bitácoras.

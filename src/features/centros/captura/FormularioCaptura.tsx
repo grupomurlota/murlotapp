@@ -18,6 +18,7 @@ import type { CapturaLocal } from '../../../lib/offline/db'
 import type { Plantilla, Problema, ValorCampo, ValoresCaptura } from '../../../lib/routines/tipos'
 import { modulosDePlantilla } from '../../../lib/routines/catalogo'
 import { validarCaptura } from '../../../lib/routines/validar'
+import { referenciasDeCaptura, useOperacionCentro } from '../../../lib/offline/operacion'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import type { CentroResumen, EstadoTareaRutina, PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { CampoCaptura } from './CampoCaptura'
@@ -58,6 +59,11 @@ export interface PropsFormularioCaptura {
   volverTexto: string
   /** Abrir una captura guardada en el celular (borrador o con error) por su id, de cualquier día. */
   capturaExistenteId?: string | null
+  /**
+   * Valores con los que arranca una captura nueva (por ejemplo, la parvada y la vacuna que tocan,
+   * desde el calendario). No se usan si se retoma un borrador.
+   */
+  valoresIniciales?: ValoresCaptura
 }
 
 type Carga =
@@ -82,7 +88,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
 
   useEffect(() => {
     let activo = true
-    const { fila: f, centro: c, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId } = entrada.current
+    const { fila: f, centro: c, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales } = entrada.current
     const cargar = async (): Promise<Carga> => {
       let previa: CapturaLocal | null = null
       try {
@@ -98,7 +104,15 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
         } else {
           // SUPUESTO: una rutina por evento retoma su último borrador sin enviar, si lo hay.
           const lista = await listarBorradores(c.id)
-          previa = lista.find((x) => x.tareaId === null && x.plantillaCodigo === f.codigo) ?? null
+          // Si se llegó con datos en la liga (por ejemplo, «Registrar vacuna» de una parvada), solo se
+          // retoma un borrador con esos mismos datos; si no, se empieza uno nuevo.
+          const fijos = Object.entries(valoresIniciales ?? {})
+          previa =
+            lista.find((x) => {
+              if (x.tareaId !== null || x.plantillaCodigo !== f.codigo) return false
+              const datos = valoresDesdeDatos(x.datos)
+              return fijos.every(([k, v]) => String(datos[k] ?? '') === String(v ?? ''))
+            }) ?? null
         }
       } catch {
         previa = null
@@ -164,8 +178,10 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar, volverA, volverTexto, previa, ayer }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar, volverA, volverTexto, previa, ayer, valoresIniciales }: PropsFormulario) {
   const { persona, sesion } = useSesion()
+  // Aves presentes, último kilometraje y existencias guardados en el celular (RF-CEN-07, sin señal).
+  const { operacion } = useOperacionCentro(centro.id, fecha)
   const plantilla: Plantilla = useMemo(() => conPasoLugar(aPlantillaMotor(fila), lugar), [fila, lugar])
   const fijos = useMemo(() => valoresFijos(plantilla, lugar), [plantilla, lugar])
   const idsFijos = useMemo(() => new Set(Object.keys(fijos)), [fijos])
@@ -184,13 +200,18 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
   // Quién captura: el motor solo la envía con la sesión de esta persona (celular compartido).
   const autorId = sesion?.user?.id ?? persona?.id ?? null
   const [valores, setValores] = useState<ValoresCaptura>(() => {
-    const inicial: ValoresCaptura = { ...valoresDesdeDatos(previa?.datos), ...fijos }
+    const deInicio = previa ? {} : (valoresIniciales ?? {})
+    const inicial: ValoresCaptura = { ...deInicio, ...valoresDesdeDatos(previa?.datos), ...fijos }
     // El lugar elegido en el paso «Lugar» viaja en areaId/parvadaId (no en datos): se recupera al retomar.
     if (previa?.areaId && plantilla.campos.some((c) => c.id === CAMPO_LUGAR_AREA)) inicial[CAMPO_LUGAR_AREA] = previa.areaId
     if (previa?.parvadaId && plantilla.campos.some((c) => c.id === CAMPO_LUGAR_PARVADA)) inicial[CAMPO_LUGAR_PARVADA] = previa.parvadaId
     return inicial
   })
-  const [actualizados, setActualizados] = useState<Record<string, string>>(() => ({ ...(previa?.camposActualizadosEn ?? {}) }))
+  const [actualizados, setActualizados] = useState<Record<string, string>>(() => {
+    if (previa) return { ...previa.camposActualizadosEn }
+    // Lo preseleccionado cuenta como capturado al abrir (viaja con su marca de tiempo).
+    return Object.fromEntries(Object.keys(valoresIniciales ?? {}).map((k) => [k, creadaEn]))
+  })
   const [intentados, setIntentados] = useState<ReadonlySet<number>>(() => new Set())
   const [intentoEnviar, setIntentoEnviar] = useState(false)
   const [fase, setFase] = useState<'llenando' | 'enviando' | 'enviada'>('llenando')
@@ -198,7 +219,14 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
   const retomado = previa !== null
 
-  const resultado = useMemo(() => validarCaptura(plantilla, valores, { ayer: ayer ?? undefined }), [plantilla, valores, ayer])
+  const referencias = useMemo(
+    () => referenciasDeCaptura(operacion, fila.codigo, valores, lugar.parvadaId),
+    [operacion, fila.codigo, valores, lugar.parvadaId],
+  )
+  const resultado = useMemo(
+    () => validarCaptura(plantilla, valores, { ayer: ayer ?? undefined, referencias }),
+    [plantilla, valores, ayer, referencias],
+  )
   const pasos = useMemo(() => calcularPasos(plantilla, valores, idsFijos), [plantilla, valores, idsFijos])
   const porId = useMemo(() => new Map(plantilla.campos.map((c) => [c.id, c])), [plantilla])
 
@@ -217,8 +245,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
     [plantilla],
   )
   const avisos = useMemo(
-    () => agrupar(validarCaptura(plantillaSinAyer, valores, { ayer: ayer ?? undefined }).avisos),
-    [plantillaSinAyer, valores, ayer],
+    () => agrupar(validarCaptura(plantillaSinAyer, valores, { ayer: ayer ?? undefined, referencias }).avisos),
+    [plantillaSinAyer, valores, ayer, referencias],
   )
 
   const pasoDeCampo = (campoId: string): number => pasos.findIndex((p) => p.campos.some((c) => c.id === campoId))

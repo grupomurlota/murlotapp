@@ -24,7 +24,9 @@ import type {
  * - `candados` (versión 2): marca «una sola pestaña envía a la vez» cuando no existe navigator.locks.
  * - `anteriores` (versión 2): última captura conocida por (rutina, área o parvada), para comparar con «ayer».
  *
- * Nunca guarda contraseñas ni montos de finanzas.
+ * Nunca guarda contraseñas. SUPUESTO: un movimiento de caja chica capturado sin señal guarda su
+ * monto en la `cola` solo hasta que el servidor lo confirma; al enviarse se borra el monto del
+ * celular (vive solo en finanzas, CLAUDE.md regla 1).
  */
 
 export type EstadoCola = 'pendiente' | 'enviando' | 'error' | 'enviado'
@@ -42,6 +44,35 @@ export interface EnvioCola {
   siguienteIntento: string | null
   /** Marca de tiempo ISO de cuando se guardó en el celular. */
   creadoEn: string
+}
+
+/** Tipo de envío de la cola genérica para la caja chica (RF-CEN-14). */
+export const TIPO_CAJA_CHICA = 'caja_chica'
+
+/** Lo que guarda la cola para un movimiento de caja chica. */
+export interface PayloadCajaLocal {
+  movimiento: {
+    id: string
+    centro_id: string
+    fecha: string
+    concepto: string
+    categoria: string
+    tipo: 'ingreso' | 'gasto'
+    /** Se borra al confirmar el servidor. */
+    monto: number
+  }
+  /** Foto del comprobante en la tabla `fotos`. */
+  fotoId: string
+  /** `auth.uid()` de quien lo capturó: solo se envía con su sesión. */
+  autorId: string | null
+  enviadoEn?: string
+}
+
+/** ¿El envío de la cola es de esta persona? (mismo criterio que `esDe` para capturas). */
+export function esDeCola(e: Pick<EnvioCola, 'payload'>, personaId: string | null | undefined): boolean {
+  const autor = (e.payload as { autorId?: string | null } | null)?.autorId
+  if (personaId === undefined || !autor) return true
+  return autor === personaId
 }
 
 /** Foto comprimida en el celular, en espera de subir a Storage (bucket privado `evidencias`). */
@@ -151,6 +182,13 @@ export interface CapturaAnteriorGuardada {
 /** Plantilla guardada en el celular: la fila de `plantillas_rutina` tal cual (solo las vigentes). */
 export type PlantillaGuardada = PlantillaRutinaFila
 
+/** Foto de la operación diaria de un centro (bloque 3). La define `operacion.ts`. */
+export interface OperacionCentro {
+  centroId: string
+  sincronizadoEn: string
+  [vista: string]: unknown
+}
+
 /** Cuándo se descargó por última vez el catálogo de un centro. */
 export interface SincronizacionCentro {
   centroId: string
@@ -176,6 +214,8 @@ export class BaseMurlotApp extends Dexie {
   capturas!: EntityTable<CapturaLocal, 'id'>
   candados!: EntityTable<CandadoLocal, 'nombre'>
   anteriores!: EntityTable<CapturaAnteriorGuardada, 'clave'>
+  // Bloque 3: lo de operación diaria de cada centro (vistas de 0007), para verlo sin señal.
+  operacion!: EntityTable<OperacionCentro, 'centroId'>
 
   constructor(nombre = 'murlotapp') {
     super(nombre)
@@ -197,6 +237,9 @@ export class BaseMurlotApp extends Dexie {
       capturas: 'id, estado, centroId, plantillaCodigo, fecha, capturadoEn, enviadaEn',
       candados: 'nombre',
       anteriores: 'clave',
+    })
+    this.version(3).stores({
+      operacion: 'centroId',
     })
   }
 }

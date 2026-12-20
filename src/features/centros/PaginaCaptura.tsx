@@ -9,26 +9,11 @@ import { useSesion } from '../../lib/supabase/sesionContexto'
 import { Cargando } from '../../components/Cargando'
 import { DescartarCaptura } from './captura/DescartarCaptura'
 import { FormularioCaptura } from './captura/FormularioCaptura'
-import { vaAFinanzas, type Lugar } from './captura/logica'
+import { vaAFinanzas, valoresDeBusqueda, type Lugar } from './captura/logica'
 import { buscarPlantilla, buscarRutinaDeHoy } from './rutinasCentro'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 const SIN_LUGAR: Lugar = { areaId: null, parvadaId: null }
-
-function CajaChicaAparte({ volverA, volverTexto }: { volverA: string; volverTexto: string }) {
-  // SUPUESTO: caja chica guarda montos en el esquema finanzas (bloque 3, RF-CEN-14); nunca en la captura general.
-  return (
-    <EstadoVacio
-      nota="Caja chica se captura aparte muy pronto"
-      detalle="Sus montos van en un lugar protegido que solo ven Administración, Dirección y tú."
-      accion={
-        <EnlaceBoton to={volverA} tamano="captura">
-          {volverTexto}
-        </EnlaceBoton>
-      }
-    />
-  )
-}
 
 /**
  * Captura del celular de una tarea que ya no está en la lista de hoy (borrador o con error).
@@ -89,7 +74,7 @@ export function PaginaCapturaTarea() {
       />
     )
   }
-  if (vaAFinanzas(rutina.plantilla)) return <CajaChicaAparte volverA="/centros/hoy" volverTexto="Volver a Hoy" />
+  if (vaAFinanzas(rutina.plantilla)) return <Navigate to="/centros/caja" replace />
   return (
     <FormularioCaptura
       fila={rutina.plantilla}
@@ -110,6 +95,7 @@ export function PaginaCapturaTarea() {
 export function PaginaCapturaNueva() {
   const { codigo } = useParams()
   const [busqueda] = useSearchParams()
+  const valoresIniciales = useMemo(() => valoresDeBusqueda(busqueda), [busqueda])
   const { centro, catalogo, aviso } = useCatalogoActivo()
   if (aviso || !catalogo || !centro) return <>{aviso}</>
   const plantilla = codigo ? buscarPlantilla(catalogo, centro, codigo) : null
@@ -125,14 +111,16 @@ export function PaginaCapturaNueva() {
       />
     )
   }
-  if (vaAFinanzas(plantilla)) return <CajaChicaAparte volverA="/centros/capturar" volverTexto="Volver a Capturar" />
+  if (vaAFinanzas(plantilla)) return <Navigate to="/centros/caja" replace />
   return (
     <FormularioCaptura
+      key={busqueda.toString()}
       fila={plantilla}
       centro={centro}
       catalogo={catalogo}
       tareaId={null}
       capturaExistenteId={busqueda.get('captura')}
+      valoresIniciales={valoresIniciales}
       fecha={fechaHoyMexico()}
       lugar={SIN_LUGAR}
       textoLugar={null}
@@ -222,7 +210,7 @@ export function PaginaCapturaGuardada() {
       </div>
     )
   }
-  if (vaAFinanzas(fila)) return <CajaChicaAparte volverA="/centros/pendientes" volverTexto="Volver a Por enviar" />
+  if (vaAFinanzas(fila)) return <Navigate to="/centros/caja" replace />
   // Una tarea por área o por parvada fija su lugar; si la persona lo eligió, se recupera en el formulario.
   const lugar: Lugar =
     captura.tareaId && fila.por === 'area'

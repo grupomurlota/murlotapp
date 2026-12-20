@@ -33,6 +33,7 @@ import { generarTareasDelDia, idTarea, type PlantillaParaTareas } from '../routi
 import type { CodigoCentro, Frecuencia, PorPlantilla } from '../routines/tipos'
 import { crearAzar, semillaDeTexto, type Azar } from './azar'
 import { generarCapturas } from './datosCapturas'
+import { generarOperacion } from './datosOperacion'
 
 /** Lo mínimo de PGlite (o de una transacción de PGlite) que se usa aquí. */
 export interface BaseDemo {
@@ -453,6 +454,9 @@ export async function generarDatosDemo(db: BaseDemo, opciones: OpcionesDatosDemo
 
     // Bloque 2 · Captura sin señal: valores de las tareas enviadas o revisadas de arriba.
     await generarCapturas(ctx)
+
+    // Bloque 3 · Operación diaria: rutinas por evento, vehículos y caja chica (solo en finanzas).
+    await generarOperacion(ctx)
 
     // Cómo agregan sus datos los bloques siguientes: una función por bloque, en este archivo (o en
     // `datos.bloqueN.ts` si crece), que recibe `ctx`, usa SU PROPIA semilla y se llama aquí en orden.

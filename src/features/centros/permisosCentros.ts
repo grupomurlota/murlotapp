@@ -5,3 +5,12 @@ import type { RolApp } from '../../lib/supabase/roles'
  * mostrar; la base lo vuelve a revisar (`conflictos_sincronizacion_revisar` en la migración 0006).
  */
 export const ROLES_CONFLICTOS: readonly RolApp[] = ['responsable_centro', 'mvz']
+
+/** Dan de alta y editan parvadas (políticas parvadas_crear y parvadas_editar de 0004). */
+export const ROLES_PARVADA: readonly RolApp[] = ['responsable_centro', 'mvz']
+/** Registran vacunas (roles_captura de R-05). */
+export const ROLES_VACUNA: readonly RolApp[] = ['responsable_centro', 'mvz']
+/** Registran movimientos de parvada (roles_captura de R-07). */
+export const ROLES_MOVIMIENTO: readonly RolApp[] = ['responsable_centro', 'mvz']
+/** Manejan caja chica (política movimientos_caja_crear de 0002, sin dirección: lo ve en Mando). */
+export const ROLES_CAJA: readonly RolApp[] = ['responsable_centro', 'campo', 'logistica', 'administracion']

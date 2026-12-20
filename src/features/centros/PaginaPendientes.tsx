@@ -14,6 +14,7 @@ import { useSesion } from '../../lib/supabase/sesionContexto'
 import { cuandoFue } from './formatoHora'
 import { useCatalogoCentro } from '../../lib/offline/useCatalogoCentro'
 import { DescartarCaptura } from './captura/DescartarCaptura'
+import { useCajaLocal } from '../../lib/offline/cajaChica'
 
 interface Listas {
   pendientes: CapturaLocal[]
@@ -76,6 +77,7 @@ export function PaginaPendientes() {
   const listas = useCapturasSinEnviar(sesion?.user?.id ?? null)
   const enLinea = useEnLinea()
   const [reintentando, setReintentando] = useState(false)
+  const caja = useCajaLocal(centroActivo?.id ?? null, sesion?.user?.id ?? null).filter((e) => e.estado !== 'enviado')
 
   if (!listas) return <Cargando texto="Leyendo lo guardado en tu celular…" />
   const { pendientes, borradores, deOtraPersona } = listas
@@ -92,6 +94,18 @@ export function PaginaPendientes() {
 
   return (
     <div className="flex flex-col gap-6 text-lg">
+      {caja.length > 0 ? (
+        <p className="flex flex-wrap items-center gap-3 rounded-xl bg-yema p-3 font-semibold text-yema-texto">
+          <Icono nombre="pendiente" className="size-6 shrink-0" />
+          <span className="flex-1">
+            {plural(caja.length, 'movimiento de caja chica por enviar', 'movimientos de caja chica por enviar')}
+            {caja.some((e) => e.estado === 'error') ? ' (alguno con error)' : ''}
+          </span>
+          <EnlaceBoton to="/centros/caja" variante="secundario">
+            Ver caja chica
+          </EnlaceBoton>
+        </p>
+      ) : null}
       {pendientes.length === 0 ? (
         <EstadoVacio nota="¡Todo enviado!" detalle="No tienes capturas esperando señal en este celular." />
       ) : (

@@ -1,10 +1,10 @@
 import { supabase } from '../supabase/cliente'
-import { db as baseLocal, esDe, type BaseMurlotApp, type CapturaLocal, type FotoLocal } from './db'
+import { db as baseLocal, esDe, esDeCola, TIPO_CAJA_CHICA, type BaseMurlotApp, type CapturaLocal, type FotoLocal, type PayloadCajaLocal } from './db'
 import { guardarAnterior } from './anterior'
-import { clasificarError, esperaReintento, ErrorFotoFaltante, ErrorTiempoAgotado } from './errores'
+import { clasificarError, esperaReintento, ErrorFotoFaltante, ErrorTiempoAgotado, ErrorTransporte } from './errores'
 import { crearTransporteSupabase, type PayloadCaptura, type Transporte } from './transporte'
 
-export { crearTransporteSupabase, BUCKET_EVIDENCIAS, type PayloadCaptura, type Transporte } from './transporte'
+export { crearTransporteSupabase, BUCKET_EVIDENCIAS, type MovimientoCajaEnvio, type PayloadCaptura, type Transporte } from './transporte'
 export { capturaAnterior, type ConsultaAnterior } from './anterior'
 export { clasificarError, esperaReintento, ErrorTransporte, MENSAJES_ENVIO } from './errores'
 
@@ -252,6 +252,13 @@ export class MotorSincronizacion {
         delete c.siguienteIntento
       })
       .catch(() => undefined)
+    await this.#base.cola
+      .where('estado')
+      .equals('pendiente')
+      .modify((e) => {
+        e.siguienteIntento = null
+      })
+      .catch(() => undefined)
     await this.intentar()
   }
 
@@ -267,6 +274,14 @@ export class MotorSincronizacion {
       .modify((c) => {
         c.estado = 'pendiente'
         delete c.siguienteIntento
+      })
+    await this.#base.cola
+      .where('estado')
+      .anyOf('pendiente', 'error')
+      .filter((e) => esDeCola(e, usuario))
+      .modify((e) => {
+        e.estado = 'pendiente'
+        e.siguienteIntento = null
       })
     await this.intentar()
     await this.esperarInactivo()
@@ -349,7 +364,76 @@ export class MotorSincronizacion {
       if (resultado === 'reintentar') break
       if (!this.#usarLocks) await this.#tomarMarca()
     }
+    // Bloque 3: otros envíos de la cola genérica (caja chica), con las mismas reglas.
+    if (this.#ahora() >= this.#pausaHasta) await this.#enviarCola(usuario)
     await this.#limpiarViejas()
+  }
+
+  /**
+   * Envíos de la tabla genérica `cola` (por ahora, `caja_chica`): la foto del comprobante primero y
+   * después el movimiento, idempotente por id. Mismos reintentos y mismo «solo con la sesión de quien
+   * lo capturó» que las capturas.
+   */
+  async #enviarCola(usuario: string | undefined): Promise<void> {
+    const base = this.#base
+    const ahora = this.#ahora()
+    const pendientes = (await base.cola.where('estado').equals('pendiente').toArray())
+      .filter((e) => e.tipo === TIPO_CAJA_CHICA)
+      .filter((e) => esDeCola(e, usuario) && (!e.siguienteIntento || Date.parse(e.siguienteIntento) <= ahora))
+      .sort((a, b) => a.intentos - b.intentos || a.creadoEn.localeCompare(b.creadoEn))
+    for (const envio of pendientes) {
+      if (!this.#enLinea()) return
+      const tomado = await base.transaction('rw', base.cola, async () => {
+        const actual = await base.cola.get(envio.id)
+        if (!actual || actual.estado !== 'pendiente') return null
+        await base.cola.update(actual.id, { estado: 'enviando' })
+        return actual
+      })
+      if (!tomado) continue
+      const payload = tomado.payload as PayloadCajaLocal
+      try {
+        if (!this.#transporte.registrarCaja) throw new ErrorTransporte('Este servidor no recibe caja chica.', { status: 0, code: 'PGRST202' })
+        const foto = await base.fotos.get(payload.fotoId)
+        if (!foto) throw new ErrorFotoFaltante(payload.fotoId)
+        // SUPUESTO: los comprobantes van en «centro/finanzas/…» (0006): solo los leen dirección,
+        // administración y quien los subió.
+        const ruta = foto.ruta ?? `${payload.movimiento.centro_id}/finanzas/${foto.id}.jpg`
+        if (foto.estado !== 'subida') {
+          if (!foto.blob) throw new ErrorFotoFaltante(foto.id)
+          if (!foto.ruta || foto.colaId !== tomado.id) await base.fotos.update(foto.id, { ruta, colaId: tomado.id })
+          await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob), this.#limiteFoto)
+          await base.fotos.update(foto.id, { estado: 'subida' })
+        }
+        await conTiempoLimite(this.#transporte.registrarCaja({ ...payload.movimiento, comprobante_ruta: ruta }), this.#limiteRpc)
+        await base.transaction('rw', [base.cola, base.fotos], async () => {
+          // Enviado: el monto ya no se guarda en el celular (vive solo en finanzas).
+          const { monto: _monto, ...sinMonto } = payload.movimiento
+          void _monto
+          await base.cola.update(tomado.id, {
+            estado: 'enviado',
+            ultimoError: null,
+            siguienteIntento: null,
+            intentos: tomado.intentos + 1,
+            payload: { ...payload, movimiento: sinMonto, enviadoEn: new Date(this.#ahora()).toISOString() },
+          })
+          await base.fotos.update(foto.id, { blob: null, estado: 'subida' })
+        })
+      } catch (error) {
+        const { reintentar, mensaje } = clasificarError(error)
+        const intentos = tomado.intentos + 1
+        const pausa = reintentar ? this.#ahora() + esperaReintento(intentos, this.#azar) : 0
+        await base.cola.update(tomado.id, {
+          estado: reintentar ? 'pendiente' : 'error',
+          intentos,
+          ultimoError: mensaje,
+          siguienteIntento: reintentar ? new Date(pausa).toISOString() : null,
+        })
+        if (reintentar) {
+          this.#pausaHasta = Math.max(this.#pausaHasta, pausa)
+          return
+        }
+      }
+    }
   }
 
   /** Lo que quedó «enviando» con el candado libre es de una pestaña que se cerró a la mitad. */
@@ -359,6 +443,12 @@ export class MotorSincronizacion {
       .equals('enviando')
       .modify((c) => {
         c.estado = 'pendiente'
+      })
+    await this.#base.cola
+      .where('estado')
+      .equals('enviando')
+      .modify((e) => {
+        e.estado = 'pendiente'
       })
   }
 
@@ -484,7 +574,12 @@ export class MotorSincronizacion {
     // Sin sesión no se programa nada: al entrar alguien, la pantalla pide un intento.
     if (this.#usuario === null) return
     const usuario = this.#usuario
-    const pendientes = (await this.#base.capturas.where('estado').equals('pendiente').toArray()).filter((c) => esDe(c, usuario))
+    const pendientes = [
+      ...(await this.#base.capturas.where('estado').equals('pendiente').toArray()).filter((c) => esDe(c, usuario)),
+      ...(await this.#base.cola.where('estado').equals('pendiente').toArray())
+        .filter((e) => esDeCola(e, usuario))
+        .map((e) => ({ siguienteIntento: e.siguienteIntento ?? undefined })),
+    ]
     if (pendientes.length === 0) return
     const ahora = this.#ahora()
     const proxima = Math.min(...pendientes.map((c) => (c.siguienteIntento ? Date.parse(c.siguienteIntento) : ahora)))

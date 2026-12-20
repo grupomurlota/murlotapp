@@ -265,3 +265,25 @@ export function nuevoId(): string {
 export function idControl(campoId: string): string {
   return `campo-${campoId}`
 }
+
+/**
+ * Valores con los que arranca una captura por evento, desde la dirección: `?v.parvada=…&v.vacuna=…`
+ * (los pone el calendario de vacunas, el detalle de parvada, inventario o vehículos).
+ */
+export function valoresDeBusqueda(busqueda: URLSearchParams): Record<string, string> {
+  const valores: Record<string, string> = {}
+  for (const [clave, valor] of busqueda.entries()) {
+    if (clave.startsWith('v.') && clave.length > 2 && valor !== '') valores[clave.slice(2)] = valor
+  }
+  return valores
+}
+
+/** Dirección para capturar una rutina por evento con valores preseleccionados. */
+export function urlCaptura(codigo: string, valores: Record<string, string | null | undefined> = {}): string {
+  const busqueda = new URLSearchParams()
+  for (const [clave, valor] of Object.entries(valores)) {
+    if (valor) busqueda.set(`v.${clave}`, valor)
+  }
+  const texto = busqueda.toString()
+  return `/centros/capturar/nueva/${codigo}${texto ? `?${texto}` : ''}`
+}

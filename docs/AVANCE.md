@@ -5,7 +5,7 @@ Este archivo lo mantiene Claude Code al terminar cada bloque: qué quedó, cómo
 ## Estado
 
 - Rama de trabajo: `piloto/bloques-0-4` (un commit por bloque).
-- Bloques 0, 1 y 2 y modo demostración terminados. Siguiente paso: bloque 3 (operación diaria).
+- Bloques 0 a 3 y modo demostración terminados. Siguiente paso: bloque 4 (mando: red, cumplimiento, alertas y administración).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -183,4 +183,58 @@ En modo demostración (`npm run dev`), entrar como Efraín (campo de Veranda), c
 ### Pendiente
 
 - Probar en un Android de gama de entrada: cámara real, tiempo de compresión de fotos de 12 MP y espacio con 200 fotos.
-- El MVZ ve las fotos de vehículos (R-14) porque ve todas las rutinas; separar si no debe.
+- ~~El MVZ ve las fotos de vehículos (R-14)~~: resuelto en el bloque 3 (0007), el MVZ ya no ve logística ni caja.
+
+---
+
+## Bloque 3 · Operación diaria
+
+### Qué quedó
+
+- **Parvadas** (RF-CEN-08): lista con aves de hoy ("Hembras 466 de 560"), detalle con mortalidad acumulada, salidas, historial de traslados, salidas y descartes, y las vacunas de la parvada. El responsable y el MVZ dan de alta y editan parvadas (necesita señal). Desde el detalle: "Registrar movimiento" y "Registrar vacuna" abren la captura con la parvada ya elegida. Un traslado cambia el área de la parvada.
+- **Vacunas** (RF-CEN-09): calendario por parvada a partir de un plan **provisional, por definir con el MVZ**: vencidas, de esta semana, próximas y últimas aplicadas, con botón para registrar cada una. En Hoy sale un aviso si hay vacunas vencidas o que tocan hoy.
+- **Incubación** (RF-CEN-10): lotes en proceso con su día; "Pasar a nacedora" y "Registrar eclosión" siguen el mismo lote (no se duplica). Lotes eclosionados con su % de nacimiento.
+- **Inventario** (RF-CEN-11): días de alimento con semáforo (Suficiente / Pocos días / Se acaba, con ícono y palabra), existencias por insumo, entradas en bultos convertidas a kg y conteo del lunes.
+- **Vehículos, entregas y acopio** (RF-CEN-12 y 13): último kilometraje de cada vehículo, "En ruta" si salió sin regreso, salidas recientes; entregas; recepción de acopio con % de merma por productor. La base rechaza kilometraje hacia atrás.
+- **Caja chica** (RF-CEN-14): formulario propio con comprobante obligatorio; funciona sin señal y se envía solo, directo a `finanzas` (nunca a las capturas generales). "Mis movimientos" muestra solo lo tuyo; sin totales. Al enviarse, el monto se borra del celular.
+- **Más** ahora tiene la sección Operación con lo que aplica a tu centro y tu rol.
+- **Base de datos** (`0007_operacion_diaria.sql`): catálogos de plan de vacunación, vehículos e insumos; vistas sobre capturas (idempotentes); reglas de aves y kilometraje; quién ve cada rutina (logística y acopio solo para quien le toca).
+- **Demostración:** historial inventado de movimientos, vacunas (con una vencida en Veranda), lotes de incubación, inventario (CDMX con pocos días de alimento), viajes de las F150, F350 y F550 de CDMX, entregas, acopio de 4 productores inventados y caja chica.
+- **Pruebas:** 456 en verde (22 nuevas de permisos de operación, 7 de datos de demostración, caja chica sin señal contra la base de demostración y pantallas sin señal).
+
+### Cómo probarlo
+
+En modo demostración (`npm run dev`):
+
+- Graciela (responsable de Veranda): Parvadas → CRE-2026-42 (vacuna vencida, historial). "Nueva parvada" → dar de alta una → "Registrar movimiento" con más aves que las presentes: la app no deja seguir. Más → Vacunas, Incubación.
+- Rocío (logística de CDMX): Más → Vehículos (la F350 sale "En ruta"), Entregas, Acopio y Caja chica.
+- Efraín (campo de Veranda): Más → Caja chica; con DevTools → Network → Offline, guardar un movimiento: "Guardado en tu celular"; al volver a Online se envía solo.
+
+Revisado así en el navegador el 19 de diciembre (salvo la foto del comprobante, que se probó en pruebas automáticas).
+
+### Supuestos
+
+- Lo del bloque 3 son vistas sobre las capturas, no tablas aparte: un solo canal sin señal, sin duplicados.
+- Plan de vacunación provisional (Marek semana 0, Gumboro 2, Bronquitis 3, Newcastle + Bronquitis 4 y 16, Viruela 8, Triple 10, Encefalomielitis 12). Una vacuna es "vencida" hasta 28 días después de su fecha; después ya no se marca. Una aplicación cuenta para la dosis más cercana dentro de 21 días.
+- Días de alimento: existencia del último conteo menos lo que dicen las bitácoras desde entonces; consumo = promedio de los últimos 7 días con dato. Semáforo: 14 días o más suficiente, 7 a 13 pocos, menos de 7 se acaba.
+- Las salidas y descartes de R-07 se restan de las hembras.
+- Dar de alta o editar una parvada necesita señal; toda parvada activa debe tener área.
+- Caja chica: un movimiento capturado sin señal guarda su monto en el celular solo hasta que llega al servidor. Los comprobantes van en `evidencias/{centro}/finanzas/` y los ven Dirección, Administración y quien lo subió. Categorías provisionales.
+- Vehículos: se registra la salida con el kilometraje inicial; el regreso se completa en la misma captura (sin pantalla aparte de "registrar regreso").
+- Una rutina por evento abierta desde un botón con datos ("Registrar vacuna" de una parvada) solo retoma un borrador con esos mismos datos.
+
+### Preguntas para Murlota
+
+1. ¿Cuál es el plan de vacunación real por línea genética? (lo debe definir el MVZ)
+2. ¿Con cuántos días de alimento se considera "pocos" y "se acaba"?
+3. ¿El consumo de alimento se toma de las bitácoras o se debe pesar aparte?
+4. Las salidas a cliente y descartes, ¿salen de hembras, de machos o se capturan por separado?
+5. ¿Quién da de alta parvadas: solo el responsable y el MVZ?
+6. ¿Qué categorías de caja chica usan, y hay un tope por movimiento que requiera autorización?
+7. Quien captura caja chica, ¿debe poder ver después sus propios comprobantes?
+
+### Pendiente
+
+- Probar en un Android de gama de entrada la foto del comprobante y las pantallas con muchos movimientos.
+- Avisos de vacunas y días de alimento al Mando (bloque 4, alertas).
+

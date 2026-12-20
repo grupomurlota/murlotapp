@@ -468,7 +468,7 @@ async function insertarCapturas(ctx: ContextoDemo, capturas: FilaCaptura[], lote
 }
 
 /** Filas de storage.objects (y su contenido, si la base local tiene demo_interno) para las fotos. */
-async function insertarFotos(ctx: ContextoDemo, fotos: { ruta: string; dueno: string | null; ms: number }[]): Promise<void> {
+export async function insertarFotos(ctx: ContextoDemo, fotos: { ruta: string; dueno: string | null; ms: number }[]): Promise<void> {
   if (fotos.length === 0) return
   const bucket = await filas<{ existe: boolean }>(ctx, `select exists (select 1 from storage.buckets where id = $1) as existe`, [
     BUCKET_EVIDENCIAS,

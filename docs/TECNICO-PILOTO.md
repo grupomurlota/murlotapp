@@ -123,3 +123,14 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 - `capturas.fotos_meta` guarda ruta, campo y hora de cada foto; `tomada_por` lo pone el servidor.
 - Los campos calculados se recalculan en la base con `public.calcular_campos_captura`, con las mismas fórmulas que `src/lib/routines/calcular.ts` (una prueba compara ambos).
 - En el celular, las capturas viven en la tabla Dexie `capturas` (versión 2) con `autorId`; la tabla genérica `cola` queda para los envíos del bloque 3. Ruta para abrir una captura guardada: `/centros/capturas/:id`.
+
+## 12. Operación diaria (bloque 3)
+
+- **Vistas, no tablas proyectadas.** Las rutinas siguen entrando solo por `enviar_captura`. Movimientos, vacunas, lotes, inventario, vehículos, entregas y acopio son vistas `security_invoker` sobre `capturas` (heredan su RLS), así que reenviar o fusionar nunca duplica nada. Solo `authenticated` tiene `select`.
+- **Reglas duras en la base:** el disparador `capturas_reglas_operacion` rechaza con `22023` y un mensaje en español más aves que las presentes (R-05, R-07) y kilometraje menor al anterior (R-14). Un traslado o sexado de R-07 cambia `parvadas.area_id` (disparador AFTER).
+- **Rutinas por evento con parvada:** la parvada va en `datos.parvada` (`parvada_de_captura()`). Un lote de incubación (R-04) es una sola captura que se completa en tres momentos (carga, nacedora, eclosión) con el mismo id.
+- **Celular:** Dexie versión 3 agrega `operacion` (una fila por centro con lo que devuelven las vistas, para verlo sin señal) y `useOperacionCentro`. `referenciasDeCaptura` pasa al validador `contexto.aves_presentes`, `contexto.km_anterior` y `contexto.existencia_kg`.
+- **Ligas con valores:** `/centros/capturar/nueva/R-XX?v.campo=valor` abre la captura con esos valores (`urlCaptura`). Con valores en la liga, una rutina por evento solo retoma un borrador que traiga esos mismos valores.
+- **Caja chica:** formulario propio en `/centros/caja`. Se guarda en la tabla genérica `cola` (tipo `caja_chica`) con la foto en `fotos`; el motor sube el comprobante a `evidencias/{centro}/finanzas/{foto}.jpg` y hace `upsert` con `ignoreDuplicates` en `finanzas.movimientos_caja`. Al confirmarse, el monto se borra del celular. Nunca pasa por `capturas`.
+- **Permisos de pantalla** en `src/features/centros/permisosCentros.ts` (`ROLES_PARVADA`, `ROLES_VACUNA`, `ROLES_MOVIMIENTO`, `ROLES_CAJA`); la base lo vuelve a revisar.
+

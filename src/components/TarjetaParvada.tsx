@@ -13,6 +13,9 @@ interface Props {
   edad: string
   hembras: number
   machos: number
+  /** Aves actuales (iniciales − mortalidad − salidas), si ya se calcularon. */
+  hembrasActuales?: number | null
+  machosActuales?: number | null
   /** A dónde lleva al tocarla (detalle de la parvada). */
   a: string
 }
@@ -20,7 +23,8 @@ interface Props {
 const numero = new Intl.NumberFormat('es-MX')
 
 /** Tarjeta de parvada (docs/05 §9): toda la tarjeta es un enlace de al menos 48 px. */
-export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, machos, a }: Props) {
+export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, machos, hembrasActuales, machosActuales, a }: Props) {
+  const conActuales = hembrasActuales !== undefined && hembrasActuales !== null
   return (
     <Link
       to={a}
@@ -45,12 +49,18 @@ export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, mach
           <dd className="font-semibold">{edad}</dd>
         </div>
         <div>
-          <dt className="text-tinta-2">Hembras iniciales</dt>
-          <dd className="font-titulo text-lg font-semibold">{numero.format(hembras)}</dd>
+          <dt className="text-tinta-2">{conActuales ? 'Hembras' : 'Hembras iniciales'}</dt>
+          <dd className="font-titulo text-lg font-semibold">
+            {numero.format(conActuales ? hembrasActuales : hembras)}
+            {conActuales ? <span className="block font-sans text-base font-normal text-tinta-2">de {numero.format(hembras)}</span> : null}
+          </dd>
         </div>
         <div>
-          <dt className="text-tinta-2">Machos iniciales</dt>
-          <dd className="font-titulo text-lg font-semibold">{numero.format(machos)}</dd>
+          <dt className="text-tinta-2">{conActuales ? 'Machos' : 'Machos iniciales'}</dt>
+          <dd className="font-titulo text-lg font-semibold">
+            {numero.format(conActuales ? (machosActuales ?? machos) : machos)}
+            {conActuales && machos > 0 ? <span className="block font-sans text-base font-normal text-tinta-2">de {numero.format(machos)}</span> : null}
+          </dd>
         </div>
       </dl>
     </Link>

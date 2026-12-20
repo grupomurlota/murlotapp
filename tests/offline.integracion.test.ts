@@ -15,6 +15,8 @@ import { fechaHoyMexico } from '../src/lib/supabase/tipos'
 import { db } from '../src/lib/offline/db'
 import { encolarCaptura, leerCapturaLocal } from '../src/lib/offline/cola'
 import { guardarFoto } from '../src/lib/offline/fotos'
+import { encolarMovimientoCaja } from '../src/lib/offline/cajaChica'
+import type { PayloadCajaLocal } from '../src/lib/offline/db'
 import { configurarSincronizacion, crearTransporteSupabase, detenerSincronizacion, type Transporte } from '../src/lib/offline/sincronizar'
 
 /** ¿Ya existe la migración con la RPC? (Mientras otro bloque la escribe, la prueba queda lista pero se salta.) */
@@ -150,5 +152,60 @@ describe.skipIf(!hayRpc)('cola sin señal contra la base de demostración', () =
     const local = await leerCapturaLocal(id)
     expect(local?.estado).toBe('error')
     expect(local?.ultimoError).toMatch(/No tienes permiso/)
+  })
+
+  it('caja chica: sin señal se guarda, al volver sube el comprobante y va a finanzas una sola vez', async () => {
+    const real = crearTransporteSupabase(() => cliente)
+    let perder = true
+    let senal = false
+    const transporte: Transporte = {
+      ...real,
+      async registrarCaja(m) {
+        await real.registrarCaja!(m)
+        if (perder) {
+          perder = false
+          throw new TypeError('Failed to fetch')
+        }
+      },
+    }
+    const motor = configurarSincronizacion({ transporte, enLinea: () => senal, usarLocks: false })
+    const centro = await cliente.from('centros').select('id').eq('codigo', 'VER').single()
+    const centroId = (centro.data as { id: string }).id
+    const sesion = await cliente.auth.getSession()
+    const autorId = sesion.data.session!.user.id
+    const fotoId = await guardarFoto(new Blob([new Uint8Array(1024).fill(5)], { type: 'image/jpeg' }), {
+      centroId,
+      tomadaEn: new Date().toISOString(),
+      tomadaPor: autorId,
+      campoId: 'comprobante',
+    })
+    const id = crypto.randomUUID()
+    const movimiento = { id, centroId, fecha: fechaHoyMexico(), concepto: 'Escobas (inventado)', categoria: 'limpieza', tipo: 'gasto' as const, monto: 123.456, fotoId, autorId }
+    await encolarMovimientoCaja(movimiento)
+    await encolarMovimientoCaja(movimiento) // doble toque: no duplica
+    await motor.esperarInactivo()
+    expect((await db.cola.get(id))?.estado).toBe('pendiente')
+
+    senal = true
+    await motor.alVolverSenal() // la respuesta se pierde: queda pendiente
+    await motor.esperarInactivo()
+    await motor.reintentarAhora()
+    await motor.esperarInactivo()
+    const local = await db.cola.get(id)
+    expect(local?.estado, local?.ultimoError ?? '').toBe('enviado')
+    // El monto ya no vive en el celular.
+    expect((local!.payload as PayloadCajaLocal).movimiento).not.toHaveProperty('monto')
+    expect((await db.fotos.get(fotoId))?.blob).toBeNull()
+
+    const ruta = `${centroId}/finanzas/${fotoId}.jpg`
+    const filas = await base.db.query<{ monto: string; comprobante_ruta: string; creado_por: string }>(
+      `select monto::text, comprobante_ruta, creado_por from finanzas.movimientos_caja where id = $1`,
+      [id],
+    )
+    expect(filas.rows).toHaveLength(1)
+    expect(filas.rows[0]).toMatchObject({ monto: '123.46', comprobante_ruta: ruta, creado_por: autorId })
+    // Nada de caja chica en la tabla general de capturas.
+    const enCapturas = await base.db.query<{ n: number }>(`select count(*)::int as n from public.capturas where id = $1`, [id])
+    expect(enCapturas.rows[0]?.n).toBe(0)
   })
 })
