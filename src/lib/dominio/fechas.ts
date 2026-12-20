@@ -60,3 +60,9 @@ export function diasEntreFechas(a: string, b: string): number {
   const y = partes(b)
   return Math.round((Date.UTC(y.anio, y.mes - 1, y.dia) - Date.UTC(x.anio, x.mes - 1, x.dia)) / 86_400_000)
 }
+
+/** `fecha` más `dias` días (puede ser negativo), en `AAAA-MM-DD`. */
+export function sumarDiasFecha(fecha: string, dias: number): string {
+  const { anio, mes, dia } = partes(fecha)
+  return new Date(Date.UTC(anio, mes - 1, dia + dias)).toISOString().slice(0, 10)
+}

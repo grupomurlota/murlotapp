@@ -15,6 +15,7 @@ import { obtenerBaseDemo, type BaseDemo, type ContextoSql } from './baseLocal'
 import { consultaRpc, consultaTabla, type EntornoConsultas, type InfoFuncion, type InfoTabla } from './consultas'
 import { errorDeFuncion, obtenerFuncionDemo, ErrorFuncionDemo, type ErrorFuncionInvocada } from './funcionesDemo'
 import { BucketDemo } from './storageDemo'
+import { registrarAdminUsuariosDemo } from './funcionAdminUsuarios'
 
 export { CONTRASENA_DEMO } from './authDemo'
 export { reiniciarDemo } from './baseLocal'
@@ -28,6 +29,8 @@ export interface OpcionesClienteDemo {
 const SERVICIO: ContextoSql = { rol: 'service_role', claims: { role: 'service_role' } }
 
 export function crearClienteDemo(opciones: OpcionesClienteDemo = {}) {
+  // Gemelos locales de las Edge Functions del piloto.
+  registrarAdminUsuariosDemo()
   const obtenerBase = opciones.obtenerBase ?? obtenerBaseDemo
   const auth = new AuthDemo(obtenerBase)
   const contexto = () => auth.contextoSql()

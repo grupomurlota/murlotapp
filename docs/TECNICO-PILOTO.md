@@ -134,3 +134,11 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 - **Caja chica:** formulario propio en `/centros/caja`. Se guarda en la tabla genérica `cola` (tipo `caja_chica`) con la foto en `fotos`; el motor sube el comprobante a `evidencias/{centro}/finanzas/{foto}.jpg` y hace `upsert` con `ignoreDuplicates` en `finanzas.movimientos_caja`. Al confirmarse, el monto se borra del celular. Nunca pasa por `capturas`.
 - **Permisos de pantalla** en `src/features/centros/permisosCentros.ts` (`ROLES_PARVADA`, `ROLES_VACUNA`, `ROLES_MOVIMIENTO`, `ROLES_CAJA`); la base lo vuelve a revisar.
 
+## 13. Mando y administración (bloque 4)
+
+- El Mando trabaja solo en línea (`src/features/mando/useDatosMando.ts`): una carga con catálogo, tareas de 30 días, `v_alertas`, umbrales y atenciones. El cumplimiento usa `generarTareasDelDia` (el mismo motor que Hoy) en `src/lib/mando/cumplimiento.ts`. Enviada, revisada y omitida cuentan como hechas.
+- Las alertas por umbral las calcula la vista `v_alertas` (0008). «Rutinas sin capturar» se calcula en el cliente porque las tareas esperadas no existen en la base hasta que alguien captura; su clave (`falta_captura:{centro}:{fecha}`) es la misma que guarda `alertas_atencion`.
+- Edge Functions: el código compartido vive en `supabase/functions/_shared/*.ts` **sin imports**, para que lo usen Deno, la app (gemelos del modo demostración) y las pruebas. `supabase/functions/*/index.ts` no entra al lint ni a `tsc` (es Deno).
+- `admin-usuarios`: la llave de servicio solo para `auth.admin` y `exigir_cambio_de_contrasena`. Personas y membresías se escriben con el cliente de quien llama (`aplicarMembresias`, `guardarPersona`) para que apliquen RLS y auditoría. Gemelo: `src/lib/demo/funcionAdminUsuarios.ts`, registrado al crear el cliente de demostración.
+- Exporte: `_shared/exporte.ts` tiene la lista cerrada de vistas (`revisarVistas` rechaza finanzas, cuentas y auditoría) y quita columnas de dinero (`aTabla`).
+

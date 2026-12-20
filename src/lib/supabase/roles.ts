@@ -41,8 +41,17 @@ export const ROLES_DE_RED: readonly RolApp[] = [
  */
 export const ROLES_DE_CENTRO: readonly RolApp[] = ['responsable_centro', 'campo', 'logistica', 'formacion']
 
-/** Quién ve la sección Administración del Mando (matriz de docs/02: "Usuarios y permisos"). */
-export const ROLES_ADMINISTRACION: readonly RolApp[] = ['direccion', 'admin_app']
+/**
+ * Quién entra a Administración del Mando. Catálogos y Usuarios: Dirección y admin_app (matriz de
+ * docs/02: "Usuarios y permisos"); Umbrales: también el MVZ, que los define (RF-ADM-04).
+ */
+export const ROLES_ADMINISTRACION: readonly RolApp[] = ['direccion', 'admin_app', 'mvz']
+/** Catálogos y lista de usuarios. */
+export const ROLES_CATALOGOS: readonly RolApp[] = ['direccion', 'admin_app']
+/** Altas, roles, bajas y contraseñas: solo admin_app (lo vuelve a revisar la Edge Function). */
+export const ROLES_CUENTAS: readonly RolApp[] = ['admin_app']
+/** Cambian umbrales de alerta (política umbrales_alerta de 0008). */
+export const ROLES_UMBRALES: readonly RolApp[] = ['mvz', 'admin_app']
 
 export const ETIQUETAS_ROL: Record<RolApp, string> = {
   direccion: 'Dirección',

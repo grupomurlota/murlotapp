@@ -2,10 +2,27 @@
 
 Este archivo lo mantiene Claude Code al terminar cada bloque: qué quedó, cómo probarlo, supuestos, preguntas para Murlota y siguiente paso.
 
+## Para Jorge: qué sigue (resumen al cerrar el bloque 4)
+
+Los bloques 0 a 4 están terminados en la rama local `piloto/bloques-0-4`, con un commit por bloque. Pruebas, lint, tipos y build en verde. **No se ha subido nada a GitHub**: el repositorio `grupomurlota/murlotapp` es público y esta copia aún no tiene remoto configurado. Antes de subir, decide si el repositorio sigue público. El código no tiene llaves ni datos reales, pero sí el diseño de permisos.
+
+Para dejar el piloto funcionando, en este orden:
+
+1. **Base de datos (Supabase, proyecto `murlotapp-piloto`).** Sigue `supabase/APLICAR.md`: migraciones 0001 a 0008 en orden (sección 1), seed (2), exponer `finanzas` (3), desactivar el registro público (4) y bucket `evidencias` (5). No cargues `demo.sql` en el proyecto real.
+2. **Tu usuario `admin_app`.** APLICAR §6: créalo en Authentication → Users y corre el SQL de esa sección. Guarda la contraseña temporal en tu gestor de contraseñas. Desde ahí, las demás cuentas se crean en **Mando → Administración → Usuarios**.
+3. **Funciones de Supabase.** APLICAR §9: `supabase functions deploy admin-usuarios`. La llave secreta la pone Supabase en la función; nunca va en el repositorio ni en Cloudflare. El exporte nocturno (`exporte-nocturno`) queda **apagado** hasta que configures la cuenta de servicio de Google (APLICAR §10).
+4. **Publicar en Cloudflare Pages.** Conecta el repositorio (o sube la carpeta con `npx wrangler pages deploy dist`). Build `npm run build`, salida `dist`. Variables: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (la publicable, no la secreta). `public/_redirects` ya está.
+5. **Probar en un celular de gama de entrada.** Abre la URL de Pages, instala la app ("Agregar a pantalla de inicio") y entra con una cuenta de campo de Veranda. Captura una bitácora con el modo avión puesto y comprueba que se envía sola al volver la señal. Después revisa en el Mando que aparezca en Red e Indicadores.
+6. **Con el MVZ.** Confirmar los umbrales de alerta (Mando → Administración → Umbrales; hoy son provisionales) y el plan de vacunación (bloque 3).
+
+Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, botones "Entrar como…"), con datos inventados guardados solo en ese navegador.
+
+---
+
 ## Estado
 
 - Rama de trabajo: `piloto/bloques-0-4` (un commit por bloque).
-- Bloques 0 a 3 y modo demostración terminados. Siguiente paso: bloque 4 (mando: red, cumplimiento, alertas y administración).
+- Bloques 0 a 4 y modo demostración terminados. Siguiente paso: aplicar en Supabase, publicar en Cloudflare Pages y probar en un celular (ver «Para Jorge»).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -237,4 +254,93 @@ Revisado así en el navegador el 19 de diciembre (salvo la foto del comprobante,
 
 - Probar en un Android de gama de entrada la foto del comprobante y las pantallas con muchos movimientos.
 - Avisos de vacunas y días de alimento al Mando (bloque 4, alertas).
+
+---
+
+## Bloque 4 · Mando básico
+
+### Qué quedó
+
+- **Red** (RF-MAN-01 y 02): una tarjeta por centro con semáforo de ícono y palabra (Al día / Atención / Crítico), rutinas de hoy hechas contra esperadas, % de la semana (de lunes a hoy), alertas abiertas y la trentera del mes con un huevo por día. Al lado, las alertas abiertas más recientes.
+- **Cumplimiento:** se calcula con el mismo motor de tareas que la pantalla Hoy (`src/lib/mando/cumplimiento.ts`). Por eso cuenta también las rutinas que nadie abrió, no solo las capturadas.
+- **Alertas** (RF-MAN-04): agrupadas en críticas y avisos, con filtro de estado y "Solo las que me tocan". Cada alerta muestra el valor y el umbral que cruzó ("1.46 % (umbral: más de 1 %)") y la marca "Umbral provisional, por definir con el MVZ". El responsable del centro, el MVZ o Dirección escriben qué se hizo y la marcan atendida o la cierran; queda quién y cuándo. Indicadores revisados:
+  - mortalidad del día;
+  - postura baja (reproductoras);
+  - nacimiento bajo;
+  - pocos días de alimento;
+  - rutinas sin capturar.
+- **Indicadores** (RF-MAN-03): tabla de los últimos 14 días por centro con rutinas, aves, mortalidad, postura y alimento, y la fuente explicada (bitácoras R-01 y R-02).
+- **Administración** ahora tiene tres secciones:
+  - **Catálogos**, como en el bloque 1.
+  - **Usuarios** (RF-ACC-05): alta con usuario o correo (sin @ se completa con `@equipo.grupomurlota.com`), nombre, rol y centro. La contraseña temporal se muestra una sola vez y se pide cambiarla al entrar. También cambiar rol, dar nueva contraseña temporal y desactivar o reactivar, sin borrar nunca a nadie. Dirección ve la lista; solo `admin_app` hace cambios.
+  - **Umbrales** (RF-ADM-04): el MVZ y `admin_app` cambian valores y los marcan "Confirmado por el MVZ". Dirección solo los ve.
+- **Edge Function `admin-usuarios`:**
+  - Revisa que quien llama tenga `admin_app` vigente.
+  - Usa la llave secreta solo para las cuentas de acceso (crear, contraseña, bloquear al desactivar).
+  - Personas y roles los guarda con la sesión de quien administra. Así siguen mandando las reglas por fila del bloque 0 (nadie cambia sus propios roles; Dirección y Administración solo los da Dirección) y la auditoría registra quién hizo el cambio.
+  - Las reglas compartidas están en `supabase/functions/_shared/usuarios.ts`. El modo demostración tiene un gemelo con las mismas reglas.
+- **Exporte nocturno** (`supabase/functions/exporte-nocturno`): preparado y **apagado**. Copia 13 vistas operativas a una hoja de Google del Brain, una pestaña por vista y los últimos 35 días. Nunca exporta `finanzas`, cuentas ni auditoría, y quita cualquier columna que parezca dinero. Solo funciona con `EXPORTE_ACTIVO=true`, un secreto en el encabezado y la cuenta de servicio de Google en variables de entorno.
+- **Base de datos** (`0008_mando.sql`):
+  - tabla `umbrales_alerta`: provisionales, por indicador, etapa y centro; el de un centro gana sobre el de la red;
+  - tabla `alertas_atencion`;
+  - vistas `v_indicadores_parvada_dia`, `v_cumplimiento_rutinas` y `v_alertas` (últimos 14 días).
+  - RLS: cada quien ve las alertas de los centros que ve.
+- **Pruebas:** 483 en verde. Nuevas:
+  - 11 de permisos del Mando;
+  - 3 de alertas con datos de demostración;
+  - 9 de administración de cuentas, que incluyen que `admin_app` sin Dirección no puede dar el rol de Dirección y que queda en la auditoría;
+  - 4 del exporte.
+
+### Cómo probarlo
+
+En modo demostración (`npm run dev`):
+
+- **Lucía (Dirección):**
+  - Mando → Red: semáforo, trentera del mes y alertas.
+  - Alertas → "Atender" → escribir qué se hizo → "Marcar atendida": pasa a "Atendidas y cerradas".
+  - Indicadores: cambiar entre CDMX y Veranda.
+- **Ernesto (admin_app):**
+  - Administración → Usuarios → crear una cuenta inventada: sale la contraseña temporal. Sal y entra con esa cuenta: te pide cambiar la contraseña.
+  - Administración → Umbrales: cambiar un valor y marcarlo confirmado.
+
+Si tu navegador ya tenía datos de demostración de antes, usa "Reiniciar datos de demostración" para ver la mortalidad diaria más realista de este bloque.
+
+Revisado así en el navegador el 20 de diciembre: Red, Alertas (atender), Indicadores, Usuarios (alta) y Umbrales.
+
+### Supuestos
+
+- Con dos centros, la Red usa tarjetas en lugar del mapa de México.
+- Semáforo: Crítico si hay alertas críticas abiertas; Atención si hay avisos abiertos o ayer faltaron rutinas; si no, Al día.
+- Umbrales provisionales:
+
+  | Indicador | Aviso | Crítica |
+  | --- | --- | --- |
+  | Mortalidad diaria | más de 0.3 % | más de 1 % |
+  | Postura de reproductoras | menos de 60 % | menos de 45 % |
+  | Nacimiento | menos de 75 % | menos de 65 % |
+  | Días de alimento | menos de 7 | menos de 3 |
+  | Rutinas sin capturar en un día | 1 o más | 3 o más |
+
+- Alertas de los últimos 14 días; las de rutinas sin capturar, de los últimos 7 sin contar hoy.
+- Atienden alertas el responsable del centro, el MVZ y Dirección. Las demás personas de la red las ven.
+- El MVZ entra a Administración, pero solo a Umbrales.
+- Desactivar a una persona también bloquea su cuenta de acceso; reactivarla la desbloquea.
+- Un rol quitado termina ayer. Si se dio y se quitó el mismo día, queda con inicio y fin de ayer, y la auditoría guarda el cambio.
+- El exporte lleva los últimos 35 días de lo diario y la foto completa de lo que es estado actual (aves, existencias, lotes).
+- Los datos de demostración ahora tienen mortalidad diaria de 0 a 1 ave, salvo los días de "mortalidad alta". Antes casi todo salía como aviso.
+
+### Preguntas para Murlota
+
+1. Umbrales reales de mortalidad, postura, nacimiento y días de alimento por etapa (MVZ).
+2. ¿Quién recibe cada alerta? Hoy: mortalidad y postura → responsable, MVZ y Dirección; alimento → responsable, Compras y Dirección; rutinas sin capturar → responsable y Dirección.
+3. ¿Administración (el rol) debe ver la lista de usuarios?
+4. ¿Qué hoja del Brain recibe el exporte y quién crea la cuenta de servicio de Google?
+5. ¿Hace falta el reporte semanal del centro (RF-CEN-15) en pantalla para el piloto, o basta con el Mando?
+
+### Pendiente
+
+- Avisos por WhatsApp o correo cuando se abre una alerta crítica (después del piloto).
+- Reporte semanal del centro en Centros (RF-CEN-15) y una vista de caja chica para Dirección y Administración en el Mando.
+- Que el responsable vea sus alertas desde Centros (hoy solo las ve quien entra al Mando; el responsable ve los avisos de vacunas y alimento en Hoy).
+- Probar en un celular de gama de entrada.
 

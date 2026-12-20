@@ -135,14 +135,15 @@ function montar(cliente: SupabaseClient, ruta = `/mando/administracion?centro=${
 const ERROR_RLS = { code: '42501', message: 'new row violates row-level security policy for table "areas"' }
 
 describe('Administración · Catálogos (RF-ADM-01)', () => {
-  it('Administración muestra Catálogos y deja Usuarios y Umbrales como próximamente', async () => {
+  it('Administración muestra Catálogos y las secciones Usuarios y Umbrales', async () => {
     const { comoSupabase } = crearClienteFalso({
       sesion: crearSesionFalsa(),
       tablas: { membresias: [membresia('admin_app')], centros: [centro] },
     })
     montarApp(comoSupabase, '/mando/administracion')
-    expect(await screen.findByText('Usuarios (próximamente)')).toBeInTheDocument()
-    expect(screen.getByText('Umbrales (próximamente)')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Usuarios' })).toHaveAttribute('href', '/mando/administracion/usuarios')
+    expect(screen.getByRole('link', { name: 'Umbrales' })).toHaveAttribute('href', '/mando/administracion/umbrales')
+    expect(screen.getByRole('link', { name: 'Catálogos' })).toHaveAttribute('aria-current', 'page')
     const lista = await screen.findByRole('list', { name: 'Centros' })
     expect(within(lista).getByRole('heading', { name: 'Centro Prueba Uno' })).toBeInTheDocument()
     expect(within(lista).getByText('Activo')).toBeInTheDocument()

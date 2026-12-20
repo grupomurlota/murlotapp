@@ -4,9 +4,9 @@
  * Para cada tarea enviada o revisada del historial (las que genera `datos.ts`) crea su captura en
  * `public.capturas` con valores verosímiles según los campos de su plantilla:
  *
- * - R-01 reproductoras: hembras ~300-560 según la parvada, mortalidad 0-3, huevo por clase con
+ * - R-01 reproductoras: hembras ~300-560 según la parvada, mortalidad 0-1, huevo por clase con
  *   ~70-85 % de postura.
- * - R-02 crecimiento: mortalidad 0-5, alimento por etapa (iniciador, crecimiento, desarrollo).
+ * - R-02 crecimiento: mortalidad 0-1, alimento por etapa (iniciador, crecimiento, desarrollo).
  * - R-03 recolección: huevo por clase según las gallinas del área.
  * - R-10, R-19, R-21 y cualquier otra: valores genéricos dentro de los rangos de la plantilla.
  *
@@ -204,7 +204,7 @@ function valoresR01(azar: Azar, e: Entorno): ValoresCaptura {
   const hembras = hembrasPresentes(azar, e.parvada, e.tarea.fecha)
   const machosIniciales = e.parvada?.machos_iniciales || Math.round(hembras / 10)
   const machos = Math.max(0, Math.round(machosIniciales * 0.95 - edadDias(e.parvada, e.tarea.fecha) * 0.004))
-  const mortalidadHembras = e.alerta === 'mortalidad_alta' ? azar.entero(8, 14) : azar.entero(0, 3)
+  const mortalidadHembras = e.alerta === 'mortalidad_alta' ? azar.entero(8, 14) : azar.entero(0, 1)
   const postura = e.alerta === 'postura_baja' ? 0.48 + azar.siguiente() * 0.1 : 0.7 + azar.siguiente() * 0.15
   const total = Math.round(hembras * postura)
   const [incubable, noIncubable, jumbo, canica, fragil, deforme, roto, picado] = repartir(
@@ -248,7 +248,7 @@ function valoresR02(azar: Azar, e: Entorno): ValoresCaptura {
   return {
     parvada: e.tarea.parvada_id ?? undefined,
     hembras_presentes: hembras,
-    mortalidad: e.alerta === 'mortalidad_alta' ? azar.entero(9, 15) : azar.entero(0, 5),
+    mortalidad: e.alerta === 'mortalidad_alta' ? azar.entero(9, 15) : azar.entero(0, 1),
     alimento_etapa: etapa,
     alimento_cantidad: enCostales ? Math.max(0.5, Math.round((kg / 25) * 2) / 2) : redondear(kg),
     alimento_unidad: enCostales ? 'costal_25' : 'kg',

@@ -101,7 +101,7 @@ export const rutas: RouteObject[] = [
               { path: 'abasto', element: <PaginaAbasto />, handle: titulo('Abasto') },
               { path: 'reportes', element: <PaginaReportes />, handle: titulo('Reportes') },
               {
-                path: 'administracion',
+                path: 'administracion/:seccion?',
                 element: (
                   <RequiereRol roles={ROLES_ADMINISTRACION} otraRuta="/mando/red">
                     <PaginaAdministracion />
