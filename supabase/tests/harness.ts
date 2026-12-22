@@ -110,6 +110,19 @@ export interface OpcionesBaseDePrueba {
   demo?: boolean
   /** SQL extra que se aplica después del seed (por ejemplo, para pruebas que quitan una política). */
   sqlExtra?: string
+  /**
+   * false = como un proyecto nuevo de Supabase, que ya no da permisos automáticos en public:
+   * solo vale lo que las migraciones otorgan. Por omisión true (detecta permisos sin quitar).
+   */
+  permisosAutomaticos?: boolean
+}
+
+/** El sustituto sin los permisos por omisión de Supabase en el esquema public. */
+function sinPermisosAutomaticos(sql: string): string {
+  const lineas = sql.split('\n')
+  const quedan = lineas.filter((l) => !l.startsWith('alter default privileges in schema public grant all'))
+  if (lineas.length - quedan.length !== 3) throw new Error('El sustituto de Supabase cambió: revisa los permisos por omisión')
+  return quedan.join('\n')
 }
 
 async function fijarSesion(tx: Transaction, rol: 'authenticated' | 'anon' | 'service_role', claims: Record<string, unknown>) {
@@ -126,7 +139,8 @@ async function fijarSesion(tx: Transaction, rol: 'authenticated' | 'anon' | 'ser
 export async function crearBaseDePrueba(opciones: OpcionesBaseDePrueba = {}): Promise<BaseDePrueba> {
   // uuid-ossp: 0004 lo usa para comprobar el id determinista de cada tarea (public.id_tarea).
   const db = await PGlite.create({ extensions: { uuid_ossp } })
-  await db.exec(SUSTITUTO_SUPABASE)
+  const automaticos = opciones.permisosAutomaticos ?? process.env.PERMISOS_AUTOMATICOS !== '0'
+  await db.exec(automaticos ? SUSTITUTO_SUPABASE : sinPermisosAutomaticos(SUSTITUTO_SUPABASE))
 
   for (const archivo of listarMigraciones()) {
     const sql = readFileSync(`${DIR_MIGRACIONES}${archivo}`, 'utf8')

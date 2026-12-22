@@ -118,9 +118,43 @@ export function generarContrasenaTemporal(aleatorio: (b: Uint8Array<ArrayBuffer>
   }
 }
 
+export interface MembresiaLeida {
+  rol: string
+  centro_id: string | null
+  desde: string
+  hasta: string | null
+}
+
+const vigente = (m: MembresiaLeida, hoy: string) => m.desde <= hoy && (m.hasta === null || m.hasta >= hoy)
+
 /** ¿Tiene `admin_app` vigente? (filas de membresías de quien llama). */
-export function esAdminApp(membresias: readonly { rol: string; hasta: string | null; desde: string }[], hoy: string): boolean {
-  return membresias.some((m) => m.rol === 'admin_app' && m.desde <= hoy && (m.hasta === null || m.hasta >= hoy))
+export function esAdminApp(membresias: readonly MembresiaLeida[], hoy: string): boolean {
+  return membresias.some((m) => m.rol === 'admin_app' && vigente(m, hoy))
+}
+
+/** Roles que ven la caja chica: solo Dirección de toda la red decide sobre esas cuentas (0001). */
+const ROLES_RESERVADOS: readonly string[] = ['direccion', 'administracion']
+
+function esDireccionDeRed(membresias: readonly MembresiaLeida[], hoy: string): boolean {
+  return membresias.some((m) => m.rol === 'direccion' && m.centro_id === null && vigente(m, hoy))
+}
+
+/** Antes de crear la cuenta: la base también lo impide, pero ya con la cuenta creada. */
+export function revisarRolesPedidos(propias: readonly MembresiaLeida[], pedidas: readonly MembresiaPedida[], hoy: string): void {
+  if (pedidas.some((m) => ROLES_RESERVADOS.includes(m.rol)) && !esDireccionDeRed(propias, hoy)) {
+    throw new ErrorSolicitud('Dirección o Administración solo los asigna Dirección.', 403)
+  }
+}
+
+/**
+ * Quien administra recibe la contraseña temporal: si fuera la de Dirección o Administración, podría
+ * entrar con esa cuenta y ver la caja chica. Cuenta cualquier rol que no haya terminado.
+ */
+export function revisarRestablecer(propias: readonly MembresiaLeida[], deLaPersona: readonly MembresiaLeida[], hoy: string): void {
+  const reservada = deLaPersona.some((m) => ROLES_RESERVADOS.includes(m.rol) && (m.hasta === null || m.hasta >= hoy))
+  if (reservada && !esDireccionDeRed(propias, hoy)) {
+    throw new ErrorSolicitud('La contraseña de Dirección o Administración solo la restablece Dirección.', 403)
+  }
 }
 
 /** Lo mínimo del cliente de Supabase que usa aplicarMembresias (supabase-js o el de demostración). */

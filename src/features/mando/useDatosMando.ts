@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { leerTodo } from '../../../supabase/functions/_shared/paginas'
 import { sumarDiasFecha } from '../../lib/dominio/fechas'
 import {
   cumplimientoDelPeriodo,
@@ -126,11 +127,11 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
     cliente.from('parvadas').select('*').is('archivado_en', null).then(filas<CatalogoRed['parvadas'][number]>),
     cliente.from('plan_semanal').select('*').then(filas<CatalogoRed['planSemanal'][number]>),
     cliente.from('plantillas_rutina').select('*').eq('vigente', true).then(filas<CatalogoRed['plantillas'][number]>),
-    cliente.from('tareas_rutina').select('id, centro_id, fecha, estado').gte('fecha', desde).then(filas<TareaServidor>),
-    cliente.from('v_alertas').select('*').then(filas<Record<string, unknown>>),
+    leerTodo<TareaServidor>((de, a) => cliente.from('tareas_rutina').select('id, centro_id, fecha, estado').gte('fecha', desde).order('id').range(de, a)),
+    leerTodo<Record<string, unknown>>((de, a) => cliente.from('v_alertas').select('*').order('clave').range(de, a)),
     cliente.from('umbrales_alerta').select('*').then(filas<Record<string, unknown>>),
-    cliente.from('alertas_atencion').select('clave, estado, accion, atendida_por, atendida_en').like('clave', 'falta_captura:%').then(
-      filas<{ clave: string; estado: string; accion: string; atendida_por: string | null; atendida_en: string | null }>,
+    leerTodo<{ clave: string; estado: string; accion: string; atendida_por: string | null; atendida_en: string | null }>((de, a) =>
+      cliente.from('alertas_atencion').select('clave, estado, accion, atendida_por, atendida_en').like('clave', 'falta_captura:%').order('clave').range(de, a),
     ),
   ])
 

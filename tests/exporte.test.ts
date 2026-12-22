@@ -25,7 +25,7 @@ describe('exporte nocturno', () => {
   it('rechaza vistas de finanzas, cuentas o auditoría', () => {
     expect(() => revisarVistas()).not.toThrow()
     for (const vista of ['finanzas.movimientos_caja', 'movimientos_caja', 'v_personas', 'auditoria', 'v_cotizaciones'])
-      expect(() => revisarVistas([{ vista, pestana: 'x', columnaFecha: null }])).toThrow()
+      expect(() => revisarVistas([{ vista, pestana: 'x', columnaFecha: null, orden: ['id'] }])).toThrow()
   })
 
   it('quita columnas y valores que parezcan dinero', () => {
@@ -42,6 +42,9 @@ describe('exporte nocturno', () => {
       const filtro = v.columnaFecha ? ` where ${v.columnaFecha} >= '${desde}'::date` : ''
       const r = await base.db.query<Record<string, unknown>>(`select * from public.${v.vista}${filtro} limit 50`)
       const tabla = aTabla(r.rows)
+      const llave = v.orden.join(', ')
+      const repetidas = await base.db.query(`select ${llave} from public.${v.vista} group by ${llave} having count(*) > 1`)
+      expect(repetidas.rows, `${v.vista}: el orden no identifica cada fila`).toEqual([])
       expect(tabla[0]!.join(' ')).not.toMatch(/precio|monto|costo|importe|saldo/i)
     }
   })

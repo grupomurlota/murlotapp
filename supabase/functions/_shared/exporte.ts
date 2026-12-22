@@ -15,25 +15,27 @@ export interface VistaExportable {
   pestana: string
   /** Columna de fecha para traer solo los últimos días (nula = todo). */
   columnaFecha: string | null
+  /** Columnas que identifican cada fila: orden estable para leer por páginas. */
+  orden: readonly string[]
 }
 
 /** SUPUESTO: últimos 35 días de lo diario y foto completa de lo que es estado actual. */
 export const DIAS_EXPORTE = 35
 
 export const VISTAS_EXPORTE: readonly VistaExportable[] = [
-  { vista: 'v_capturas_rutina', pestana: 'Capturas', columnaFecha: 'fecha' },
-  { vista: 'v_cumplimiento_rutinas', pestana: 'Cumplimiento', columnaFecha: 'fecha' },
-  { vista: 'v_indicadores_parvada_dia', pestana: 'Indicadores', columnaFecha: 'fecha' },
-  { vista: 'v_alertas', pestana: 'Alertas', columnaFecha: 'fecha' },
-  { vista: 'v_aves_parvada', pestana: 'Aves', columnaFecha: null },
-  { vista: 'v_movimientos_parvada', pestana: 'Movimientos de parvada', columnaFecha: 'fecha' },
-  { vista: 'v_vacunaciones', pestana: 'Vacunas', columnaFecha: 'fecha' },
-  { vista: 'v_lotes_incubacion', pestana: 'Incubación', columnaFecha: null },
-  { vista: 'v_existencias', pestana: 'Existencias', columnaFecha: null },
-  { vista: 'v_movimientos_inventario', pestana: 'Inventario', columnaFecha: 'fecha' },
-  { vista: 'v_salidas_vehiculo', pestana: 'Vehículos', columnaFecha: 'fecha' },
-  { vista: 'v_entregas', pestana: 'Entregas', columnaFecha: 'fecha' },
-  { vista: 'v_recepciones_acopio', pestana: 'Acopio', columnaFecha: 'fecha' },
+  { vista: 'v_capturas_rutina', pestana: 'Capturas', columnaFecha: 'fecha', orden: ['id'] },
+  { vista: 'v_cumplimiento_rutinas', pestana: 'Cumplimiento', columnaFecha: 'fecha', orden: ['centro_id', 'fecha'] },
+  { vista: 'v_indicadores_parvada_dia', pestana: 'Indicadores', columnaFecha: 'fecha', orden: ['parvada_id', 'fecha', 'codigo'] },
+  { vista: 'v_alertas', pestana: 'Alertas', columnaFecha: 'fecha', orden: ['clave'] },
+  { vista: 'v_aves_parvada', pestana: 'Aves', columnaFecha: null, orden: ['parvada_id'] },
+  { vista: 'v_movimientos_parvada', pestana: 'Movimientos de parvada', columnaFecha: 'fecha', orden: ['id'] },
+  { vista: 'v_vacunaciones', pestana: 'Vacunas', columnaFecha: 'fecha', orden: ['id'] },
+  { vista: 'v_lotes_incubacion', pestana: 'Incubación', columnaFecha: null, orden: ['id'] },
+  { vista: 'v_existencias', pestana: 'Existencias', columnaFecha: null, orden: ['centro_id', 'producto_clave', 'unidad_base'] },
+  { vista: 'v_movimientos_inventario', pestana: 'Inventario', columnaFecha: 'fecha', orden: ['id'] },
+  { vista: 'v_salidas_vehiculo', pestana: 'Vehículos', columnaFecha: 'fecha', orden: ['id'] },
+  { vista: 'v_entregas', pestana: 'Entregas', columnaFecha: 'fecha', orden: ['id'] },
+  { vista: 'v_recepciones_acopio', pestana: 'Acopio', columnaFecha: 'fecha', orden: ['id'] },
 ]
 
 const PROHIBIDO = /^(finanzas\.|auth\.|storage\.)|movimientos_caja|cotizacion|contrasena|auditoria|membresias|personas/i

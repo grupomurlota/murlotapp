@@ -111,7 +111,7 @@ export function clasificarError(error: unknown): Clasificacion {
 
   if (status !== null) {
     if (status === 0 || status === 408) return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
-    if (status === 429) return { reintentar: true, mensaje: MENSAJES_ENVIO.ocupado }
+    if (status === 429 || status === 423) return { reintentar: true, mensaje: MENSAJES_ENVIO.ocupado }
     if (status >= 500) return { reintentar: true, mensaje: MENSAJES_ENVIO.servidor }
     if (status === 400 || status === 422) return { reintentar: false, mensaje: MENSAJES_ENVIO.validacion }
     if (status === 409) return { reintentar: false, mensaje: MENSAJES_ENVIO.choque }

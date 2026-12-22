@@ -30,7 +30,7 @@ import {
   type PayloadCaptura,
   type Transporte,
 } from '../src/lib/offline/sincronizar'
-import { ErrorTransporte } from '../src/lib/offline/errores'
+import { ErrorTransporte, MENSAJES_ENVIO } from '../src/lib/offline/errores'
 import { comprimirFoto, fotoAceptable, guardarFoto, leerFoto, urlLocalFoto } from '../src/lib/offline/fotos'
 import { leerEstadoCola, useEstadoCola } from '../src/lib/offline/useEstadoCola'
 
@@ -616,6 +616,18 @@ describe('transporte real (supabase-js o demostración)', () => {
       const fallo = await t.subirFoto('a/2026-12/b.jpg', fotoFalsa()).catch((e: unknown) => e)
       expect(clasificarError(fallo)).toEqual({ reintentar: false, mensaje: expect.stringMatching(/no aceptó una foto/) })
     }
+  })
+
+  it('Storage responde HTTP 400 con el código real aparte: ese decide si se reintenta', async () => {
+    const clasificar = async (statusCode: string, message: string) => {
+      const error = { name: 'StorageApiError', status: 400, statusCode, message }
+      const t = crearTransporteSupabase(() => clienteCon({ upload: async () => ({ data: null, error }), rpc: async () => ({}) }))
+      return clasificarError(await t.subirFoto('a/2026-12/b.jpg', fotoFalsa()).catch((e: unknown) => e))
+    }
+    expect((await clasificar('503', 'Lock timeout')).reintentar).toBe(true)
+    expect((await clasificar('423', 'Resource is locked')).reintentar).toBe(true)
+    expect(await clasificar('403', '"exp" claim timestamp check failed')).toEqual({ reintentar: true, mensaje: MENSAJES_ENVIO.sesion })
+    expect(await clasificar('403', 'new row violates row-level security policy')).toEqual({ reintentar: false, mensaje: MENSAJES_ENVIO.permiso })
   })
 
   it('sin cliente configurado cuenta como sin señal', async () => {

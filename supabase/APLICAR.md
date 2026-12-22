@@ -16,11 +16,14 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 6. `supabase/migrations/0006_capturas.sql` (bloque 2): capturas de rutina, conflictos de sincronización, la función `public.enviar_captura(jsonb)` que usa el celular para enviar sin duplicar, y el bucket privado `evidencias` con sus políticas de Storage. Necesita 0004 y 0005. Ver la sección 5 para comprobar el bucket.
 7. `supabase/migrations/0007_operacion_diaria.sql` (bloque 3): catálogos de plan de vacunación (provisional, por definir con el MVZ), vehículos e insumos; vistas de operación sobre las capturas (aves actuales, movimientos, calendario de vacunas, lotes de incubación, existencias y días de alimento, salidas de vehículo, entregas y acopio); reglas que rechazan más aves que las presentes y kilometraje hacia atrás; y quién ve cada rutina de logística y acopio. Necesita 0006. No crea tablas de caja chica: usa `finanzas.movimientos_caja` de 0002.
 8. `supabase/migrations/0008_mando.sql` (bloque 4): umbrales de alerta (provisionales, por definir con el MVZ), atención de alertas y las vistas del Mando (indicadores por parvada y día, cumplimiento de rutinas y alertas de los últimos 14 días). Necesita 0007.
-9. Las migraciones que agreguen los bloques siguientes (`0009_...`), siempre en orden numérico.
+9. `supabase/migrations/0009_permisos_explicitos.sql`: permisos que los proyectos nuevos de Supabase ya no dan solos. Al crear el proyecto, deja **apagado** «Grant API access to new tables automatically». Necesita 0008.
+10. Las migraciones que agreguen los bloques siguientes (`0010_...`), siempre en orden numérico.
 
 Reglas:
 
-- Cada migración se aplica **una sola vez**. Si una falla a la mitad, no la vuelvas a pegar completa: copia el mensaje de error y revísalo antes.
+- Cada migración se aplica **una sola vez**. Si aparece un error de SQL, no se aplicó nada de ese archivo: corrige la causa y vuelve a pegar el archivo **completo**. Si lo que falla es la conexión, primero revisa si sus tablas o funciones ya existen.
+- No dejes texto seleccionado al presionar **Run**: el editor ejecuta solo la selección.
+- En `0003` y `0007` el editor avisa «This query includes destructive operations». Es esperado: presiona **Run query**.
 - Nunca se edita una migración ya aplicada; los cambios van en una migración nueva.
 
 ## 2. Datos base (seed)
@@ -291,7 +294,9 @@ Las mismas migraciones (incluidas `0005_plantillas_fase1.sql`, `0006_capturas.sq
 
 ## 9. Función `admin-usuarios` (alta de cuentas desde el Mando)
 
-La pantalla **Administración → Usuarios** llama a esta función. Solo la acepta quien tiene `admin_app`. La llave secreta la pone Supabase dentro de la función (`SUPABASE_SERVICE_ROLE_KEY`): **no la copies a ningún lado**.
+La pantalla **Administración → Usuarios** llama a esta función. Solo la acepta quien tiene `admin_app`. La llave secreta la pone Supabase dentro de la función (`supabase/functions/_shared/llaves.ts`): **no la copies a ningún lado**.
+
+La contraseña de quien tiene Dirección o Administración solo la restablece alguien que tenga `admin_app` **y** Dirección de toda la red. Si no hay nadie así, se hace en Supabase → Authentication → Users y luego con `exigir_cambio_de_contrasena` (sección 6).
 
 1. Instala la CLI de Supabase y entra: `npx supabase login`.
 2. Desde la carpeta del proyecto: `npx supabase link --project-ref TU_PROJECT_REF` (el ref está en Project Settings → General).

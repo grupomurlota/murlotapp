@@ -19,7 +19,7 @@ export function PantallaFaltaConfiguracion() {
           <p className="font-semibold">Para quien administra la app:</p>
           <p className="mt-1">
             Agrega las variables <code className="font-semibold">VITE_SUPABASE_URL</code> y{' '}
-            <code className="font-semibold">VITE_SUPABASE_PUBLISHABLE_KEY</code> en Cloudflare Pages (o en{' '}
+            <code className="font-semibold">VITE_SUPABASE_PUBLISHABLE_KEY</code> en Vercel (o en{' '}
             <code className="font-semibold">.env.local</code> al trabajar en la computadora) y vuelve a publicar.
           </p>
         </div>

@@ -4,15 +4,15 @@ Este archivo lo mantiene Claude Code al terminar cada bloque: qué quedó, cómo
 
 ## Para Jorge: qué sigue (resumen al cerrar el bloque 4)
 
-Los bloques 0 a 4 están terminados en la rama `piloto/bloques-0-4`, con un commit por bloque. Pruebas, lint, tipos y build en verde. La rama está en GitHub (`grupomurlota/murlotapp`, repositorio **público**) con un pull request hacia `main`. El código no tiene llaves ni datos reales, pero sí se ven los documentos del proyecto y el diseño de permisos; si prefieres que no, cambia el repositorio a privado.
+Los bloques 0 a 4 están terminados en la rama `piloto/bloques-0-4`, con un commit por bloque. Pruebas, lint, tipos y build en verde. Ya están en `main` en GitHub (`grupomurlota/murlotapp`, repositorio **público**). El código no tiene llaves ni datos reales, pero sí se ven los documentos del proyecto y el diseño de permisos; si prefieres que no, cambia el repositorio a privado.
 
 Para dejar el piloto funcionando, en este orden:
 
 1. **Base de datos (Supabase, proyecto `murlotapp-piloto`).** Sigue `supabase/APLICAR.md`: migraciones 0001 a 0008 en orden (sección 1), seed (2), exponer `finanzas` (3), desactivar el registro público (4) y bucket `evidencias` (5). No cargues `demo.sql` en el proyecto real.
 2. **Tu usuario `admin_app`.** APLICAR §6: créalo en Authentication → Users y corre el SQL de esa sección. Guarda la contraseña temporal en tu gestor de contraseñas. Desde ahí, las demás cuentas se crean en **Mando → Administración → Usuarios**.
 3. **Funciones de Supabase.** APLICAR §9: `supabase functions deploy admin-usuarios`. La llave secreta la pone Supabase en la función; nunca va en el repositorio ni en Cloudflare. El exporte nocturno (`exporte-nocturno`) queda **apagado** hasta que configures la cuenta de servicio de Google (APLICAR §10).
-4. **Publicar en Cloudflare Pages.** Conecta el repositorio (o sube la carpeta con `npx wrangler pages deploy dist`). Build `npm run build`, salida `dist`. Variables: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (la publicable, no la secreta). `public/_redirects` ya está.
-5. **Probar en un celular de gama de entrada.** Abre la URL de Pages, instala la app ("Agregar a pantalla de inicio") y entra con una cuenta de campo de Veranda. Captura una bitácora con el modo avión puesto y comprueba que se envía sola al volver la señal. Después revisa en el Mando que aparezca en Red e Indicadores.
+4. **Publicar en Vercel.** Importa `grupomurlota/murlotapp` (rama de producción: `main`). En Settings → Environment Variables, **solo para Production**: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (la publicable, no la secreta). Si faltan, o si alguien pone la llave secreta, la publicación se detiene (`scripts/revisarVariables.ts`). Las vistas previas quedan en modo demostración.
+5. **Probar en un celular de gama de entrada.** Abre la dirección de Vercel, instala la app ("Agregar a pantalla de inicio") y entra con una cuenta de campo de Veranda. Captura una bitácora con el modo avión puesto y comprueba que se envía sola al volver la señal. Después revisa en el Mando que aparezca en Red e Indicadores.
 6. **Con el MVZ.** Confirmar los umbrales de alerta (Mando → Administración → Umbrales; hoy son provisionales) y el plan de vacunación (bloque 3).
 
 Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, botones "Entrar como…"), con datos inventados guardados solo en ese navegador.
@@ -22,7 +22,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 ## Estado
 
 - Rama de trabajo: `piloto/bloques-0-4` (un commit por bloque).
-- Bloques 0 a 4 y modo demostración terminados. Siguiente paso: aplicar en Supabase, publicar en Cloudflare Pages y probar en un celular (ver «Para Jorge»).
+- Bloques 0 a 4 y modo demostración terminados. Siguiente paso: aplicar en Supabase, publicar en Vercel y probar en un celular (ver «Para Jorge»).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
