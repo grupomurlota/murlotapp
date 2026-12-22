@@ -114,6 +114,23 @@ describe('admin-usuarios en el modo demostración', () => {
     expect(m.rows).toHaveLength(0)
   })
 
+  it('admin_app sin Dirección no restablece la contraseña de Dirección ni deja cuentas a medias', async () => {
+    const ernesto = await entrarComo('ernesto.salinas')
+    const direccion = (await base.db.query<{ id: string; clave: string }>(
+      `select u.id, u.encrypted_password as clave from auth.users u join public.membresias m on m.persona_id = u.id where m.rol = 'direccion' and m.hasta is null limit 1`,
+    )).rows[0]!
+    const r = await ernesto.functions.invoke('admin-usuarios', { body: { accion: 'restablecer', persona_id: direccion.id } })
+    expect(r.data).toBeNull()
+    expect(estado(r.error)).toBe(403)
+    expect((await base.db.query('select encrypted_password as clave from auth.users where id = $1', [direccion.id])).rows).toEqual([{ clave: direccion.clave }])
+
+    const alta = await ernesto.functions.invoke('admin-usuarios', {
+      body: { accion: 'crear', usuario: 'jefa.prueba@ejemplo.test', nombre: 'Jefa Prueba Inventada', membresias: [{ rol: 'direccion', centro_id: null }] },
+    })
+    expect(estado(alta.error)).toBe(403)
+    expect((await base.db.query(`select 1 from auth.users where email = 'jefa.prueba@ejemplo.test'`)).rows).toHaveLength(0)
+  })
+
   it('la auditoría guarda quién dio el rol', async () => {
     const ernestoId = (await base.db.query<{ id: string }>(`select id from auth.users where email like 'ernesto.salinas%'`)).rows[0]!.id
     const persona = (await base.db.query<{ id: string }>(`select id from auth.users where email = 'rosa.prueba@ejemplo.test'`)).rows[0]!.id

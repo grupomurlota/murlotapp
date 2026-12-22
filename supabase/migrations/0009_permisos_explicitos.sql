@@ -22,3 +22,26 @@ grant execute on function public.parvada_de_captura(uuid, jsonb) to authenticate
 grant usage on schema public to authenticated, service_role;
 grant select on all tables in schema public to service_role;
 grant execute on all functions in schema public to service_role;
+
+-- Deshacer un alta que falló a la mitad. A una persona nunca se le borra (RF-ACC-05): esto solo
+-- quita el perfil de una cuenta recién creada que no llegó a tener ningún rol, para poder repetir
+-- el alta. Sin esto, la cuenta quedaba a medias y repetir respondía «Ya existe una cuenta».
+create function public.deshacer_alta(usuario uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.personas p
+   using auth.users u
+   where p.id = usuario
+     and u.id = p.id
+     and u.created_at > now() - interval '10 minutes'
+     and not exists (select 1 from public.membresias m where m.persona_id = p.id);
+  return found;
+end;
+$$;
+
+revoke all on function public.deshacer_alta(uuid) from public, anon, authenticated;
+grant execute on function public.deshacer_alta(uuid) to service_role;

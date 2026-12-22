@@ -37,6 +37,8 @@ function consultaFalsa(filas: unknown[], error: unknown = null) {
     gte: () => consulta,
     order: () => consulta,
     limit: () => consulta,
+    like: () => consulta,
+    range: () => consulta,
     maybeSingle: () => Promise.resolve<Respuesta>(error ? { data: null, error } : { data: filas[0] ?? null, error: null }),
     then: (alResolver: (r: Respuesta) => unknown, alFallar?: (e: unknown) => unknown) =>
       Promise.resolve<Respuesta>(error ? { data: null, error } : { data: filas, error: null }).then(alResolver, alFallar),

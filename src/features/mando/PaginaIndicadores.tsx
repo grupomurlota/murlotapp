@@ -1,3 +1,4 @@
+import { leerTodo } from '../../../supabase/functions/_shared/paginas'
 import { useEffect, useId, useState } from 'react'
 import { Boton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
@@ -49,14 +50,23 @@ export function PaginaIndicadores() {
     if (!cliente) return
     let activo = true
     const desde = sumarDiasFecha(fechaHoyMexico(), -(DIAS - 1))
-    cliente
-      .from('v_indicadores_parvada_dia')
-      .select('centro_id, fecha, aves, mortalidad, porcentaje_postura, alimento_kg')
-      .gte('fecha', desde)
-      .then(({ data, error }) => {
-        if (!activo) return
-        setFilas(error ? 'error' : ((data ?? []) as FilaIndicador[]).map((f) => ({ ...f, fecha: String(f.fecha).slice(0, 10) })))
-      })
+    leerTodo<FilaIndicador>((de, a) =>
+      cliente
+        .from('v_indicadores_parvada_dia')
+        .select('centro_id, fecha, aves, mortalidad, porcentaje_postura, alimento_kg')
+        .gte('fecha', desde)
+        .order('parvada_id')
+        .order('fecha')
+        .order('codigo')
+        .range(de, a),
+    ).then(
+      (todas) => {
+        if (activo) setFilas(todas.map((f) => ({ ...f, fecha: String(f.fecha).slice(0, 10) })))
+      },
+      () => {
+        if (activo) setFilas('error')
+      },
+    )
     return () => {
       activo = false
     }

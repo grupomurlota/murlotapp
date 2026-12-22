@@ -86,10 +86,17 @@ function yaExiste(error: ErrorStorage): boolean {
   )
 }
 
+/**
+ * Storage responde casi todo como HTTP 400 y pone el código verdadero en `statusCode` (403, 423,
+ * 503…): ese manda. Un token vencido llega como 403, igual que un permiso negado; por el mensaje se
+ * distingue y se trata como sesión vencida (401), que se reintenta sola.
+ */
 function statusDe(error: ErrorStorage): number | null {
-  if (typeof error.status === 'number') return error.status
-  const s = Number(error.statusCode)
-  return Number.isFinite(s) && s > 0 ? s : null
+  const real = Number(error.statusCode)
+  const status = Number.isInteger(real) && real >= 400 && real <= 599 ? real : typeof error.status === 'number' ? error.status : null
+  const mensaje = typeof error.message === 'string' ? error.message : ''
+  if ((status === 403 || status === 400) && /\bjw[ts]\b|claim timestamp|"(exp|nbf|iat)" claim/i.test(mensaje)) return 401
+  return status
 }
 
 const RESULTADOS = new Set(['creada', 'sin_cambios', 'fusionada'])

@@ -10,6 +10,8 @@
 //   GOOGLE_CUENTA_SERVICIO      JSON de la llave de la cuenta de servicio de Google
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  los pone Supabase
 // Activación paso a paso: supabase/APLICAR.md («Exporte nocturno»).
+import { llaveServicio } from '../_shared/llaves.ts'
+import { leerTodo } from '../_shared/paginas.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { VISTAS_EXPORTE, aTabla, desdeExporte, exporteActivo, revisarVistas } from '../_shared/exporte.ts'
 
@@ -73,7 +75,7 @@ Deno.serve(async (req) => {
   if (!secreto || req.headers.get('x-exporte-secreto') !== secreto) return json({ error: 'No autorizado.' }, 401)
 
   const url = Deno.env.get('SUPABASE_URL')
-  const llave = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  const llave = llaveServicio((n) => Deno.env.get(n))
   const hoja = Deno.env.get('EXPORTE_HOJA_ID')
   const cuentaTexto = Deno.env.get('GOOGLE_CUENTA_SERVICIO')
   if (!url || !llave || !hoja || !cuentaTexto) return json({ error: 'Faltan variables de entorno del exporte.' }, 500)
@@ -94,11 +96,15 @@ Deno.serve(async (req) => {
 
     const resumen: Record<string, number> = {}
     for (const v of VISTAS_EXPORTE) {
-      let consulta = db.from(v.vista).select('*').limit(50000)
-      if (v.columnaFecha) consulta = consulta.gte(v.columnaFecha, desde)
-      const { data, error } = await consulta
-      if (error) throw new Error(`No se pudo leer ${v.vista}: ${error.message}`)
-      const tabla = aTabla(data ?? [])
+      const filas = await leerTodo<Record<string, unknown>>((de, a) => {
+        let consulta = db.from(v.vista).select('*')
+        if (v.columnaFecha) consulta = consulta.gte(v.columnaFecha, desde)
+        for (const columna of v.orden) consulta = consulta.order(columna)
+        return consulta.range(de, a)
+      }).catch((e: { message?: string }) => {
+        throw new Error(`No se pudo leer ${v.vista}: ${e?.message ?? 'error'}`)
+      })
+      const tabla = aTabla(filas)
       const rango = encodeURIComponent(`'${v.pestana}'`)
       await sheets(token, hoja, `/values/${rango}:clear`, 'POST', {})
       await sheets(token, hoja, `/values/${rango}!A1?valueInputOption=RAW`, 'PUT', { values: tabla })

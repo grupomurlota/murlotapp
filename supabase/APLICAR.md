@@ -21,7 +21,9 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 
 Reglas:
 
-- Cada migración se aplica **una sola vez**. Si una falla a la mitad, no la vuelvas a pegar completa: copia el mensaje de error y revísalo antes.
+- Cada migración se aplica **una sola vez**. Si aparece un error de SQL, no se aplicó nada de ese archivo: corrige la causa y vuelve a pegar el archivo **completo**. Si lo que falla es la conexión, primero revisa si sus tablas o funciones ya existen.
+- No dejes texto seleccionado al presionar **Run**: el editor ejecuta solo la selección.
+- En `0003` y `0007` el editor avisa «This query includes destructive operations». Es esperado: presiona **Run query**.
 - Nunca se edita una migración ya aplicada; los cambios van en una migración nueva.
 
 ## 2. Datos base (seed)
@@ -292,7 +294,9 @@ Las mismas migraciones (incluidas `0005_plantillas_fase1.sql`, `0006_capturas.sq
 
 ## 9. Función `admin-usuarios` (alta de cuentas desde el Mando)
 
-La pantalla **Administración → Usuarios** llama a esta función. Solo la acepta quien tiene `admin_app`. La llave secreta la pone Supabase dentro de la función (`SUPABASE_SERVICE_ROLE_KEY`): **no la copies a ningún lado**.
+La pantalla **Administración → Usuarios** llama a esta función. Solo la acepta quien tiene `admin_app`. La llave secreta la pone Supabase dentro de la función (`supabase/functions/_shared/llaves.ts`): **no la copies a ningún lado**.
+
+La contraseña de quien tiene Dirección o Administración solo la restablece alguien que tenga `admin_app` **y** Dirección de toda la red. Si no hay nadie así, se hace en Supabase → Authentication → Users y luego con `exigir_cambio_de_contrasena` (sección 6).
 
 1. Instala la CLI de Supabase y entra: `npx supabase login`.
 2. Desde la carpeta del proyecto: `npx supabase link --project-ref TU_PROJECT_REF` (el ref está en Project Settings → General).

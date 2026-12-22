@@ -30,12 +30,12 @@ function errorStorage(message: string, statusCode: string, status = 400): ErrorS
   return { name: 'StorageApiError', message, status, statusCode }
 }
 
-/** Traduce un error de la base al que daría la API de Storage. */
+/** Traduce un error de la base al que daría la API de Storage: HTTP 400 y el código real en `statusCode`. */
 function aErrorStorage(error: unknown): ErrorStorageDemo {
   const { code, message } = aErrorPostgrest(error)
-  if (code === '23505') return errorStorage('The resource already exists', '409', 409)
-  if (code === '42501') return errorStorage('new row violates row-level security policy', '403', 403)
-  if (code === '23503') return errorStorage('Bucket not found', '404', 404)
+  if (code === '23505') return errorStorage('The resource already exists', '409')
+  if (code === '42501') return errorStorage('new row violates row-level security policy', '403')
+  if (code === '23503') return errorStorage('Bucket not found', '404')
   return { name: 'StorageUnknownError', message, status: 500, statusCode: '500' }
 }
 

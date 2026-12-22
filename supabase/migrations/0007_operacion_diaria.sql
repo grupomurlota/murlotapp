@@ -364,8 +364,9 @@ create trigger capturas_area_parvada after insert or update on public.capturas
   for each row execute function public.actualizar_area_parvada();
 
 revoke all on function public.validar_reglas_operacion(), public.actualizar_area_parvada() from public, anon, authenticated;
-revoke all on function public.aves_de_parvada(uuid, uuid), public.ultimo_km_vehiculo(uuid, text, timestamptz, uuid) from public, anon;
-grant execute on function public.aves_de_parvada(uuid, uuid), public.ultimo_km_vehiculo(uuid, text, timestamptz, uuid) to authenticated;
+-- Tampoco estas dos: ven toda la historia sin revisar permisos (security definer) y solo las usa
+-- validar_reglas_operacion. Si authenticated pudiera llamarlas, vería datos de otros centros.
+revoke all on function public.aves_de_parvada(uuid, uuid), public.ultimo_km_vehiculo(uuid, text, timestamptz, uuid) from public, anon, authenticated;
 
 -- -----------------------------------------------------------------------------
 -- 5. Vistas (security_invoker: cada quien ve solo lo que la RLS de capturas,

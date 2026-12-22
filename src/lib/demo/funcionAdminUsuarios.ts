@@ -10,12 +10,17 @@ import {
   esAdminApp,
   generarContrasenaTemporal,
   guardarPersona,
+  revisarRestablecer,
+  revisarRolesPedidos,
   validarSolicitud,
+  type MembresiaLeida,
   type SolicitudUsuarios,
 } from '../../../supabase/functions/_shared/usuarios'
 import { ErrorFuncionDemo, registrarFuncionDemo, type ManejadorFuncionDemo } from './funcionesDemo'
 
 const temporal = () => generarContrasenaTemporal((b) => globalThis.crypto.getRandomValues(b))
+
+const SQL_MEMBRESIAS = 'select rol::text, centro_id, desde::text, hasta::text from public.membresias where persona_id = $1'
 
 type Tablas = Parameters<typeof aplicarMembresias>[0] & Parameters<typeof guardarPersona>[0]
 
@@ -30,20 +35,17 @@ async function atender(
   comoServicio: Parameters<ManejadorFuncionDemo>[1]['comoServicio'],
 ): Promise<unknown> {
   const tablas = cliente as unknown as Tablas
-  const { s, hoy } = await comoServicio(async (db) => {
+  const { s, hoy, propias } = await comoServicio(async (db) => {
     const hoy = (await db.query<{ h: string }>(`select public.hoy_mx()::text as h`)).rows[0]!.h
     const activa = (await db.query<{ activa: boolean }>('select activa from public.personas where id = $1', [usuarioId])).rows[0]?.activa
-    const membresias = (
-      await db.query<{ rol: string; desde: string; hasta: string | null }>('select rol::text, desde::text, hasta::text from public.membresias where persona_id = $1', [
-        usuarioId,
-      ])
-    ).rows
-    if (!activa || !esAdminApp(membresias, hoy)) throw new ErrorSolicitud('Solo quien administra la app puede dar de alta o cambiar cuentas.', 403)
-    return { s: validarSolicitud(cuerpo) as SolicitudUsuarios, hoy }
+    const propias = (await db.query<MembresiaLeida>(SQL_MEMBRESIAS, [usuarioId])).rows
+    if (!activa || !esAdminApp(propias, hoy)) throw new ErrorSolicitud('Solo quien administra la app puede dar de alta o cambiar cuentas.', 403)
+    return { s: validarSolicitud(cuerpo) as SolicitudUsuarios, hoy, propias }
   })
 
   switch (s.accion) {
     case 'crear': {
+      revisarRolesPedidos(propias, s.membresias, hoy)
       const id = globalThis.crypto.randomUUID()
       const contrasena = temporal()
       await comoServicio(async (db) => {
@@ -61,8 +63,7 @@ async function atender(
         await aplicarMembresias(tablas, id, s.membresias, hoy)
       } catch (e) {
         await comoServicio(async (db) => {
-          await db.query('delete from public.membresias where persona_id = $1', [id])
-          await db.query('delete from public.personas where id = $1', [id])
+          await db.query('select public.deshacer_alta($1::uuid)', [id])
           await db.query('delete from auth.users where id = $1', [id])
         })
         throw e
@@ -83,6 +84,7 @@ async function atender(
     case 'restablecer': {
       const contrasena = temporal()
       await comoServicio(async (db) => {
+        revisarRestablecer(propias, (await db.query<MembresiaLeida>(SQL_MEMBRESIAS, [s.persona_id])).rows, hoy)
         await db.query(`update auth.users set encrypted_password = md5(id::text || ':' || $2::text) where id = $1`, [s.persona_id, contrasena])
         await db.query('select public.exigir_cambio_de_contrasena($1::uuid)', [s.persona_id])
       })

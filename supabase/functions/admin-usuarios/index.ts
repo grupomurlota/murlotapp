@@ -2,15 +2,18 @@
 // contraseña temporal. SOLO la puede usar quien tiene el rol admin_app.
 //
 // Corre en Supabase (Deno). La llave secreta la pone Supabase en el entorno de la función
-// (SUPABASE_SERVICE_ROLE_KEY); nunca está en el repositorio ni en la app.
+// (ver _shared/llaves.ts); nunca está en el repositorio ni en la app.
 // Despliegue: `supabase functions deploy admin-usuarios` (ver supabase/APLICAR.md).
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { llavePublica, llaveServicio } from '../_shared/llaves.ts'
 import {
   ErrorSolicitud,
   aplicarMembresias,
   esAdminApp,
   generarContrasenaTemporal,
   guardarPersona,
+  revisarRestablecer,
+  revisarRolesPedidos,
   validarSolicitud,
 } from '../_shared/usuarios.ts'
 
@@ -35,25 +38,26 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return respuesta({ error: 'Método no permitido.' }, 405)
 
   const url = Deno.env.get('SUPABASE_URL')
-  const llavePublica = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY')
-  const llaveServicio = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-  if (!url || !llavePublica || !llaveServicio) return respuesta({ error: 'La función no está configurada.' }, 500)
+  const publica = llavePublica((n) => Deno.env.get(n))
+  const servicio = llaveServicio((n) => Deno.env.get(n))
+  if (!url || !publica || !servicio) return respuesta({ error: 'La función no está configurada.' }, 500)
 
   // 1. ¿Quién llama? (con su propio token)
   const autorizacion = req.headers.get('Authorization') ?? ''
-  const comoPersona = createClient(url, llavePublica, { global: { headers: { Authorization: autorizacion } }, auth: { persistSession: false } })
+  const comoPersona = createClient(url, publica, { global: { headers: { Authorization: autorizacion } }, auth: { persistSession: false } })
   const { data: quien } = await comoPersona.auth.getUser()
   if (!quien?.user) return respuesta({ error: 'Necesitas entrar a la app.' }, 401)
 
-  const admin = createClient(url, llaveServicio, { auth: { persistSession: false } })
+  const admin = createClient(url, servicio, { auth: { persistSession: false } })
   const hoy = hoyMx()
 
   // 2. Solo admin_app (con su persona activa).
   const [{ data: persona }, { data: membresias }] = await Promise.all([
     admin.from('personas').select('activa').eq('id', quien.user.id).maybeSingle(),
-    admin.from('membresias').select('rol, desde, hasta').eq('persona_id', quien.user.id),
+    admin.from('membresias').select('rol, centro_id, desde, hasta').eq('persona_id', quien.user.id),
   ])
-  if (!persona?.activa || !esAdminApp(membresias ?? [], hoy)) {
+  const propias = membresias ?? []
+  if (!persona?.activa || !esAdminApp(propias, hoy)) {
     return respuesta({ error: 'Solo quien administra la app puede dar de alta o cambiar cuentas.' }, 403)
   }
 
@@ -61,6 +65,7 @@ Deno.serve(async (req) => {
     const s = validarSolicitud(await req.json().catch(() => null))
     switch (s.accion) {
       case 'crear': {
+        revisarRolesPedidos(propias, s.membresias, hoy)
         const temporal = contrasena()
         const { data: creado, error } = await admin.auth.admin.createUser({
           email: s.usuario,
@@ -80,7 +85,9 @@ Deno.serve(async (req) => {
           await aplicarMembresias(comoPersona, id, s.membresias, hoy)
         } catch (e) {
           // Sin persona la cuenta no sirve: se quita para poder repetir el alta.
-          await admin.auth.admin.deleteUser(id)
+          const perfil = await admin.rpc('deshacer_alta', { usuario: id })
+          const cuenta = await admin.auth.admin.deleteUser(id)
+          if (perfil.error || cuenta.error) console.error('admin-usuarios: no se pudo deshacer el alta', id, perfil.error, cuenta.error)
           throw e
         }
         const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: id })
@@ -101,6 +108,9 @@ Deno.serve(async (req) => {
         return respuesta({ persona_id: s.persona_id, activa })
       }
       case 'restablecer': {
+        const suyas = await admin.from('membresias').select('rol, centro_id, desde, hasta').eq('persona_id', s.persona_id)
+        if (suyas.error) throw suyas.error
+        revisarRestablecer(propias, suyas.data, hoy)
         const temporal = contrasena()
         const r = await admin.auth.admin.updateUserById(s.persona_id, { password: temporal })
         if (r.error) throw r.error

@@ -57,6 +57,29 @@ describe('proyecto nuevo de Supabase, sin permisos automáticos', () => {
     ).rejects.toThrow(/permission denied/)
   })
 
+  it('nadie con sesión llama las funciones internas que ven todos los centros', async () => {
+    const uid = await nueva.crearUsuarioDePrueba('curioso@ejemplo.test', 'logistica', 'CDMX')
+    const parvada = (await nueva.db.query<{ id: string }>(`select p.id from public.parvadas p join public.centros c on c.id = p.centro_id where c.codigo = 'VER' limit 1`)).rows[0]!.id
+    for (const sql of [`select * from public.aves_de_parvada('${parvada}')`, `select public.ultimo_km_vehiculo('${parvada}', 'x', now())`, `select public.deshacer_alta('${uid}')`]) {
+      await expect(nueva.comoUsuario(uid, (tx) => tx.query(sql))).rejects.toThrow(/permission denied for function/)
+    }
+  })
+
+  it('un alta que falló se puede deshacer; una persona con rol o anterior nunca se borra', async () => {
+    const deshacer = (id: string) =>
+      nueva.comoServicio(async (tx) => (await tx.query<{ r: boolean }>('select public.deshacer_alta($1) as r', [id])).rows[0]!.r)
+    const alta = async (correo: string, creada: string) => {
+      const id = (await nueva.db.query<{ id: string }>(`insert into auth.users (email, created_at) values ($1, ${creada}) returning id`, [correo])).rows[0]!.id
+      await nueva.db.query(`insert into public.personas (id, nombre, correo) values ($1, 'Persona Prueba', $2)`, [id, correo])
+      return id
+    }
+    const reciente = await alta('a.medias@ejemplo.test', 'now()')
+    expect(await deshacer(reciente)).toBe(true)
+    await nueva.db.query('delete from auth.users where id = $1', [reciente])
+    expect(await deshacer(await alta('antigua@ejemplo.test', `now() - interval '1 day'`))).toBe(false)
+    expect(await deshacer(await nueva.crearUsuarioDePrueba('con.rol@ejemplo.test', 'campo', 'VER'))).toBe(false)
+  })
+
   it.each(VISTAS_EXPORTE.map((v) => v.vista))('el exporte nocturno puede leer %s', async (vista) => {
     await expect(nueva.comoServicio((tx) => tx.query(`select * from public.${vista} limit 5`))).resolves.toBeDefined()
   })
