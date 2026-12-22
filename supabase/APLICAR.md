@@ -16,7 +16,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 6. `supabase/migrations/0006_capturas.sql` (bloque 2): capturas de rutina, conflictos de sincronización, la función `public.enviar_captura(jsonb)` que usa el celular para enviar sin duplicar, y el bucket privado `evidencias` con sus políticas de Storage. Necesita 0004 y 0005. Ver la sección 5 para comprobar el bucket.
 7. `supabase/migrations/0007_operacion_diaria.sql` (bloque 3): catálogos de plan de vacunación (provisional, por definir con el MVZ), vehículos e insumos; vistas de operación sobre las capturas (aves actuales, movimientos, calendario de vacunas, lotes de incubación, existencias y días de alimento, salidas de vehículo, entregas y acopio); reglas que rechazan más aves que las presentes y kilometraje hacia atrás; y quién ve cada rutina de logística y acopio. Necesita 0006. No crea tablas de caja chica: usa `finanzas.movimientos_caja` de 0002.
 8. `supabase/migrations/0008_mando.sql` (bloque 4): umbrales de alerta (provisionales, por definir con el MVZ), atención de alertas y las vistas del Mando (indicadores por parvada y día, cumplimiento de rutinas y alertas de los últimos 14 días). Necesita 0007.
-9. Las migraciones que agreguen los bloques siguientes (`0009_...`), siempre en orden numérico.
+9. `supabase/migrations/0009_permisos_explicitos.sql`: permisos que los proyectos nuevos de Supabase ya no dan solos. Al crear el proyecto, deja **apagado** «Grant API access to new tables automatically». Necesita 0008.
+10. Las migraciones que agreguen los bloques siguientes (`0010_...`), siempre en orden numérico.
 
 Reglas:
 
