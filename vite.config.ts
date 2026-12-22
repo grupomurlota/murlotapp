@@ -2,10 +2,11 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { problemaDeVariables } from './scripts/revisarVariables.ts'
 
 /**
  * Modo demostración (docs/TECNICO-PILOTO.md §10): PGlite, el cliente de demostración y el SQL que
@@ -52,7 +53,15 @@ function huellaGeneradorDemo(): string {
   return hash.digest('hex').slice(0, 16)
 }
 
-export default defineConfig({
+// Antes de generar la app: sin Supabase en producción, o con la llave secreta, el build se detiene.
+function detenerSiFaltanVariables(modo: string): void {
+  const problema = problemaDeVariables({ ...loadEnv(modo, fileURLToPath(new URL('.', import.meta.url)), 'VITE_'), VERCEL_ENV: process.env.VERCEL_ENV })
+  if (problema) throw new Error(problema)
+}
+
+export default defineConfig(({ command, mode }) => {
+  if (command === 'build') detenerSiFaltanVariables(mode)
+  return {
   define: {
     'import.meta.env.VITE_HUELLA_GENERADOR_DEMO': JSON.stringify(huellaGeneradorDemo()),
   },
@@ -126,4 +135,5 @@ export default defineConfig({
     testTimeout: 30000,
     hookTimeout: 60000,
   },
+  }
 })

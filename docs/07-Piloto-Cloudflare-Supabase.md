@@ -4,6 +4,8 @@
 
 Este documento manda sobre 03 Arquitectura y 06 Guía de ejecución en lo que se contradigan, mientras dure el piloto. Al terminar el piloto se decide qué pasa a la arquitectura definitiva.
 
+> **Cambio del 23 de diciembre de 2026:** la app se publica en **Vercel**, no en Cloudflare Pages. Donde este documento diga Cloudflare, léase Vercel. El plan gratuito de Vercel (Hobby) es solo para uso personal o no comercial, así que Murlota necesita el plan Pro. Pendiente: registrar la decisión en el Brain.
+
 ## 1. Qué cambia y por qué
 
 El piloto es interno: solo personal de Murlota, en Veranda y CDMX. Por eso se usa lo más sencillo y gratuito que cumpla las reglas de seguridad.

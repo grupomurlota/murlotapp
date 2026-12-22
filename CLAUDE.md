@@ -35,7 +35,7 @@ La fuente de verdad de estos documentos es el Brain de Murlota en Google Drive (
 - Vite + React + TypeScript + Tailwind CSS + React Router: app de una sola página, instalable (PWA con vite-plugin-pwa)
 - Supabase (plan gratuito, proyecto `murlotapp-piloto`): PostgreSQL con RLS, acceso con correo o usuario y contraseña, Storage, Edge Functions
 - Sin conexión: service worker + IndexedDB (Dexie) + cola de envío con reintentos
-- Hosting: Cloudflare Pages (build `npm run build`, salida `dist`, `public/_redirects` para la app de una sola página)
+- Hosting: Vercel (`vercel.json`: build `npm run build`, salida `dist`, rutas de la app de una sola página). Decidido el 23 de diciembre de 2026; antes Cloudflare Pages (`public/_redirects` sigue sirviendo si se regresa)
 - Variables: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. La llave secreta de Supabase solo en Edge Functions
 - Después del piloto: avisos por WhatsApp Cloud API y correo; exporte nocturno al Brain con cuenta de servicio de Google (bloque 4 lo deja preparado)
 
