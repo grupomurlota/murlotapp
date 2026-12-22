@@ -1,0 +1,20 @@
+{
+  "codigo": "R-21",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "semanal", "dias": [6], "momento": "Sábado" },
+  "rolesCaptura": ["responsable_centro"],
+  "campos": [
+    { "id": "comentario", "etiqueta": "Comentario de la semana", "tipo": "texto", "paso": "Revisión", "ayuda": "Indicadores, alertas y rutinas faltantes los arma la app." },
+    { "id": "motivo_faltantes", "etiqueta": "Motivo de las rutinas faltantes", "tipo": "texto", "paso": "Revisión", "ayuda": "Escríbelo si faltó alguna rutina en la semana." },
+    { "id": "firma", "etiqueta": "Reviso y firmo el reporte", "tipo": "booleano", "obligatorio": true, "paso": "Firma" }
+  ],
+  "validaciones": [],
+  "notas": [
+    "Indicadores de la semana, alertas y rutinas faltantes los genera la app (bloque 4, RF-CEN-15); no son campos que se escriban.",
+    "«No se firma con rutinas faltantes sin motivo» lo revisa el bloque 4, que sabe cuántas rutinas faltaron."
+  ],
+  "supuestos": [
+    "La firma es una casilla «Reviso y firmo» de la persona que entró a la app (sin firma dibujada)."
+  ]
+}

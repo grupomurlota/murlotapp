@@ -1,0 +1,399 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { vi } from 'vitest'
+import { PaginaCapturar } from '../src/features/centros/PaginaCapturar'
+import { PaginaDetalleParvada } from '../src/features/centros/PaginaDetalleParvada'
+import { PaginaHoy } from '../src/features/centros/PaginaHoy'
+import { PaginaParvadas } from '../src/features/centros/PaginaParvadas'
+import { PaginaCajaChica } from '../src/features/centros/operacion/PaginaCajaChica'
+import { PaginaFormularioParvada } from '../src/features/centros/operacion/PaginaFormularioParvada'
+import type { PayloadCajaLocal } from '../src/lib/offline/db'
+import { db } from '../src/lib/offline/db'
+import { idTarea } from '../src/lib/routines/tareas'
+import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
+import type { RolApp } from '../src/lib/supabase/roles'
+import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
+import { crearClienteFalso } from './apoyo/clienteFalso'
+
+/* Datos INVENTADOS (no corresponden a ningún centro, corral ni parvada real). */
+const CENTRO: CentroResumen = { id: 'c0000000-0000-4000-8000-000000000001', codigo: 'VER', nombre: 'CIIDENNA Prueba', activo: true }
+const MOD_REPRO = 'm0000000-0000-4000-8000-000000000001'
+const MOD_CRECE = 'm0000000-0000-4000-8000-000000000002'
+const MOD_INCUBA = 'm0000000-0000-4000-8000-000000000003'
+const AREA_REPRO = 'a0000000-0000-4000-8000-000000000001'
+const AREA_CRECE = 'a0000000-0000-4000-8000-000000000002'
+const LINEA = 'l0000000-0000-4000-8000-000000000001'
+const PARVADA_REPRO = 'p0000000-0000-4000-8000-000000000001'
+const PARVADA_CRECE = 'p0000000-0000-4000-8000-000000000002'
+const ID_TAREA_R01 = idTarea(CENTRO.id, 'R-01', '2026-12-18', PARVADA_REPRO)
+
+function plantilla(datos: Partial<PlantillaRutinaFila> & Pick<PlantillaRutinaFila, 'codigo' | 'nombre'>): PlantillaRutinaFila {
+  return {
+    id: `t-${datos.codigo}`,
+    version: 1,
+    vigente: true,
+    modulo: 'centro',
+    centros: ['VER'],
+    frecuencia: { tipo: 'diaria' },
+    frecuencia_texto: null,
+    por: 'centro',
+    quien_captura: null,
+    roles_captura: ['responsable_centro', 'campo'],
+    campos: [],
+    validaciones: [],
+    foto: 'no',
+    sop: null,
+    indicador: null,
+    fase: 1,
+    ...datos,
+  }
+}
+
+const PLANTILLAS: PlantillaRutinaFila[] = [
+  plantilla({
+    codigo: 'R-01',
+    nombre: 'Bitácora diaria de reproductoras',
+    modulo: 'reproductora',
+    por: 'parvada',
+    frecuencia: { tipo: 'diaria', momento: 'Cierre del día' },
+    campos: [
+      { id: 'hembras', etiqueta: 'Hembras presentes', tipo: 'entero', obligatorio: true, min: 0 },
+      { id: 'agua', etiqueta: 'Agua', tipo: 'decimal', unidad: 'L' },
+    ],
+    foto: 'opcional',
+  }),
+  plantilla({
+    codigo: 'R-02',
+    nombre: 'Bitácora diaria de crecimiento',
+    modulo: 'crecedora',
+    por: 'parvada',
+    frecuencia: { tipo: 'diaria', momento: 'Cierre del día' },
+  }),
+  plantilla({ codigo: 'R-19', nombre: 'Apertura y cierre del centro', frecuencia: { tipo: 'diaria', momento: '6:45 y 16:15' } }),
+  // El viernes 18 de diciembre de 2026 (día 5) toca limpieza; el sábado, el reporte semanal.
+  plantilla({ codigo: 'R-10', nombre: 'Limpieza y desinfección', modulo: 'centro', por: 'area', frecuencia: { tipo: 'semanal', dias: [1, 5] } }),
+  plantilla({ codigo: 'R-21', nombre: 'Reporte semanal del centro', frecuencia: { tipo: 'semanal', dias: [6] } }),
+  // Por evento: van a Capturar, no a Hoy.
+  plantilla({ codigo: 'R-04', nombre: 'Lote de incubación', modulo: 'incubacion', frecuencia: { tipo: 'por_evento' } }),
+  plantilla({ codigo: 'R-07', nombre: 'Movimiento de parvada', modulo: 'crecedora,reproductora', frecuencia: { tipo: 'por_evento' } }),
+  plantilla({
+    codigo: 'R-17',
+    nombre: 'Caja chica',
+    modulo: 'administracion',
+    frecuencia: { tipo: 'por_evento' },
+    roles_captura: ['responsable_centro', 'administracion'],
+  }),
+  // No aplica a este centro ni a la fase del piloto.
+  plantilla({ codigo: 'R-16', nombre: 'Recepción de acopio', modulo: 'acopio', centros: ['CDMX'], frecuencia: { tipo: 'por_evento' } }),
+  plantilla({ codigo: 'R-13', nombre: 'Visitas y bioseguridad', frecuencia: { tipo: 'por_evento' }, fase: 3 }),
+]
+
+async function guardarCatalogo({ conTareas = true } = {}) {
+  await db.centros.put(CENTRO)
+  await db.modulos.bulkPut([
+    { id: MOD_REPRO, centro_id: CENTRO.id, tipo: 'reproductora', activo: true },
+    { id: MOD_CRECE, centro_id: CENTRO.id, tipo: 'crecedora', activo: true },
+    { id: MOD_INCUBA, centro_id: CENTRO.id, tipo: 'incubacion', activo: true },
+  ])
+  await db.areas.bulkPut([
+    { id: AREA_REPRO, centro_id: CENTRO.id, modulo_id: MOD_REPRO, nombre: 'Caseta Prueba 1', tipo_area: 'caseta', capacidad: 500, activa: true },
+    { id: AREA_CRECE, centro_id: CENTRO.id, modulo_id: MOD_CRECE, nombre: 'Corral Prueba 2', tipo_area: 'corral', capacidad: 800, activa: true },
+  ])
+  await db.lineas.put({ id: LINEA, nombre: 'Línea Demo', color_huevo: 'café' })
+  await db.planSemanal.bulkPut([
+    { centro_id: CENTRO.id, dia_semana: 5, actividad: 'limpieza de corrales' },
+    { centro_id: CENTRO.id, dia_semana: 3, actividad: 'vacunas' },
+  ])
+  await db.parvadas.bulkPut([
+    {
+      id: PARVADA_REPRO,
+      centro_id: CENTRO.id,
+      area_id: AREA_REPRO,
+      linea_id: LINEA,
+      codigo: 'REP-DEMO-01',
+      lote_origen: 'DEMO-01',
+      fecha_nacimiento: '2025-12-19',
+      hembras_iniciales: 410,
+      machos_iniciales: 41,
+      etapa: 'reproductora',
+      destino: 'propia',
+      activa: true,
+    },
+    {
+      id: PARVADA_CRECE,
+      centro_id: CENTRO.id,
+      area_id: AREA_CRECE,
+      linea_id: LINEA,
+      codigo: 'CRE-DEMO-02',
+      lote_origen: null,
+      fecha_nacimiento: '2026-09-25',
+      hembras_iniciales: 1520,
+      machos_iniciales: 0,
+      etapa: 'crecimiento',
+      destino: 'cliente',
+      activa: true,
+    },
+  ])
+  await db.plantillas.bulkPut(PLANTILLAS)
+  if (conTareas) {
+    await db.tareas.bulkPut([
+      {
+        id: idTarea(CENTRO.id, 'R-19', '2026-12-18'),
+        centro_id: CENTRO.id,
+        plantilla_id: 't-R-19',
+        plantilla_version: 1,
+        fecha: '2026-12-18',
+        area_id: null,
+        parvada_id: null,
+        estado: 'enviada',
+        motivo_omision: null,
+      },
+      {
+        id: ID_TAREA_R01,
+        centro_id: CENTRO.id,
+        plantilla_id: 't-R-01',
+        plantilla_version: 1,
+        fecha: '2026-12-18',
+        area_id: AREA_REPRO,
+        parvada_id: PARVADA_REPRO,
+        estado: 'borrador',
+        motivo_omision: null,
+      },
+    ])
+  }
+  await db.sincronizaciones.put({ centroId: CENTRO.id, sincronizadoEn: '2026-12-18T12:00:00.000Z', fechaTareas: '2026-12-18' })
+}
+
+function fijarEnLinea(valor: boolean) {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => valor })
+}
+
+function sesion(roles: RolApp[] = ['campo']): EstadoSesion {
+  const { comoSupabase } = crearClienteFalso({ errorConsultas: { message: 'Failed to fetch' } })
+  return {
+    cliente: comoSupabase,
+    cargando: false,
+    sesion: null,
+    sesionSinConexion: true,
+    persona: null,
+    errorPerfil: false,
+    reintentarPerfil: () => undefined,
+    membresias: [],
+    roles,
+    esRolDeRed: false,
+    mustChangePassword: false,
+    centros: [CENTRO],
+    centrosDeTrabajo: [CENTRO],
+    centroActivo: CENTRO,
+    elegirCentro: () => undefined,
+    refrescarSesion: async () => undefined,
+    salir: async () => undefined,
+  }
+}
+
+function montar(ruta: string, roles?: RolApp[]) {
+  const router = createMemoryRouter(
+    [
+      { path: '/centros/hoy', element: <PaginaHoy /> },
+      { path: '/centros/capturar', element: <PaginaCapturar /> },
+      { path: '/centros/parvadas', element: <PaginaParvadas /> },
+      { path: '/centros/parvadas/nueva', element: <PaginaFormularioParvada /> },
+      { path: '/centros/parvadas/:id', element: <PaginaDetalleParvada /> },
+      { path: '/centros/caja', element: <PaginaCajaChica /> },
+    ],
+    { initialEntries: [ruta] },
+  )
+  render(
+    <SesionContexto.Provider value={sesion(roles)}>
+      <RouterProvider router={router} />
+    </SesionContexto.Provider>,
+  )
+  return router
+}
+
+beforeEach(async () => {
+  // Solo se finge la fecha: Dexie y fake-indexeddb siguen con sus temporizadores reales.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-18T18:00:00Z')) // viernes 18 de diciembre, mediodía en la Ciudad de México
+  fijarEnLinea(false)
+  await Promise.all(db.tables.map((t) => t.clear()))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  fijarEnLinea(true)
+})
+
+describe('Hoy sin señal', () => {
+  it('muestra el centro, la fecha, lo que toca y la trentera con lo guardado en el celular', async () => {
+    await guardarCatalogo()
+    montar('/centros/hoy')
+
+    expect(await screen.findByRole('heading', { name: 'viernes 18 de diciembre' })).toBeInTheDocument()
+    expect(screen.getByText('CIIDENNA Prueba')).toBeInTheDocument()
+    expect(screen.getByText(/Hoy toca:/)).toHaveTextContent('Hoy toca: limpieza de corrales')
+
+    // R-01 (1 parvada reproductora) + R-02 (1 parvada de crecimiento) + R-10 (2 áreas) + R-19 = 5 rutinas.
+    expect(screen.getByRole('img', { name: '1 de 5 rutinas enviadas, 1 en borrador' })).toBeInTheDocument()
+    expect(screen.getByText('Te faltan 4 rutinas por enviar')).toBeInTheDocument()
+
+    const lista = screen.getByRole('heading', { name: 'Tus rutinas de hoy' }).nextElementSibling as HTMLElement
+    const tarjetas = within(lista).getAllByRole('article')
+    expect(tarjetas).toHaveLength(5)
+    expect(within(lista).queryByText('Reporte semanal del centro')).not.toBeInTheDocument()
+    expect(within(lista).queryByText('Lote de incubación')).not.toBeInTheDocument()
+
+    const repro = tarjetas.find((t) => within(t).queryByRole('heading', { name: 'Bitácora diaria de reproductoras' }))!
+    expect(repro).toHaveTextContent('REP-DEMO-01 · Caseta Prueba 1')
+    expect(repro).toHaveTextContent('Cierre del día')
+    expect(within(repro).getByText('En borrador')).toBeInTheDocument()
+    expect(within(repro).getByRole('link', { name: /Seguir capturando/ })).toHaveAttribute('href', `/centros/capturar/${ID_TAREA_R01}`)
+
+    const apertura = tarjetas.find((t) => within(t).queryByRole('heading', { name: 'Apertura y cierre del centro' }))!
+    expect(within(apertura).getByText('Enviada')).toBeInTheDocument()
+
+    const limpieza = tarjetas.filter((t) => within(t).queryByRole('heading', { name: 'Limpieza y desinfección' }))
+    expect(limpieza).toHaveLength(2)
+    expect(within(limpieza[0]).getByText('Pendiente')).toBeInTheDocument()
+    expect(within(limpieza[0]).getByRole('link', { name: /^Capturar/ })).toBeInTheDocument()
+  })
+
+  it('sin tareas guardadas, todas las rutinas quedan pendientes', async () => {
+    await guardarCatalogo({ conTareas: false })
+    montar('/centros/hoy')
+    expect(await screen.findByRole('img', { name: '0 de 5 rutinas enviadas' })).toBeInTheDocument()
+  })
+
+  it('si nunca se descargó el centro, explica que se necesita señal la primera vez', async () => {
+    montar('/centros/hoy')
+    expect(await screen.findByText('Necesitas señal la primera vez')).toBeInTheDocument()
+  })
+
+  it('si hoy no toca nada, lo dice con una nota a mano', async () => {
+    await guardarCatalogo()
+    await db.plantillas.clear()
+    montar('/centros/hoy')
+    expect(await screen.findByText('Hoy no tienes rutinas programadas')).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Ir a Capturar/ })).toHaveAttribute('href', '/centros/capturar')
+  })
+
+  it('solo cuenta las rutinas que tu rol captura (roles_captura), igual que la base', async () => {
+    await guardarCatalogo()
+    // R-19 la captura solo el responsable: a campo no le toca ni cuenta en «Te faltan».
+    await db.plantillas.put(
+      plantilla({ codigo: 'R-19', nombre: 'Apertura y cierre del centro', frecuencia: { tipo: 'diaria' }, roles_captura: ['responsable_centro'] }),
+    )
+    montar('/centros/hoy', ['campo'])
+    expect(await screen.findByRole('img', { name: '0 de 4 rutinas enviadas, 1 en borrador' })).toBeInTheDocument()
+    expect(screen.queryByText('Apertura y cierre del centro')).not.toBeInTheDocument()
+  })
+
+  it('a logística no le tocan las bitácoras: Hoy queda vacío y la manda a Capturar', async () => {
+    await guardarCatalogo()
+    montar('/centros/hoy', ['logistica'])
+    expect(await screen.findByText('Hoy no tienes rutinas programadas')).toBeInTheDocument()
+    expect(screen.queryByText('Bitácora diaria de reproductoras')).not.toBeInTheDocument()
+  })
+})
+
+describe('Capturar sin señal', () => {
+  it('agrupa por módulo las rutinas por evento que tu rol puede capturar', async () => {
+    await guardarCatalogo()
+    montar('/centros/capturar', ['campo'])
+
+    expect(await screen.findByRole('heading', { name: 'Incubación' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Crecedora y reproductora' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Lote de incubación/ })).toHaveAttribute('href', '/centros/capturar/nueva/R-04')
+    // Caja chica no es para el rol campo; acopio no aplica a este centro; visitas es de fase 3.
+    expect(screen.queryByText('Caja chica')).not.toBeInTheDocument()
+    expect(screen.queryByText('Recepción de acopio')).not.toBeInTheDocument()
+    expect(screen.queryByText('Visitas y bioseguridad')).not.toBeInTheDocument()
+    // Las diarias no se repiten aquí.
+    expect(screen.queryByText('Bitácora diaria de reproductoras')).not.toBeInTheDocument()
+  })
+
+  it('el responsable del centro también ve caja chica', async () => {
+    await guardarCatalogo()
+    montar('/centros/capturar', ['responsable_centro'])
+    expect(await screen.findByRole('link', { name: /Caja chica/ })).toHaveAttribute('href', '/centros/capturar/nueva/R-17')
+  })
+})
+
+describe('Parvadas sin señal', () => {
+  it('lista las parvadas activas con línea, área, etapa, edad y aves iniciales', async () => {
+    await guardarCatalogo()
+    montar('/centros/parvadas')
+
+    expect(await screen.findByRole('heading', { name: '2 parvadas activas' })).toBeInTheDocument()
+    const crece = screen.getByRole('link', { name: /CRE-DEMO-02/ })
+    expect(crece).toHaveTextContent('Línea Demo · Corral Prueba 2')
+    expect(crece).toHaveTextContent('Crecimiento')
+    expect(crece).toHaveTextContent('12 semanas')
+    expect(crece).toHaveTextContent('1,520')
+    expect(crece).toHaveAttribute('href', `/centros/parvadas/${PARVADA_CRECE}`)
+
+    const repro = screen.getByRole('link', { name: /REP-DEMO-01/ })
+    expect(repro).toHaveTextContent('52 semanas')
+  })
+
+  it('el detalle muestra los datos y muestra que aún no hay movimientos', async () => {
+    await guardarCatalogo()
+    montar(`/centros/parvadas/${PARVADA_REPRO}`)
+    expect(await screen.findByRole('heading', { name: 'REP-DEMO-01' })).toBeInTheDocument()
+    expect(screen.getByText('19 de diciembre de 2025')).toBeInTheDocument()
+    expect(screen.getByText('Línea Demo (huevo café)')).toBeInTheDocument()
+    expect(screen.getByText(/Sin traslados, salidas ni descartes/)).toBeInTheDocument()
+  })
+})
+
+describe('Operación sin señal (bloque 3)', () => {
+  it('Nueva parvada: solo responsable y MVZ; sin señal avisa y no deja guardar', async () => {
+    await guardarCatalogo()
+    montar('/centros/parvadas', ['campo'])
+    expect(await screen.findByText('REP-DEMO-01')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Nueva parvada/ })).not.toBeInTheDocument()
+  })
+
+  it('el responsable ve «Nueva parvada» y el formulario pide señal', async () => {
+    await guardarCatalogo()
+    montar('/centros/parvadas/nueva', ['responsable_centro'])
+    expect(await screen.findByText(/Necesitas señal para dar de alta una parvada/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Dar de alta/ })).toBeDisabled()
+  })
+
+  it('caja chica: sin comprobante no se guarda; con él queda en el celular por enviar y sin totales', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar('/centros/caja', ['campo'])
+    await user.click(await screen.findByRole('button', { name: /Guardar movimiento/ }))
+    expect(screen.getByText('Falta la foto del comprobante.')).toBeInTheDocument()
+    expect(screen.getByText('Escribe el monto (mayor que cero).')).toBeInTheDocument()
+    expect(await db.cola.count()).toBe(0)
+
+    await user.type(screen.getByLabelText('Concepto'), 'Escobas (inventado)')
+    await user.click(screen.getByRole('radio', { name: 'Limpieza' }))
+    await user.type(screen.getByLabelText('Monto'), '85.50')
+    await user.upload(screen.getByLabelText(/Tomar foto/), new File(['imagen'], 'ticket.jpg', { type: 'image/jpeg' }))
+    expect(await screen.findByText('Foto guardada en tu celular')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Guardar movimiento/ }))
+
+    expect(await screen.findByText(/Guardado en tu celular. Se enviará solo cuando haya señal./)).toBeInTheDocument()
+    await waitFor(async () => expect(await db.cola.count()).toBe(1))
+    const [envio] = await db.cola.toArray()
+    expect(envio).toMatchObject({ tipo: 'caja_chica', estado: 'pendiente' })
+    expect((envio!.payload as PayloadCajaLocal).movimiento).toMatchObject({ centro_id: CENTRO.id, monto: 85.5, categoria: 'limpieza', tipo: 'gasto' })
+    // Nunca va a la tabla general de capturas.
+    expect(await db.capturas.count()).toBe(0)
+    expect(await screen.findByText('Por enviar')).toBeInTheDocument()
+    expect(screen.queryByText(/saldo|total de caja|total gastado/i)).not.toBeInTheDocument()
+  })
+
+  it('caja chica: un rol sin permiso ve un aviso y no el formulario', async () => {
+    await guardarCatalogo()
+    montar('/centros/caja', ['mvz'])
+    expect(await screen.findByText(/La caja chica la manejan/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Guardar movimiento/ })).not.toBeInTheDocument()
+  })
+})

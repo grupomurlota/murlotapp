@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+@import '@fontsource/libre-franklin/400.css';
+@import '@fontsource/libre-franklin/600.css';
+@import '@fontsource/libre-franklin/700.css';
+@import '@fontsource/bricolage-grotesque/600.css';
+@import '@fontsource/bricolage-grotesque/800.css';
+@import '@fontsource/permanent-marker/400.css';
+
+/* Colores Trentera (docs/05 y CLAUDE.md) */
+@theme {
+  --color-costal: #fbfbf8;
+  --color-pulpa: #d8d3c9;
+  --color-tinta: #14202a;
+  --color-tinta-2: #4a555e;
+  --color-murlota: #0090d8;
+  --color-boton: #00679e;
+  --color-noche: #0b3a5b;
+  --color-yema: #f2b32a;
+  --color-yema-texto: #2a1d00;
+  --color-granate: #8a2e24;
+  --color-verde-texto: #5e5e14;
+  --color-verde-huevo: #b8cc9e;
+
+  --font-sans: 'Libre Franklin', system-ui, sans-serif;
+  --font-titulo: 'Bricolage Grotesque', 'Libre Franklin', system-ui, sans-serif;
+  --font-marcador: 'Permanent Marker', cursive;
+}
+
+html {
+  font-size: 100%;
+  background: var(--color-costal);
+  color: var(--color-tinta);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  min-height: 100dvh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    /* Sin esto, una animación infinita (animate-spin) brincaría cada 0.01 ms. */
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

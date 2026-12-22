@@ -1,0 +1,248 @@
+import Dexie, { type EntityTable } from 'dexie'
+import type {
+  Area,
+  CentroResumen,
+  LineaGenetica,
+  ModuloCentro,
+  Parvada,
+  PlanSemanal,
+  PlantillaRutinaFila,
+  TareaRutina,
+} from '../supabase/tipos'
+
+/**
+ * Base local del celular (IndexedDB con Dexie), docs/TECNICO-PILOTO.md §5.
+ *
+ * - Cachés de lectura (centros, módulos, áreas, líneas, plan semanal, parvadas, plantillas y tareas):
+ *   copia de lo que la persona puede ver, para abrir Centros sin señal. Las filas se guardan igual
+ *   que las devuelve Supabase (snake_case).
+ * - `capturas` (versión 2): capturas de rutina hechas en el celular, desde el borrador hasta que el
+ *   servidor confirma (y 7 días más, para «ayer» y el historial local). La cola de envío de capturas
+ *   vive aquí; la lógica está en `cola.ts` y `sincronizar.ts`.
+ * - `fotos`: fotos comprimidas en espera de subir a Storage. Tras subir se borra el blob y queda la ruta.
+ * - `cola` (versión 1): envíos genéricos de otros tipos (bloque 3), mismo esquema que antes.
+ * - `candados` (versión 2): marca «una sola pestaña envía a la vez» cuando no existe navigator.locks.
+ * - `anteriores` (versión 2): última captura conocida por (rutina, área o parvada), para comparar con «ayer».
+ *
+ * Nunca guarda contraseñas. SUPUESTO: un movimiento de caja chica capturado sin señal guarda su
+ * monto en la `cola` solo hasta que el servidor lo confirma; al enviarse se borra el monto del
+ * celular (vive solo en finanzas, CLAUDE.md regla 1).
+ */
+
+export type EstadoCola = 'pendiente' | 'enviando' | 'error' | 'enviado'
+
+/** Un envío pendiente. El `id` es el UUID creado en el celular (el servidor es idempotente). */
+export interface EnvioCola {
+  id: string
+  /** Qué se envía, por ejemplo 'captura' o 'movimiento_parvada'. Lo define el bloque 2. */
+  tipo: string
+  payload: unknown
+  intentos: number
+  estado: EstadoCola
+  ultimoError: string | null
+  /** Marca de tiempo ISO del siguiente reintento (espera exponencial). */
+  siguienteIntento: string | null
+  /** Marca de tiempo ISO de cuando se guardó en el celular. */
+  creadoEn: string
+}
+
+/** Tipo de envío de la cola genérica para la caja chica (RF-CEN-14). */
+export const TIPO_CAJA_CHICA = 'caja_chica'
+
+/** Lo que guarda la cola para un movimiento de caja chica. */
+export interface PayloadCajaLocal {
+  movimiento: {
+    id: string
+    centro_id: string
+    fecha: string
+    concepto: string
+    categoria: string
+    tipo: 'ingreso' | 'gasto'
+    /** Se borra al confirmar el servidor. */
+    monto: number
+  }
+  /** Foto del comprobante en la tabla `fotos`. */
+  fotoId: string
+  /** `auth.uid()` de quien lo capturó: solo se envía con su sesión. */
+  autorId: string | null
+  enviadoEn?: string
+}
+
+/** ¿El envío de la cola es de esta persona? (mismo criterio que `esDe` para capturas). */
+export function esDeCola(e: Pick<EnvioCola, 'payload'>, personaId: string | null | undefined): boolean {
+  const autor = (e.payload as { autorId?: string | null } | null)?.autorId
+  if (personaId === undefined || !autor) return true
+  return autor === personaId
+}
+
+/** Foto comprimida en el celular, en espera de subir a Storage (bucket privado `evidencias`). */
+export interface FotoLocal {
+  id: string
+  /** Envío de la cola al que pertenece, si ya se ligó a uno. */
+  colaId: string | null
+  centroId: string
+  /**
+   * JPEG comprimido (lado mayor 1600 px, ~200 KB). Nulo cuando ya subió a Storage: el blob se libera
+   * para no llenar el celular y queda `ruta`.
+   */
+  blob: Blob | null
+  tipoMime: string
+  tamanoBytes: number
+  /** Fecha y hora en que se tomó (ISO). */
+  tomadaEn: string
+  /** `personas.id` de quien la tomó. */
+  autorId: string | null
+  /** Campo de la plantilla al que pertenece (por ejemplo, `foto_frasco`). Versión 2; antes no existía. */
+  campoId?: string | null
+  /** Ruta en Storage (`centro/AAAA-MM/uuid.jpg`) una vez decidida. */
+  ruta: string | null
+  estado: 'pendiente' | 'subida' | 'error'
+}
+
+/** Estado de una captura en el celular. `borrador` no se envía; `enviada` ya la confirmó el servidor. */
+export type EstadoCaptura = 'borrador' | 'pendiente' | 'enviando' | 'error' | 'enviada'
+
+/** Respuesta de la RPC `enviar_captura`. */
+export interface ResultadoEnvioCaptura {
+  id: string
+  resultado: 'creada' | 'sin_cambios' | 'fusionada'
+  conflictos: number
+}
+
+/**
+ * Captura de rutina hecha en el celular (contrato del bloque 2, ver `cola.ts`).
+ * El `id` es un UUID v4 creado en el celular: el servidor es idempotente y reenviar nunca duplica.
+ */
+export interface CapturaLocal {
+  id: string
+  tareaId: string | null
+  centroId: string
+  plantillaId: string
+  plantillaVersion: number
+  plantillaCodigo: string
+  /** `AAAA-MM-DD` (fecha de México). */
+  fecha: string
+  areaId: string | null
+  parvadaId: string | null
+  datos: Record<string, unknown>
+  /** Marca de tiempo ISO por campo (gana el último cambio por campo, RF-CEN-05). */
+  camposActualizadosEn: Record<string, string>
+  /** Ids locales en la tabla `fotos`. */
+  fotoIds: string[]
+  /**
+   * `auth.uid()` (= `personas.id`) de quien capturó. El motor solo la envía con la sesión de esa
+   * persona: en un celular compartido, lo de una persona nunca se manda con la sesión de otra.
+   * SUPUESTO: una captura sin autor (guardada antes de este campo) se envía con la sesión activa.
+   */
+  autorId?: string | null
+  /** Hora del celular (ISO). */
+  capturadoEn: string
+  estado: EstadoCaptura
+  intentos: number
+  ultimoError?: string
+  ultimoIntento?: string
+  siguienteIntento?: string
+  /** Lo agrega el motor al confirmar el servidor. */
+  resultado?: ResultadoEnvioCaptura
+  /** Marca ISO de cuando el servidor confirmó (para limpiar a los 7 días). */
+  enviadaEn?: string
+  /**
+   * Sube cada vez que la captura se guarda o se encola. Si cambia mientras se envía, el motor no la
+   * marca «enviada»: la versión nueva se manda en la siguiente vuelta.
+   */
+  revision?: number
+}
+
+/**
+ * ¿La captura es de esta persona? Sin autor (capturas viejas) o sin saber quién es la persona
+ * (`undefined`), cuenta como suya.
+ */
+export function esDe(c: Pick<CapturaLocal, 'autorId'>, personaId: string | null | undefined): boolean {
+  if (personaId === undefined || !c.autorId) return true
+  return c.autorId === personaId
+}
+
+/** Marca de «una sola pestaña envía» con caducidad (si no hay navigator.locks). */
+export interface CandadoLocal {
+  nombre: string
+  dueno: string
+  /** Milisegundos desde 1970. */
+  caduca: number
+}
+
+/** Última captura conocida por (rutina, área o parvada), para comparar con «ayer» sin señal. */
+export interface CapturaAnteriorGuardada {
+  /** `${plantillaCodigo}|${areaId}|${parvadaId}` */
+  clave: string
+  fecha: string
+  capturadoEn: string
+  datos: Record<string, unknown>
+}
+
+/** Plantilla guardada en el celular: la fila de `plantillas_rutina` tal cual (solo las vigentes). */
+export type PlantillaGuardada = PlantillaRutinaFila
+
+/** Foto de la operación diaria de un centro (bloque 3). La define `operacion.ts`. */
+export interface OperacionCentro {
+  centroId: string
+  sincronizadoEn: string
+  [vista: string]: unknown
+}
+
+/** Cuándo se descargó por última vez el catálogo de un centro. */
+export interface SincronizacionCentro {
+  centroId: string
+  /** Marca de tiempo ISO */
+  sincronizadoEn: string
+  /** Fecha `AAAA-MM-DD` (México) de las tareas descargadas. */
+  fechaTareas: string
+}
+
+export class BaseMurlotApp extends Dexie {
+  centros!: EntityTable<CentroResumen, 'id'>
+  modulos!: EntityTable<ModuloCentro, 'id'>
+  areas!: EntityTable<Area, 'id'>
+  lineas!: EntityTable<LineaGenetica, 'id'>
+  planSemanal!: Dexie.Table<PlanSemanal, [string, number]>
+  parvadas!: EntityTable<Parvada, 'id'>
+  plantillas!: EntityTable<PlantillaGuardada, 'id'>
+  tareas!: EntityTable<TareaRutina, 'id'>
+  cola!: EntityTable<EnvioCola, 'id'>
+  fotos!: EntityTable<FotoLocal, 'id'>
+  // SUPUESTO: tabla extra para saber si el centro ya se descargó alguna vez (mensaje «necesitas señal la primera vez»).
+  sincronizaciones!: EntityTable<SincronizacionCentro, 'centroId'>
+  capturas!: EntityTable<CapturaLocal, 'id'>
+  candados!: EntityTable<CandadoLocal, 'nombre'>
+  anteriores!: EntityTable<CapturaAnteriorGuardada, 'clave'>
+  // Bloque 3: lo de operación diaria de cada centro (vistas de 0007), para verlo sin señal.
+  operacion!: EntityTable<OperacionCentro, 'centroId'>
+
+  constructor(nombre = 'murlotapp') {
+    super(nombre)
+    this.version(1).stores({
+      centros: 'id',
+      modulos: 'id, centro_id',
+      areas: 'id, centro_id',
+      lineas: 'id',
+      planSemanal: '[centro_id+dia_semana], centro_id',
+      parvadas: 'id, centro_id',
+      plantillas: 'id, codigo',
+      tareas: 'id, centro_id, fecha, [centro_id+fecha]',
+      cola: 'id, estado, siguienteIntento, creadoEn',
+      fotos: 'id, colaId, estado',
+      sincronizaciones: 'centroId',
+    })
+    // Versión 2 (bloque 2): solo agrega tablas; lo guardado en la versión 1 se conserva tal cual.
+    this.version(2).stores({
+      capturas: 'id, estado, centroId, plantillaCodigo, fecha, capturadoEn, enviadaEn',
+      candados: 'nombre',
+      anteriores: 'clave',
+    })
+    this.version(3).stores({
+      operacion: 'centroId',
+    })
+  }
+}
+
+/** Base única de la app. */
+export const db = new BaseMurlotApp()

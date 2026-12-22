@@ -1,0 +1,136 @@
+/**
+ * Errores del envío sin señal: qué se reintenta solo y qué espera a la persona.
+ *
+ * - Sin red, tiempo agotado, 5xx, 429, 408 o sesión vencida (401) → reintento automático con espera
+ *   exponencial (ver `esperaReintento`).
+ * - Permiso (42501, 403), validación (22xxx, 400), choque con lo guardado (23xxx) y otros 4xx →
+ *   estado «error», mensaje en palabras simples y sin reintento automático (el botón Reintentar sí).
+ */
+
+/** Error que lanza el transporte real (supabase-js o el cliente de demostración). */
+export class ErrorTransporte extends Error {
+  readonly code: string
+  readonly status: number | null
+
+  constructor(mensaje: string, opciones: { code?: string; status?: number | null } = {}) {
+    super(mensaje)
+    this.name = 'ErrorTransporte'
+    this.code = opciones.code ?? ''
+    this.status = opciones.status ?? null
+  }
+}
+
+/** Código que pone el transporte cuando Storage rechaza la foto por formato o tamaño (413, 415). */
+export const CODIGO_FOTO_RECHAZADA = 'FOTO_RECHAZADA'
+
+/** El transporte tardó demasiado: cuenta como sin señal. */
+export class ErrorTiempoAgotado extends Error {
+  constructor() {
+    super('El servidor tardó demasiado en responder.')
+    this.name = 'ErrorTiempoAgotado'
+  }
+}
+
+/** Falta en el celular una foto que la captura necesita (se borró el blob o la fila). */
+export class ErrorFotoFaltante extends Error {
+  constructor(fotoId: string) {
+    super(`Falta la foto ${fotoId} en el celular.`)
+    this.name = 'ErrorFotoFaltante'
+  }
+}
+
+export interface Clasificacion {
+  /** true: se reintenta sola con espera exponencial. false: queda en «error» hasta que la persona reintente. */
+  reintentar: boolean
+  /** Para la persona, de «tú», sin jerga. */
+  mensaje: string
+}
+
+export const MENSAJES_ENVIO = {
+  sinSenal: 'No hay señal o el servidor no respondió. Se vuelve a intentar sola.',
+  servidor: 'El servidor tuvo un problema. Se vuelve a intentar sola.',
+  ocupado: 'El servidor está ocupado. Se vuelve a intentar sola en unos minutos.',
+  sesion: 'Tu sesión se venció. Se vuelve a intentar sola; si sigue igual, vuelve a entrar a la app.',
+  permiso: 'No tienes permiso para enviar esta captura. Pide a tu responsable que revise tus permisos.',
+  validacion: 'El servidor no aceptó un dato de esta captura. Revísala y vuelve a enviarla.',
+  rutinaNoExiste: 'Esta rutina (o su versión) ya no existe en el servidor. Pide ayuda a tu responsable.',
+  choque: 'Esta captura choca con otra ya guardada en el servidor. Pide ayuda a tu responsable.',
+  fotoFaltante: 'Falta una foto de esta captura en el celular. Abre la captura y vuelve a tomarla.',
+  fotoRechazada: 'El servidor no aceptó una foto de esta captura (formato o tamaño). Abre la captura y vuelve a tomarla.',
+  rechazada: 'El servidor rechazó esta captura. Pide ayuda a tu responsable.',
+  sinRpc: 'El servidor todavía no recibe capturas. Avisa a quien administra la app.',
+} as const
+
+interface ErrorConDatos {
+  name?: unknown
+  code?: unknown
+  status?: unknown
+  statusCode?: unknown
+  message?: unknown
+}
+
+function numero(valor: unknown): number | null {
+  if (typeof valor === 'number' && Number.isFinite(valor)) return valor
+  if (typeof valor === 'string' && /^\d{3}$/.test(valor)) return Number(valor)
+  return null
+}
+
+/** Decide si un error del envío se reintenta solo y qué se le dice a la persona. */
+export function clasificarError(error: unknown): Clasificacion {
+  if (error instanceof ErrorFotoFaltante) return { reintentar: false, mensaje: MENSAJES_ENVIO.fotoFaltante }
+  if (error instanceof ErrorTiempoAgotado || error instanceof TypeError) {
+    // fetch lanza TypeError («Failed to fetch», «Load failed») cuando no hay red.
+    return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
+  }
+  if (typeof error !== 'object' || error === null) return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
+
+  const e = error as ErrorConDatos
+  if (e.name === 'AbortError' || e.name === 'TimeoutError') return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
+  const code = typeof e.code === 'string' ? e.code : ''
+  const status = numero(e.status) ?? numero(e.statusCode)
+  const detalle = typeof e.message === 'string' ? e.message.trim() : ''
+
+  if (code === CODIGO_FOTO_RECHAZADA) return { reintentar: false, mensaje: MENSAJES_ENVIO.fotoRechazada }
+
+  // Permiso.
+  if (code === '42501' || status === 403) return { reintentar: false, mensaje: MENSAJES_ENVIO.permiso }
+  // Validación de la RPC (22023 = invalid_parameter_value). SUPUESTO: la RPC enviar_captura escribe
+  // sus mensajes de validación en español; se muestran tal cual como detalle.
+  if (code === '22023') {
+    return { reintentar: false, mensaje: detalle ? `${MENSAJES_ENVIO.validacion} Detalle: ${detalle}` : MENSAJES_ENVIO.validacion }
+  }
+  if (code.startsWith('22')) return { reintentar: false, mensaje: MENSAJES_ENVIO.validacion }
+  if (code === '23503') return { reintentar: false, mensaje: MENSAJES_ENVIO.rutinaNoExiste }
+  if (code.startsWith('23')) return { reintentar: false, mensaje: MENSAJES_ENVIO.choque }
+  if (code === 'PGRST202') return { reintentar: false, mensaje: MENSAJES_ENVIO.sinRpc }
+  // Sesión vencida: supabase-js la renueva sola al volver la señal.
+  if (status === 401 || code === 'PGRST301' || code === 'PGRST303') return { reintentar: true, mensaje: MENSAJES_ENVIO.sesion }
+  if (code.startsWith('08') || code === '57014' || code === '53300' || code === '40001' || code === '40P01') {
+    return { reintentar: true, mensaje: MENSAJES_ENVIO.servidor }
+  }
+
+  if (status !== null) {
+    if (status === 0 || status === 408) return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
+    if (status === 429) return { reintentar: true, mensaje: MENSAJES_ENVIO.ocupado }
+    if (status >= 500) return { reintentar: true, mensaje: MENSAJES_ENVIO.servidor }
+    if (status === 400 || status === 422) return { reintentar: false, mensaje: MENSAJES_ENVIO.validacion }
+    if (status === 409) return { reintentar: false, mensaje: MENSAJES_ENVIO.choque }
+    if (status >= 400) return { reintentar: false, mensaje: MENSAJES_ENVIO.rechazada }
+  }
+  // SUPUESTO: un error que no se reconoce se reintenta solo (nada se pierde y no se molesta a la persona).
+  return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
+}
+
+export const ESPERA_BASE_MS = 5_000
+export const ESPERA_MAXIMA_MS = 5 * 60_000
+
+/**
+ * Espera antes del siguiente reintento: 5 s, 10 s, 20 s, … con tope de 5 min, y ±20 % de azar para
+ * que todos los celulares no reintenten al mismo tiempo. `intentos` cuenta el que acaba de fallar.
+ */
+export function esperaReintento(intentos: number, azar: () => number = Math.random): number {
+  const exponente = Math.max(0, Math.min(intentos - 1, 20))
+  const base = Math.min(ESPERA_MAXIMA_MS, ESPERA_BASE_MS * 2 ** exponente)
+  const factor = 0.8 + 0.4 * Math.min(1, Math.max(0, azar()))
+  return Math.round(base * factor)
+}

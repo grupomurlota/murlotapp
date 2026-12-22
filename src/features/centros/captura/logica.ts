@@ -1,0 +1,289 @@
+/**
+ * Lógica pura de la pantalla de captura (sin React ni Dexie): pasos, campos fijos, mensajes,
+ * guía de fotos y datos listos para guardar.
+ */
+import { aNumero, calcularCampos } from '../../../lib/routines/calcular'
+import type { Campo, OpcionCampo, Plantilla, ValorCampo, ValoresCaptura, Validacion } from '../../../lib/routines/tipos'
+import { campoVisible } from '../../../lib/routines/validar'
+import type { CodigoCentro } from '../../../lib/routines/tipos'
+import type { RolApp } from '../../../lib/supabase/roles'
+import type { CampoPlantillaFila, PlantillaRutinaFila } from '../../../lib/supabase/tipos'
+
+/** Paso sintético para elegir área o parvada cuando la plantilla no trae ese campo. */
+export const CAMPO_LUGAR_AREA = '_area'
+export const CAMPO_LUGAR_PARVADA = '_parvada'
+
+/** Nombre del paso de los campos que no traen `paso`. */
+const PASO_SIN_NOMBRE = 'Datos'
+
+function aOpciones(opciones: CampoPlantillaFila['opciones']): OpcionCampo[] | undefined {
+  if (!Array.isArray(opciones)) return undefined
+  return opciones.map((o) => (typeof o === 'string' ? { valor: o, etiqueta: o } : o))
+}
+
+/**
+ * Convierte la fila de `plantillas_rutina` (como viene de la base y se guarda en el celular) al tipo
+ * del motor (`validarCaptura`, `calcularCampos`). Las opciones sueltas («Sí») se vuelven `{ valor, etiqueta }`.
+ */
+export function aPlantillaMotor(fila: PlantillaRutinaFila): Plantilla {
+  return {
+    codigo: fila.codigo,
+    version: fila.version,
+    vigente: fila.vigente,
+    nombre: fila.nombre,
+    modulo: fila.modulo,
+    centros: (Array.isArray(fila.centros) ? fila.centros : []) as CodigoCentro[],
+    frecuencia: fila.frecuencia,
+    frecuenciaTexto: fila.frecuencia_texto,
+    por: fila.por,
+    quienCaptura: fila.quien_captura,
+    rolesCaptura: (Array.isArray(fila.roles_captura) ? fila.roles_captura : []) as RolApp[],
+    campos: (Array.isArray(fila.campos) ? fila.campos : []).map((c) => ({
+      ...(c as unknown as Campo),
+      opciones: aOpciones(c.opciones),
+    })),
+    validaciones: (Array.isArray(fila.validaciones) ? fila.validaciones : []) as Validacion[],
+    foto: fila.foto,
+    sop: fila.sop,
+    indicador: fila.indicador,
+    fase: fila.fase,
+  }
+}
+
+/**
+ * ¿La captura va a otra tabla (montos de caja chica en `finanzas`)? Esas rutinas no se guardan en la
+ * captura general (CLAUDE.md, regla 1).
+ */
+export function vaAFinanzas(fila: PlantillaRutinaFila): boolean {
+  const destinos = [(fila as { destino?: unknown }).destino, ...(fila.campos ?? []).map((c) => (c as { destino?: unknown }).destino)]
+  return destinos.some((d) => typeof d === 'string' && d.startsWith('finanzas'))
+}
+
+export interface Lugar {
+  areaId: string | null
+  parvadaId: string | null
+}
+
+/**
+ * Campos que la app llena sola con la tarea (la parvada o el área de una rutina de hoy). Se
+ * muestran como dato fijo arriba del formulario, no como pregunta.
+ */
+export function valoresFijos(plantilla: Plantilla, lugar: Lugar): ValoresCaptura {
+  const fijos: ValoresCaptura = {}
+  const parvada = plantilla.campos.find((c) => c.tipo === 'parvada')
+  const area = plantilla.campos.find((c) => c.tipo === 'area')
+  if (parvada && lugar.parvadaId) fijos[parvada.id] = lugar.parvadaId
+  if (area && lugar.areaId) fijos[area.id] = lugar.areaId
+  return fijos
+}
+
+/**
+ * Plantilla con el paso «Lugar» al principio cuando es por área o por parvada, no trae el campo y la
+ * tarea no lo fija (rutinas por evento). SUPUESTO: el lugar elegido viaja en `areaId`/`parvadaId`
+ * de la captura, no en `datos`.
+ */
+export function conPasoLugar(plantilla: Plantilla, lugar: Lugar): Plantilla {
+  const tipo = plantilla.por === 'parvada' ? 'parvada' : plantilla.por === 'area' ? 'area' : null
+  if (!tipo) return plantilla
+  if (plantilla.campos.some((c) => c.tipo === tipo)) return plantilla
+  if ((tipo === 'parvada' && lugar.parvadaId) || (tipo === 'area' && lugar.areaId)) return plantilla
+  const campo: Campo = {
+    id: tipo === 'parvada' ? CAMPO_LUGAR_PARVADA : CAMPO_LUGAR_AREA,
+    etiqueta: tipo === 'parvada' ? '¿De qué parvada?' : '¿En qué área?',
+    tipo,
+    obligatorio: true,
+    paso: 'Lugar',
+  }
+  return { ...plantilla, campos: [campo, ...plantilla.campos] }
+}
+
+export interface PasoFormulario {
+  nombre: string
+  campos: Campo[]
+}
+
+/**
+ * Un paso por bloque (`paso` de cada campo), en el orden en que aparecen. Solo campos visibles
+ * (`visibleSi`) y que no fija la tarea; los pasos que se quedan sin campos no se muestran.
+ */
+export function calcularPasos(plantilla: Plantilla, valores: ValoresCaptura, fijos: ReadonlySet<string>): PasoFormulario[] {
+  const todos = { ...valores, ...calcularCampos(plantilla, valores) }
+  const pasos = new Map<string, Campo[]>()
+  for (const campo of plantilla.campos) {
+    const nombre = campo.paso?.trim() || PASO_SIN_NOMBRE
+    if (!pasos.has(nombre)) pasos.set(nombre, [])
+    if (fijos.has(campo.id) || !campoVisible(plantilla, campo, todos)) continue
+    pasos.get(nombre)?.push(campo)
+  }
+  return [...pasos.entries()].filter(([, campos]) => campos.length > 0).map(([nombre, campos]) => ({ nombre, campos }))
+}
+
+interface Sustantivo {
+  palabra: string
+  femenino: boolean
+}
+
+/** Qué se envía, según el nombre de la rutina. */
+function sustantivo(nombre: string): Sustantivo {
+  const n = nombre.toLowerCase()
+  if (n.includes('bitácora')) return { palabra: 'bitácora', femenino: true }
+  if (n.includes('reporte')) return { palabra: 'reporte', femenino: false }
+  if (n.includes('inventario') || n.includes('conteo')) return { palabra: 'inventario', femenino: false }
+  if (n.includes('pedido')) return { palabra: 'pedido', femenino: false }
+  if (n.includes('vacuna')) return { palabra: 'vacunación', femenino: true }
+  if (n.includes('plan')) return { palabra: 'plan', femenino: false }
+  if (n.includes('limpieza')) return { palabra: 'limpieza', femenino: true }
+  if (n.includes('entrega')) return { palabra: 'entrega', femenino: true }
+  if (n.includes('salida')) return { palabra: 'salida', femenino: true }
+  return { palabra: 'registro', femenino: false }
+}
+
+/** Botón con verbo según la rutina («Enviar bitácora»). */
+export function verboEnviar(nombre: string): string {
+  return `Enviar ${sustantivo(nombre).palabra}`
+}
+
+/** «Tu bitácora quedó guardada y se enviará sola.» / «Tu registro quedó guardado y se enviará solo.» */
+export function fraseGuardadaSinSenal(nombre: string): string {
+  const s = sustantivo(nombre)
+  return s.femenino
+    ? `Tu ${s.palabra} quedó guardada y se enviará sola.`
+    : `Tu ${s.palabra} quedó guardado y se enviará solo.`
+}
+
+/** «Tu bitácora ya llegó.» */
+export function fraseEnviada(nombre: string): string {
+  const s = sustantivo(nombre)
+  return `Tu ${s.palabra} ya ${s.femenino ? 'quedó enviada' : 'quedó enviado'}.`
+}
+
+/** Guía de encuadre en palabras, según el campo de foto. */
+export function guiaFoto(campo: Pick<Campo, 'id' | 'etiqueta'>): string {
+  const t = `${campo.id} ${campo.etiqueta}`.toLowerCase()
+  if (t.includes('frasco')) return 'Que se vea el frasco con su lote.'
+  if (t.includes('odómetro') || t.includes('odometro')) return 'Que se lean bien los números del odómetro.'
+  if (t.includes('firma')) return 'Que se vea la firma completa de quien recibió.'
+  if (t.includes('comprobante')) return 'Que se lea completo el comprobante, sin sombras.'
+  if (t.includes('antes')) return 'Toma el área completa antes de limpiar. Después toma la otra desde el mismo lugar.'
+  if (t.includes('después') || t.includes('despues')) return 'Toma el área completa desde el mismo lugar que la foto de antes.'
+  if (t.includes('entrega') || t.includes('salida')) return 'Que se vea lo que sale y el vehículo.'
+  return 'Que se vea claro lo que estás registrando, con buena luz.'
+}
+
+/** «Falta la foto del frasco con el lote». */
+export function mensajeFaltaFoto(campo: Pick<Campo, 'etiqueta'>): string {
+  const e = campo.etiqueta.trim()
+  if (/^foto\b/i.test(e)) return `Falta la ${e.charAt(0).toLowerCase()}${e.slice(1)}.`
+  return `Falta la foto: ${e}.`
+}
+
+/** Texto de un valor para mostrarlo en la pantalla. */
+export function textoNumero(n: number | null | undefined, unidad?: string): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return '—'
+  const t = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }).format(n)
+  return unidad ? `${t} ${unidad}` : t
+}
+
+/** Unidad visible de un campo; si no trae, la de su campo hermano `*_unidad` (costales, kilos). */
+export function unidadVisible(plantilla: Plantilla, campo: Campo, valores: ValoresCaptura): string | undefined {
+  if (campo.unidad) return campo.unidad
+  if (!campo.id.endsWith('_cantidad')) return undefined
+  const hermano = plantilla.campos.find((c) => c.id === `${campo.id.slice(0, -'_cantidad'.length)}_unidad`)
+  const elegida = hermano?.opciones?.find((o) => o.valor === valores[hermano.id])
+  return elegida ? elegida.etiqueta.toLowerCase() : undefined
+}
+
+function vacio(v: ValorCampo): boolean {
+  return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
+}
+
+/**
+ * Datos listos para guardar o enviar: números como número, sin los campos ocultos ni vacíos, con los
+ * calculados al día y sin los campos sintéticos del lugar.
+ */
+export function datosParaGuardar(plantilla: Plantilla, valores: ValoresCaptura): Record<string, unknown> {
+  const calculados = calcularCampos(plantilla, valores)
+  const todos: ValoresCaptura = { ...valores, ...calculados }
+  const datos: Record<string, unknown> = {}
+  for (const campo of plantilla.campos) {
+    if (campo.id === CAMPO_LUGAR_AREA || campo.id === CAMPO_LUGAR_PARVADA) continue
+    if (!campoVisible(plantilla, campo, todos)) continue
+    const v = todos[campo.id]
+    if (vacio(v)) continue
+    if (campo.tipo === 'entero' || campo.tipo === 'decimal') {
+      const n = aNumero(v)
+      datos[campo.id] = n ?? v
+    } else {
+      datos[campo.id] = v
+    }
+  }
+  return datos
+}
+
+/** Ids de todas las fotos de la captura (en el orden de los campos). */
+export function fotosDe(plantilla: Plantilla, valores: ValoresCaptura): string[] {
+  const ids: string[] = []
+  for (const campo of plantilla.campos) {
+    if (campo.tipo !== 'foto') continue
+    const v = valores[campo.id]
+    if (typeof v === 'string' && v) ids.push(v)
+    else if (Array.isArray(v)) ids.push(...v.filter((x): x is string => typeof x === 'string' && x !== ''))
+  }
+  return ids
+}
+
+/** Valores numéricos de ayer para sugerir (solo números). */
+export function sugerenciaDe(ayer: ValoresCaptura | null | undefined, campoId: string): number | null {
+  if (!ayer) return null
+  return aNumero(ayer[campoId])
+}
+
+/** Lo guardado (datos de un borrador) a los valores del formulario (números como texto). */
+export function valoresDesdeDatos(datos: Record<string, unknown> | null | undefined): ValoresCaptura {
+  const valores: ValoresCaptura = {}
+  if (!datos) return valores
+  for (const [k, v] of Object.entries(datos)) {
+    if (typeof v === 'number') valores[k] = String(v)
+    else if (typeof v === 'string' || typeof v === 'boolean' || v === null) valores[k] = v
+    else if (Array.isArray(v)) valores[k] = v.filter((x): x is string => typeof x === 'string')
+  }
+  return valores
+}
+
+/** UUID v4 creado en el celular (identificador de la captura, el servidor es idempotente). */
+export function nuevoId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const b = new Uint8Array(16)
+  crypto.getRandomValues(b)
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
+
+/** id del control de un campo (el foco va ahí cuando tiene un error). */
+export function idControl(campoId: string): string {
+  return `campo-${campoId}`
+}
+
+/**
+ * Valores con los que arranca una captura por evento, desde la dirección: `?v.parvada=…&v.vacuna=…`
+ * (los pone el calendario de vacunas, el detalle de parvada, inventario o vehículos).
+ */
+export function valoresDeBusqueda(busqueda: URLSearchParams): Record<string, string> {
+  const valores: Record<string, string> = {}
+  for (const [clave, valor] of busqueda.entries()) {
+    if (clave.startsWith('v.') && clave.length > 2 && valor !== '') valores[clave.slice(2)] = valor
+  }
+  return valores
+}
+
+/** Dirección para capturar una rutina por evento con valores preseleccionados. */
+export function urlCaptura(codigo: string, valores: Record<string, string | null | undefined> = {}): string {
+  const busqueda = new URLSearchParams()
+  for (const [clave, valor] of Object.entries(valores)) {
+    if (valor) busqueda.set(`v.${clave}`, valor)
+  }
+  const texto = busqueda.toString()
+  return `/centros/capturar/nueva/${codigo}${texto ? `?${texto}` : ''}`
+}

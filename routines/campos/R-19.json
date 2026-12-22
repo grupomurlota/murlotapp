@@ -1,0 +1,31 @@
+{
+  "codigo": "R-19",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "diaria", "momento": "16:15", "nota": "Veranda: apertura 6:45 y cierre 16:15. Una tarea al día (el cierre); la apertura se captura en la misma rutina con momento «apertura»." },
+  "rolesCaptura": ["responsable_centro"],
+  "campos": [
+    { "id": "momento", "etiqueta": "Momento", "tipo": "opcion", "obligatorio": true, "paso": "Revisión", "opciones": [
+      { "valor": "apertura", "etiqueta": "Apertura" },
+      { "valor": "cierre", "etiqueta": "Cierre" }
+    ] },
+    { "id": "hora", "etiqueta": "Hora", "tipo": "hora", "obligatorio": true, "paso": "Revisión" },
+    { "id": "revision", "etiqueta": "Lista de revisión", "tipo": "opciones", "paso": "Revisión", "ayuda": "Marca lo que revisaste y está bien.", "opciones": [
+      { "valor": "agua", "etiqueta": "Agua" },
+      { "valor": "luz", "etiqueta": "Luz" },
+      { "valor": "calentadores", "etiqueta": "Calentadores" },
+      { "valor": "puertas", "etiqueta": "Puertas" },
+      { "valor": "bitacoras_completas", "etiqueta": "Bitácoras completas" }
+    ] },
+    { "id": "observaciones", "etiqueta": "Observaciones", "tipo": "texto", "paso": "Revisión" },
+    { "id": "foto", "etiqueta": "Foto", "tipo": "foto", "paso": "Revisión" }
+  ],
+  "validaciones": [],
+  "notas": [
+    "El aviso «al cierre faltan rutinas del día» lo da la pantalla Hoy con las tareas pendientes (bloque 2/4)."
+  ],
+  "supuestos": [
+    "Una sola tarea diaria por centro con hora sugerida 16:15 (cierre de Veranda); la apertura no genera tarea propia.",
+    "Se agregó «Observaciones» para anotar lo que no está bien en la lista de revisión."
+  ]
+}

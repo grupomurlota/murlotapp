@@ -1,0 +1,37 @@
+{
+  "codigo": "R-17",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "por_evento", "momento": "Al gastar o recibir efectivo" },
+  "rolesCaptura": ["responsable_centro", "campo", "logistica", "administracion"],
+  "destino": "finanzas.movimientos_caja",
+  "campos": [
+    { "id": "fecha", "etiqueta": "Fecha", "tipo": "fecha", "obligatorio": true, "paso": "Movimiento", "destino": "finanzas.movimientos_caja" },
+    { "id": "tipo", "etiqueta": "Ingreso o gasto", "tipo": "opcion", "obligatorio": true, "paso": "Movimiento", "opciones": [
+      { "valor": "gasto", "etiqueta": "Gasto" },
+      { "valor": "ingreso", "etiqueta": "Ingreso" }
+    ], "destino": "finanzas.movimientos_caja" },
+    { "id": "concepto", "etiqueta": "Concepto", "tipo": "texto", "obligatorio": true, "paso": "Movimiento", "destino": "finanzas.movimientos_caja" },
+    { "id": "categoria", "etiqueta": "Categoría", "tipo": "opcion", "obligatorio": true, "paso": "Movimiento", "opciones": [
+      { "valor": "alimento_insumos", "etiqueta": "Alimento e insumos" },
+      { "valor": "combustible", "etiqueta": "Combustible" },
+      { "valor": "mantenimiento", "etiqueta": "Mantenimiento" },
+      { "valor": "servicios", "etiqueta": "Servicios" },
+      { "valor": "limpieza", "etiqueta": "Limpieza" },
+      { "valor": "papeleria", "etiqueta": "Papelería" },
+      { "valor": "reposicion", "etiqueta": "Reposición de caja" },
+      { "valor": "otro", "etiqueta": "Otro" }
+    ], "destino": "finanzas.movimientos_caja" },
+    { "id": "monto", "etiqueta": "Monto", "tipo": "decimal", "unidad": "MXN", "min": 0.01, "obligatorio": true, "paso": "Monto", "destino": "finanzas.movimientos_caja", "ayuda": "Solo lo ven Administración, Dirección y tú." },
+    { "id": "comprobante", "etiqueta": "Foto del comprobante", "tipo": "foto", "obligatorio": true, "paso": "Comprobante", "destino": "finanzas.movimientos_caja" }
+  ],
+  "validaciones": [],
+  "notas": [
+    "Toda la captura se guarda en finanzas.movimientos_caja (bloque 3, RF-CEN-14), nunca en la tabla general de capturas ni en exportes generales.",
+    "El monto no tiene máximo: ninguna cifra de dinero vive en el código."
+  ],
+  "supuestos": [
+    "Categorías de caja chica provisionales hasta tener el catálogo de Administración (en la base la categoría es texto libre).",
+    "El comprobante es obligatorio (columna Foto); el catálogo también pide aviso si falta: se resuelve como obligatorio hasta que Administración diga si se permite sin comprobante."
+  ]
+}

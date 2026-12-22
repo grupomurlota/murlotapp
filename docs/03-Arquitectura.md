@@ -1,0 +1,163 @@
+# MurlotApp · Arquitectura técnica
+
+**Estado:** borrador v0.1 · **Fecha:** 18 de diciembre de 2026 · **Para:** quien construya MurlotApp (persona o Claude Code) y para la dirección · **Base:** PRD y Requisitos v0.1
+
+## 1. Principios
+
+1. **Una sola app, tres espacios.** Centros, Mando y Portal comparten código, base de datos y diseño; lo que cambia es el rol de quien entra.
+2. **Sin conexión primero.** El espacio Centros se diseña para trabajar sin señal; la red es un extra, no un requisito.
+3. **El Brain manda en los documentos; MurlotApp, en los registros.** SOPs, manuales y decisiones siguen en Google Drive. La app guarda bitácoras, incidencias y solicitudes, y deja una copia legible en el Brain.
+4. **Tecnología estándar y portable (D-008).** Base de datos PostgreSQL, código en un repositorio de la empresa y formatos abiertos. Cambiar de proveedor debe costar semanas, no perder datos.
+5. **Seguridad en la base de datos.** Los permisos se aplican fila por fila en PostgreSQL. La pantalla nunca es la única barrera.
+6. **La IA colabora, no decide.** Los agentes leen con permisos limitados y preparan borradores; una persona revisa.
+
+## 2. Vista general
+
+```
+ Celular del centro (app instalada)        Computadora de la dirección        Celular o PC del cliente
+   │ Centros: Hoy, bitácoras, fotos           │ Mando: red, indicadores          │ Portal: biblioteca,
+   │ base local (IndexedDB) + cola de envío   │ alertas, abasto                  │ incidencias, solicitudes
+   └──────────────┬───────────────────────────┴──────────────┬───────────────────┘
+                  │  HTTPS                                    │
+          ┌───────▼───────────────────────────────────────────▼──────┐
+          │ App web (Next.js) en Vercel: páginas, API del servidor,   │
+          │ tareas programadas (exportes, reporte semanal, alertas)    │
+          └───────┬───────────────────────┬──────────────────┬────────┘
+                  │                       │                  │
+      ┌───────────▼──────────┐   ┌────────▼────────┐   ┌─────▼──────────────────┐
+      │ Supabase             │   │ Avisos          │   │ Google Workspace (Brain)│
+      │ PostgreSQL + permisos│   │ WhatsApp Cloud  │   │ Drive: biblioteca       │
+      │ por fila, acceso,    │   │ API (Meta)      │   │ Sheets: exportes        │
+      │ archivos, funciones  │   │ Correo (Resend) │   │ (cuenta de servicio)    │
+      └───────────┬──────────┘   └─────────────────┘   └────────────────────────┘
+                  │ solo lectura (vistas sin datos personales ni finanzas)
+          ┌───────▼────────────────────────────┐
+          │ Agentes de IA (Claude, conector de │
+          │ Supabase o tareas programadas)     │
+          └────────────────────────────────────┘
+```
+
+## 3. Decisiones de arquitectura
+
+Cada decisión tiene su alternativa y la razón, para poder revisarla después. **Actualización 18 dic 2026 (D-021):** para el piloto, ADR-02, ADR-04 y ADR-08 cambian; ver 07 Piloto en Cloudflare y Supabase.
+
+| ID | Decisión | Alternativas consideradas | Por qué |
+|---|---|---|---|
+| ADR-01 | App web progresiva (PWA) instalable, no app nativa | App nativa Android/iOS; Google AppSheet | Un solo código para celular y computadora, sin tiendas ni revisiones, actualización inmediata y funciona sin conexión con un service worker. AppSheet limita el diseño y el portal externo. |
+| ADR-02 | Next.js con TypeScript y React | SvelteKit, Remix | Es el marco más usado para este tipo de app, con mucha documentación, y Claude Code trabaja muy bien con él. Permite páginas del servidor y API en el mismo proyecto. |
+| ADR-03 | Supabase: PostgreSQL, acceso, archivos, funciones y tiempo real | Firebase; Neon + Auth.js; servidor propio | PostgreSQL estándar con permisos por fila, acceso por código de correo o teléfono y archivos en un solo servicio. Es de código abierto y se puede instalar en servidor propio si un día hace falta. Además es conector oficial de Claude, lo que ayuda a los agentes. |
+| ADR-04 | Hosting en Vercel con plan Pro | Cloudflare, Netlify, servidor propio | Despliegue automático desde GitHub y vistas previas por cada cambio. El plan gratuito de Vercel es solo para uso personal no comercial, así que en producción se usa Pro. Cloudflare es la alternativa más económica si el costo importa más. |
+| ADR-05 | Sin conexión: base local en el navegador (IndexedDB), cola de envío con reintentos e identificadores creados en el celular | Solo en línea; sincronización completa tipo base replicada | Las bitácoras casi siempre se agregan y rara vez se editan, así que basta una cola confiable. Los conflictos se resuelven con "gana el último cambio por campo" y quedan registrados. |
+| ADR-06 | Rutinas definidas como datos: plantillas versionadas en JSON | Un formulario programado por rutina | Agregar o cambiar una rutina no requiere programar ni publicar una nueva versión. Cada registro guarda la versión de la plantilla con que se capturó. |
+| ADR-07 | Avisos por WhatsApp Cloud API (Meta) y correo transaccional (Resend o equivalente), más bandeja en la app | Proveedor intermediario de WhatsApp; SMS | La API oficial cobra por mensaje entregado, sin intermediario. El correo tiene un nivel gratuito suficiente para empezar. |
+| ADR-08 | Acceso sin contraseña: código por correo o por WhatsApp; verificación en dos pasos para Dirección y Administración | Usuario y contraseña | El personal de campo y muchos clientes no usan contraseñas de forma segura; el código es más simple y más seguro. |
+| ADR-09 | Integración con el Brain por cuenta de servicio de Google: lectura de la carpeta "Publicado para clientes" y escritura en una carpeta de exportes | Subir documentos a mano en la app | Mantiene al Brain como fuente de los documentos. En la fase 1 basta subir a mano; la sincronización llega en la fase 2. |
+| ADR-10 | Finanzas en un esquema separado (`finanzas`) con permisos más estrictos | Mismas tablas con un campo de visibilidad | Hace imposible que una consulta general muestre montos por error y facilita exportarlas solo a la carpeta 08. |
+| ADR-11 | Agentes de IA con un rol de base de datos de solo lectura sobre vistas preparadas | Acceso con la llave de servicio | Las vistas excluyen datos personales y finanzas; el agente no puede escribir ni ver lo que no debe. |
+
+## 4. Componentes
+
+| Componente | Responsabilidad | Tecnología |
+|---|---|---|
+| App web | Pantallas de los tres espacios, instalación en el celular, modo sin conexión | Next.js, React, TypeScript, Tailwind CSS con los colores y fuentes del brandbook |
+| Capa sin conexión | Guardar capturas y fotos en el celular, cola de envío, reintentos, aviso de pendientes | Service worker, IndexedDB (por ejemplo con Dexie), Background Sync donde exista |
+| API del servidor | Operaciones que necesitan la llave de servicio: exportes, avisos, procesar fotos, generar reportes | Rutas de servidor de Next.js y funciones de Supabase |
+| Base de datos | Tablas, permisos por fila, vistas para indicadores y agentes, auditoría | Supabase PostgreSQL, migraciones SQL en el repositorio |
+| Archivos | Fotos de bitácoras, comprobantes, documentos de la biblioteca | Supabase Storage con políticas por carpeta |
+| Tareas programadas | Reporte semanal (sábado), exportes al Brain (cada noche), alertas (cada hora), recordatorios | Cron de Vercel o de Supabase |
+| Avisos | Envío y registro de mensajes por WhatsApp y correo | WhatsApp Cloud API, Resend |
+| Integración Google | Leer la biblioteca publicada y escribir los exportes | API de Google Drive y Sheets con cuenta de servicio |
+| Observabilidad | Errores, rendimiento, registros | Registro de errores de Vercel y Supabase; Sentry opcional |
+
+## 5. Flujos clave
+
+### 5.1 Captura sin señal
+
+1. La persona abre Hoy; la lista se arma con las plantillas guardadas en el celular.
+2. Captura la bitácora y toma la foto; la app valida, guarda en IndexedDB con un identificador único creado en el celular y lo marca "por enviar".
+3. Cuando hay señal, la cola envía primero los datos y luego las fotos, con reintentos.
+4. El servidor acepta el registro una sola vez aunque llegue repetido (el identificador evita duplicados).
+5. Si alguien editó el mismo registro en otro celular, gana el último cambio por campo y se guarda el conflicto para el responsable.
+
+### 5.2 Incidencia de un cliente
+
+1. El productor abre "Algo pasa con mis aves": describe, adjunta fotos y marca la urgencia.
+2. La app le da un folio y la asigna por categoría: sanitaria al MVZ, pedidos a logística, administrativa a administración.
+3. El responsable recibe un aviso por WhatsApp y correo, contesta en la app y el cliente recibe el aviso de respuesta.
+4. Al cerrar, el cliente califica la atención; la incidencia alimenta los indicadores y, si aplica, una mejora de SOP.
+
+### 5.3 Solicitud de insumos o aves
+
+1. El cliente elige productos del catálogo visible para su tipo, cantidades, fecha y lugar.
+2. Comercial cotiza; el cliente acepta en la app; se confirma y se programa la entrega.
+3. Logística registra la entrega con evidencia; el cliente la ve.
+4. Si el insumo no lo vende Murlota, la app muestra el proveedor recomendado y no hay cotización.
+
+### 5.4 Reporte semanal
+
+1. El sábado a las 8:00, la tarea programada calcula los indicadores de la semana por centro.
+2. Arma el borrador con alertas y rutinas faltantes; en la fase 3 un agente agrega un comentario en lenguaje sencillo.
+3. El responsable revisa, comenta y firma; la dirección recibe el resumen de la red.
+
+### 5.5 Alerta sanitaria
+
+1. Al recibir una bitácora, una función compara mortalidad y postura con los umbrales del MVZ.
+2. Si se cruza un umbral, crea la alerta, avisa al MVZ y al responsable por WhatsApp y correo, y la muestra en el mando.
+3. La alerta se cierra con la acción tomada y queda en la historia de la parvada.
+
+## 6. Datos y seguridad
+
+- **Permisos por fila** en todas las tablas: cada consulta solo devuelve lo del centro u organización de la persona y lo que su rol permite (ver matriz en Requisitos).
+- **Finanzas** en un esquema aparte; solo Dirección y Administración leen montos.
+- **Llaves:** la llave de servicio de Supabase, las de WhatsApp, correo y Google viven en variables de entorno del servidor, nunca en el código ni en el celular.
+- **Auditoría:** un registro de cambios (tabla `auditoria`) guarda quién cambió qué y el valor anterior.
+- **Fotos:** se guardan con su metadato interno; lo que ve un cliente se sirve sin ubicación.
+- **Respaldo:** copia diaria automática de la base de datos y de los archivos, y una prueba de restauración cada trimestre.
+- **Entornos:** desarrollo local, pruebas (con datos inventados) y producción, en proyectos de Supabase separados.
+
+## 7. Integración con el Brain y con los agentes
+
+| Qué | Cómo | Cuándo | Fase |
+|---|---|---|---|
+| Biblioteca del portal | La app lee la carpeta "Publicado para clientes" del Brain y guarda la versión publicada (PDF o video) con su fecha | Al publicar, o cada noche | 2 (en la 1, carga manual) |
+| Exportes operativos | Una hoja por centro y una de la red, en una carpeta de exportes del Brain (02_RED_CIIDENNA) | Cada noche | 1 |
+| Exportes de finanzas | Solo a la carpeta 08 | Cada semana | 1 |
+| Catálogo de rutinas | Se importa la hoja del Brain como plantillas versionadas | Al cambiar el catálogo | 1 |
+| Agentes de IA | Conector oficial de Supabase en Claude o tareas programadas con un rol de solo lectura sobre vistas | Según la automatización | 3 |
+
+## 8. Costos mensuales estimados
+
+Precios consultados el 17 y 18 de diciembre de 2026; confírmelos al contratar.
+
+| Servicio | Plan | Costo aproximado | Notas |
+|---|---|---|---|
+| Supabase | Pro | 25 USD al mes | Incluye un proyecto de cómputo pequeño; cada proyecto adicional suma alrededor de 10 USD. Hasta 100,000 usuarios activos al mes y 8 GB de base de datos. El proyecto de pruebas puede ir en el plan gratuito. |
+| Vercel | Pro | 20 USD al mes por cada persona que despliega, con 20 USD de consumo incluidos | El plan gratuito no permite uso comercial. |
+| Correo (Resend) | Gratuito y después Pro | 0 USD hasta 3,000 correos al mes (100 al día); Pro desde 20 USD | Se puede empezar en el plan gratuito. |
+| WhatsApp Cloud API | Por mensaje entregado | Mensaje de utilidad en México: alrededor de 0.16 MXN; los mensajes de servicio dentro de una conversación iniciada por el cliente traen 1,000 gratis al mes | Ejemplo: 2,000 avisos de utilidad al mes son unos 315 MXN. |
+| Dominio | El de grupomurlota.com | Ya existe | Subdominio app.grupomurlota.com (P-020). |
+| Claude | El plan que ya usa el equipo, con Claude Code | Según el plan | Para construir y para los agentes. |
+| **Total para empezar** | | **unos 45 a 70 USD al mes, más WhatsApp por uso** | Sin contar el tiempo de construcción. |
+
+## 9. Crecimiento y portabilidad
+
+- La carga esperada (cinco centros, unas 50 personas del equipo, cientos a pocos miles de clientes) cabe holgadamente en los planes de arriba.
+- **Salida de proveedor:** la base de datos se exporta completa con las herramientas estándar de PostgreSQL; los archivos se descargan desde el almacenamiento, que usa una interfaz compatible con S3. Supabase se puede instalar en un servidor propio, y el código no depende de Vercel salvo la configuración de despliegue.
+- Las plantillas de rutina, el catálogo y los textos viven en datos, no en código, y se pueden exportar.
+
+## 10. Estructura del repositorio propuesta
+
+```
+murlotapp/
+  CLAUDE.md                instrucciones para Claude Code
+  docs/                    copia en Markdown de estos documentos
+  app/                     Next.js: (centros), (mando), (portal), (admin)
+  components/              componentes de interfaz con el diseño Trentera
+  lib/offline/             base local, cola de envío y reintentos
+  lib/routines/            motor de plantillas de rutina
+  supabase/migrations/     cambios de base de datos en SQL, versionados
+  supabase/functions/      funciones del servidor (alertas, avisos)
+  supabase/seed/           datos inventados para pruebas
+  routines/                plantillas importadas del Catálogo de rutinas
+  tests/                   pruebas automáticas
+```

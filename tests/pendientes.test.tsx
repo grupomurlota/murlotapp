@@ -1,0 +1,290 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { vi } from 'vitest'
+import { LayoutCentros } from '../src/features/centros/LayoutCentros'
+import { PaginaPendientes } from '../src/features/centros/PaginaPendientes'
+import type { CapturaLocal } from '../src/lib/offline/db'
+import { db } from '../src/lib/offline/db'
+import type { EstadoCola } from '../src/lib/offline/useEstadoCola'
+import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
+import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
+import { crearClienteFalso } from './apoyo/clienteFalso'
+
+/* Pendientes por enviar (RF-CEN-04) y barra de conexión con el conteo de la cola. */
+
+const cola = vi.hoisted(() => ({
+  pendientes: [] as CapturaLocal[],
+  borradores: [] as CapturaLocal[],
+  reintentarAhora: vi.fn(async () => undefined),
+  descartarConError: vi.fn(async () => undefined),
+  descartarBorrador: vi.fn(async () => undefined),
+}))
+vi.mock('../src/lib/offline/cola', () => ({
+  listarPendientes: vi.fn(async () => cola.pendientes),
+  listarBorradores: vi.fn(async () => cola.borradores),
+  reintentarAhora: cola.reintentarAhora,
+  descartarConError: cola.descartarConError,
+  descartarBorrador: cola.descartarBorrador,
+  esDe: (c: { autorId?: string | null }, persona: string | null | undefined) => persona === undefined || !c.autorId || c.autorId === persona,
+}))
+
+const estadoCola = vi.hoisted(() => ({ valor: { porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0, enLinea: true } as EstadoCola }))
+vi.mock('../src/lib/offline/useEstadoCola', () => ({ useEstadoCola: () => estadoCola.valor }))
+
+const sincronizar = vi.hoisted(() => ({
+  iniciarSincronizacion: vi.fn(() => () => undefined),
+  detenerSincronizacion: vi.fn(),
+  intentarEnviar: vi.fn(async () => undefined),
+}))
+vi.mock('../src/lib/offline/sincronizar', () => sincronizar)
+
+/* Datos INVENTADOS. */
+const CENTRO: CentroResumen = { id: 'c0000000-0000-4000-8000-000000000001', codigo: 'VER', nombre: 'CIIDENNA Prueba', activo: true }
+const PARVADA = 'p0000000-0000-4000-8000-000000000001'
+const AREA = 'a0000000-0000-4000-8000-000000000001'
+
+function captura(datos: Partial<CapturaLocal>): CapturaLocal {
+  return {
+    id: 'k0000000-0000-4000-8000-000000000001',
+    tareaId: null,
+    centroId: CENTRO.id,
+    plantillaId: 't-R-01',
+    plantillaVersion: 1,
+    plantillaCodigo: 'R-01',
+    fecha: '2026-12-18',
+    areaId: null,
+    parvadaId: PARVADA,
+    datos: {},
+    camposActualizadosEn: {},
+    fotoIds: [],
+    capturadoEn: '2026-12-18T16:05:00.000Z',
+    estado: 'pendiente',
+    intentos: 0,
+    ...datos,
+  }
+}
+
+function fijarEnLinea(valor: boolean) {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => valor })
+}
+
+/** Persona con la sesión en el celular (inventada); nulo = sin datos de sesión. */
+let personaSesion: string | null = null
+
+function sesion(): EstadoSesion {
+  const { comoSupabase } = crearClienteFalso({ errorConsultas: { message: 'Failed to fetch' } })
+  return {
+    cliente: comoSupabase,
+    cargando: false,
+    sesion: personaSesion ? ({ user: { id: personaSesion } } as EstadoSesion['sesion']) : null,
+    sesionSinConexion: true,
+    persona: null,
+    errorPerfil: false,
+    reintentarPerfil: () => undefined,
+    membresias: [],
+    roles: ['campo'],
+    esRolDeRed: false,
+    mustChangePassword: false,
+    centros: [CENTRO],
+    centrosDeTrabajo: [CENTRO],
+    centroActivo: CENTRO,
+    elegirCentro: () => undefined,
+    refrescarSesion: async () => undefined,
+    salir: async () => undefined,
+  }
+}
+
+function montar(ruta = '/centros/pendientes') {
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/centros',
+        element: <LayoutCentros />,
+        children: [
+          { path: 'pendientes', element: <PaginaPendientes />, handle: { titulo: 'Por enviar' } },
+          { path: 'hoy', element: <p>Pantalla Hoy</p>, handle: { titulo: 'Hoy' } },
+        ],
+      },
+    ],
+    { initialEntries: [ruta] },
+  )
+  render(
+    <SesionContexto.Provider value={sesion()}>
+      <RouterProvider router={router} />
+    </SesionContexto.Provider>,
+  )
+  return router
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-18T18:00:00Z'))
+  fijarEnLinea(false)
+  await Promise.all(db.tables.map((t) => t.clear()))
+  await db.centros.put(CENTRO)
+  await db.areas.put({ id: AREA, centro_id: CENTRO.id, modulo_id: null, nombre: 'Caseta Prueba 1', tipo_area: 'caseta', capacidad: 500, activa: true })
+  await db.parvadas.put({
+    id: PARVADA,
+    centro_id: CENTRO.id,
+    area_id: AREA,
+    linea_id: null,
+    codigo: 'REP-DEMO-01',
+    lote_origen: null,
+    fecha_nacimiento: '2025-12-19',
+    hembras_iniciales: 410,
+    machos_iniciales: 41,
+    etapa: 'reproductora',
+    destino: 'propia',
+    activa: true,
+  })
+  await db.plantillas.put({
+    id: 't-R-01',
+    codigo: 'R-01',
+    version: 1,
+    vigente: true,
+    nombre: 'Bitácora diaria de reproductoras',
+    modulo: 'reproductora',
+    centros: ['VER'],
+    frecuencia: { tipo: 'diaria' },
+    frecuencia_texto: null,
+    por: 'parvada',
+    quien_captura: null,
+    roles_captura: ['campo'],
+    campos: [],
+    validaciones: [],
+    foto: 'no',
+    sop: null,
+    indicador: null,
+    fase: 1,
+  } satisfies PlantillaRutinaFila)
+  await db.sincronizaciones.put({ centroId: CENTRO.id, sincronizadoEn: '2026-12-18T12:00:00.000Z', fechaTareas: '2026-12-18' })
+  cola.pendientes = []
+  cola.borradores = []
+  personaSesion = null
+  estadoCola.valor = { porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0, enLinea: false }
+  vi.clearAllMocks()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  fijarEnLinea(true)
+})
+
+describe('Pendientes por enviar', () => {
+  it('lista lo guardado sin enviar con su estado, hora y último intento, y reintenta', async () => {
+    cola.pendientes = [
+      captura({ id: 'k1', estado: 'pendiente' }),
+      captura({
+        id: 'k2',
+        estado: 'error',
+        tareaId: 'k2',
+        intentos: 3,
+        ultimoIntento: '2026-12-18T17:30:00.000Z',
+        ultimoError: 'El servidor no aceptó un dato de esta captura. Revísala y vuelve a enviarla.',
+      }),
+      captura({ id: 'k3', estado: 'enviando', ultimoIntento: '2026-12-18T17:59:00.000Z' }),
+    ]
+    const user = userEvent.setup()
+    montar()
+
+    expect(await screen.findByRole('heading', { name: '3 capturas por enviar' })).toBeInTheDocument()
+    // Nombres y lugares salen de lo guardado en el celular.
+    expect((await screen.findAllByText('R-01 · REP-DEMO-01 · Caseta Prueba 1')).length).toBe(3)
+    expect(screen.getByText(/No hay señal\. Están guardadas en tu celular/)).toBeInTheDocument()
+    const tarjetas = screen.getAllByRole('article')
+    expect(tarjetas).toHaveLength(3)
+    expect(tarjetas[0]).toHaveTextContent('Bitácora diaria de reproductoras')
+    expect(tarjetas[0]).toHaveTextContent('R-01 · REP-DEMO-01 · Caseta Prueba 1')
+    expect(tarjetas[0]).toHaveTextContent('Capturada hoy a las 10:05')
+    expect(within(tarjetas[0]).getByText('Pendiente')).toBeInTheDocument()
+    expect(within(tarjetas[0]).getByText('Aún no se intenta enviar.')).toBeInTheDocument()
+
+    expect(within(tarjetas[1]).getByText('Con error')).toBeInTheDocument()
+    expect(tarjetas[1]).toHaveTextContent('Último intento: hoy a las 11:30')
+    expect(tarjetas[1]).toHaveTextContent('El servidor no aceptó un dato de esta captura.')
+    expect(within(tarjetas[1]).getByRole('link', { name: /Abrir y revisar/ })).toHaveAttribute('href', '/centros/capturas/k2')
+
+    expect(within(tarjetas[2]).getByText('Enviando…')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(cola.reintentarAhora).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin nada por enviar, lo dice con una nota a mano y deja seguir los borradores', async () => {
+    cola.borradores = [captura({ id: 'b1', estado: 'borrador', tareaId: null, plantillaCodigo: 'R-01' })]
+    montar()
+    expect(await screen.findByText('¡Todo enviado!')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'En borrador' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Seguir capturando/ })).toHaveAttribute('href', '/centros/capturas/b1')
+  })
+})
+
+describe('Pendientes: descartar y celular compartido', () => {
+  it('una captura con error se descarta solo después de confirmar', async () => {
+    cola.pendientes = [captura({ id: 'k9', estado: 'error', ultimoError: 'El servidor no aceptó un dato de esta captura.' })]
+    const user = userEvent.setup()
+    montar()
+    const tarjeta = (await screen.findAllByRole('article'))[0] as HTMLElement
+    await user.click(within(tarjeta).getByRole('button', { name: /Descartar/ }))
+    expect(cola.descartarConError).not.toHaveBeenCalled()
+    expect(within(tarjeta).getByText(/No se puede deshacer/)).toBeInTheDocument()
+    await user.click(within(tarjeta).getByRole('button', { name: 'Sí, descartar' }))
+    expect(cola.descartarConError).toHaveBeenCalledWith('k9')
+  })
+
+  it('un borrador también se puede descartar; una pendiente no', async () => {
+    cola.pendientes = [captura({ id: 'k1', estado: 'pendiente' })]
+    cola.borradores = [captura({ id: 'b2', estado: 'borrador' })]
+    const user = userEvent.setup()
+    montar()
+    const [pendiente, borrador] = (await screen.findAllByRole('article')) as HTMLElement[]
+    expect(within(pendiente!).queryByRole('button', { name: /Descartar/ })).not.toBeInTheDocument()
+    await user.click(within(borrador!).getByRole('button', { name: /Descartar/ }))
+    await user.click(within(borrador!).getByRole('button', { name: 'Sí, descartar' }))
+    expect(cola.descartarBorrador).toHaveBeenCalledWith('b2')
+  })
+
+  it('lo de otra persona va aparte, sin abrir ni descartar', async () => {
+    personaSesion = 'persona-b'
+    cola.pendientes = [
+      captura({ id: 'mia', estado: 'pendiente', autorId: 'persona-b' }),
+      captura({ id: 'ajena', estado: 'error', autorId: 'persona-a', ultimoError: 'No tienes permiso.' }),
+    ]
+    montar()
+    expect(await screen.findByRole('heading', { name: '1 captura por enviar' })).toBeInTheDocument()
+    const seccion = screen.getByRole('heading', { name: 'De otra persona en este celular' }).closest('section') as HTMLElement
+    expect(seccion).toHaveTextContent('1 captura espera a que vuelva a entrar en este celular quien la capturó')
+    expect(await within(seccion).findByText('Bitácora diaria de reproductoras')).toBeInTheDocument()
+    expect(within(seccion).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(seccion).queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.queryByText('No tienes permiso.')).not.toBeInTheDocument()
+  })
+})
+
+describe('Barra de conexión con la cola', () => {
+  it('muestra «Sin señal · 3 por enviar», lleva a Pendientes y arranca el envío automático una vez', async () => {
+    estadoCola.valor = { porEnviar: 3, conError: 0, enviando: false, deOtraPersona: 0, enLinea: false }
+    montar('/centros/hoy')
+    expect(await screen.findByText('Pantalla Hoy')).toBeInTheDocument()
+    const barra = screen.getAllByRole('status').find((s) => s.textContent?.includes('por enviar')) as HTMLElement
+    expect(barra).toHaveTextContent('Sin señal · 3 por enviar')
+    expect(within(barra).getByRole('link')).toHaveAttribute('href', '/centros/pendientes')
+    expect(sincronizar.iniciarSincronizacion).toHaveBeenCalledTimes(1)
+  })
+
+  it('en línea y enviando dice «enviando…»', async () => {
+    fijarEnLinea(true)
+    estadoCola.valor = { porEnviar: 2, conError: 0, enviando: true, deOtraPersona: 0, enLinea: true }
+    montar('/centros/hoy')
+    expect(await screen.findByText('Pantalla Hoy')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /pendientes por enviar/ })).toHaveTextContent('En línea · enviando…')
+  })
+
+  it('en línea y sin pendientes dice «todo enviado»', async () => {
+    fijarEnLinea(true)
+    montar('/centros/hoy')
+    expect(await screen.findByText('Pantalla Hoy')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /pendientes por enviar/ })).toHaveTextContent('En línea · todo enviado')
+  })
+})

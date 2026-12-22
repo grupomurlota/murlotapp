@@ -1,0 +1,61 @@
+{
+  "codigo": "R-01",
+  "version": 1,
+  "por": "parvada",
+  "frecuencia": { "tipo": "diaria", "momento": "Cierre del día" },
+  "rolesCaptura": ["campo", "responsable_centro"],
+  "campos": [
+    { "id": "parvada", "etiqueta": "Caseta o parvada", "tipo": "parvada", "obligatorio": true, "paso": "Aves", "ayuda": "La app la llena con la parvada de la tarea." },
+    { "id": "hembras_presentes", "etiqueta": "Hembras presentes", "tipo": "entero", "unidad": "aves", "min": 0, "max": 20000, "obligatorio": true, "paso": "Aves" },
+    { "id": "machos_presentes", "etiqueta": "Machos presentes", "tipo": "entero", "unidad": "aves", "min": 0, "max": 5000, "obligatorio": true, "paso": "Aves" },
+    { "id": "mortalidad_hembras", "etiqueta": "Hembras muertas", "tipo": "entero", "unidad": "aves", "min": 0, "obligatorio": true, "paso": "Mortalidad" },
+    { "id": "mortalidad_machos", "etiqueta": "Machos muertos", "tipo": "entero", "unidad": "aves", "min": 0, "obligatorio": true, "paso": "Mortalidad" },
+    { "id": "alimento_tipo", "etiqueta": "Tipo de alimento", "tipo": "opcion", "obligatorio": true, "paso": "Alimento", "opciones": [
+      { "valor": "reproductora", "etiqueta": "Reproductora" },
+      { "valor": "prepostura", "etiqueta": "Prepostura" },
+      { "valor": "postura", "etiqueta": "Postura" },
+      { "valor": "macho", "etiqueta": "Macho" },
+      { "valor": "otro", "etiqueta": "Otro" }
+    ] },
+    { "id": "alimento_cantidad", "etiqueta": "Alimento servido", "tipo": "decimal", "min": 0, "max": 5000, "obligatorio": true, "paso": "Alimento" },
+    { "id": "alimento_unidad", "etiqueta": "Unidad del alimento", "tipo": "opcion", "obligatorio": true, "paso": "Alimento", "opciones": [
+      { "valor": "kg", "etiqueta": "Kilos" },
+      { "valor": "costal_20", "etiqueta": "Costales de 20 kg" },
+      { "valor": "costal_25", "etiqueta": "Costales de 25 kg" }
+    ] },
+    { "id": "alimento_kg", "etiqueta": "Alimento en kilos", "tipo": "calculado", "unidad": "kg", "formula": "convertir_a_kg(alimento_cantidad, alimento_unidad)", "paso": "Alimento" },
+    { "id": "agua_litros", "etiqueta": "Agua", "tipo": "decimal", "unidad": "L", "min": 0, "max": 20000, "obligatorio": true, "paso": "Agua" },
+    { "id": "huevo_primera_incubable", "etiqueta": "Primera incubable", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_primera_no_incubable", "etiqueta": "Primera no incubable", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_jumbo", "etiqueta": "Jumbo", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_canica", "etiqueta": "Canica", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_fragil", "etiqueta": "Frágil", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_deforme", "etiqueta": "Deforme", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_roto", "etiqueta": "Roto", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "huevo_picado", "etiqueta": "Picado", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
+    { "id": "total_huevo", "etiqueta": "Total de huevo", "tipo": "calculado", "unidad": "piezas", "formula": "suma(huevo_primera_incubable, huevo_primera_no_incubable, huevo_jumbo, huevo_canica, huevo_fragil, huevo_deforme, huevo_roto, huevo_picado)", "paso": "Huevo" },
+    { "id": "porcentaje_postura", "etiqueta": "% de postura", "tipo": "calculado", "unidad": "%", "formula": "porcentaje(total_huevo, hembras_presentes)", "paso": "Huevo", "ayuda": "Total de huevo entre hembras presentes, por 100." },
+    { "id": "porcentaje_incubable", "etiqueta": "% de huevo incubable", "tipo": "calculado", "unidad": "%", "formula": "porcentaje(huevo_primera_incubable, total_huevo)", "paso": "Huevo" },
+    { "id": "observaciones", "etiqueta": "Observaciones", "tipo": "texto", "paso": "Observaciones" },
+    { "id": "foto", "etiqueta": "Foto", "tipo": "foto", "paso": "Observaciones" }
+  ],
+  "validaciones": [
+    { "tipo": "no_mayor_que", "campo": "mortalidad_hembras", "otro": "hembras_presentes", "mensaje": "Las hembras muertas no pueden ser más que las presentes." },
+    { "tipo": "no_mayor_que", "campo": "mortalidad_machos", "otro": "machos_presentes", "mensaje": "Los machos muertos no pueden ser más que los presentes." },
+    { "tipo": "no_mayor_que", "campo": "hembras_presentes", "otro": "contexto.hembras_actuales", "severidad": "aviso", "mensaje": "Anotaste más hembras de las que tiene la parvada. ¿Hubo un movimiento sin registrar?" },
+    { "tipo": "rango", "campo": "porcentaje_postura", "max": 100, "severidad": "aviso", "mensaje": "La postura pasa de 100 %. Revisa el huevo y las hembras presentes." },
+    { "tipo": "repite_ayer", "campos": ["hembras_presentes", "machos_presentes", "mortalidad_hembras", "mortalidad_machos", "alimento_cantidad", "agua_litros", "huevo_primera_incubable", "huevo_primera_no_incubable", "huevo_jumbo", "huevo_canica", "huevo_fragil", "huevo_deforme", "huevo_roto", "huevo_picado"] },
+    { "tipo": "umbral", "indicador": "caida_postura_7_dias", "campo": "porcentaje_postura" },
+    { "tipo": "umbral", "indicador": "mortalidad_diaria", "campo": "mortalidad_hembras" }
+  ],
+  "notas": [
+    "Una tarea por parvada activa del módulo reproductora.",
+    "contexto.hembras_actuales lo da el bloque 3 (aves actuales con movimientos y mortalidad); si no lo da, esa validación no se revisa.",
+    "Los umbrales (caída de postura frente al promedio de 7 días y mortalidad) los evalúa el bloque 4."
+  ],
+  "supuestos": [
+    "Máximos duros (20 000 hembras, 5 000 machos, 5 000 de alimento, 20 000 L de agua) inventados para detectar dedazos; ajustar con el MVZ.",
+    "Opciones de tipo de alimento (reproductora, prepostura, postura, macho, otro) por confirmar.",
+    "% de huevo incubable = primera incubable entre total de huevo."
+  ]
+}

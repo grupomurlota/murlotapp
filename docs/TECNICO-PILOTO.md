@@ -1,0 +1,144 @@
+# MurlotApp · Convenciones técnicas del piloto
+
+Contrato técnico que siguen todos los bloques del piloto (D-021). Complementa a CLAUDE.md y docs/07. Si algo aquí contradice a docs/07, manda docs/07; avisa en docs/AVANCE.md.
+
+## 1. Comandos (todos deben quedar en verde antes de cada commit)
+
+| Comando | Qué hace |
+|---|---|
+| `npm run lint` | oxlint con `--deny-warnings` sobre `src`, `tests`, `supabase/tests`, `scripts` |
+| `npm run typecheck` | `tsc -b` (TypeScript 7, modo estricto) |
+| `npm test` | Vitest (jsdom + fake-indexeddb). Incluye las pruebas de permisos por fila con PGlite |
+| `npm run build` | `tsc -b && vite build` → `dist/` (Cloudflare Pages) |
+
+No se usa `any` salvo con comentario que lo justifique. Las Edge Functions (Deno) viven en `supabase/functions/` y quedan fuera de `tsc` y del lint del proyecto web.
+
+## 2. Estructura
+
+```
+src/
+  main.tsx, App.tsx, router.tsx
+  components/            Componentes Trentera reutilizables (Boton, Tarjeta, Trentera, BarraConexion, EstadoVacio, CampoNumero, ...)
+  features/acceso/       Entrar, cambiar contraseña, guardas de sesión
+  features/centros/      Espacio Centros (celular, barra inferior: Hoy · Capturar · Parvadas · Inventario · Más)
+  features/mando/        Espacio Mando (menú lateral noche)
+  features/admin/        Administración (usuarios, umbrales, catálogos)
+  lib/supabase/          Cliente, tipos de la base, sesión y roles
+  lib/offline/           Dexie, cola de envío, sincronización, fotos
+  lib/routines/          Tipos de plantilla, validaciones, generación de tareas del día
+  lib/dominio/           Lógica pura (edad de parvada, días de alimento, % postura, % nacimiento, ...)
+supabase/
+  migrations/            SQL numerado: 0001_base.sql, 0002_..., nunca se edita una ya aplicada
+  seed/                  Datos INVENTADOS (seed.sql) — sin personas reales
+  functions/             Edge Functions (Deno)
+  tests/                 Pruebas de permisos (Vitest + PGlite)
+  APLICAR.md             Cómo aplicar las migraciones en el SQL Editor
+routines/                catalogo.csv (fuente) y campos/R-XX.json (definición de campos)
+scripts/                 importar-catalogo.ts y otros (Node 22, TypeScript con type stripping)
+tests/                   Pruebas de interfaz y de la cola sin señal
+```
+
+## 3. Base de datos (Supabase / PostgreSQL 15+)
+
+- Nombres en español y `snake_case`, como en docs/04.
+- Columnas comunes en cada tabla de operación: `id uuid primary key default gen_random_uuid()` (el celular puede mandar su propio UUID), `creado_en timestamptz default now()`, `creado_por uuid default auth.uid()`, `actualizado_en`, `actualizado_por`, y `archivado_en` donde aplique (no se borra).
+- **RLS activado en todas las tablas**, sin excepción, incluidas las de catálogo. Las políticas llaman a funciones auxiliares `security definer` con `set search_path = ''` (evitan recursión en `membresias`):
+  - `public.mi_persona_id()` → id de `personas` del usuario (`personas.id = auth.uid()`; la persona usa el mismo UUID que `auth.users`).
+  - `public.tengo_rol(roles public.rol_app[])` → tiene alguno de esos roles en cualquier membresía vigente.
+  - `public.es_admin_app()`.
+  - `public.puedo_ver_centro(centro uuid)` → tiene membresía vigente en ese centro, o un rol de red.
+  - `public.tengo_rol_en_centro(centro uuid, roles public.rol_app[])` → rol en ese centro, o rol de red de esa lista.
+- **Roles** (`public.rol_app`): `direccion, mvz, responsable_centro, campo, logistica, compras, comercial, administracion, formacion, cliente_admin, cliente_usuario, agente, admin_app`.
+- **Roles de red** (membresía con `centro_id` nulo = ven todos los centros): `direccion, mvz, compras, comercial, administracion, admin_app`. SUPUESTO: en el piloto estos roles son de toda la red.
+- Una membresía vigente: `(hasta is null or hasta >= public.hoy_mx())` y `desde <= public.hoy_mx()`. «Hoy» es siempre la fecha de la Ciudad de México (`public.hoy_mx()` en SQL, `fechaHoyMexico()` en la app), nunca `current_date`: el servidor está en UTC. Lo mismo para las columnas `fecha` con valor por omisión.
+- Toda función nueva lleva su `revoke ... from public, anon` y su `grant execute ... to authenticated`: 0001 quita el EXECUTE que PostgreSQL da a PUBLIC por omisión, así que sin `grant` la app no puede usarla.
+- Permisos de escritura según la matriz de docs/02 sección 9. La pantalla nunca es la única barrera.
+- **Esquema `finanzas`** separado: solo `direccion` y `administracion` leen todo; quien captura ve sus propios movimientos mientras siga activa (`creado_por = public.mi_persona_id()`; «lo propio» siempre con `mi_persona_id()`, que es nulo para una persona desactivada). Hay que exponerlo en la API de Supabase (Settings → API → Exposed schemas) — se explica en `supabase/APLICAR.md`.
+- **Auditoría** (`public.auditoria`): un disparador genérico `public.auditar()` en cada tabla de operación y de finanzas guarda tabla, registro, acción, persona, antes y después (jsonb). Solo `direccion` de red y `admin_app` (sin lo de finanzas) la leen; nadie la edita.
+- **Idempotencia:** el celular crea el UUID; el servidor inserta con `on conflict (id) do nothing` (o una RPC que lo haga) y responde igual si ya existía. Reenviar nunca duplica.
+- **Cambio de contraseña obligatorio:** el cliente no puede modificar `app_metadata`. La marca se pone con `public.exigir_cambio_de_contrasena(uuid)` (solo SQL Editor o llave de servicio), que guarda además una huella de la contraseña temporal. La RPC `public.marcar_contrasena_cambiada()` (`security definer`) quita `must_change_password` de `auth.users.raw_app_meta_data` solo para `auth.uid()` y solo si la contraseña ya no es la temporal (error `MU001` si sigue igual). Después el cliente refresca la sesión.
+- Ninguna tabla guarda facturación, crédito ni utilidad. Montos solo en `finanzas`.
+
+### Pruebas de permisos (PGlite)
+
+`supabase/tests/harness.ts` arranca PGlite en memoria, crea un **sustituto mínimo** de lo que Supabase ya trae (roles `anon`, `authenticated`, `service_role`; esquema `auth` con `auth.users` (id, email, raw_app_meta_data, raw_user_meta_data), `auth.uid()` y `auth.jwt()` leyendo `request.jwt.claim.sub` / `request.jwt.claims`; esquema `storage` con `storage.buckets` y `storage.objects` si las migraciones los usan), aplica **todas** las migraciones en orden y el seed, y ofrece `comoUsuario(uid, fn)` que dentro de una transacción hace `set local role authenticated` y fija los claims. El sustituto es solo de pruebas: las migraciones nunca crean el esquema `auth`.
+
+## 4. Acceso
+
+- `normalizarUsuario(texto)`: recorta, pasa a minúsculas y, si no lleva `@`, añade `@equipo.grupomurlota.com`.
+- `supabase.auth.signInWithPassword`. Sin registro público (en la app no existe pantalla de registro).
+- Si `session.user.app_metadata.must_change_password === true`, la única ruta permitida es `/cambiar-contrasena` (mínimo 10 caracteres, confirmación). Tras `updateUser({ password })` se llama a la RPC y a `refreshSession()`.
+- Si faltan `VITE_SUPABASE_URL` o `VITE_SUPABASE_PUBLISHABLE_KEY`, la app muestra una pantalla clara "Falta configurar la conexión" en lugar de romperse.
+- Tras entrar: roles de red → Mando (`/mando`); el resto → Centros (`/centros/hoy`). Quien tiene ambos puede cambiar de espacio.
+
+## 5. Sin señal (espacio Centros)
+
+- Dexie, base `murlotapp`. Tablas mínimas: `cola` (envíos pendientes: `id` UUID, `tipo`, `payload`, `intentos`, `estado` = pendiente|enviando|error|enviado, `ultimoError`, `siguienteIntento`, `creadoEn`), `fotos` (blob comprimido + metadatos), y cachés de lectura (`plantillas`, `centros`, `areas`, `parvadas`, `tareas`, ...).
+- Toda captura se guarda primero en Dexie y después se intenta enviar. Reintentos con espera exponencial (máximo ~5 min), al volver el evento `online`, al abrir la app y con el botón "Reintentar".
+- La capa de transporte es inyectable (`Transporte`) para que las pruebas simulen pérdida de señal, errores 5xx y respuestas duplicadas.
+- Conflictos (RF-CEN-05): gana el último cambio por campo (marca de tiempo por campo en el celular) y queda constancia en `conflictos_sincronizacion`.
+- Fotos: se comprimen en el celular con canvas (JPEG, lado mayor 1600 px, ~200 KB), guardan fecha, hora y autor, y suben a Storage (bucket privado `evidencias`, ruta `centro/AAAA-MM/uuid.jpg`) de forma idempotente.
+
+## 6. Rutinas
+
+- Plantilla = fila de `plantillas_rutina` con `codigo` (R-01…), `version` (entero), `vigente`, `campos` (JSON), `validaciones`, `foto` (no|opcional|obligatoria), `sop`, `frecuencia`, `modulo`, `centros` aplicables.
+- Formato JSON de campos (tipado en `src/lib/routines/tipos.ts`): `{ id, etiqueta, tipo: 'entero'|'decimal'|'texto'|'opcion'|'opciones'|'fecha'|'hora'|'booleano'|'foto'|'parvada'|'area'|'calculado', unidad?, min?, max?, obligatorio?, opciones?, formula?, paso? (bloque de captura), ayuda? }`.
+- Las definiciones de campos viven en `routines/campos/R-XX.json`; `scripts/importar-catalogo.ts` combina el CSV con esos JSON y genera la migración/seed de plantillas.
+- Las tareas del día se calculan con una función pura y determinista (`generarTareasDelDia(centro, fecha, plantillas, planSemanal, areas/parvadas)`) que funciona igual en el celular sin señal. El id de la tarea es un UUID v5 de `(centro, plantilla, fecha, área|parvada)`: así el celular y el servidor coinciden sin hablar.
+- Cada captura guarda la `version` de la plantilla con la que se hizo.
+
+## 7. Diseño
+
+- Tokens Trentera en `src/index.css` (`@theme`): `bg-costal`, `bg-pulpa`, `text-tinta`, `text-tinta-2`, `bg-murlota`, `bg-boton`, `bg-noche`, `bg-yema` + `text-yema-texto`, `bg-granate`, `text-verde-texto`, `bg-verde-huevo`; fuentes `font-sans` (Libre Franklin), `font-titulo` (Bricolage Grotesque), `font-marcador` (Permanent Marker, solo estados vacíos y celebraciones).
+- Texto mínimo 16 px (18 px en captura). Zonas táctiles 48 px (56 px en captura). El color nunca va solo: ícono + palabra.
+- Español de México. Centros de "tú". Sin promesas de producción, rentabilidad o sobrevivencia. Nunca "orgánico".
+
+## 8. Datos de prueba
+
+Todo inventado: personas ficticias con correos `@ejemplo.test`, nunca `@grupomurlota.com`; números de aves y huevo verosímiles pero inventados; ningún monto real. Las contraseñas de prueba solo existen en el harness de PGlite, nunca en `seed.sql` que se aplica en Supabase.
+
+## 9. Funciones y herramientas agregadas en el bloque 1
+
+- `public.id_tarea(...)` recalcula en la base el UUID v5 de cada tarea (extensión `uuid-ossp` en el esquema `extensions`) y rechaza ids que no coincidan.
+- `public.puedo_capturar_rutina(...)`: solo quien tiene un rol en `roles_captura` de la plantilla crea una tarea o la pasa a borrador o enviada.
+- Importador: `npm run rutinas:importar -- --salida supabase/migrations/00NN_....sql`. Solo emite versiones nuevas de plantillas y se niega a sobrescribir una migración existente.
+
+## 10. Modo demostración (base local con datos inventados)
+
+Mientras no haya proyecto de Supabase, la app funciona completa con una base local:
+
+- **Cuándo se activa:** si faltan `VITE_SUPABASE_URL` o `VITE_SUPABASE_PUBLISHABLE_KEY`, o si `VITE_MODO_DEMO=1`. Con las variables reales configuradas, el código de demostración **no se descarga** (import dinámico).
+- **Base:** PGlite (PostgreSQL en WebAssembly) guardada en IndexedDB (`idb://murlotapp-demo`). Aplica el mismo sustituto de Supabase que las pruebas, **todas** las migraciones, `seed.sql`, `seed/demo.sql`, las personas de demostración y un historial generado. Si cambian las migraciones, la base local se reconstruye.
+- **Cliente:** `src/lib/demo/` expone un cliente con la misma forma que el de supabase-js para lo que usa la app: `from()` con `select, insert, upsert, update, delete, eq, neq, gt, gte, lt, lte, in, is, like, ilike, order, limit, range, single, maybeSingle` y `.select()` después de escribir; `schema('finanzas')`; `rpc()`; `auth` (`getSession, getUser, onAuthStateChange, signInWithPassword, signOut, updateUser, refreshSession`); `storage.from(bucket)` (`upload, download, createSignedUrl, remove`) y `functions.invoke()` con manejadores locales. Cada consulta corre en una transacción con `set local role authenticated` y los claims de la persona: **RLS se aplica igual que en Supabase**. Los errores traen el mismo `code` de PostgreSQL (`42501`, `23505`, …).
+- **Reglas para los bloques siguientes:**
+  - Las consultas de la app se limitan a lo que soporta el cliente de demostración (sin relaciones anidadas `tabla(columna)` en `select`). Si un bloque necesita algo más, lo agrega al cliente de demostración con su prueba.
+  - Cada bloque agrega datos inventados de sus tablas al generador de demostración (`src/lib/demo/datos.ts`), con un generador pseudoaleatorio con semilla para que sean reproducibles, y fechas relativas a hoy (`fechaHoyMexico()`).
+  - Cada Edge Function nueva tiene su manejador local en el modo demostración.
+- **Pantalla:** aviso fijo "Modo demostración: datos inventados, guardados solo en este dispositivo", entrada con botones por persona y rol (sin contraseña) y botón "Reiniciar datos de demostración".
+- **Detalles de implementación:** la base de demostración la usa una sola pestaña a la vez (candado `navigator.locks` + `BroadcastChannel`; gana la última que se abre y la otra pide recargar). Al abrirla otro día, el historial se pone al día sin tocar lo capturado. `schema()` solo acepta `public` y `finanzas` (otro esquema responde `PGRST106`). Un manejador de `functions.invoke` no debe llamar al cliente desde dentro de `comoServicio` (el candado no es reentrante). El cliente aún no soporta `or()`, `not()`, `match()`, `contains()` ni alias en `select`: se agregan con su prueba cuando un bloque los necesite.
+
+## 11. Captura (bloque 2)
+
+- Las capturas solo se escriben con `public.enviar_captura(p jsonb)` (`security definer`, revisa permisos explícitamente); `authenticated` no tiene INSERT/UPDATE directo en `capturas`.
+- `capturas.fotos_meta` guarda ruta, campo y hora de cada foto; `tomada_por` lo pone el servidor.
+- Los campos calculados se recalculan en la base con `public.calcular_campos_captura`, con las mismas fórmulas que `src/lib/routines/calcular.ts` (una prueba compara ambos).
+- En el celular, las capturas viven en la tabla Dexie `capturas` (versión 2) con `autorId`; la tabla genérica `cola` queda para los envíos del bloque 3. Ruta para abrir una captura guardada: `/centros/capturas/:id`.
+
+## 12. Operación diaria (bloque 3)
+
+- **Vistas, no tablas proyectadas.** Las rutinas siguen entrando solo por `enviar_captura`. Movimientos, vacunas, lotes, inventario, vehículos, entregas y acopio son vistas `security_invoker` sobre `capturas` (heredan su RLS), así que reenviar o fusionar nunca duplica nada. Solo `authenticated` tiene `select`.
+- **Reglas duras en la base:** el disparador `capturas_reglas_operacion` rechaza con `22023` y un mensaje en español más aves que las presentes (R-05, R-07) y kilometraje menor al anterior (R-14). Un traslado o sexado de R-07 cambia `parvadas.area_id` (disparador AFTER).
+- **Rutinas por evento con parvada:** la parvada va en `datos.parvada` (`parvada_de_captura()`). Un lote de incubación (R-04) es una sola captura que se completa en tres momentos (carga, nacedora, eclosión) con el mismo id.
+- **Celular:** Dexie versión 3 agrega `operacion` (una fila por centro con lo que devuelven las vistas, para verlo sin señal) y `useOperacionCentro`. `referenciasDeCaptura` pasa al validador `contexto.aves_presentes`, `contexto.km_anterior` y `contexto.existencia_kg`.
+- **Ligas con valores:** `/centros/capturar/nueva/R-XX?v.campo=valor` abre la captura con esos valores (`urlCaptura`). Con valores en la liga, una rutina por evento solo retoma un borrador que traiga esos mismos valores.
+- **Caja chica:** formulario propio en `/centros/caja`. Se guarda en la tabla genérica `cola` (tipo `caja_chica`) con la foto en `fotos`; el motor sube el comprobante a `evidencias/{centro}/finanzas/{foto}.jpg` y hace `upsert` con `ignoreDuplicates` en `finanzas.movimientos_caja`. Al confirmarse, el monto se borra del celular. Nunca pasa por `capturas`.
+- **Permisos de pantalla** en `src/features/centros/permisosCentros.ts` (`ROLES_PARVADA`, `ROLES_VACUNA`, `ROLES_MOVIMIENTO`, `ROLES_CAJA`); la base lo vuelve a revisar.
+
+## 13. Mando y administración (bloque 4)
+
+- El Mando trabaja solo en línea (`src/features/mando/useDatosMando.ts`): una carga con catálogo, tareas de 30 días, `v_alertas`, umbrales y atenciones. El cumplimiento usa `generarTareasDelDia` (el mismo motor que Hoy) en `src/lib/mando/cumplimiento.ts`. Enviada, revisada y omitida cuentan como hechas.
+- Las alertas por umbral las calcula la vista `v_alertas` (0008). «Rutinas sin capturar» se calcula en el cliente porque las tareas esperadas no existen en la base hasta que alguien captura; su clave (`falta_captura:{centro}:{fecha}`) es la misma que guarda `alertas_atencion`.
+- Edge Functions: el código compartido vive en `supabase/functions/_shared/*.ts` **sin imports**, para que lo usen Deno, la app (gemelos del modo demostración) y las pruebas. `supabase/functions/*/index.ts` no entra al lint ni a `tsc` (es Deno).
+- `admin-usuarios`: la llave de servicio solo para `auth.admin` y `exigir_cambio_de_contrasena`. Personas y membresías se escriben con el cliente de quien llama (`aplicarMembresias`, `guardarPersona`) para que apliquen RLS y auditoría. Gemelo: `src/lib/demo/funcionAdminUsuarios.ts`, registrado al crear el cliente de demostración.
+- Exporte: `_shared/exporte.ts` tiene la lista cerrada de vistas (`revisarVistas` rechaza finanzas, cuentas y auditoría) y quita columnas de dinero (`aTabla`).
+

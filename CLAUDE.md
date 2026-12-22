@@ -1,0 +1,73 @@
+# MurlotApp
+
+App web progresiva (PWA) de Grupo Murlota para operar su red de centros avícolas CIIDENNA y atender a sus clientes. Tres espacios en una sola app:
+
+- **Centros**: cada CIIDENNA captura sus rutinas diarias (bitácoras, vacunas, inventario, vehículos, acopio, caja chica), aunque no haya señal.
+- **Mando**: la dirección ve la red, indicadores, alertas, incidencias y solicitudes.
+- **Portal**: productores, empresas, gobiernos, fundaciones y socios consultan manuales, abren incidencias y hacen solicitudes.
+
+## Documentos (leer antes de cambiar algo grande)
+
+- `docs/01-PRD.md`: qué y para quién, fases, reglas de negocio
+- `docs/02-Requisitos.md`: requisitos con ID (RF-…, RNF-…) y matriz de permisos
+- `docs/03-Arquitectura.md`: decisiones (ADR-01 a ADR-11), componentes, flujos
+- `docs/04-Modelo-de-datos.md`: tablas y vistas
+- `docs/05-Diseno-UX-UI.md`: navegación, pantallas, diseño Trentera
+- `docs/06-Guia-ejecucion-Claude-Code.md`: plan por bloques
+- `docs/07-Piloto-Cloudflare-Supabase.md`: **manda en el piloto** donde contradiga a 03 y 06
+- `docs/AVANCE.md`: estado del trabajo, supuestos y preguntas (lo mantiene Claude Code)
+- `routines/catalogo.csv`: plantillas de rutinas por centro
+
+La fuente de verdad de estos documentos es el Brain de Murlota en Google Drive (carpeta 11_ESTRATEGIA_Y_PROYECTOS/MurlotApp). Si un cambio contradice un documento, avisa y propón actualizarlo; no lo ignores.
+
+## Reglas que no se rompen
+
+1. **Facturación y finanzas:** ninguna cifra de facturación, crédito o utilidad en código, datos de prueba, registros o exportes generales. Caja chica, cotizaciones y costos viven en el esquema `finanzas`, que solo leen los roles `direccion` y `administracion`.
+2. **Textos para clientes:** nunca prometer producción, rentabilidad, sobrevivencia de las aves, compra de todo el huevo ni financiamiento. No usar "orgánico". Los precios al productor son restringidos.
+3. **Permisos por fila (RLS) en todas las tablas**, con pruebas que demuestren que un rol no ve lo que no le toca. La pantalla nunca es la única barrera.
+4. **Secretos:** nunca en el código ni en el repositorio. Solo en variables de entorno. La llave de servicio de Supabase solo en el servidor.
+5. **Datos de prueba inventados.** Nunca copies datos reales de centros, clientes o personas al repositorio.
+6. **Sin conexión en el espacio Centros:** toda captura debe guardarse en el celular, enviarse sola al volver la señal y no duplicarse (identificador UUID creado en el cliente, servidor idempotente).
+7. **Idioma:** español de México. Portal con "usted"; Centros con "tú".
+
+## Tecnología (piloto, D-021: ver docs/07)
+
+- Vite + React + TypeScript + Tailwind CSS + React Router: app de una sola página, instalable (PWA con vite-plugin-pwa)
+- Supabase (plan gratuito, proyecto `murlotapp-piloto`): PostgreSQL con RLS, acceso con correo o usuario y contraseña, Storage, Edge Functions
+- Sin conexión: service worker + IndexedDB (Dexie) + cola de envío con reintentos
+- Hosting: Cloudflare Pages (build `npm run build`, salida `dist`, `public/_redirects` para la app de una sola página)
+- Variables: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. La llave secreta de Supabase solo en Edge Functions
+- Después del piloto: avisos por WhatsApp Cloud API y correo; exporte nocturno al Brain con cuenta de servicio de Google (bloque 4 lo deja preparado)
+
+## Diseño (Trentera)
+
+- Fondo costal `#FBFBF8`, tarjetas pulpa `#D8D3C9`, texto tinta `#14202A`, texto secundario `#4A555E`
+- Azul Murlota `#0090D8` solo para encabezados grandes, mapa y gráficas; botón principal `#00679E` con texto blanco
+- Noche `#0B3A5B` (navegación del mando), yema `#F2B32A` con texto `#2A1D00` (pendiente), granate `#8A2E24` (alerta crítica), verde texto `#5E5E14` y verde huevo `#B8CC9E` (completo)
+- Fuentes: Bricolage Grotesque (títulos y cifras), Libre Franklin (interfaz, mínimo 16 px; 18 px en captura), Permanent Marker solo en estados vacíos
+- Zonas táctiles de 48 px (56 px en captura); WCAG 2.2 AA; el color nunca va solo
+- Recurso propio: la trentera (charola de 30 huevos) como indicador de cumplimiento
+
+## Estructura
+
+```
+src/features/centros  src/features/mando  src/features/admin  src/features/acceso
+src/components/  src/lib/offline/  src/lib/routines/  src/lib/supabase/
+supabase/migrations/  supabase/functions/  supabase/seed/  supabase/tests/
+routines/  tests/  docs/  public/
+```
+
+## Usuarios del piloto
+
+- Solo personal interno. Las cuentas las crea el rol `admin_app`; no hay registro público.
+- Si el usuario escribe algo sin @, se completa con `@equipo.grupomurlota.com`.
+- Primer acceso: cambio obligatorio de contraseña (`app_metadata.must_change_password`).
+- Nunca guardes contraseñas en el repositorio, en datos de prueba ni en hojas de cálculo.
+
+## Cómo trabajar
+
+- Una tarea por rama y un pull request por tarea, con descripción de qué cambió y qué requisito (RF-…) cubre. En sesiones autónomas largas, una rama con un commit por bloque.
+- Al terminar cada bloque o sesión, actualiza `docs/AVANCE.md`. Marca en el código con `SUPUESTO:` lo que decidiste sin confirmación.
+- Para bloques grandes, primero un plan; espera aprobación antes de escribir código.
+- Cada cambio de base de datos es una migración SQL nueva; nunca edites una migración ya aplicada.
+- Definición de terminado: pruebas en verde (incluidas las de permisos), funciona sin señal si es del espacio Centros, textos en español de México, accesible, revisado en un celular de gama de entrada.
