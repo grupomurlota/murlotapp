@@ -24,13 +24,19 @@ export function crearSesionFalsa({ mustChangePassword = false, uid = UID_PRUEBA 
 
 type Respuesta = { data: unknown; error: unknown }
 
-/** Consulta encadenable mínima (select/eq/order/maybeSingle) que responde con filas fijas (o con un error). */
+/**
+ * Consulta encadenable mínima que responde con filas fijas (o con un error). Debe tener todos los
+ * filtros que usa la app: si falta uno, la lista de consultas de `Promise.all` se corta a medias y
+ * el error de las que ya salieron queda sin atender (vitest termina en error aunque todo pase).
+ */
 function consultaFalsa(filas: unknown[], error: unknown = null) {
   const consulta = {
     select: () => consulta,
     eq: () => consulta,
     is: () => consulta,
+    gte: () => consulta,
     order: () => consulta,
+    limit: () => consulta,
     maybeSingle: () => Promise.resolve<Respuesta>(error ? { data: null, error } : { data: filas[0] ?? null, error: null }),
     then: (alResolver: (r: Respuesta) => unknown, alFallar?: (e: unknown) => unknown) =>
       Promise.resolve<Respuesta>(error ? { data: null, error } : { data: filas, error: null }).then(alResolver, alFallar),
