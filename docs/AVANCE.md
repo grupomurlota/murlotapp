@@ -4,7 +4,7 @@ Este archivo lo mantiene Claude Code al terminar cada bloque: qué quedó, cómo
 
 ## Para Jorge: qué sigue (resumen al cerrar el bloque 4)
 
-Los bloques 0 a 4 están terminados en la rama local `piloto/bloques-0-4`, con un commit por bloque. Pruebas, lint, tipos y build en verde. **No se ha subido nada a GitHub**: el repositorio `grupomurlota/murlotapp` es público y esta copia aún no tiene remoto configurado. Antes de subir, decide si el repositorio sigue público. El código no tiene llaves ni datos reales, pero sí el diseño de permisos.
+Los bloques 0 a 4 están terminados en la rama `piloto/bloques-0-4`, con un commit por bloque. Pruebas, lint, tipos y build en verde. La rama está en GitHub (`grupomurlota/murlotapp`, repositorio **público**) con un pull request hacia `main`. El código no tiene llaves ni datos reales, pero sí se ven los documentos del proyecto y el diseño de permisos; si prefieres que no, cambia el repositorio a privado.
 
 Para dejar el piloto funcionando, en este orden:
 
