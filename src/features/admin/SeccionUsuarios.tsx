@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Boton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
@@ -7,7 +7,9 @@ import { MensajeCampo } from '../../components/MensajeCampo'
 import { Tarjeta } from '../../components/Tarjeta'
 import { ETIQUETAS_ROL, type RolApp } from '../../lib/supabase/roles'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
-import { ROLES_DE_RED, ROLES_INTERNOS, normalizarUsuario } from '../../../supabase/functions/_shared/usuarios'
+import { ROLES_INTERNOS, ROLES_RESERVADOS, normalizarUsuario, type RolInterno } from '../../../supabase/functions/_shared/usuarios'
+import { EditorRoles } from './EditorRoles'
+import { nombreCentro, revisarFilas, sinRepetir, type Centro, type FilaRol } from './filasRol'
 
 interface Persona {
   id: string
@@ -19,11 +21,8 @@ interface Membresia {
   persona_id: string
   rol: RolApp
   centro_id: string | null
+  organizacion_id: string | null
   hasta: string | null
-}
-interface Centro {
-  id: string
-  nombre: string
 }
 
 interface Datos {
@@ -35,12 +34,15 @@ interface Datos {
 async function leerDatos(cliente: SupabaseClient): Promise<Datos | string> {
   const [p, m, c] = await Promise.all([
     cliente.from('personas').select('id, nombre, correo, activa').order('nombre'),
-    cliente.from('membresias').select('persona_id, rol, centro_id, hasta'),
-    cliente.from('centros').select('id, nombre').order('nombre'),
+    cliente.from('membresias').select('persona_id, rol, centro_id, organizacion_id, hasta'),
+    cliente.from('centros').select('id, nombre, activo').order('nombre'),
   ])
   if (p.error || m.error || c.error) return 'No se pudo cargar la lista. Revisa tu conexión.'
   return { personas: (p.data ?? []) as Persona[], membresias: (m.data ?? []) as Membresia[], centros: (c.data ?? []) as Centro[] }
 }
+
+type Resultado = { ok: true; datos: Record<string, unknown> } | { ok: false; mensaje: string; conflicto: boolean }
+type Invocar = (cuerpo: Record<string, unknown>) => Promise<Resultado>
 
 /** Mensaje de la función (su cuerpo trae `error`) o uno general. */
 async function mensajeDeError(error: unknown): Promise<string> {
@@ -54,11 +56,17 @@ async function mensajeDeError(error: unknown): Promise<string> {
 }
 
 /**
- * Administración → Usuarios (RF-ACC-05, docs/07 §4): alta con contraseña temporal, cambio de rol,
+ * Administración → Usuarios (RF-ACC-05, docs/07 §4): alta con contraseña temporal, cambio de roles,
  * restablecer contraseña y baja sin borrar. Todo pasa por la Edge Function `admin-usuarios`, que
  * solo acepta a admin_app. Dirección ve la lista sin poder cambiarla.
  */
-export function SeccionUsuarios({ cliente, puedeEditar }: { cliente: SupabaseClient; puedeEditar: boolean }) {
+export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }: {
+  cliente: SupabaseClient
+  puedeEditar: boolean
+  /** Puede dar y quitar los roles reservados y cambiar las cuentas que los tienen. */
+  puedeReservados: boolean
+  miId: string | null
+}) {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [temporal, setTemporal] = useState<{ usuario: string; contrasena: string } | null>(null)
@@ -77,17 +85,23 @@ export function SeccionUsuarios({ cliente, puedeEditar }: { cliente: SupabaseCli
     }
   }, [cliente, aplicar])
 
-  const invocar = async (cuerpo: Record<string, unknown>): Promise<Record<string, unknown> | string> => {
+  const invocar: Invocar = async (cuerpo) => {
     const { data, error: e } = await cliente.functions.invoke('admin-usuarios', { body: cuerpo })
-    if (e) return mensajeDeError(e)
+    if (e) {
+      const conflicto = (e as { context?: { status?: number } }).context?.status === 409
+      const mensaje = await mensajeDeError(e)
+      // 409: lo que se ve en pantalla ya no es lo que hay.
+      if (conflicto) await cargar()
+      return { ok: false, mensaje, conflicto }
+    }
     await cargar()
-    return (data ?? {}) as Record<string, unknown>
+    return { ok: true, datos: (data ?? {}) as Record<string, unknown> }
   }
 
   if (error) return <MensajeCampo id="usuarios-error" tipo="error" mensajes={[error]} />
   if (!datos) return <Cargando texto="Cargando personas…" />
   const hoy = fechaHoyMexico()
-  const centros = new Map(datos.centros.map((c) => [c.id, c.nombre]))
+  const centros = new Map(datos.centros.map((c) => [c.id, nombreCentro(c)]))
   const vigentes = (id: string) => datos.membresias.filter((m) => m.persona_id === id && (!m.hasta || m.hasta >= hoy))
 
   return (
@@ -108,10 +122,10 @@ export function SeccionUsuarios({ cliente, puedeEditar }: { cliente: SupabaseCli
       ) : null}
 
       {puedeEditar ? (
-        <FormularioAlta centros={datos.centros} alCrear={async (cuerpo) => {
+        <FormularioAlta centros={datos.centros} puedeReservados={puedeReservados} alCrear={async (cuerpo) => {
           const r = await invocar({ accion: 'crear', ...cuerpo })
-          if (typeof r === 'string') return r
-          setTemporal({ usuario: String(r.usuario), contrasena: String(r.contrasena_temporal) })
+          if (!r.ok) return r.mensaje
+          setTemporal({ usuario: String(r.datos.usuario), contrasena: String(r.datos.contrasena_temporal) })
           return null
         }} />
       ) : (
@@ -128,6 +142,8 @@ export function SeccionUsuarios({ cliente, puedeEditar }: { cliente: SupabaseCli
               centros={centros}
               listaCentros={datos.centros}
               puedeEditar={puedeEditar}
+              puedeReservados={puedeReservados}
+              esPropia={p.id === miId}
               invocar={invocar}
               alRestablecer={(contrasena) => setTemporal({ usuario: p.correo ?? p.nombre, contrasena })}
             />
@@ -138,52 +154,15 @@ export function SeccionUsuarios({ cliente, puedeEditar }: { cliente: SupabaseCli
   )
 }
 
-function SelectorRol({ id, rol, centro, centros, onRol, onCentro }: {
-  id: string
-  rol: string
-  centro: string
+function FormularioAlta({ centros, puedeReservados, alCrear }: {
   centros: Centro[]
-  onRol: (v: string) => void
-  onCentro: (v: string) => void
+  puedeReservados: boolean
+  alCrear: (c: Record<string, unknown>) => Promise<string | null>
 }) {
-  const deRed = ROLES_DE_RED.includes(rol)
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-rol`} className="text-base font-semibold">
-          Rol
-        </label>
-        <select id={`${id}-rol`} value={rol} onChange={(e) => onRol(e.target.value)} className="min-h-12 rounded-xl border-2 border-tinta-2 bg-white px-3 text-base">
-          {ROLES_INTERNOS.map((r) => (
-            <option key={r} value={r}>
-              {ETIQUETAS_ROL[r]}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-centro`} className="text-base font-semibold">
-          Centro
-        </label>
-        <select id={`${id}-centro`} value={centro} onChange={(e) => onCentro(e.target.value)} className="min-h-12 rounded-xl border-2 border-tinta-2 bg-white px-3 text-base">
-          {deRed ? <option value="">Toda la red</option> : <option value="">Elige un centro</option>}
-          {centros.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nombre}
-            </option>
-          ))}
-        </select>
-      </div>
-    </div>
-  )
-}
-
-function FormularioAlta({ centros, alCrear }: { centros: Centro[]; alCrear: (c: Record<string, unknown>) => Promise<string | null> }) {
   const id = useId()
   const [usuario, setUsuario] = useState('')
   const [nombre, setNombre] = useState('')
-  const [rol, setRol] = useState('campo')
-  const [centro, setCentro] = useState('')
+  const [filas, setFilas] = useState<FilaRol[]>([{ rol: 'campo', centro_id: null }])
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
 
@@ -191,9 +170,10 @@ function FormularioAlta({ centros, alCrear }: { centros: Centro[]; alCrear: (c: 
     e.preventDefault()
     setError(null)
     if (!usuario.trim() || nombre.trim().length < 3) return setError('Escribe el usuario o correo y el nombre completo.')
-    if (!centro && !ROLES_DE_RED.includes(rol)) return setError('Ese rol necesita un centro.')
+    const falta = revisarFilas(filas)
+    if (falta) return setError(falta)
     setEnviando(true)
-    const r = await alCrear({ usuario, nombre, membresias: [{ rol, centro_id: centro || null }] })
+    const r = await alCrear({ usuario, nombre, membresias: filas })
     setEnviando(false)
     if (r) return setError(r)
     setUsuario('')
@@ -220,7 +200,15 @@ function FormularioAlta({ centros, alCrear }: { centros: Centro[]; alCrear: (c: 
             <input id={`${id}-nombre`} value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="off" className="min-h-12 rounded-xl border-2 border-tinta-2 bg-white px-3 text-base" />
           </div>
         </div>
-        <SelectorRol id={id} rol={rol} centro={centro} centros={centros} onRol={setRol} onCentro={setCentro} />
+        <EditorRoles
+          filas={filas}
+          centros={centros}
+          puedeReservados={puedeReservados}
+          alCambiar={(f) => {
+            setError(null)
+            setFilas(f)
+          }}
+        />
         <MensajeCampo id={`${id}-error`} tipo="error" mensajes={error ? [error] : []} />
         <div>
           <Boton type="submit" disabled={enviando}>
@@ -233,33 +221,83 @@ function FormularioAlta({ centros, alCrear }: { centros: Centro[]; alCrear: (c: 
   )
 }
 
-function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEditar, invocar, alRestablecer }: {
+function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEditar, puedeReservados, esPropia, invocar, alRestablecer }: {
   persona: Persona
+  /** Sin terminar: las de hoy y las que empiezan después. */
   membresias: Membresia[]
   centros: Map<string, string>
   listaCentros: Centro[]
   puedeEditar: boolean
-  invocar: (c: Record<string, unknown>) => Promise<Record<string, unknown> | string>
+  puedeReservados: boolean
+  esPropia: boolean
+  invocar: Invocar
   alRestablecer: (contrasena: string) => void
 }) {
   const id = useId()
-  const [editando, setEditando] = useState(false)
-  const [rol, setRol] = useState<string>(membresias[0]?.rol ?? 'campo')
-  const [centro, setCentro] = useState(membresias[0]?.centro_id ?? '')
+  /** Nulo = sin editar. `mostradas`: los roles internos que había al abrir el editor. */
+  const [edicion, setEdicion] = useState<{ mostradas: FilaRol[]; filas: FilaRol[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  /** A dónde va el foco después del siguiente dibujo. */
+  const enfocar = useRef<'boton' | 'aviso' | null>(null)
+  const abrir = useRef<HTMLDivElement>(null)
+  const aviso = useRef<HTMLDivElement>(null)
+  const reservada = membresias.some((m) => ROLES_RESERVADOS.includes(m.rol))
+  const puedeCambiar = puedeEditar && !esPropia && (puedeReservados || !reservada)
+
+  useEffect(() => {
+    const destino = enfocar.current
+    if (!destino) return
+    enfocar.current = null
+    if (destino === 'aviso') aviso.current?.focus()
+    else abrir.current?.querySelector('button')?.focus()
+  })
 
   const hacer = async (cuerpo: Record<string, unknown>) => {
     setOcupado(true)
     setError(null)
     const r = await invocar(cuerpo)
     setOcupado(false)
-    if (typeof r === 'string') {
-      setError(r)
+    if (!r.ok) {
+      setError(r.mensaje)
+      if (r.conflicto) {
+        setEdicion(null)
+        enfocar.current = 'aviso'
+      }
       return null
     }
-    return r
+    return r.datos
   }
+
+  const cerrar = () => {
+    setEdicion(null)
+    setError(null)
+    enfocar.current = 'boton'
+  }
+
+  const abrirEditor = () => {
+    const mostradas = membresias
+      .filter((m) => !m.organizacion_id && (ROLES_INTERNOS as readonly string[]).includes(m.rol))
+      .map((m) => ({ rol: m.rol as RolInterno, centro_id: m.centro_id }))
+    setError(null)
+    setEdicion({ mostradas, filas: sinRepetir(mostradas.map((f) => (f.rol === 'admin_app' ? { ...f, centro_id: null } : f))) })
+  }
+
+  const guardar = async () => {
+    if (!edicion) return
+    const falta = revisarFilas(edicion.filas)
+    if (falta) return setError(falta)
+    if (await hacer({ accion: 'membresias', persona_id: p.id, membresias: edicion.filas, mostradas: edicion.mostradas })) cerrar()
+  }
+
+  const textoRoles = [
+    ...new Set(
+      membresias.map((m) => {
+        const lugar = m.centro_id ? (centros.get(m.centro_id) ?? 'Centro') : m.organizacion_id ? null : 'Toda la red'
+        return [ETIQUETAS_ROL[m.rol] ?? m.rol, lugar].filter(Boolean).join(' · ')
+      }),
+    ),
+  ].join(' / ')
 
   return (
     <li className="flex flex-col gap-2 py-3 text-base">
@@ -272,33 +310,35 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
           <span className="inline-flex items-center gap-1 rounded-full bg-tinta-2 px-3 py-1 text-sm font-semibold text-white">Desactivada</span>
         )}
       </div>
-      <p className="text-tinta-2">
-        {membresias.length === 0
-          ? 'Sin rol vigente'
-          : membresias.map((m) => `${ETIQUETAS_ROL[m.rol] ?? m.rol} · ${m.centro_id ? (centros.get(m.centro_id) ?? 'Centro') : 'Toda la red'}`).join(' / ')}
-      </p>
-      {puedeEditar ? (
-        editando ? (
+      <p className="text-tinta-2">{textoRoles || 'Sin rol vigente'}</p>
+      {puedeEditar && !esPropia && !puedeCambiar ? (
+        <p className="text-tinta-2">Solo Dirección que administra cuentas puede cambiar esta cuenta.</p>
+      ) : null}
+      {puedeCambiar ? (
+        edicion ? (
           <div className="flex flex-col gap-2">
-            <SelectorRol id={id} rol={rol} centro={centro} centros={listaCentros} onRol={setRol} onCentro={setCentro} />
+            <EditorRoles
+              filas={edicion.filas}
+              centros={listaCentros}
+              puedeReservados={puedeReservados}
+              alCambiar={(filas) => {
+                setError(null)
+                setEdicion({ ...edicion, filas })
+              }}
+            />
             <div className="flex flex-wrap gap-2">
-              <Boton
-                disabled={ocupado}
-                onClick={async () => {
-                  if (await hacer({ accion: 'membresias', persona_id: p.id, membresias: [{ rol, centro_id: centro || null }] })) setEditando(false)
-                }}
-              >
-                Guardar rol
+              <Boton disabled={ocupado} onClick={() => void guardar()}>
+                Guardar roles
               </Boton>
-              <Boton variante="secundario" onClick={() => setEditando(false)}>
+              <Boton variante="secundario" onClick={cerrar}>
                 Cancelar
               </Boton>
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            <Boton variante="secundario" onClick={() => setEditando(true)} disabled={ocupado}>
-              Cambiar rol
+          <div ref={abrir} className="flex flex-wrap gap-2">
+            <Boton variante="secundario" onClick={abrirEditor} disabled={ocupado}>
+              Cambiar roles
             </Boton>
             <Boton
               variante="secundario"
@@ -316,7 +356,9 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
           </div>
         )
       ) : null}
-      <MensajeCampo id={`${id}-error`} tipo="error" mensajes={error ? [error] : []} />
+      <div ref={aviso} tabIndex={-1}>
+        <MensajeCampo id={`${id}-error`} tipo="error" mensajes={error ? [error] : []} />
+      </div>
     </li>
   )
 }
