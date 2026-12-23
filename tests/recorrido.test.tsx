@@ -1,13 +1,20 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { vi } from 'vitest'
+import { ESTADO_REPETIR } from '../src/features/recorrido/contexto'
 import { RECORRIDOS } from '../src/features/recorrido/pasos'
+import { ESPERA_CUENTA_MS } from '../src/features/recorrido/Recorrido'
 import { sumarDiasFecha } from '../src/lib/dominio/fechas'
 import { db } from '../src/lib/offline/db'
 import { detenerSincronizacion, obtenerMotor } from '../src/lib/offline/sincronizar'
+import { PREFIJO_RECORRIDO, guardarPaso, leerMemoria } from '../src/lib/recorrido/memoria'
+import { idTarea } from '../src/lib/routines/tareas'
 import { fechaHoyMexico, type PlantillaRutinaFila } from '../src/lib/supabase/tipos'
-import { crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
+import { UID_PRUEBA, crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
+import { medirAnclas } from './apoyo/medirAnclas'
 import { montarApp } from './apoyo/montar'
 
-/* Las marcas que señala el recorrido, en las pantallas reales. Datos INVENTADOS. */
+/* El recorrido inicial sobre las pantallas reales, y las marcas que señala. Datos INVENTADOS. */
 
 const HOY = fechaHoyMexico()
 const UNO = { id: '00000000-0000-4000-8000-0000000000a1', codigo: 'CDMX', nombre: 'Prueba Uno', activo: true }
@@ -181,5 +188,416 @@ describe('Hoy y Red dicen cuándo ya tienen datos', () => {
     montarApp(prepararRed({ centros: [] }).comoSupabase, '/mando/red')
     const nota = await screen.findByText('No tienes centros a la vista')
     expect(lista('red')).toContainElement(nota)
+  })
+})
+
+describe('Recorrido inicial', () => {
+  const CAMPO = 'centros.campo'
+  let medidas: ReturnType<typeof medirAnclas>
+  /** Cambia las medidas; las anteriores se deshacen. */
+  const medir = (...datos: Parameters<typeof medirAnclas>) => {
+    medidas.deshacer()
+    medidas = medirAnclas(...datos)
+  }
+
+  beforeEach(() => {
+    medidas = medirAnclas({})
+  })
+  afterEach(() => {
+    medidas.deshacer()
+    vi.useRealTimers()
+  })
+
+  const SOLO = { recorridoSolo: true }
+  const VISTO = [{ recorrido: CAMPO, version: 1 }]
+  const reposo = () => act(async () => void (await new Promise((listo) => setTimeout(listo, 30))))
+  const dialogo = () => screen.queryByRole('dialog')
+  const enPaso = (texto: string) => screen.findByRole('dialog', { description: new RegExp(`^${texto}`) })
+  const boton = (name: string) => within(screen.getByRole('dialog')).getByRole('button', { name })
+  const resalta = () => document.querySelector('[data-resalta]')?.getAttribute('data-resalta')
+  const hueco = () => document.querySelector('[data-hueco]') as HTMLElement
+  const subidos = (control: ReturnType<typeof crearClienteFalso>['control']) =>
+    control.escritos.filter((e) => e.tabla === 'recorridos_vistos').flatMap((e) => e.filas)
+
+  /** Con señal y un catálogo en la base. */
+  function preparar({ rol = 'campo', uid = UID_PRUEBA, plantillas = [APERTURA] as unknown[], vistos = [] as unknown[] } = {}) {
+    return crearClienteFalso({
+      sesion: crearSesionFalsa({ uid }),
+      tablas: {
+        membresias: [membresia(rol, UNO.id, uid)],
+        centros: [UNO],
+        plantillas_rutina: plantillas,
+        recorridos_vistos: vistos,
+      },
+    })
+  }
+
+  async function abrirHoy(opciones: Parameters<typeof preparar>[0] = {}) {
+    const falso = preparar(opciones)
+    const app = montarApp(falso.comoSupabase, '/centros/hoy', SOLO)
+    await screen.findByRole('dialog')
+    return { ...falso, ...app, user: userEvent.setup() }
+  }
+
+  /** Hoy ya tiene datos y la cuenta ya contestó: si fuera a empezar, ya habría empezado. */
+  async function yaDecidido(cliente: ReturnType<typeof crearClienteFalso>['cliente']) {
+    await waitFor(() => expect(lista('hoy')).not.toBeNull())
+    await waitFor(() => expect(cliente.from).toHaveBeenCalledWith('recorridos_vistos'))
+    await reposo()
+  }
+
+  async function cambiarSenal(valor: boolean) {
+    fijarEnLinea(valor)
+    await act(async () => void window.dispatchEvent(new Event(valor ? 'online' : 'offline')))
+  }
+
+  /** Al volver a la app se revisa el estado de la cuenta. */
+  async function cuentaQueda(control: ReturnType<typeof crearClienteFalso>['control'], estado: string) {
+    control.estadoAcceso = estado
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+  }
+
+  describe('Empezar', () => {
+    it('empieza solo en Hoy la primera vez, cuando ya hay datos', async () => {
+      await abrirHoy()
+      expect(await enPaso('Paso 1 de 4')).toHaveAccessibleName('Esta es tu trentera')
+      expect(resalta()).toBe('hoy-trentera')
+    })
+
+    it('mientras Hoy lee lo guardado no empieza; al terminar de leer, empieza', async () => {
+      const falso = preparar()
+      const soltar = detener(falso.control, 'plan_semanal')
+      montarApp(falso.comoSupabase, '/centros/hoy', SOLO)
+      await screen.findByText('Descargando los datos de tu centro…')
+      await waitFor(() => expect(falso.cliente.from).toHaveBeenCalledWith('recorridos_vistos'))
+      await reposo()
+      expect(dialogo()).toBeNull()
+      await soltar()
+      expect(await enPaso('Paso 1 de 4')).toBeInTheDocument()
+    })
+
+    it('con un cliente inyectado no empieza solo; con «Repetir recorrido» sí', async () => {
+      const falso = preparar()
+      const { router } = montarApp(falso.comoSupabase, '/centros/hoy')
+      await yaDecidido(falso.cliente)
+      expect(dialogo()).toBeNull()
+      await act(() => router.navigate('/centros/hoy', { state: ESTADO_REPETIR }))
+      expect(await enPaso('Paso 1 de 4')).toBeInTheDocument()
+      // Al recargar o volver atrás no se repite otra vez.
+      expect(router.state.location.state).toBeNull()
+    })
+
+    it('si la cuenta dice que ya lo vio, no empieza; con la cuenta sin ese renglón, sí', async () => {
+      const falso = preparar({ vistos: VISTO })
+      const { unmount } = montarApp(falso.comoSupabase, '/centros/hoy', SOLO)
+      await yaDecidido(falso.cliente)
+      expect(dialogo()).toBeNull()
+      unmount()
+
+      localStorage.clear()
+      await abrirHoy({ vistos: [{ recorrido: 'mando.direccion', version: 1 }] })
+      expect(await enPaso('Paso 1 de 4')).toBeInTheDocument()
+    })
+
+    it('sin señal empieza con lo que sabe el celular y lo sube al volver la señal', async () => {
+      fijarEnLinea(false)
+      await guardarCatalogo()
+      const { control, user } = await abrirHoy()
+      await user.click(boton('Saltar recorrido'))
+      expect(dialogo()).toBeNull()
+      expect(subidos(control)).toEqual([])
+      await cambiarSenal(true)
+      await waitFor(() => expect(subidos(control)).toEqual([{ persona_id: UID_PRUEBA, recorrido: CAMPO, version: 1 }]))
+    })
+
+    it('si la cuenta tarda en contestar, no empieza antes de 4 segundos y sí después', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const falso = preparar()
+      falso.control.esperas.recorridos_vistos = new Promise(() => {})
+      montarApp(falso.comoSupabase, '/centros/hoy', SOLO)
+      // Los relojes avanzan solo aquí: de a 1 ms mientras Hoy lee sus datos.
+      let ms = 0
+      const pasan = (cuantos: number) =>
+        act(async () => {
+          ms += cuantos
+          vi.advanceTimersByTime(cuantos)
+          await new Promise((listo) => setImmediate(listo))
+        })
+      while (lista('hoy') === null && ms < ESPERA_CUENTA_MS / 2) await pasan(1)
+      expect(lista('hoy')).not.toBeNull()
+      const antes = ms
+      await pasan(ESPERA_CUENTA_MS - 1 - ms)
+      expect(dialogo()).toBeNull()
+      await pasan(antes + 1)
+      expect(dialogo()).not.toBeNull()
+    })
+
+    it('si la persona ya tocó la pantalla mientras esperaba, no empieza en esa visita; al volver a Hoy, sí', async () => {
+      const falso = preparar()
+      const soltar = detener(falso.control, 'recorridos_vistos')
+      const { router } = montarApp(falso.comoSupabase, '/centros/hoy', SOLO)
+      await yaDecidido(falso.cliente)
+      fireEvent.touchStart(document.body)
+      await soltar()
+      await reposo()
+      expect(dialogo()).toBeNull()
+
+      await act(() => router.navigate('/centros/mas'))
+      await screen.findByRole('heading', { name: 'Más' })
+      await act(() => router.navigate(-1))
+      expect(await enPaso('Paso 1 de 4')).toBeInTheDocument()
+    })
+
+    it.each([
+      [1, false],
+      [2, true],
+    ])('si la cuenta contesta que ya lo vio con el recorrido en el paso %i, ¿se queda? %s', async (paso, seQueda) => {
+      fijarEnLinea(false)
+      await guardarCatalogo()
+      const { user } = await abrirHoy({ vistos: VISTO })
+      if (paso === 2) await user.click(boton('Siguiente'))
+      await enPaso(`Paso ${paso} de 4`)
+      await cambiarSenal(true)
+      await waitFor(() => expect(leerMemoria(UID_PRUEBA).vistos).toEqual({ [CAMPO]: 1 }))
+      await reposo()
+      expect(dialogo() !== null).toBe(seQueda)
+      expect(leerMemoria(UID_PRUEBA).enCurso?.paso).toBe(seQueda ? 1 : undefined)
+    })
+
+    it('no aparece en una captura; al volver a Hoy, sí', async () => {
+      const falso = preparar()
+      fijarEnLinea(false)
+      await guardarCatalogo()
+      const { router } = montarApp(falso.comoSupabase, `/centros/capturar/${idTarea(UNO.id, 'R-19', HOY)}`, SOLO)
+      await screen.findByRole('heading', { name: /Apertura y cierre/ })
+      await reposo()
+      expect(dialogo()).toBeNull()
+      await act(() => router.navigate('/centros/hoy'))
+      expect(await enPaso('Paso 1 de 4')).toBeInTheDocument()
+    })
+
+    it('con la cuenta en pausa no empieza; al quedar activa, sí', async () => {
+      const falso = preparar()
+      const soltar = detener(falso.control, 'recorridos_vistos')
+      montarApp(falso.comoSupabase, '/centros/hoy', SOLO)
+      await yaDecidido(falso.cliente)
+      await cuentaQueda(falso.control, 'desactivada')
+      await screen.findByRole('button', { name: 'Ver mi acceso' })
+      await soltar()
+      await reposo()
+      expect(dialogo()).toBeNull()
+      await cuentaQueda(falso.control, 'activa')
+      expect(await enPaso('Paso 1 de 4')).toBeInTheDocument()
+    })
+  })
+
+  describe('Recorrer', () => {
+    it('Siguiente, Atrás y Terminar recorren los pasos y no vuelve a salir', async () => {
+      const { control, user, unmount } = await abrirHoy()
+      await user.click(boton('Siguiente'))
+      await enPaso('Paso 2 de 4')
+      await user.click(boton('Atrás'))
+      await enPaso('Paso 1 de 4')
+      for (const paso of [2, 3, 4]) {
+        await user.click(boton('Siguiente'))
+        await enPaso(`Paso ${paso} de 4`)
+      }
+      await user.click(boton('Terminar'))
+      expect(dialogo()).toBeNull()
+      expect(document.getElementById('contenido')).toHaveFocus()
+      await waitFor(() => expect(subidos(control)).toEqual([{ persona_id: UID_PRUEBA, recorrido: CAMPO, version: 1 }]))
+      unmount()
+
+      const otraVez = preparar()
+      montarApp(otraVez.comoSupabase, '/centros/hoy', SOLO)
+      await yaDecidido(otraVez.cliente)
+      expect(dialogo()).toBeNull()
+    })
+
+    it.each(['Saltar recorrido', 'Escape'])('%s lo cierra y lo recuerda', async (como) => {
+      const { user } = await abrirHoy()
+      if (como === 'Escape') await user.keyboard('{Escape}')
+      else await user.click(boton(como))
+      await reposo()
+      expect(dialogo()).toBeNull()
+      expect(leerMemoria(UID_PRUEBA)).toMatchObject({ vistos: { [CAMPO]: 1 }, enCurso: null })
+    })
+
+    it('si el celular no deja guardar, se cierra y no vuelve a salir solo', async () => {
+      const guardar = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('Bloqueado (prueba)', 'QuotaExceededError')
+      })
+      try {
+        const { user } = await abrirHoy()
+        await user.click(boton('Siguiente'))
+        await enPaso('Paso 2 de 4')
+        await user.click(boton('Saltar recorrido'))
+        await reposo()
+        expect(dialogo()).toBeNull()
+      } finally {
+        guardar.mockRestore()
+      }
+    })
+
+    it('al recargar sigue en el mismo paso', async () => {
+      const { user, unmount } = await abrirHoy()
+      await user.click(boton('Siguiente'))
+      await user.click(boton('Siguiente'))
+      await enPaso('Paso 3 de 4')
+      unmount()
+      await abrirHoy()
+      expect(await enPaso('Paso 3 de 4')).toHaveAccessibleName('Algunas rutinas piden foto')
+    })
+
+    it('un paso guardado que ya no existe se descarta y Hoy abre', async () => {
+      guardarPaso(UID_PRUEBA, CAMPO, 1, 9)
+      await abrirHoy()
+      expect(await enPaso('Paso 1 de 4')).toBeInTheDocument()
+      expect(lista('hoy')).not.toBeNull()
+    })
+
+    it('lo visto es de cada persona', async () => {
+      const { user, unmount } = await abrirHoy()
+      await user.click(boton('Saltar recorrido'))
+      expect(dialogo()).toBeNull()
+      unmount()
+      const otra = '00000000-0000-4000-8000-000000000002'
+      await abrirHoy({ uid: otra })
+      expect(await enPaso('Paso 1 de 4')).toBeInTheDocument()
+      expect(localStorage.getItem(PREFIJO_RECORRIDO + otra)).not.toBeNull()
+    })
+
+    it('sin rutinas hoy, cada paso dice lo que sí hay y se puede seguir', async () => {
+      const { user } = await abrirHoy({ plantillas: [] })
+      const primero = await enPaso('Paso 1 de 4')
+      expect(primero).toHaveAccessibleName('Tu trentera')
+      expect(primero).toHaveTextContent('Cuando tengas rutinas')
+      expect(resalta()).toBe('')
+      expect(hueco()).toBeNull()
+      await user.click(boton('Siguiente'))
+      expect(await enPaso('Paso 2 de 4')).not.toHaveTextContent(/este botón/i)
+      expect(resalta()).toBe('')
+    })
+  })
+
+  describe('Lo señalado', () => {
+    it('tocar lo señalado avanza y no abre la captura', async () => {
+      const { user, router } = await abrirHoy()
+      await user.click(boton('Siguiente'))
+      await enPaso('Paso 2 de 4')
+      await user.click(hueco())
+      expect(await enPaso('Paso 3 de 4')).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/centros/hoy')
+    })
+
+    it('la capa del hueco mide lo mismo que lo señalado', async () => {
+      medir({ 'hoy-sigue': { top: 255, height: 56, left: 16, width: 328 } })
+      const { user } = await abrirHoy()
+      await user.click(boton('Siguiente'))
+      await enPaso('Paso 2 de 4')
+      expect(hueco()).toHaveStyle({ top: '255px', height: '56px', left: '16px', width: '328px' })
+    })
+
+    it('si lo señalado es el botón amarillo de la pantalla, el de la tarjeta no es amarillo', async () => {
+      const { user } = await abrirHoy()
+      expect((await enPaso('Paso 1 de 4')).querySelectorAll('.bg-yema')).toHaveLength(1)
+      await user.click(boton('Siguiente'))
+      expect((await enPaso('Paso 2 de 4')).querySelectorAll('.bg-yema')).toHaveLength(0)
+    })
+
+    it('la tarjeta va abajo si lo señalado está arriba, y arriba si está abajo', async () => {
+      medir({ 'hoy-trentera': { top: 137, height: 115 }, 'pestana-mas': { top: 676, height: 64 } })
+      const { unmount } = await abrirHoy()
+      expect(await enPaso('Paso 1 de 4')).toHaveAttribute('data-lugar', 'abajo')
+      unmount()
+
+      guardarPaso(UID_PRUEBA, 'centros.responsable', 1, 4)
+      await abrirHoy({ rol: 'responsable_centro' })
+      expect(await enPaso('Paso 5 de 5')).toHaveAttribute('data-lugar', 'arriba')
+      expect(resalta()).toBe('pestana-mas')
+    })
+
+    it('si no cabe, sube lo señalado bajo la barra y limita el alto de la tarjeta', async () => {
+      medir({ 'hoy-trentera': { top: 137, height: 115 } }, { innerHeight: 560 })
+      await abrirHoy()
+      const tarjeta = await enPaso('Paso 1 de 4')
+      expect(medidas.desplazo).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' })
+      expect(tarjeta).toHaveAttribute('data-lugar', 'abajo')
+      expect(tarjeta).toHaveStyle({ maxHeight: '284px' })
+      expect(resalta()).toBe('hoy-trentera')
+    })
+
+    it('si no queda lugar, sale al centro con el texto que no señala; al girar el celular vuelve a señalar', async () => {
+      medir({ 'hoy-sigue': { top: 100, height: 180 } }, { innerHeight: 360 })
+      guardarPaso(UID_PRUEBA, CAMPO, 1, 1)
+      await abrirHoy()
+      const tarjeta = await enPaso('Paso 2 de 4')
+      expect(tarjeta).toHaveAttribute('data-lugar', 'centro')
+      expect(tarjeta).not.toHaveTextContent(/este botón/i)
+      expect(tarjeta.querySelectorAll('.bg-yema')).toHaveLength(1)
+      expect(hueco()).toBeNull()
+
+      window.innerHeight = 740
+      act(() => void window.dispatchEvent(new Event('resize')))
+      expect(tarjeta).toHaveAttribute('data-lugar', 'abajo')
+      expect(tarjeta).toHaveTextContent(/este botón/i)
+      expect(hueco()).not.toBeNull()
+    })
+  })
+
+  describe('Lector de pantalla y teclado', () => {
+    it('cada paso es un diálogo nuevo que recibe el foco y se describe con «Paso N de M»', async () => {
+      const { user } = await abrirHoy()
+      const primero = await enPaso('Paso 1 de 4')
+      expect(primero).toHaveFocus()
+      await user.click(boton('Siguiente'))
+      const segundo = await enPaso('Paso 2 de 4')
+      expect(segundo).not.toBe(primero)
+      expect(segundo).toHaveFocus()
+    })
+
+    it('mientras está abierto lo demás queda inerte, y al cerrar deja de estarlo', async () => {
+      const { user } = await abrirHoy()
+      const partes = [
+        document.getElementById('contenido'),
+        document.querySelector('nav[aria-label="Secciones de Centros"]'),
+        ancla('barra')?.closest('.sticky'),
+      ]
+      for (const parte of partes) expect(parte).toHaveAttribute('inert')
+      expect(screen.getByRole('dialog').closest('[inert]')).toBeNull()
+      await user.click(boton('Saltar recorrido'))
+      for (const parte of partes) expect(parte).not.toHaveAttribute('inert')
+      expect(document.querySelector('[inert]')).toBeNull()
+    })
+
+    it('si la cuenta entra en pausa con el recorrido abierto, se quita y deja usar «Acceso en pausa»; al quedar activa sigue en el mismo paso', async () => {
+      const { control, user, router } = await abrirHoy()
+      await user.click(boton('Siguiente'))
+      await enPaso('Paso 2 de 4')
+      await cuentaQueda(control, 'desactivada')
+      await screen.findByRole('button', { name: 'Ver mi acceso' })
+      expect(dialogo()).toBeNull()
+      expect(document.querySelector('[inert]')).toBeNull()
+
+      await cuentaQueda(control, 'activa')
+      await enPaso('Paso 2 de 4')
+
+      await cuentaQueda(control, 'desactivada')
+      await user.click(await screen.findByRole('button', { name: 'Ver mi acceso' }))
+      await waitFor(() => expect(router.state.location.pathname).toBe('/sin-acceso'))
+    })
+  })
+
+  it('en Mando empieza en Red; en el celular los pasos del menú señalan «Menú» y lo dicen', async () => {
+    medir({ 'menu-alertas': null, 'menu-indicadores': null, 'menu-administracion': null })
+    montarApp(prepararRed().comoSupabase, '/mando/red', SOLO)
+    const user = userEvent.setup()
+    expect(await enPaso('Paso 1 de 5')).toHaveAccessibleName('Cómo va cada centro')
+    for (const paso of [2, 3, 4]) {
+      await user.click(boton('Siguiente'))
+      await enPaso(`Paso ${paso} de 5`)
+    }
+    expect(resalta()).toBe('menu-boton')
+    expect(await enPaso('Paso 4 de 5')).toHaveTextContent('Toca «Menú»')
   })
 })

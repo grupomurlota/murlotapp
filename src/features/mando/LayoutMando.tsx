@@ -7,6 +7,7 @@ import { useManejoRuta } from '../../lib/useTituloRuta'
 import { AvisoContrasenaCambiada } from '../acceso/AvisoContrasenaCambiada'
 import { AvisoDemo } from '../demo/AvisoDemo'
 import { useModoDemo } from '../demo/contextoDemo'
+import { Recorrido } from '../recorrido/Recorrido'
 import { MenuMando } from './MenuMando'
 
 /** Espacio Mando (computadora primero; también se ve bien en celular). */
@@ -38,6 +39,7 @@ export function LayoutMando() {
           </ContextoPantalla>
         </main>
       </div>
+      <Recorrido espacio="mando" />
     </div>
   )
 }
