@@ -15,13 +15,17 @@ export interface EstadoCola {
   ultimoIntento?: string
   /** Capturas por enviar de otra persona que usó este celular: esperan a que vuelva a entrar. */
   deOtraPersona: number
+  /** Capturas sin terminar (borradores) de la persona; no se envían. */
+  borradores: number
+  /** false hasta la primera lectura del celular: los conteos en cero todavía no significan «nada». */
+  contado: boolean
   /** ¿Hay señal? */
   enLinea: boolean
 }
 
-export type ConteoCola = Omit<EstadoCola, 'enLinea'>
+export type ConteoCola = Omit<EstadoCola, 'enLinea' | 'contado'>
 
-const VACIO: ConteoCola = { porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0 }
+const VACIO: ConteoCola = { porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0, borradores: 0 }
 
 /**
  * Lee el conteo de la cola desde Dexie (sin React). Con `personaId`, cuenta solo lo de esa persona
@@ -32,8 +36,10 @@ export async function leerEstadoCola(base: BaseMurlotApp = baseLocal, personaId?
   let enviando = 0
   let conError = 0
   let deOtraPersona = 0
+  let borradores = 0
   let ultimoIntento: string | undefined
   await base.capturas.each((c) => {
+    if (c.estado === 'borrador' && esDe(c, personaId ?? undefined)) borradores += 1
     if (c.estado !== 'pendiente' && c.estado !== 'enviando' && c.estado !== 'error') return
     if (!esDe(c, personaId ?? undefined)) {
       deOtraPersona += 1
@@ -55,7 +61,7 @@ export async function leerEstadoCola(base: BaseMurlotApp = baseLocal, personaId?
     else if (e.estado === 'enviando') enviando += 1
     else conError += 1
   })
-  return { porEnviar: pendientes + enviando + conError, conError, enviando: enviando > 0, ultimoIntento, deOtraPersona }
+  return { porEnviar: pendientes + enviando + conError, conError, enviando: enviando > 0, ultimoIntento, deOtraPersona, borradores }
 }
 
 /**
@@ -68,7 +74,8 @@ export async function leerEstadoCola(base: BaseMurlotApp = baseLocal, personaId?
  */
 export function useEstadoCola(personaId?: string | null): EstadoCola {
   const enLinea = useEnLinea()
-  const [conteo, setConteo] = useState<ConteoCola>(VACIO)
+  // Se guarda de quién es el conteo: al cambiar de persona, el anterior deja de valer.
+  const [leido, setLeido] = useState<{ personaId: typeof personaId; conteo: ConteoCola } | null>(null)
 
   useEffect(() => {
     iniciarSincronizacion()
@@ -76,11 +83,12 @@ export function useEstadoCola(personaId?: string | null): EstadoCola {
 
   useEffect(() => {
     const suscripcion = liveQuery(() => leerEstadoCola(baseLocal, personaId)).subscribe({
-      next: setConteo,
+      next: (conteo) => setLeido({ personaId, conteo }),
       error: () => undefined,
     })
     return () => suscripcion.unsubscribe()
   }, [personaId])
 
-  return { ...conteo, enLinea }
+  const contado = leido !== null && leido.personaId === personaId
+  return { ...(contado ? leido.conteo : VACIO), contado, enLinea }
 }

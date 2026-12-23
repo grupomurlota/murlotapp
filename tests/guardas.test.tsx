@@ -111,6 +111,7 @@ describe('Guardas de ruta', () => {
     const { router } = montarApp(comoSupabase, '/centros/mas')
     const usuario = userEvent.setup()
     await usuario.click(await screen.findByRole('link', { name: 'Salir' }))
+    await usuario.click(await screen.findByRole('button', { name: 'Salir' }))
     expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
     expect(cliente.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(router.state.location.pathname).toBe('/entrar')

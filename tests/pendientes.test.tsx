@@ -29,7 +29,7 @@ vi.mock('../src/lib/offline/cola', () => ({
   esDe: (c: { autorId?: string | null }, persona: string | null | undefined) => persona === undefined || !c.autorId || c.autorId === persona,
 }))
 
-const estadoCola = vi.hoisted(() => ({ valor: { porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0, enLinea: true } as EstadoCola }))
+const estadoCola = vi.hoisted(() => ({ valor: { porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0, borradores: 0, contado: true, enLinea: true } as EstadoCola }))
 vi.mock('../src/lib/offline/useEstadoCola', () => ({ useEstadoCola: () => estadoCola.valor }))
 
 const sincronizar = vi.hoisted(() => ({
@@ -165,7 +165,7 @@ beforeEach(async () => {
   cola.pendientes = []
   cola.borradores = []
   personaSesion = null
-  estadoCola.valor = { porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0, enLinea: false }
+  estadoCola.valor = { porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0, borradores: 0, contado: true, enLinea: false }
   vi.clearAllMocks()
 })
 
@@ -267,7 +267,7 @@ describe('Pendientes: descartar y celular compartido', () => {
 
 describe('Barra de conexión con la cola', () => {
   it('muestra «Sin señal · 3 por enviar», lleva a Pendientes y arranca el envío automático una vez', async () => {
-    estadoCola.valor = { porEnviar: 3, conError: 0, enviando: false, deOtraPersona: 0, enLinea: false }
+    estadoCola.valor = { porEnviar: 3, conError: 0, enviando: false, deOtraPersona: 0, borradores: 0, contado: true, enLinea: false }
     montar('/centros/hoy')
     expect(await screen.findByText('Pantalla Hoy')).toBeInTheDocument()
     const barra = screen.getAllByRole('status').find((s) => s.textContent?.includes('por enviar')) as HTMLElement
@@ -278,7 +278,7 @@ describe('Barra de conexión con la cola', () => {
 
   it('en línea y enviando dice «enviando…»', async () => {
     fijarEnLinea(true)
-    estadoCola.valor = { porEnviar: 2, conError: 0, enviando: true, deOtraPersona: 0, enLinea: true }
+    estadoCola.valor = { porEnviar: 2, conError: 0, enviando: true, deOtraPersona: 0, borradores: 0, contado: true, enLinea: true }
     montar('/centros/hoy')
     expect(await screen.findByText('Pantalla Hoy')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /pendientes por enviar/ })).toHaveTextContent('En línea · enviando…')

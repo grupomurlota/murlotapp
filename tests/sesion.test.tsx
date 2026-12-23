@@ -308,6 +308,7 @@ describe('Orden de las revisiones', () => {
     const lenta = detenerSiguienteEstado('activa')
     await volverALaApp()
     await act(() => router.navigate('/salir'))
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Salir' }))
     expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
     control.tablas = deB
     await act(async () => entrarComo(crearSesionFalsa({ uid: UID_B })))
@@ -326,6 +327,7 @@ describe('Orden de las revisiones', () => {
     cliente.rpc.mockReturnValueOnce(new Promise<Respuesta>((r) => (fallar = r)))
     await volverALaApp()
     await act(() => router.navigate('/salir'))
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Salir' }))
     expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
     control.tablas = deB
     await act(async () => entrarComo(crearSesionFalsa({ uid: UID_B })))
