@@ -368,18 +368,24 @@ Corrige los diez defectos de `docs/08-Diseno-acceso-y-recorrido.md`, sección 3.
   - «Salir» avisa qué falta por enviar. En un celular compartido, cada envío sale solo con la sesión de quien capturó.
 - **Entrega C, aplicada el 22 de diciembre de 2026** (`0012_cuentas_protegidas.sql` y `0013_envios_en_pausa.sql`): la base exige las mismas reglas aunque se escriba directo en las tablas. Con contraseña temporal no se ven datos ni se envía hasta cambiarla, y la temporal vence a los 7 días.
 - **Emergencia:** `supabase/emergencia/regresar_0013.sql` quita la pausa de la base por contraseña temporal; `volver_a_0013.sql` la vuelve a poner.
-- **Pruebas:** 1022 en verde, incluidas las que recorren todas las tablas y vistas con una cuenta en pausa. Corren en PGlite, no en el proyecto real.
+- **Actualizar no borra lo escrito (23 de diciembre de 2026, sin publicar).** Al llegar una versión nueva, la recarga espera mientras haya algo sin guardar: lo escrito, la foto o la cámara abierta. Se hace unos segundos después de guardar o de salir de la pantalla; también entra al cerrar y abrir la app. Vale para caja chica, parvadas, acceso y contraseña, Administración y alertas. Las rutinas guardan borrador y solo esperan si no se pudo guardar.
+- **Abrir sin señal con la sesión vencida (23 de diciembre de 2026, sin publicar).** Centros abre con lo guardado: de inmediato si el celular dice que no hay señal, y a los 3 segundos si dice que sí pero la red no responde. Al volver la señal, la sesión se renueva y se revisa la cuenta. Una sesión cerrada no se vuelve a abrir.
+- **Pruebas:** 1060 en verde, incluidas las que recorren todas las tablas y vistas con una cuenta en pausa. Corren en PGlite, no en el proyecto real.
 
 ### Cómo probarlo
 
 - En local: `npm test`, `npm run lint` y `npm run typecheck`. Las pantallas se ven en modo demostración (`npm run dev`).
 - En el proyecto real: `supabase/APLICAR.md` §11, con sus revisiones previas.
+- La actualización solo se ve con la app compilada (`npm run build` y `npm run preview`): deja un movimiento de caja chica a medias, compila otra versión y espera. Lo escrito sigue ahí; al guardar, la app se recarga.
+
+### Supuestos
+
+- Se pospone la recarga en lugar de guardar un borrador de cada formulario: sirve igual para todos y no deja montos ni contraseñas a medias en un celular compartido. Si Android cierra la app con un movimiento de caja chica a medias, lo escrito sí se pierde, igual que antes.
+- Con señal lenta y la sesión vencida, una cuenta recién desactivada puede ver lo guardado en el celular hasta que la base contesta, como ya pasaba sin señal. No recibe datos nuevos ni puede enviar.
 
 ### Pendiente
 
 - Hacer la prueba completa con una cuenta inventada (APLICAR §11.4) antes de dar de alta al personal.
 - Etapas 2 a 5 del diseño de acceso (docs/08, sección 8).
-- Al abrir la app sin señal y con la sesión vencida, «Cargando…» tarda unos 25 segundos.
-- Cuando la app se actualiza, se recarga y puede borrar un formulario de caja chica a medio llenar.
 - Un movimiento de caja chica rechazado se puede reintentar, pero no corregir ni descartar en el celular.
 - Copiar al Brain los cambios de docs/00, 01, 02, 04 y 07, y la versión completa de docs/08 (la del repositorio es un resumen).
