@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
-import { Icono, type NombreIcono } from '../../components/Icono'
+import { FilaLista, ListaFilas } from '../../components/FilaLista'
+import type { NombreIcono } from '../../components/Icono'
 import { db } from '../../lib/offline/db'
 import { detenerSincronizacion, reintentarAhora } from '../../lib/offline/sincronizar'
 import { leerEstadoCola, useEstadoCola, type EstadoCola } from '../../lib/offline/useEstadoCola'
@@ -23,8 +25,8 @@ function renglones({ porEnviar, conError, borradores }: Conteo): Renglon[] {
   const sinError = porEnviar - conError
   const lista: Renglon[] = []
   if (sinError > 0) lista.push({ icono: 'pendiente', texto: `${sinError} por enviar` })
-  if (conError > 0) lista.push({ icono: 'alertas', texto: `${conError} con error` })
-  if (borradores > 0) lista.push({ icono: 'capturar', texto: `${borradores} ${borradores === 1 ? 'borrador' : 'borradores'}` })
+  if (conError > 0) lista.push({ icono: 'error', texto: `${conError} con error` })
+  if (borradores > 0) lista.push({ icono: 'lapiz', texto: `${borradores} a medias` })
   return lista
 }
 
@@ -72,6 +74,13 @@ export function Salir() {
   const noSalio = anuncio === NO_SALIO && cola.porEnviar > 0 && !enCurso
   const mensaje = cola.errorLectura ? NO_LEIDO : anuncio === NO_SALIO && !noSalio ? '' : (anuncio ?? '')
 
+  const avisoVisible = cola.errorLectura || noSalio
+
+  // SUPUESTO: el amarillo es lo que más conviene. Enviar, si se puede; quedarse, si salir deja algo sin
+  // enviar o a medias, o si no hay señal para volver a entrar; y salir, cuando no hay nada que cuidar.
+  const nadaQueCuidar = cola.contado && lista.length === 0 && cola.enLinea
+  const principal = ofreceEnviar ? 'enviar' : nadaQueCuidar ? 'salir' : cola.contado || cola.errorLectura ? 'quedarme' : null
+
   async function enviar() {
     // Se marca con `aria-disabled` para que no pierda el foco: aquí se ignora el toque repetido.
     if (enCurso || saliendo) return
@@ -104,65 +113,80 @@ export function Salir() {
 
   return (
     <MarcoAcceso titulo="¿Quieres salir?">
-      <div className="text-tinta">
+      <div className="flex flex-col gap-4 text-lg leading-snug text-tinta">
         {cola.errorLectura ? null : !cola.contado ? (
-          <p className="text-base">Revisando lo guardado en tu celular…</p>
+          <p>Revisando lo guardado en tu celular…</p>
         ) : lista.length === 0 ? (
-          <p className="text-base">No tienes nada pendiente.</p>
+          <p>No tienes nada pendiente.</p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ListaFilas fuerte>
             {lista.map((r) => (
-              <li key={r.icono} className="flex items-center gap-2 text-lg font-semibold">
-                <Icono nombre={r.icono} className="size-6 shrink-0" />
-                <span>{r.texto}</span>
-              </li>
+              <FilaLista
+                key={r.icono}
+                icono={r.icono}
+                titulo={r.texto}
+                tono={r.icono === 'error' ? 'error' : 'normal'}
+                {...(r.icono === 'error' && abreCentros && !saliendo ? { a: '/centros/pendientes', textoAccion: 'Revisar' } : null)}
+              />
             ))}
-          </ul>
+          </ListaFilas>
         )}
         {hayPorEnviarSolo ? (
-          <p className="mt-3 text-base">
+          <p>
             {destinoAcceso === '/cambiar-contrasena'
-              ? 'Se quedan guardadas en este celular. Se envían cuando cambies tu contraseña.'
+              ? 'Lo que falta por enviar se queda en este celular. Se envía cuando cambies tu contraseña.'
               : destinoAcceso
-                ? 'Se quedan guardadas en este celular. Se envían cuando tu cuenta esté activa otra vez.'
-                : 'Se quedan guardadas en este celular y se envían cuando vuelvas a entrar aquí.'}
+                ? 'Lo que falta por enviar se queda en este celular. Se envía cuando tu cuenta esté activa otra vez.'
+                : 'Lo que falta por enviar se queda en este celular y se envía cuando vuelvas a entrar aquí.'}
           </p>
         ) : null}
         {cola.conError > 0 ? (
-          <p className="mt-3 text-base">
+          <p>
             Lo que tiene error se queda guardado, pero no se envía solo:{' '}
-            {abreCentros ? 'revísalo en Pendientes por enviar' : 'pide ayuda a tu responsable'}
+            {abreCentros ? 'revísalo en «Por enviar»' : 'pide ayuda a tu responsable'}
             {ofreceEnviar ? ' o toca «Enviar ahora»' : ''}.
           </p>
         ) : null}
         {/* Las regiones vivas están siempre: así se anuncia lo que aparece después. */}
-        <div role="status">
+        <div role="status" className={cola.enLinea ? 'sr-only' : undefined}>
           {!cola.enLinea ? (
-            <p className="mt-3 text-base font-semibold">No tienes señal. Si sales, no podrás volver a entrar hasta tenerla.</p>
+            <Aviso tipo="atencion" icono="sinSenal">
+              No tienes señal. Si sales, no podrás volver a entrar hasta tenerla.
+            </Aviso>
           ) : null}
         </div>
-        <p role="status" className={cola.errorLectura || noSalio ? 'mt-3 text-base font-semibold' : 'sr-only'}>
-          {mensaje}
-        </p>
+        <div role="status" className={avisoVisible ? undefined : 'sr-only'}>
+          {avisoVisible ? <Aviso tipo="atencion">{mensaje}</Aviso> : mensaje}
+        </div>
       </div>
       <div className="flex flex-col gap-3">
         {ofreceEnviar ? (
           <div ref={zonaEnviar}>
             <Boton
               ancho
-              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+              tamano="captura"
+              className="aria-disabled:cursor-not-allowed"
               onClick={() => void enviar()}
-              aria-disabled={enCurso || saliendo}
+              ocupado={enCurso}
+              textoOcupado="Enviando…"
+              aria-disabled={saliendo || undefined}
             >
-              {enCurso ? 'Enviando…' : 'Enviar ahora'}
+              Enviar ahora
             </Boton>
           </div>
         ) : null}
-        <Boton variante="peligro" ancho onClick={confirmar} disabled={saliendo}>
-          {saliendo ? 'Saliendo…' : 'Salir'}
+        <Boton
+          variante={principal === 'salir' ? 'primario' : 'secundario'}
+          tamano="captura"
+          ancho
+          onClick={confirmar}
+          ocupado={saliendo}
+          textoOcupado="Saliendo…"
+        >
+          Salir
         </Boton>
         <div ref={zonaQuedarme}>
-          <Boton variante="secundario" ancho onClick={quedarme} disabled={saliendo}>
+          <Boton variante={principal === 'quedarme' ? 'primario' : 'secundario'} tamano="captura" ancho onClick={quedarme} disabled={saliendo}>
             Quedarme
           </Boton>
         </div>

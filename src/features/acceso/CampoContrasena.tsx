@@ -1,62 +1,52 @@
-import { useId, useState, type InputHTMLAttributes } from 'react'
+import { useId, useState, type InputHTMLAttributes, type Ref } from 'react'
 import { Icono } from '../../components/Icono'
+import { MarcoCampo } from '../../components/MarcoCampo'
+import { clasesCampo, describirCampo } from '../../components/estilosCampo'
 
-interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
+interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'required' | 'aria-invalid' | 'aria-describedby'> {
   etiqueta: string
-  /** Texto de ayuda o error bajo el campo. */
   ayuda?: string
   error?: string
+  ref?: Ref<HTMLInputElement>
 }
 
-/** Campo de contraseña con botón "Mostrar" / "Ocultar". */
-export function CampoContrasena({ etiqueta, ayuda, error, id, className = '', ...resto }: Props) {
+/** Campo de contraseña con el botón «Mostrar» u «Ocultar» adentro, a la derecha. */
+export function CampoContrasena({ etiqueta, ayuda, error, id, className = '', ref, ...resto }: Props) {
   const idAuto = useId()
   const idCampo = id ?? idAuto
-  const idAyuda = `${idCampo}-ayuda`
   const [visible, setVisible] = useState(false)
-  const mensaje = error ?? ayuda
+  const errores = error ? [error] : []
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={idCampo} className="text-base font-semibold text-tinta">
-        {etiqueta}
-      </label>
-      <div className="flex items-stretch gap-2">
+    <MarcoCampo id={idCampo} etiqueta={etiqueta} obligatorio ayuda={ayuda} errores={errores}>
+      <div className="relative">
         <input
+          {...resto}
+          ref={ref}
           id={idCampo}
           type={visible ? 'text' : 'password'}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={mensaje ? idAyuda : undefined}
-          className={`min-h-12 w-full min-w-0 rounded-xl border-2 bg-white px-3 text-lg text-tinta focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-boton ${
-            error ? 'border-granate' : 'border-tinta-2'
-          } ${className}`.trim()}
-          {...resto}
+          aria-required
+          aria-invalid={errores.length > 0 || undefined}
+          aria-describedby={describirCampo(idCampo, { ayuda, errores })}
+          // Edge pone su propio ojo: se quita para no tener dos.
+          className={`${clasesCampo({ conError: errores.length > 0 })} pr-32! [&::-ms-reveal]:hidden ${className}`.trim()}
         />
+        {/* Sin `aria-pressed`: lo que cambia es la palabra. */}
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          aria-pressed={visible}
           aria-controls={idCampo}
-          className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-boton bg-costal px-3 font-semibold text-boton hover:bg-pulpa hover:text-noche focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
+          className="absolute inset-y-0.5 right-0.5 inline-flex min-w-12 items-center justify-center gap-1.5 rounded-sm px-3 text-base font-bold text-enlace underline underline-offset-4 hover:text-noche focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-tinta"
         >
-          <Icono nombre={visible ? 'ocultar' : 'ver'} className="size-5" />
-          <span>{visible ? 'Ocultar' : 'Mostrar'}</span>
+          <Icono nombre={visible ? 'ocultar' : 'ver'} className="size-5 shrink-0" />
+          <span>
+            {/* El nombre distingue los botones cuando hay dos campos. El espacio va fuera del texto oculto. */}
+            {visible ? 'Ocultar' : 'Mostrar'} <span className="sr-only">{etiqueta.toLocaleLowerCase('es-MX')}</span>
+          </span>
         </button>
       </div>
-      {mensaje ? (
-        <p id={idAyuda} className={`text-base ${error ? 'font-semibold text-granate' : 'text-tinta-2'}`}>
-          {error ? (
-            <span className="inline-flex items-start gap-1.5">
-              <Icono nombre="alertas" className="mt-0.5 size-5 shrink-0" />
-              <span>{error}</span>
-            </span>
-          ) : (
-            mensaje
-          )}
-        </p>
-      ) : null}
-    </div>
+    </MarcoCampo>
   )
 }

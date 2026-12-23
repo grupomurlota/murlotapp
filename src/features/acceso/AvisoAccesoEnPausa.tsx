@@ -11,6 +11,8 @@ import { useSesion } from '../../lib/supabase/sesionContexto'
  * Va en la franja fija, así que solo lleva una línea corta y el botón: con el teclado abierto no debe
  * tapar el campo. El resto lo dice `DetalleAccesoEnPausa`. Los contenedores con `role="status"` siempre
  * están, para que el lector de pantalla anuncie el aviso cuando aparece.
+ *
+ * En noche, como la franja «Sin señal»: el amarillo es solo del botón principal (docs/05 §3).
  */
 export function AvisoAccesoEnPausa() {
   const { destinoAcceso } = useSesion()
@@ -18,17 +20,28 @@ export function AvisoAccesoEnPausa() {
   const navegar = useNavigate()
   const temporal = destinoAcceso === '/cambiar-contrasena'
   return (
-    <div className={destinoAcceso ? 'flex items-center justify-between gap-2 bg-yema px-4 py-1 text-yema-texto' : undefined}>
-      <div role="status" className="min-w-0">
+    <div
+      className={
+        destinoAcceso ? 'flex items-center justify-between gap-3 border-t border-white/25 bg-noche px-4 py-1.5 text-white' : undefined
+      }
+    >
+      {/* A 320 px primero baja de renglón el texto y después el botón; ninguno tapa al otro. */}
+      <div role="status" className="shrink-999">
         {destinoAcceso ? (
-          <p className="flex items-center gap-2 text-base leading-tight font-semibold">
+          <p className="flex items-center gap-2 text-base leading-tight font-bold">
             <Icono nombre="alertas" className="size-5 shrink-0" />
             <span>{temporal ? 'Contraseña temporal' : 'Acceso en pausa'}</span>
           </p>
         ) : null}
       </div>
       {destinoAcceso ? (
-        <Boton tamano="captura" className="shrink-0 px-3!" onClick={() => void navegar(destinoAcceso, { state: { desde: pathname } })}>
+        <Boton
+          variante="secundario"
+          sobre="noche"
+          tamano="captura"
+          className="px-3!"
+          onClick={() => void navegar(destinoAcceso, { state: { desde: pathname } })}
+        >
           {temporal ? 'Cambiar contraseña' : 'Ver mi acceso'}
         </Boton>
       ) : null}
@@ -42,7 +55,7 @@ export function DetalleAccesoEnPausa() {
   return (
     <div role="status">
       {destinoAcceso ? (
-        <p className="border-b-2 border-yema-texto bg-yema px-4 pt-1 pb-3 text-base text-yema-texto">
+        <p className="border-b-2 border-linea px-4 py-3 text-base text-tinta">
           Antes de salir de esta pantalla, guarda o anota lo que estás escribiendo. Las capturas guardadas siguen en tu celular.
         </p>
       ) : null}

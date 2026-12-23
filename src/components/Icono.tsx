@@ -21,9 +21,8 @@ const TRAZOS = {
   ),
   parvadas: (
     <>
-      {/* Huevo */}
-      <path d="M12 3c-3.5 0-6.5 5.2-6.5 9.5A6.5 6.5 0 0 0 12 19a6.5 6.5 0 0 0 6.5-6.5C18.5 8.2 15.5 3 12 3Z" />
-      <path d="M9 21h6" />
+      {/* Huevo (sin raya abajo: parecía un foco) */}
+      <path d="M12 3c4 0 6.5 6 6.5 10.500a6.5 6.5 0 0 1-13 0C5.5 9 8 3 12 3Z" />
     </>
   ),
   inventario: (
@@ -180,6 +179,57 @@ const TRAZOS = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7v6M12 16.5h0" />
+    </>
+  ),
+  informacion: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v6M12 7.500h0" />
+    </>
+  ),
+  palomita: (
+    <>
+      {/* Palomita sola: «En línea», «Enviada» */}
+      <path d="m5 12.5 4.5 4.500L19 7.5" />
+    </>
+  ),
+  flecha: (
+    <>
+      {/* Punta a la derecha: el renglón abre algo */}
+      <path d="m9 5 7 7-7 7" />
+    </>
+  ),
+  lapiz: (
+    <>
+      <path d="M4 20l1-4.500L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19 4 20Z" />
+      <path d="m14.5 6 3.5 3.5" />
+    </>
+  ),
+  jeringa: (
+    <>
+      <path d="m17 3 4 4M19 5l-3 3M12.5 5.500l6 6M14.5 7.5 6 16v2h2l8.5-8.500M6 18l-3 3" />
+      <path d="m10 12 2 2" />
+    </>
+  ),
+  incubadora: (
+    <>
+      {/* Caja con puerta y un huevo adentro */}
+      <rect x="3" y="3" width="18" height="16" rx="1.5" />
+      <path d="M6 19v2M18 19v2M7.5 6.500h0M11 6.500h6" />
+      <path d="M12 9.500c1.5 0 2.5 2 2.5 3.700a2.5 2.5 0 0 1-5 0c0-1.7 1-3.7 2.5-3.700Z" />
+    </>
+  ),
+  gallina: (
+    <>
+      <path d="M6.5 8.500C6.5 6 8 4.5 9.8 4.500S13 6 13 8c0 2 1.5 3 3.5 2.500S20 8 21 6.500c.8 6-1.5 11-8 11-4.5 0-6.5-3-6.5-6.500Z" />
+      <path d="m6.5 8-3 1.5 3 1.500M9.8 8h0M8 4.5 8.5 3l1.3 1L11 3l.5 1.700M11 17.500V21M15 17.300V21M9.5 21h2M13.5 21h2" />
+    </>
+  ),
+  efectivo: (
+    <>
+      <rect x="2" y="6" width="20" height="12" rx="1.5" />
+      <circle cx="12" cy="12" r="2.8" />
+      <path d="M5.5 12h0M18.5 12h0" />
     </>
   ),
 } satisfies Record<string, ReactNode>

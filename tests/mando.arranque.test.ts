@@ -71,6 +71,28 @@ describe('arranque de un centro', () => {
     expect(centro(await cargarDatosMando(cliente, HOY), 'CDMX').veRutinas).toBe(true)
   })
 
+  it('la semana se cuenta hasta ayer, y en lunes es la semana pasada', async () => {
+    await arrancar('CDMX', '2026-12-01')
+    const suma = (datos: DatosMando, desde: string, hasta: string) => {
+      const dias = centro(datos, 'CDMX').dias.filter((d) => d.fecha >= desde && d.fecha <= hasta)
+      return Math.round((100 * dias.reduce((s, d) => s + d.hechas, 0)) / dias.reduce((s, d) => s + d.esperadas, 0))
+    }
+    const viernes = await cargarDatosMando(cliente, HOY)
+    expect(viernes.semanaPasada).toBe(false)
+    expect(centro(viernes, 'CDMX').porcentajeSemana).toBe(suma(viernes, '2026-12-14', '2026-12-17'))
+    const lunes = await cargarDatosMando(cliente, '2026-12-14')
+    expect(lunes.semanaPasada).toBe(true)
+    expect(centro(lunes, 'CDMX').porcentajeSemana).toBe(suma(lunes, '2026-12-07', '2026-12-13'))
+  })
+
+  it('nombra los centros que todavía no usan la app, sin contarlos en la red', async () => {
+    const datos = await cargarDatosMando(cliente, HOY)
+    expect(datos.centros.map((c) => c.centro.codigo)).toEqual(['CDMX', 'VER'])
+    expect(datos.sinUsar.map((c) => c.codigo).sort()).toEqual(['COL', 'TET', 'VCZ'])
+    // A quien no ve las rutinas de un centro no se le dice que nadie lo usa: no se sabe.
+    expect((await cargarDatosMando(await entrarComo('administracion'), HOY)).sinUsar).toEqual([])
+  })
+
   it('la base no acepta un año mal escrito', async () => {
     for (const fecha of ['0026-01-04', '20260-01-04', 'infinity']) {
       await expect(arrancar('CDMX', fecha), fecha).rejects.toThrow(/centros_fecha_arranque/)

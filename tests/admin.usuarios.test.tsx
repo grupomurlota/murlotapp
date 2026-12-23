@@ -131,15 +131,44 @@ async function montar({ puedeReservados = false, extra = [] as ReturnType<typeof
   const falso = crearCliente(extra)
   render(<SeccionUsuarios cliente={falso.cliente} puedeEditar puedeReservados={puedeReservados} miId={UID_PRUEBA} />)
   await screen.findByText('Ana Prueba')
-  return { ...falso, user: userEvent.setup() }
+  const user = userEvent.setup()
+  await administrar(user, 'Ana Prueba')
+  if (puedeReservados) await administrar(user, 'Lucía Prueba')
+  return { ...falso, user }
 }
 
 const fila = (nombre: string) => screen.getByText(nombre).closest('li')!
 const enAna = () => within(fila('Ana Prueba'))
+type Usuario = ReturnType<typeof userEvent.setup>
+
+/** Abre o cierra las acciones de una persona. */
+const administrar = (user: Usuario, nombre: string) =>
+  user.click(within(fila(nombre)).getByRole('button', { name: `Administrar a ${nombre}` }))
+
+/** Los botones que se repiten dicen de quién son. */
+const botonRoles = (nombre = 'Ana Prueba') => within(fila(nombre)).getByRole('button', { name: `Cambiar roles de ${nombre}` })
+const botonClave = (nombre = 'Ana Prueba') => within(fila(nombre)).getByRole('button', { name: `Nueva contraseña temporal para ${nombre}` })
+const botonDesactivar = (nombre = 'Ana Prueba') => within(fila(nombre)).getByRole('button', { name: `Desactivar a ${nombre}` })
+const botonReactivar = (nombre = 'Ana Prueba') => within(fila(nombre)).getByRole('button', { name: `Reactivar a ${nombre}` })
+
+async function desactivar(user: Usuario, nombre = 'Ana Prueba') {
+  await user.click(botonDesactivar(nombre))
+  await user.click(screen.getByRole('button', { name: 'Sí, desactivar' }))
+}
+async function darOtraClave(user: Usuario, nombre = 'Ana Prueba') {
+  await user.click(botonClave(nombre))
+  await user.click(screen.getByRole('button', { name: 'Sí, dar otra contraseña' }))
+}
+const abrirAlta = (user: Usuario) => user.click(screen.getByRole('button', { name: 'Nueva cuenta' }))
+/** Ocupado sin deshabilitar: conserva el foco, y un segundo toque no hace nada. */
+const estaOcupado = (boton: HTMLElement) => {
+  expect(boton).toHaveAttribute('aria-disabled', 'true')
+  expect(boton).toHaveAttribute('aria-busy', 'true')
+}
 
 async function abrirCambiarRoles(opciones?: Parameters<typeof montar>[0]) {
   const m = await montar(opciones)
-  await m.user.click(enAna().getByRole('button', { name: 'Cambiar roles' }))
+  await m.user.click(botonRoles())
   return m
 }
 
@@ -164,14 +193,13 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       membresias: [campoVer, logisticaInactivo, mvzRed],
     })
     expect(enAna().queryByLabelText('Rol')).toBeNull()
-    expect(enAna().getByRole('button', { name: 'Cambiar roles' })).toHaveFocus()
+    expect(botonRoles()).toHaveFocus()
   })
 
   it('el texto de la persona muestra todos sus roles sin terminar, también el de cliente', async () => {
     await montar()
-    const texto = enAna().getByText(/Personal de campo/)
-    expect(texto).toHaveTextContent('Personal de campo · Veranda / Acopio y logística · Centro Viejo (inactivo) / Cliente')
-    expect(texto).not.toHaveTextContent('Compras')
+    const roles = within(enAna().getByRole('list', { name: 'Roles de Ana Prueba' })).getAllByRole('listitem')
+    expect(roles.map((r) => r.textContent)).toEqual(['Personal de campo, Veranda', 'Acopio y logística, Centro Viejo (inactivo)', 'Cliente'])
   })
 
   it('quitar un rol conserva los demás', async () => {
@@ -282,6 +310,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
 
     it('no aparece al crear una persona', async () => {
       const { user } = await montar({ puedeReservados: true })
+      await abrirAlta(user)
       const nueva = within(screen.getByRole('heading', { name: 'Nueva cuenta' }).closest('section')!)
       await user.selectOptions(nueva.getByLabelText('Rol'), ETIQUETAS_ROL.direccion)
       expect(screen.queryByText(AVISO)).toBeNull()
@@ -296,7 +325,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
 
   it('con Dirección, la cuenta reservada se puede cambiar', async () => {
     await montar({ puedeReservados: true })
-    expect(within(fila('Lucía Prueba')).getByRole('button', { name: 'Cambiar roles' })).toBeVisible()
+    expect(botonRoles('Lucía Prueba')).toBeVisible()
     expect(screen.queryByText(SOLO_DIRECCION)).toBeNull()
   })
 
@@ -326,6 +355,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
 
   it('el alta usa el mismo editor y puede dar varios roles', async () => {
     const { user, ultimoCuerpo } = await montar()
+    await abrirAlta(user)
     const alta = within(screen.getByRole('heading', { name: 'Nueva cuenta' }).closest('section')!)
     await user.type(alta.getByLabelText('Correo o usuario'), 'nueva@ejemplo.test')
     await user.type(alta.getByLabelText('Nombre completo'), 'Nueva Prueba')
@@ -350,7 +380,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     })
     montarApp(comoSupabase, '/mando/administracion/usuarios')
     await screen.findByText('Lucía Prueba')
-    expect(within(fila('Lucía Prueba')).queryByRole('button', { name: 'Cambiar roles' }) !== null).toBe(puede)
+    expect(within(fila('Lucía Prueba')).queryByRole('button', { name: 'Administrar a Lucía Prueba' }) !== null).toBe(puede)
   })
 
   describe('lo que se envía como mostrado', () => {
@@ -375,7 +405,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     it('es lo que había al abrir el editor, aunque la lista se recargue', async () => {
       const { user, tablas, ultimoCuerpo, cargasDeMembresias } = await abrirCambiarRoles({ puedeReservados: true })
       tablas.membresias!.push(fila_(ANA, 'formacion', VERANDA))
-      await user.click(within(fila('Lucía Prueba')).getByRole('button', { name: 'Desactivar' }))
+      await desactivar(user, 'Lucía Prueba')
       expect(cargasDeMembresias()).toBe(2)
       await guardar(user)
       expect(ultimoCuerpo()).toMatchObject({ accion: 'membresias', mostradas: [campoVer, logisticaInactivo] })
@@ -398,22 +428,24 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
   })
 
   it('mientras guarda no se puede editar ni cancelar', async () => {
-    const { user, dejarPendiente } = await abrirCambiarRoles()
+    const { user, dejarPendiente, invoke } = await abrirCambiarRoles()
     const responder = dejarPendiente()
     await guardar(user)
-    expect(enAna().getByRole('button', { name: 'Guardando…' })).toBeDisabled()
+    estaOcupado(enAna().getByRole('button', { name: 'Guardando…' }))
+    await user.click(enAna().getByRole('button', { name: 'Guardando…' }))
+    expect(invoke).toHaveBeenCalledTimes(1)
     for (const nombre of ['Cancelar', 'Agregar rol', 'Quitar Personal de campo en Veranda']) {
       expect(enAna().getByRole('button', { name: nombre })).toBeDisabled()
     }
     for (const control of [...enAna().getAllByLabelText('Rol'), ...enAna().getAllByLabelText('Centro')]) expect(control).toBeDisabled()
     await responder()
-    expect(enAna().getByRole('button', { name: 'Cambiar roles' })).toHaveFocus()
+    expect(botonRoles()).toHaveFocus()
   })
 
   it('al cancelar el foco vuelve a «Cambiar roles»', async () => {
     const { user } = await abrirCambiarRoles()
     await user.click(enAna().getByRole('button', { name: 'Cancelar' }))
-    expect(enAna().getByRole('button', { name: 'Cambiar roles' })).toHaveFocus()
+    expect(botonRoles()).toHaveFocus()
   })
 
   it.each([
@@ -435,6 +467,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
   const alta = () => within(screen.getByRole('heading', { name: 'Nueva cuenta' }).closest('section')!)
 
   async function llenarAlta(user: ReturnType<typeof userEvent.setup>) {
+    await abrirAlta(user)
     await user.type(alta().getByLabelText('Correo o usuario'), 'nueva@ejemplo.test')
     await user.type(alta().getByLabelText('Nombre completo'), 'Nueva Prueba')
     await user.selectOptions(alta().getByLabelText('Centro'), 'Veranda')
@@ -447,7 +480,8 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     await llenarAlta(user)
     const responder = dejarPendiente()
     await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
-    expect(alta().getByRole('button', { name: 'Creando…' })).toBeDisabled()
+    estaOcupado(alta().getByRole('button', { name: 'Creando…' }))
+    expect(alta().getByRole('button', { name: 'Cancelar' })).toBeDisabled()
     expect(alta().getByLabelText('Correo o usuario')).toBeDisabled()
     expect(alta().getByLabelText('Nombre completo')).toBeDisabled()
     expect(alta().getByRole('button', { name: 'Agregar rol' })).toBeDisabled()
@@ -457,6 +491,9 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     await responder()
     // El foco va a la contraseña recién creada.
     expect(screen.getByText('Temporal2026ab').closest('[role="status"]')).toHaveFocus()
+    // El formulario se cierra; al abrirlo otra vez no trae lo de la cuenta anterior.
+    expect(screen.queryByRole('heading', { name: 'Nueva cuenta' })).toBeNull()
+    await abrirAlta(user)
     expect(alta().getAllByLabelText('Rol')).toHaveLength(1)
     expect(alta().getByLabelText('Rol')).toHaveDisplayValue(ETIQUETAS_ROL.campo)
     expect(alta().getByLabelText('Centro')).toHaveDisplayValue('Elige un centro')
@@ -481,7 +518,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     it.each([403, 500])('«Nueva contraseña temporal» con %i recarga la lista y deja el aviso', async (status) => {
       const { user, responderCon, cargasDeMembresias } = await montar()
       responderCon(status, 'La contraseña cambió.')
-      await user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))
+      await darOtraClave(user)
       const aviso = await enAna().findByRole('alert')
       expect(aviso).toHaveTextContent('La contraseña cambió.')
       expect(aviso.parentElement).toHaveFocus()
@@ -492,7 +529,6 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
 
   describe('cuando la persona sale de la lista al recargar', () => {
     const CAMBIO = 'La contraseña de esta cuenta cambió, pero ya no puedes administrarla.'
-    const nueva = () => enAna().getByRole('button', { name: 'Nueva contraseña temporal' })
     /** Como la base cuando quien administra deja de ver a la persona. */
     const ocultarAna = (tablas: Record<string, unknown[]>) =>
       void (tablas.personas = tablas.personas!.filter((p) => (p as { id: string }).id !== ANA))
@@ -507,7 +543,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       if (status === 409) await guardar(user)
       else {
         await user.click(enAna().getByRole('button', { name: 'Cancelar' }))
-        await user.click(nueva())
+        await darOtraClave(user)
       }
       const aviso = await screen.findByRole('alert')
       expect(screen.queryByText('Ana Prueba')).toBeNull()
@@ -519,7 +555,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     it('si la persona sigue, el aviso queda en su renglón y no se repite', async () => {
       const { user, responderCon } = await montar()
       responderCon(403, CAMBIO)
-      await user.click(nueva())
+      await darOtraClave(user)
       await screen.findByRole('alert')
       expect(screen.getAllByRole('alert')).toHaveLength(1)
       expect(enAna().getByRole('alert')).toHaveTextContent(CAMBIO)
@@ -532,9 +568,9 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
         ocultarAna(tablas)
         return { data: null, error: { context: new Response(JSON.stringify({ error: CAMBIO }), { status: 403 }) } }
       })
-      await user.click(nueva())
+      await darOtraClave(user)
       await screen.findByRole('alert')
-      await user.click(within(fila('Lucía Prueba')).getByRole('button', { name: 'Desactivar' }))
+      await desactivar(user, 'Lucía Prueba')
       expect(screen.queryByRole('alert')).toBeNull()
     })
 
@@ -544,22 +580,21 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
         ocultarAna(tablas)
         return { data: { persona_id: ANA, contrasena_temporal: 'Temporal2026ab' }, error: null }
       })
-      await user.click(nueva())
+      await darOtraClave(user)
       expect(await screen.findByText('Temporal2026ab')).toBeVisible()
       expect(screen.queryByText('Ana Prueba')).toBeNull()
     })
   })
 
   describe('la contraseña que estaba a la vista', () => {
-    const nueva = () => enAna().getByRole('button', { name: 'Nueva contraseña temporal' })
 
     it.each([403, 500])('se quita si pedir otra para la misma persona falla con %i', async (status) => {
       const { user, invoke, responderCon } = await montar()
       invoke.mockResolvedValueOnce({ data: { persona_id: ANA, contrasena_temporal: 'Temporal2026ab' }, error: null })
-      await user.click(nueva())
+      await darOtraClave(user)
       expect(await screen.findByText('Temporal2026ab')).toBeVisible()
       responderCon(status, 'La contraseña cambió.')
-      await user.click(nueva())
+      await darOtraClave(user)
       await screen.findByRole('alert')
       expect(screen.queryByText('Temporal2026ab')).toBeNull()
     })
@@ -571,7 +606,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
       expect(await screen.findByText('Temporal2026ab')).toBeVisible()
       responderCon(500, 'La contraseña cambió.')
-      await user.click(nueva())
+      await darOtraClave(user)
       await screen.findByRole('alert')
       expect(screen.queryByText('Temporal2026ab')).toBeNull()
     })
@@ -579,10 +614,10 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     it('la de otra persona se queda', async () => {
       const { user, invoke, responderCon } = await montar({ puedeReservados: true })
       invoke.mockResolvedValueOnce({ data: { persona_id: ANA, contrasena_temporal: 'Temporal2026ab' }, error: null })
-      await user.click(nueva())
+      await darOtraClave(user)
       expect(await screen.findByText('Temporal2026ab')).toBeVisible()
       responderCon(500, 'La contraseña cambió.')
-      await user.click(within(fila('Lucía Prueba')).getByRole('button', { name: 'Nueva contraseña temporal' }))
+      await darOtraClave(user, 'Lucía Prueba')
       await screen.findByRole('alert')
       expect(screen.getByText('Temporal2026ab')).toBeVisible()
     })
@@ -590,7 +625,6 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
 
   describe('el aviso no le quita el foco a quien ya está en otra cosa', () => {
     const CAMBIO = 'La contraseña de esta cuenta cambió.'
-    const nueva = () => enAna().getByRole('button', { name: 'Nueva contraseña temporal' })
     const nombre = () => alta().getByLabelText('Nombre completo')
 
     it.each([
@@ -601,7 +635,8 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       const responder = fallarDespues(403, CAMBIO, () => {
         if (sale) tablas.personas = tablas.personas!.filter((p) => (p as { id: string }).id !== ANA)
       })
-      await user.click(nueva())
+      await darOtraClave(user)
+      await abrirAlta(user)
       await user.type(nombre(), 'Nue')
       await responder()
       expect(screen.getByRole('alert')).toHaveTextContent(CAMBIO)
@@ -613,7 +648,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     it('el foco va al aviso si el control se deshabilitó y lo soltó', async () => {
       const { user, fallarDespues } = await montar()
       const responder = fallarDespues(403, CAMBIO)
-      await user.click(nueva())
+      await darOtraClave(user)
       act(() => (document.activeElement as HTMLElement).blur())
       await responder()
       expect(enAna().getByRole('alert').parentElement).toHaveFocus()
@@ -622,7 +657,6 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
 
   describe('cargas que se cruzan', () => {
     const NO_CARGO = 'No se pudo cargar la lista. Revisa tu conexión.'
-    const desactivar = (nombre: string) => within(fila(nombre)).getByRole('button', { name: 'Desactivar' })
     const renombrar = (tablas: Record<string, unknown[]>, id: string, nombre: string) =>
       void (tablas.personas = tablas.personas!.map((p) => ((p as { id: string }).id === id ? { ...(p as object), nombre } : p)))
 
@@ -630,9 +664,9 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     async function dosCargas(entre: (m: Awaited<ReturnType<typeof montar>>) => void) {
       const m = await montar({ puedeReservados: true })
       m.control.retener = true
-      await m.user.click(desactivar('Ana Prueba'))
+      await desactivar(m.user, 'Ana Prueba')
       entre(m)
-      await m.user.click(desactivar('Lucía Prueba'))
+      await desactivar(m.user, 'Lucía Prueba')
       return m
     }
 
@@ -648,9 +682,9 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       const m = await montar({ puedeReservados: true })
       m.control.retener = true
       m.control.fallaCargas = true
-      await m.user.click(desactivar('Ana Prueba'))
+      await desactivar(m.user, 'Ana Prueba')
       m.control.fallaCargas = false
-      await m.user.click(desactivar('Lucía Prueba'))
+      await desactivar(m.user, 'Lucía Prueba')
       await m.soltarCarga(1)
       await m.soltarCarga(0)
       expect(screen.queryByText(NO_CARGO)).toBeNull()
@@ -662,9 +696,9 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       const responder = m.fallarDespues(403, 'La contraseña cambió.', () => {
         m.tablas.personas = m.tablas.personas!.filter((p) => (p as { id: string }).id !== ANA)
       })
-      await m.user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))
+      await darOtraClave(m.user)
       await responder()
-      await m.user.click(desactivar('Lucía Prueba'))
+      await desactivar(m.user, 'Lucía Prueba')
       await m.soltarCarga(1)
       await m.soltarCarga(0)
       expect(screen.getByRole('alert')).toHaveTextContent('Cuenta de Ana Prueba:')
@@ -689,10 +723,13 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       return { ...falso, user }
     }
 
-    it('mientras carga está deshabilitado y lo dice', async () => {
-      await recargando()
-      expect(boton()).toBeDisabled()
+    it('mientras carga lo dice y otro toque no pide otra carga', async () => {
+      const { user, cargasDeMembresias } = await recargando()
+      estaOcupado(boton())
       expect(boton()).toHaveTextContent('Cargando…')
+      const antes = cargasDeMembresias()
+      await user.click(boton())
+      expect(cargasDeMembresias()).toBe(antes)
     })
 
     it.each([
@@ -724,6 +761,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
         await m.user.click(boton())
         return m
       })
+      await abrirAlta(user)
       await user.click(alta().getByLabelText('Nombre completo'))
       control.retener = false
       await soltarCarga(0)
@@ -737,12 +775,12 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     // Primero un cambio de Lucía que se queda pendiente; su carga fallará y dejará «Volver a cargar».
     let terminar!: () => void
     invoke.mockImplementationOnce(() => new Promise((resolver) => (terminar = () => resolver({ data: {}, error: null }))))
-    await user.click(within(fila('Lucía Prueba')).getByRole('button', { name: 'Desactivar' }))
+    await desactivar(user, 'Lucía Prueba')
     invoke.mockImplementationOnce(async () => {
       tablas.personas = tablas.personas!.filter((p) => (p as { id: string }).id !== ANA)
       return { data: null, error: { context: new Response(JSON.stringify({ error: 'La contraseña cambió.' }), { status: 403 }) } }
     })
-    await user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))
+    await darOtraClave(user)
     await screen.findByRole('alert')
     control.fallaCargas = true
     await act(async () => terminar())
@@ -763,7 +801,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     it.each(PERDIDAS)('con %s, la contraseña: dice que quizá cambió y vuelve a cargar', async (_caso, error) => {
       const { user, fallarCon, cargasDeMembresias } = await montar()
       fallarCon(error())
-      await user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))
+      await darOtraClave(user)
       expect(await enAna().findByRole('alert')).toHaveTextContent(PERDIDA.restablecer)
       expect(cargasDeMembresias()).toBe(2)
     })
@@ -782,11 +820,12 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       const { user, tablas, fallarCon, cargasDeMembresias } = await montar()
       if (accion === 'reactivar') {
         tablas.personas = tablas.personas!.map((p) => ({ ...(p as object), activa: false }))
-        await user.click(enAna().getByRole('button', { name: 'Desactivar' }))
+        await desactivar(user)
       }
       const antes = cargasDeMembresias()
       fallarCon(new FunctionsFetchError({}))
-      await user.click(enAna().getByRole('button', { name: accion === 'desactivar' ? 'Desactivar' : 'Reactivar' }))
+      if (accion === 'desactivar') await desactivar(user)
+      else await user.click(botonReactivar())
       expect(await enAna().findByRole('alert')).toHaveTextContent(PERDIDA[accion])
       expect(cargasDeMembresias()).toBe(antes + 1)
     })
@@ -794,42 +833,42 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
 
   describe('desactivar o reactivar que se queda a medias', () => {
     it.each([
-      ['desactivar', 'Desactivar', false, 'Reactivar', 'Reintentar el bloqueo'],
-      ['reactivar', 'Reactivar', true, 'Desactivar', 'Reintentar el desbloqueo'],
-    ])('%s: vuelve a cargar y deja repetir el paso que falta', async (accion, boton, queda, contrario, reintento) => {
+      ['desactivar', false, 'Reactivar a Ana Prueba', 'Reintentar el bloqueo de Ana Prueba'],
+      ['reactivar', true, 'Desactivar a Ana Prueba', 'Reintentar el desbloqueo de Ana Prueba'],
+    ])('%s: vuelve a cargar y deja repetir el paso que falta', async (accion, queda, contrario, reintento) => {
       const m = await montar()
       const ponerActiva = (activa: boolean) =>
         void (m.tablas.personas = m.tablas.personas!.map((p) => ((p as { id: string }).id === ANA ? { ...(p as object), activa } : p)))
       if (!queda) ponerActiva(true)
       else {
         ponerActiva(false)
-        await m.user.click(enAna().getByRole('button', { name: 'Desactivar' }))
+        await desactivar(m.user)
       }
       m.invoke.mockImplementationOnce(async () => {
         ponerActiva(queda)
         return { data: null, error: { context: new Response(JSON.stringify({ error: 'Falta un paso.' }), { status: 500 }) } }
       })
-      await m.user.click(enAna().getByRole('button', { name: boton }))
+      if (accion === 'desactivar') await desactivar(m.user)
+      else await m.user.click(botonReactivar())
       expect(await enAna().findByRole('alert')).toHaveTextContent('Falta un paso.')
       expect(enAna().getByRole('button', { name: contrario })).toBeVisible()
       await m.user.click(enAna().getByRole('button', { name: reintento }))
       expect(m.ultimoCuerpo()).toEqual({ accion, persona_id: ANA })
       expect(enAna().queryByRole('button', { name: reintento })).toBeNull()
       expect(enAna().queryByRole('alert')).toBeNull()
-      expect(enAna().getByRole('button', { name: 'Cambiar roles' })).toHaveFocus()
+      expect(botonRoles()).toHaveFocus()
     })
 
     it('si no cambió nada, el botón de siempre basta', async () => {
       const { user, responderCon } = await montar()
       responderCon(500, 'No se pudo completar.')
-      await user.click(enAna().getByRole('button', { name: 'Desactivar' }))
+      await desactivar(user)
       await enAna().findByRole('alert')
       expect(enAna().queryByRole('button', { name: /^Reintentar/ })).toBeNull()
     })
   })
 
   describe('las contraseñas temporales a la vista', () => {
-    const nueva = (nombre = 'Ana Prueba') => within(fila(nombre)).getByRole('button', { name: 'Nueva contraseña temporal' })
     const caja = (clave: string) => screen.getByText(clave).closest<HTMLElement>('[role="status"]')!
     const entregar = (clave: string) => within(caja(clave)).getByRole('button', { name: 'Ya la entregué' })
     const contesta = (persona_id: string, clave: string) => ({ data: { persona_id, contrasena_temporal: clave }, error: null })
@@ -838,9 +877,10 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       const { user, control, invoke, soltarCarga } = await montar()
       invoke.mockResolvedValueOnce(contesta(ANA, 'Temporal2026ab'))
       control.retener = true
-      await user.click(nueva())
+      await darOtraClave(user)
       expect(screen.getByText('Temporal2026ab')).toBeVisible()
-      expect(nueva()).toBeEnabled()
+      expect(botonClave()).toBeEnabled()
+      expect(botonClave()).not.toHaveAttribute('aria-disabled')
       await soltarCarga(0)
       expect(screen.getByText('Temporal2026ab')).toBeVisible()
     })
@@ -852,15 +892,15 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       control.retener = true
       await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
       expect(screen.getByText('Temporal2026ab')).toBeVisible()
-      expect(alta().getByRole('button', { name: 'Crear cuenta' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Nueva cuenta' })).toBeEnabled()
     })
 
     it('cada persona tiene la suya y se quita por separado', async () => {
       const { user, invoke } = await montar({ puedeReservados: true })
       invoke.mockResolvedValueOnce(contesta(ANA, 'ClaveDeAna1'))
-      await user.click(nueva())
+      await darOtraClave(user)
       invoke.mockResolvedValueOnce(contesta(LUCIA, 'ClaveDeLucia2'))
-      await user.click(nueva('Lucía Prueba'))
+      await darOtraClave(user, 'Lucía Prueba')
       expect(caja('ClaveDeAna1')).toHaveTextContent('ana@ejemplo.test')
       expect(entregar('ClaveDeAna1')).toHaveAccessibleDescription('Contraseña temporal de ana@ejemplo.test')
       await user.click(entregar('ClaveDeAna1'))
@@ -871,9 +911,9 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     it('otra para la misma persona reemplaza la suya', async () => {
       const { user, invoke } = await montar()
       invoke.mockResolvedValueOnce(contesta(ANA, 'ClaveDeAna1'))
-      await user.click(nueva())
+      await darOtraClave(user)
       invoke.mockResolvedValueOnce(contesta(ANA, 'ClaveDeAna2'))
-      await user.click(nueva())
+      await darOtraClave(user)
       expect(screen.queryByText('ClaveDeAna1')).toBeNull()
       expect(screen.getAllByRole('button', { name: 'Ya la entregué' })).toHaveLength(1)
     })
@@ -881,7 +921,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     it('al aparecer recibe el foco', async () => {
       const { user, invoke } = await montar()
       invoke.mockResolvedValueOnce(contesta(ANA, 'ClaveDeAna1'))
-      await user.click(nueva())
+      await darOtraClave(user)
       expect(caja('ClaveDeAna1')).toHaveFocus()
     })
 
@@ -896,7 +936,8 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     it('no le quita el foco a quien ya está escribiendo', async () => {
       const { user, dejarPendiente } = await montar()
       const responder = dejarPendiente()
-      await user.click(nueva())
+      await darOtraClave(user)
+      await abrirAlta(user)
       await user.type(alta().getByLabelText('Nombre completo'), 'Nue')
       await responder()
       expect(screen.getByText('Temporal2026ab')).toBeVisible()
@@ -906,7 +947,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     it('dice que vence en 7 días', async () => {
       const { user, invoke } = await montar()
       invoke.mockResolvedValueOnce(contesta(ANA, 'ClaveDeAna1'))
-      await user.click(nueva())
+      await darOtraClave(user)
       expect(caja('ClaveDeAna1')).toHaveTextContent('Vence en 7 días')
     })
   })
@@ -954,7 +995,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
         await llenarAlta(user)
         await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
       }],
-      ['dar otra contraseña', (user: ReturnType<typeof userEvent.setup>) => user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))],
+      ['dar otra contraseña', (user: ReturnType<typeof userEvent.setup>) => darOtraClave(user)],
     ])('después de %s la contraseña temporal sigue a la vista', async (_caso, hacer) => {
       const { user, control, invoke } = await montar()
       invoke.mockResolvedValue({ data: { usuario: 'nueva@ejemplo.test', contrasena_temporal: 'Temporal2026ab' }, error: null })
@@ -963,6 +1004,104 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       expect(await screen.findByText('Temporal2026ab')).toBeVisible()
       expect(screen.getByText(NO_CARGO)).toBeVisible()
       expect(screen.getByText('Ana Prueba')).toBeVisible()
+    })
+  })
+
+  describe('la lista va primero', () => {
+    /** Sin abrir nada: así se ve al entrar. */
+    async function entrar(extra: ReturnType<typeof persona>[] = []) {
+      const falso = crearCliente()
+      falso.tablas.personas!.push(...extra)
+      render(<SeccionUsuarios cliente={falso.cliente} puedeEditar puedeReservados={false} miId={UID_PRUEBA} />)
+      await screen.findByText('Ana Prueba')
+      return { ...falso, user: userEvent.setup() }
+    }
+
+    it('cada persona tiene un solo botón y el formulario de alta está cerrado', async () => {
+      const { user } = await entrar()
+      expect(screen.queryByRole('heading', { name: 'Nueva cuenta' })).toBeNull()
+      expect(enAna().getAllByRole('button')).toHaveLength(1)
+      const boton = enAna().getByRole('button', { name: 'Administrar a Ana Prueba' })
+      expect(boton).toHaveAttribute('aria-expanded', 'false')
+      await user.click(boton)
+      expect(boton).toHaveAttribute('aria-expanded', 'true')
+      expect(botonRoles()).toBeVisible()
+      await user.click(boton)
+      expect(enAna().getAllByRole('button')).toHaveLength(1)
+    })
+
+    it('«Nueva cuenta» abre el formulario con el foco en el primer campo; al cancelar, el foco vuelve', async () => {
+      const { user, invoke } = await entrar()
+      await abrirAlta(user)
+      expect(alta().getByLabelText('Nombre completo')).toHaveFocus()
+      await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
+      expect(alta().getByLabelText('Nombre completo')).toHaveFocus()
+      expect(alta().getByLabelText('Nombre completo')).toHaveAccessibleDescription(/Escribe el nombre completo/)
+      expect(alta().getByLabelText('Correo o usuario')).toHaveAccessibleDescription(/Escribe el correo o el usuario/)
+      expect(alta().getByText('Ese rol necesita un centro.')).toBeVisible()
+      expect(invoke).not.toHaveBeenCalled()
+      await user.click(alta().getByRole('button', { name: 'Cancelar' }))
+      expect(screen.getByRole('button', { name: 'Nueva cuenta' })).toHaveFocus()
+    })
+
+    it('se busca sin importar acentos ni mayúsculas, y quien se está editando no se esconde', async () => {
+      const { user } = await entrar(['Uno', 'Dos', 'Tres', 'Cuatro'].map((n) => persona(`p-${n}`, `Persona ${n}`, n.toLowerCase())))
+      await administrar(user, 'Ana Prueba')
+      await user.click(botonRoles())
+      await agregarRol(user, ETIQUETAS_ROL.mvz)
+      await user.type(screen.getByRole('searchbox', { name: 'Buscar' }), 'LUCIA')
+      expect(screen.getByText('Lucía Prueba')).toBeVisible()
+      expect(screen.queryByText('Persona Uno')).toBeNull()
+      expect(screen.getByText('Se ven 2 de 7')).toBeVisible()
+      expect(enAna().getAllByLabelText('Rol')).toHaveLength(3)
+    })
+
+    it('se filtra por centro y, si nadie coincide, se puede volver a ver a todas', async () => {
+      const { user } = await entrar(['Uno', 'Dos', 'Tres', 'Cuatro'].map((n) => persona(`p-${n}`, `Persona ${n}`, n.toLowerCase())))
+      await user.selectOptions(screen.getByLabelText('Dónde trabaja'), 'Veranda')
+      expect(screen.getByText('Ana Prueba')).toBeVisible()
+      expect(screen.queryByText('Lucía Prueba')).toBeNull()
+      await user.type(screen.getByRole('searchbox', { name: 'Buscar' }), 'nadie')
+      await user.click(screen.getByRole('button', { name: 'Ver a todas' }))
+      expect(screen.getByText('Lucía Prueba')).toBeVisible()
+      expect(screen.getByRole('searchbox', { name: 'Buscar' })).toHaveFocus()
+    })
+  })
+
+  describe('desactivar y dar otra contraseña preguntan antes', () => {
+    it.each([
+      ['Desactivar', () => botonDesactivar(), '¿Desactivar a Ana Prueba?', /No podrá entrar hasta que reactives su cuenta/, 'Sí, desactivar', 'desactivar'],
+      ['Nueva contraseña temporal', () => botonClave(), '¿Dar otra contraseña a Ana Prueba?', /La que usa hoy dejará de servir/, 'Sí, dar otra contraseña', 'restablecer'],
+    ] as const)('%s: dice de quién y qué pasa, y solo entonces lo hace', async (_nombre, boton, pregunta, consecuencia, si, accion) => {
+      const { user, invoke, ultimoCuerpo } = await montar()
+      await user.click(boton())
+      const caja = () => screen.getByRole('alertdialog', { name: pregunta })
+      expect(caja()).toHaveFocus()
+      expect(caja()).toHaveAccessibleDescription(consecuencia)
+
+      await user.click(within(caja()).getByRole('button', { name: 'Cancelar' }))
+      expect(boton()).toHaveFocus()
+      await user.click(boton())
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+      expect(boton()).toHaveFocus()
+      expect(invoke).not.toHaveBeenCalled()
+
+      await user.click(boton())
+      await user.click(within(caja()).getByRole('button', { name: si }))
+      expect(invoke).toHaveBeenCalledTimes(1)
+      expect(ultimoCuerpo()).toEqual({ accion, persona_id: ANA })
+    })
+
+    it('al desactivar, el avance se ve en el botón y el resultado se anuncia', async () => {
+      const { user, dejarPendiente } = await montar()
+      const responder = dejarPendiente()
+      await desactivar(user)
+      const boton = enAna().getByRole('button', { name: 'Desactivando…' })
+      estaOcupado(boton)
+      expect(boton).toHaveFocus()
+      await responder()
+      expect(enAna().getByRole('status')).toHaveTextContent('Cuenta desactivada. Ya no puede entrar.')
     })
   })
 })

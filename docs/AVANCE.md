@@ -15,7 +15,7 @@ Lo que ya quedó:
 
 Lo que falta:
 
-- **Fecha de arranque por centro (migración 0010).** El Mando ya no cuenta como faltantes los días anteriores a que un centro use la app: cuenta desde su primera rutina o desde la fecha que se ponga en **Administración → Catálogos → Datos del centro**. A quien no puede ver rutinas (comercial y administración) el Mando se lo dice, en vez de mostrarle faltantes que no son ciertos. La migración ya está aplicada. **Pendiente:** confirmar la fecha de Veranda y CDMX.
+- **Fecha de arranque por centro (migración 0010).** El Mando ya no cuenta como faltantes los días anteriores a que un centro use la app: cuenta desde su primera rutina o desde la fecha que se ponga en **Administración → Centros**, al abrir el centro. A quien no puede ver rutinas (comercial y administración) el Mando se lo dice, en vez de mostrarle faltantes que no son ciertos. La migración ya está aplicada. **Pendiente:** confirmar la fecha de Veranda y CDMX.
 - **Acceso, cuentas y recorrido inicial.** El diseño está en `docs/08-Diseno-acceso-y-recorrido.md`, **aprobado** el 23 de diciembre de 2026. La etapa 1 (correcciones) está publicada completa (ver «Acceso · Etapa 1» al final). Siguen las etapas 2 a 5: entrar con código, invitaciones, segundo paso, y recorrido con ayuda.
 - **Planes de pago antes de abrirla al personal:** Vercel y Supabase.
 - **Probar en un celular de gama de entrada.** Abre la dirección de Vercel, instala la app ("Agregar a pantalla de inicio") y entra con una cuenta de campo de Veranda. Captura una bitácora con el modo avión puesto y comprueba que se envía sola al volver la señal. Después revisa en el Mando que aparezca en Red e Indicadores.
@@ -424,3 +424,48 @@ Prepara la base y el envío de correos para entrar con un código (`docs/08-Dise
 
 - Actualizar `docs/08`, sección 4, con los 8 dígitos.
 - Copiar al Brain los cambios de `docs/04`.
+
+---
+
+## Aspecto Costal (23 de diciembre de 2026)
+
+Toda la app cambia de aspecto y de textos, según `docs/05-Diseno-UX-UI.md`, sección 3. No cambian permisos, base de datos, rutinas ni lo que se guarda o se envía. Se publica al unir el pull request 9.
+
+### Qué quedó
+
+- **Un solo botón amarillo por pantalla**, con lo que toca hacer. Los estados llevan ícono y palabra, y se dicen igual en todas las pantallas.
+- **Centros:** Hoy abre con la charola y la rutina que sigue; la captura pregunta por pasos; parvadas, inventario y vacunas van en renglones, con las cifras explicadas.
+- **Mando:** Red resume la situación en una frase; Alertas junta los días de una misma parvada; Indicadores, Red y Alertas dicen a qué hora se leyeron los datos.
+- **Administración y acceso:** pestañas en una sola fila, confirmaciones con el nombre de la persona y un aviso cuando la contraseña ya cambió.
+- **Barras fijas:** lo que recibe el foco ya no queda tapado por la barra de arriba ni por la de abajo.
+- **Parvadas** le dice a quien no puede verlas que su rol no las incluye; antes decía que no había.
+- **Limpieza:** se quitaron los colores anteriores (`boton`, `granate`, `verde-*`) y las piezas sin uso.
+- **Pruebas:** 1240 en verde. Pantallas revisadas en fotos a 360 y 1280 px con datos inventados, y sin desbordes a 320 px.
+
+### Correcciones tras la revisión
+
+- **Doble toque:** el segundo toque de un doble toque no envía la captura sin pasar por «Revisa y envía», ni responde «Sí, desactivar» en una confirmación. Durante medio segundo, el botón que aparece donde estaba otro no hace caso.
+- **Hoy** distingue lo que no se pudo enviar de lo que está por enviar: tiene su propio huevo, va primero y dice qué hacer.
+- **Letra grande (hasta el doble):** el número capturado se ve entero, el pie de la captura se apila, la barra de abajo y el botón «Menú» siempre caben, y las pantallas ya no se deslizan de lado. Medido en un navegador con letra de 100 a 200 % y pantallas de 240, 320 y 360 px.
+- **Alertas:** si se abre otra alerta mientras una se guarda, no se cierra lo que se escribe; si el guardado falla, el renglón dice «No se guardó» y el texto sigue ahí. Lo cancelado y vuelto a abrir cuenta otra vez como sin guardar.
+- **Textos:** la confirmación de envío y el aviso de conexión ya no hablan del «servidor», y Vehículos ya no pide algo que nadie puede hacer en la app.
+- Un renglón en rojo responde al toque con fondo blanco y subrayado; sobre el tinte pulpa no alcanzaba el contraste.
+
+### Cómo probarlo
+
+`npm run dev` sin variables de Supabase y «Entrar como…» con Graciela (Centros), Rocío (logística), Lucía (Mando) y Ernesto (Administración).
+
+### Supuestos
+
+- Al volver a la ventana, el Mando lee otra vez si los datos tienen 5 minutos o más.
+- En los textos, los datos seguidos se separan con comas, no con puntos medios.
+- Administración conserva «Volver a cargar», para no confundirlo con «Reintentar el bloqueo» de Usuarios.
+
+### Pendiente
+
+- Probar en un celular de gama de entrada, con la app instalada y sin señal, y con lector de pantalla.
+- Probar con el Supabase real antes de publicar.
+- Copiar al Brain los cambios de docs/05.
+- Indicadores todavía no tiene tendencias ni compara centros.
+- Los motivos de envío que guarda la cola (`src/lib/offline/errores.ts`) todavía dicen «servidor»; se ven en Por enviar y al abrir una captura con error. No se tocaron porque están en la parte sin conexión.
+- Con pantalla de 320 px y letra al doble, Inventario todavía se desliza 7 px de lado por el ancho de sus botones; la tabla de Indicadores, 53 px a 1280 px con letra al doble.

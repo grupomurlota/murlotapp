@@ -1,11 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Aviso } from '../../../components/Aviso'
 import { Boton } from '../../../components/Boton'
 import { Cargando } from '../../../components/Cargando'
 import type { OpcionEleccion } from '../../../components/CampoEleccion'
+import { FilaLista, ListaFilas } from '../../../components/FilaLista'
 import { Icono } from '../../../components/Icono'
-import { MensajeCampo } from '../../../components/MensajeCampo'
 import { PasoCaptura } from '../../../components/PasoCaptura'
+import { SinCortar } from '../../../components/SinCortar'
 import { retenerActualizacion } from '../../../lib/actualizacion'
+import { esDobleToque } from '../../../lib/dobleToque'
+import { fechaLarga } from '../../../lib/dominio/fechas'
 import type { CatalogoCentro } from '../../../lib/offline/cache'
 import {
   capturaAnterior,
@@ -21,7 +25,8 @@ import { modulosDePlantilla } from '../../../lib/routines/catalogo'
 import { validarCaptura } from '../../../lib/routines/validar'
 import { referenciasDeCaptura, useOperacionCentro } from '../../../lib/offline/operacion'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
-import type { CentroResumen, EstadoTareaRutina, PlantillaRutinaFila } from '../../../lib/supabase/tipos'
+import { fechaHoyMexico, type CentroResumen, type EstadoTareaRutina, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
+import { usePantalla, type DatosPantalla } from '../../../lib/usePantalla'
 import { CampoCaptura } from './CampoCaptura'
 import { ConfirmacionEnvio, EstadoCapturaGuardada } from './ConfirmacionEnvio'
 import {
@@ -35,6 +40,7 @@ import {
   idControl,
   mensajeFaltaFoto,
   nuevoId,
+  preguntaPaso,
   textoNumero,
   valoresDesdeDatos,
   valoresFijos,
@@ -54,7 +60,7 @@ export interface PropsFormularioCaptura {
   fecha: string
   /** Área o parvada que fija la tarea. */
   lugar: Lugar
-  /** El lugar en palabras («REP-01 · Caseta 1»). */
+  /** El lugar en palabras («REP-01, Caseta 1»). */
   textoLugar: string | null
   volverA: string
   volverTexto: string
@@ -65,6 +71,23 @@ export interface PropsFormularioCaptura {
    * desde el calendario). No se usan si se retoma un borrador.
    */
   valoresIniciales?: ValoresCaptura
+}
+
+/** Lo que va en la barra de arriba. Va suelto para que cada momento de la captura ponga el suyo. */
+function EnLaBarra(datos: DatosPantalla) {
+  usePantalla(datos)
+  return null
+}
+
+/** La barra dice de qué parvada o área es («REP-01»); si es de todo el centro, qué rutina. */
+function tituloBarra(textoLugar: string | null, lugar: Lugar, nombre: string): string {
+  return partesLugar(textoLugar, lugar)[0] || nombre
+}
+
+/** Parvada y área por separado. El nombre de un área puede llevar coma: solo se parte si hay parvada. */
+function partesLugar(textoLugar: string | null, lugar: Lugar): [string, string] {
+  const corte = lugar.parvadaId && textoLugar ? textoLugar.indexOf(', ') : -1
+  return textoLugar && corte > 0 ? [textoLugar.slice(0, corte), textoLugar.slice(corte + 2)] : [textoLugar ?? '', '']
 }
 
 type Carga =
@@ -146,14 +169,27 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
   }, [clave])
 
   const actual = carga?.de === clave ? carga.valor : { estado: 'cargando' as const }
+  const barra = <EnLaBarra titulo={tituloBarra(props.textoLugar, props.lugar, fila.nombre)} />
   switch (actual.estado) {
     case 'cargando':
-      return <Cargando texto="Abriendo la rutina…" />
+      return (
+        <>
+          {barra}
+          <Cargando texto="Abriendo la rutina…" />
+        </>
+      )
     case 'guardada':
-      return <EstadoCapturaGuardada captura={actual.captura} nombre={fila.nombre} volverA={props.volverA} volverTexto={props.volverTexto} />
     case 'yaEnviada':
       return (
-        <EstadoCapturaGuardada captura={null} nombre={fila.nombre} volverA={props.volverA} volverTexto={props.volverTexto} />
+        <>
+          {barra}
+          <EstadoCapturaGuardada
+            captura={actual.estado === 'guardada' ? actual.captura : null}
+            nombre={fila.nombre}
+            volverA={props.volverA}
+            volverTexto={props.volverTexto}
+          />
+        </>
       )
     case 'listo':
       return <Formulario key={clave} {...props} previa={actual.previa} ayer={actual.ayer} />
@@ -217,6 +253,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
   const [intentoEnviar, setIntentoEnviar] = useState(false)
   const [fase, setFase] = useState<'llenando' | 'enviando' | 'enviada'>('llenando')
   const [errorBorrador, setErrorBorrador] = useState(false)
+  // Para la barra: hay algo en el celular, y si el último cambio está tardando en guardarse.
+  const [hayGuardado, setHayGuardado] = useState(previa !== null)
+  const [tarda, setTarda] = useState(false)
+  const relojTarda = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
   const retomado = previa !== null
 
@@ -262,10 +302,23 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
   const pasoActual = Math.min(paso, pasos.length)
   const enResumen = pasoActual === pasos.length
 
+  // El aviso de «seguiste donde te quedaste» solo hace falta al abrir: al cambiar de paso se quita.
+  const [pasoInicial, setPasoInicial] = useState<number | null>(pasoActual)
+
   const refTitulo = useRef<HTMLHeadingElement>(null)
+  const refErrores = useRef<HTMLHeadingElement>(null)
   const cambioDePaso = useRef(false)
+  // Cuándo apareció este paso: «Siguiente» y «Enviar» ocupan el mismo lugar de la pantalla.
+  const pasoDesde = useRef(-Infinity)
+  useLayoutEffect(() => {
+    if (cambioDePaso.current) pasoDesde.current = performance.now()
+  }, [pasoActual])
   useEffect(() => {
-    if (cambioDePaso.current) refTitulo.current?.focus()
+    if (cambioDePaso.current) {
+      // Cada paso empieza desde arriba, con sus huevos a la vista.
+      window.scrollTo(0, 0)
+      refTitulo.current?.focus({ preventScroll: true })
+    }
     cambioDePaso.current = false
   }, [pasoActual])
 
@@ -279,7 +332,13 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
     sinGuardar.current?.soltar()
     sinGuardar.current = null
   }
-  useEffect(() => soltarSinGuardar, [])
+  useEffect(
+    () => () => {
+      soltarSinGuardar()
+      clearTimeout(relojTarda.current)
+    },
+    [],
+  )
 
   // Áreas y parvadas de los módulos de la rutina (la incubadora de R-04 entre las áreas de incubación).
   // SUPUESTO: si la rutina es general o el filtro deja la lista vacía, se ofrecen todas las del centro.
@@ -348,18 +407,31 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
     // Borrador automático en cada cambio (sin señal también). Se guardan en orden.
     const captura = armarCaptura(nuevos, campos, 'borrador')
     sinGuardar.current = { captura, soltar: sinGuardar.current?.soltar ?? retenerActualizacion() }
+    // Guardar tarda milisegundos: solo si pasa de medio segundo se dice «Guardando», para no parpadear.
+    clearTimeout(relojTarda.current)
+    relojTarda.current = setTimeout(() => setTarda(true), 500)
     guardando.current = guardando.current
       .then(async () => {
         if (cerrado.current) return
         await guardarBorrador(captura)
-        if (sinGuardar.current?.captura === captura) soltarSinGuardar()
+        if (sinGuardar.current?.captura === captura) {
+          soltarSinGuardar()
+          clearTimeout(relojTarda.current)
+          setTarda(false)
+          setHayGuardado(true)
+        }
       })
       .then(() => setErrorBorrador(false))
-      .catch(() => setErrorBorrador(true))
+      .catch(() => {
+        clearTimeout(relojTarda.current)
+        setTarda(false)
+        setErrorBorrador(true)
+      })
   }
 
   const irAPaso = (n: number) => {
     cambioDePaso.current = true
+    setPasoInicial(null)
     setPaso(n)
   }
 
@@ -370,6 +442,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
 
   const siguiente = (e?: FormEvent) => {
     e?.preventDefault()
+    if (esDobleToque(pasoDesde.current)) return
     const actualPaso = pasos[pasoActual]
     if (!actualPaso) return
     setIntentados((prev) => new Set(prev).add(pasoActual))
@@ -385,11 +458,15 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
 
   const enviar = async (e?: FormEvent) => {
     e?.preventDefault()
+    // El segundo toque de «Siguiente» no envía: antes hay que ver el resumen con sus avisos.
+    if (esDobleToque(pasoDesde.current)) return
     // Protección contra doble toque: solo el primero cuenta.
     if (enviandoRef.current || fase !== 'llenando') return
     if (errores.size > 0) {
       setIntentoEnviar(true)
       setIntentados(new Set(pasos.map((_, i) => i)))
+      // La lista de lo que falta puede quedar fuera de la pantalla.
+      requestAnimationFrame(() => refErrores.current?.focus())
       return
     }
     enviandoRef.current = true
@@ -406,57 +483,76 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
       cerrado.current = false
       enviandoRef.current = false
       setFase('llenando')
-      setErrorEnvio('No pudimos guardar tu captura en el celular. Inténtalo otra vez.')
+      setErrorEnvio('No pudimos guardar tu captura en el celular. Inténtalo de nuevo.')
     }
   }
 
+  const titulo = tituloBarra(textoLugar, lugar, fila.nombre)
   if (fase === 'enviada') {
-    return <ConfirmacionEnvio capturaId={capturaId} nombre={fila.nombre} volverA={volverA} volverTexto={volverTexto} />
+    return (
+      <>
+        <EnLaBarra titulo={titulo} />
+        <ConfirmacionEnvio capturaId={capturaId} nombre={fila.nombre} volverA={volverA} volverTexto={volverTexto} />
+      </>
+    )
   }
 
-  const encabezado = (
-    <div className="flex flex-col gap-1">
-      <p className="font-titulo text-2xl font-extrabold leading-tight">{fila.nombre}</p>
-      <p className="text-lg text-tinta-2">{[fila.codigo, textoLugar].filter(Boolean).join(' · ')}</p>
-    </div>
+  // «Guardado» quiere decir en el celular; antes de escribir algo, la barra sigue mostrando la conexión.
+  const enLaBarra = errorBorrador ? (
+    <EnLaBarra titulo={titulo} estado="Sin guardar" tono="error" />
+  ) : tarda ? (
+    <EnLaBarra titulo={titulo} estado="Guardando" />
+  ) : hayGuardado ? (
+    <EnLaBarra titulo={titulo} estado="Guardado" tono="exito" />
+  ) : (
+    <EnLaBarra titulo={titulo} />
   )
 
-  const avisoRetomado = previa?.estado === 'error' ? (
-    <MensajeCampo
-      id="error-previo"
-      tipo="error"
-      mensajes={[previa.ultimoError ?? 'El servidor no aceptó esta captura.', 'Corrígela y vuelve a enviarla.']}
-    />
-  ) : retomado ? (
-    <p role="status" className="flex items-start gap-2 rounded-xl bg-verde-huevo p-3 text-lg text-tinta">
-      <Icono nombre="completo" className="mt-0.5 size-6 shrink-0" />
-      <span>
-        <span className="font-semibold">Seguiste donde te quedaste.</span> Lo que habías capturado sigue aquí.
-      </span>
-    </p>
-  ) : null
+  // Qué rutina es, si la barra dice el lugar; y de qué día, si no es de hoy.
+  const area = partesLugar(textoLugar, lugar)[1]
+  const deOtroDia = fecha !== fechaHoyMexico()
+  const contexto = [textoLugar ? fila.nombre : null, area || null, deOtroDia ? `del ${fechaLarga(fecha)}` : null].filter(Boolean)
 
-  const avisoBorrador = errorBorrador ? (
-    <MensajeCampo
-      id="error-borrador"
-      tipo="aviso"
-      mensajes={['No pudimos guardar el borrador en tu celular. Revisa que tengas espacio libre.']}
-    />
-  ) : null
+  const avisosDelPaso = (
+    <>
+      {contexto.length > 0 && (enResumen || pasoActual === 0 || pasoActual === pasoInicial || deOtroDia) ? (
+        <p className="-mt-3 text-base leading-snug text-tinta-2">
+          <SinCortar>{contexto.join(', ')}</SinCortar>
+        </p>
+      ) : null}
+      {errorBorrador ? (
+        <Aviso id="error-borrador" tipo="error" tamano="captura" titulo="No pudimos guardar lo que llevas en tu celular.">
+          Revisa que tengas espacio libre.
+        </Aviso>
+      ) : null}
+      {previa?.estado === 'error' ? (
+        pasoActual === pasoInicial || enResumen ? (
+          <Aviso id="error-previo" tipo="error" tamano="captura" titulo={previa.ultimoError ?? 'No se pudo enviar esta captura.'}>
+            {/* El motivo ya trae qué hacer (corregir, otra foto, pedir ayuda): no se contradice. */}
+            {previa.ultimoError ? 'Tus datos siguen guardados aquí.' : 'Corrígela y vuelve a enviarla.'}
+          </Aviso>
+        ) : null
+      ) : retomado && pasoActual === pasoInicial ? (
+        <Aviso tipo="info" anunciar tamano="captura" titulo="Seguiste donde te quedaste.">
+          Lo que habías capturado sigue aquí.
+        </Aviso>
+      ) : null}
+    </>
+  )
 
   if (!enResumen) {
     const p = pasos[pasoActual]
     const mostrarErrores = intentados.has(pasoActual)
     return (
-      <form noValidate onSubmit={siguiente} className="flex flex-col gap-5">
-        {encabezado}
-        {avisoRetomado}
-        {avisoBorrador}
+      // Sin margen arriba: la franja de huevos va pegada a la barra.
+      <form noValidate onSubmit={siguiente} className="-mt-4">
+        {enLaBarra}
         <PasoCaptura
           numero={pasoActual + 1}
           total={total}
-          titulo={p.nombre}
+          titulo={preguntaPaso(p.nombre)}
           refTitulo={refTitulo}
+          avisos={avisosDelPaso}
           onAtras={pasoActual > 0 ? atras : undefined}
           accion={
             <Boton type="submit" tamano="captura" ancho>
@@ -491,36 +587,85 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
   const listaAvisos = resultado.avisos
   const listaErrores = [...errores.entries()]
   const fotos = fotosDe(plantilla, valores).length
-  const verbo = verboEnviar(fila.nombre)
 
   return (
-    <form noValidate onSubmit={enviar} className="flex flex-col gap-5">
-      {encabezado}
-      {avisoRetomado}
-      {avisoBorrador}
+    <form noValidate onSubmit={enviar} className="-mt-4">
+      {enLaBarra}
       <PasoCaptura
         numero={total}
         total={total}
         titulo="Revisa y envía"
         refTitulo={refTitulo}
+        avisos={avisosDelPaso}
         onAtras={pasos.length > 0 ? atras : undefined}
         accion={
-          <Boton type="submit" tamano="captura" ancho disabled={fase === 'enviando'}>
-            <Icono nombre="enviado" className="size-6" />
-            {fase === 'enviando' ? 'Guardando…' : verbo}
+          <Boton type="submit" tamano="captura" ancho ocupado={fase === 'enviando'} textoOcupado="Guardando…">
+            {verboEnviar(fila.nombre)}
           </Boton>
         }
       >
+        {errorEnvio ? (
+          <Aviso id="error-envio" tipo="error" tamano="captura" titulo={errorEnvio}>
+            Lo que capturaste sigue aquí.
+          </Aviso>
+        ) : null}
+
+        {intentoEnviar && listaErrores.length > 0 ? (
+          <section aria-labelledby="titulo-errores" className="flex flex-col gap-2">
+            <h3
+              id="titulo-errores"
+              ref={refErrores}
+              tabIndex={-1}
+              className="scroll-mt-2 text-xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
+            >
+              Falta corregir
+            </h3>
+            <ListaFilas fuerte>
+              {listaErrores.map(([campoId, mensajes]) => {
+                const n = pasoDeCampo(campoId)
+                const etiqueta = porId.get(campoId)?.etiqueta ?? 'Un dato'
+                return (
+                  <FilaLista
+                    key={campoId}
+                    icono="error"
+                    tono="error"
+                    verbo="Corregir"
+                    titulo={etiqueta}
+                    detalle={mensajes.join(' ')}
+                    alTocar={n === -1 ? undefined : () => irAPaso(n)}
+                  />
+                )
+              })}
+            </ListaFilas>
+          </section>
+        ) : null}
+
+        {listaAvisos.length > 0 ? (
+          <Aviso tipo="atencion" tamano="captura" titulo="Revisa antes de enviar">
+            {listaAvisos.map((a) => (
+              <p key={`${a.campo}-${a.mensaje}`}>{a.mensaje}</p>
+            ))}
+            <p className="mt-1">Si está bien, puedes enviar así.</p>
+          </Aviso>
+        ) : listaErrores.length === 0 ? (
+          <p className="flex items-center gap-2 text-lg font-bold text-exito">
+            <Icono nombre="completo" className="size-6 shrink-0" />
+            Todo se ve bien.
+          </p>
+        ) : null}
+
         {calculados.length > 0 ? (
           <section aria-labelledby="titulo-calculados" className="flex flex-col gap-2">
-            <h3 id="titulo-calculados" className="font-titulo text-xl font-semibold">
+            <h3 id="titulo-calculados" className="text-xl">
               Lo que calculó la app
             </h3>
-            <dl className="flex flex-col divide-y divide-costal rounded-xl bg-pulpa px-3">
+            <dl className="border-t-4 border-noche">
               {calculados.map((c) => (
-                <div key={c.id} className="flex items-baseline justify-between gap-3 py-2">
-                  <dt className="text-lg">{c.etiqueta}</dt>
-                  <dd className="font-titulo text-2xl font-semibold">{textoNumero(resultado.calculados[c.id], c.unidad)}</dd>
+                <div key={c.id} className="flex min-h-14 items-center justify-between gap-3 border-t-2 border-linea py-2 first:border-t-0">
+                  <dt className="min-w-0 text-lg leading-snug">{c.etiqueta}</dt>
+                  <dd className="shrink-0 font-titulo text-2xl font-extrabold tabular-nums text-noche">
+                    {textoNumero(resultado.calculados[c.id], c.unidad)}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -528,51 +673,13 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
         ) : null}
 
         {fila.foto !== 'no' ? (
-          <p className="inline-flex items-center gap-2 text-lg">
-            <Icono nombre="camara" className="size-6 shrink-0" />
+          <p className="flex items-center gap-2 text-lg">
+            <Icono nombre="camara" className="size-6 shrink-0 text-tinta-2" />
             {fotos === 0 ? 'Sin fotos' : fotos === 1 ? '1 foto guardada' : `${fotos} fotos guardadas`}
           </p>
         ) : null}
 
-        {listaAvisos.length > 0 ? (
-          <section aria-labelledby="titulo-avisos" className="flex flex-col gap-2">
-            <h3 id="titulo-avisos" className="font-titulo text-xl font-semibold">
-              Revisa antes de enviar
-            </h3>
-            <MensajeCampo id="avisos-resumen" tipo="aviso" mensajes={listaAvisos.map((a) => a.mensaje)} />
-            <p className="text-lg text-tinta-2">Si está bien, puedes enviar así.</p>
-          </section>
-        ) : (
-          <p className="inline-flex items-center gap-2 text-lg text-verde-texto">
-            <Icono nombre="completo" className="size-6 shrink-0" />
-            <span className="font-semibold">Todo se ve bien.</span>
-          </p>
-        )}
-
-        {intentoEnviar && listaErrores.length > 0 ? (
-          <section aria-labelledby="titulo-errores" className="flex flex-col gap-2">
-            <h3 id="titulo-errores" className="font-titulo text-xl font-semibold text-granate">
-              Falta corregir
-            </h3>
-            <MensajeCampo id="errores-resumen" tipo="error" mensajes={listaErrores.flatMap(([, m]) => m)} />
-            <ul className="flex flex-col gap-2">
-              {listaErrores.map(([campoId]) => {
-                const n = pasoDeCampo(campoId)
-                if (n === -1) return null
-                return (
-                  <li key={campoId}>
-                    <Boton variante="secundario" tamano="captura" ancho onClick={() => irAPaso(n)}>
-                      Corregir «{porId.get(campoId)?.etiqueta ?? campoId}»
-                    </Boton>
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        ) : null}
-
-        {errorEnvio ? <MensajeCampo id="error-envio" tipo="error" mensajes={[errorEnvio]} /> : null}
-        <p className="text-lg text-tinta-2">Se guarda en tu celular y se envía en cuanto haya señal.</p>
+        <p className="text-lg leading-snug text-tinta-2">Se guarda en tu celular y se envía en cuanto haya señal.</p>
       </PasoCaptura>
     </form>
   )

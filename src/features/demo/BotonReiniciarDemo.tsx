@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Boton } from '../../components/Boton'
-import { AvisoError } from '../acceso/AvisoError'
+import { Confirmar } from '../../components/Confirmar'
 import { borrarDatosLocalesDeLaApp } from './borrarDatosLocales'
 
 interface Props {
@@ -11,8 +11,8 @@ interface Props {
 }
 
 const CLASE_MENU =
-  'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-base font-semibold text-white hover:bg-white/10 ' +
-  'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-yema'
+  'flex min-h-12 w-full items-center gap-3 px-3 py-1.5 text-left text-[1.0625rem] leading-tight font-semibold text-white hover:bg-white/10 ' +
+  'focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-white'
 
 /** Flechas en círculo: volver a empezar. */
 function IconoReiniciar({ className = 'size-5' }: { className?: string }) {
@@ -33,10 +33,6 @@ function IconoReiniciar({ className = 'size-5' }: { className?: string }) {
   )
 }
 
-/** En el menú color noche, el anillo de foco va en yema: el de tinta no se distingue (WCAG 1.4.11). */
-// Con «!»: el botón común ya trae focus-visible:outline-tinta y el orden del CSS no debe decidir.
-const FOCO_EN_MENU = 'focus-visible:outline-yema!'
-
 /**
  * «Reiniciar datos de demostración» (solo en modo demostración): pide confirmación, borra lo que la
  * app guarda en el celular (caché y cola de Dexie, perfil y centro activo) y la base local, que se
@@ -46,13 +42,8 @@ export function BotonReiniciarDemo({ enMenu = false, recargar = () => window.loc
   const [confirmando, setConfirmando] = useState(false)
   const [reiniciando, setReiniciando] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const idPregunta = useId()
-  const pregunta = useRef<HTMLParagraphElement>(null)
-
-  // Al abrir la confirmación, el lector de pantalla y el teclado van a la pregunta.
-  useEffect(() => {
-    if (confirmando) pregunta.current?.focus()
-  }, [confirmando])
+  // Al cancelar, el foco regresa aquí (lo lleva `Confirmar`).
+  const disparador = useRef<HTMLButtonElement>(null)
 
   async function reiniciar() {
     setReiniciando(true)
@@ -74,52 +65,36 @@ export function BotonReiniciarDemo({ enMenu = false, recargar = () => window.loc
 
   if (!confirmando) {
     return enMenu ? (
-      <button type="button" onClick={() => setConfirmando(true)} className={CLASE_MENU}>
+      <button ref={disparador} type="button" onClick={() => setConfirmando(true)} className={CLASE_MENU}>
         <IconoReiniciar className="size-6 shrink-0" />
         <span>Reiniciar datos de demostración</span>
       </button>
     ) : (
-      <Boton variante="secundario" ancho onClick={() => setConfirmando(true)}>
+      <Boton ref={disparador} variante="secundario" ancho onClick={() => setConfirmando(true)}>
         <IconoReiniciar />
         Reiniciar datos de demostración
       </Boton>
     )
   }
 
-  return (
-    <div
-      role="group"
-      aria-labelledby={idPregunta}
-      className={`flex flex-col gap-3 rounded-xl border-2 p-3 ${enMenu ? 'border-white/60 text-white' : 'border-granate bg-white text-tinta'}`}
+  const confirmacion = (
+    <Confirmar
+      pregunta="¿Reiniciar los datos de demostración?"
+      textoConfirmar="Sí, reiniciar"
+      ocupado={reiniciando}
+      textoOcupado="Reiniciando…"
+      error={error}
+      disparador={disparador}
+      alConfirmar={() => void reiniciar()}
+      alCancelar={() => {
+        setConfirmando(false)
+        setError(null)
+      }}
     >
-      <p id={idPregunta} ref={pregunta} tabIndex={-1} className="text-base font-semibold focus:outline-none">
-        ¿Reiniciar los datos de demostración?
-      </p>
-      <p className="text-base">
-        Se borra lo que capturaste en este dispositivo y vuelven los datos inventados del inicio. Después eliges otra vez con quién entrar.
-      </p>
-      <AvisoError mensaje={error} />
-      <Boton
-        variante="peligro"
-        ancho
-        className={enMenu ? FOCO_EN_MENU : ''}
-        onClick={() => void reiniciar()}
-        disabled={reiniciando}
-      >
-        {reiniciando ? 'Reiniciando…' : 'Sí, reiniciar'}
-      </Boton>
-      <Boton
-        variante="secundario"
-        ancho
-        className={enMenu ? FOCO_EN_MENU : ''}
-        onClick={() => {
-          setConfirmando(false)
-          setError(null)
-        }}
-        disabled={reiniciando}
-      >
-        Cancelar
-      </Boton>
-    </div>
+      Se borra lo que capturaste en este dispositivo y vuelven los datos inventados del inicio. Después eliges otra vez con quién
+      entrar.
+    </Confirmar>
   )
+  // En el menú color noche va sobre costal: ahí se distinguen el rojo y el anillo de foco (WCAG 1.4.11).
+  return enMenu ? <div className="bg-costal p-1.5">{confirmacion}</div> : confirmacion
 }

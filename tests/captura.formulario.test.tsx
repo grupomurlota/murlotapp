@@ -2,8 +2,10 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
+import { LayoutCentros } from '../src/features/centros/LayoutCentros'
 import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from '../src/features/centros/PaginaCaptura'
 import type { CapturaLocal } from '../src/lib/offline/db'
+import { dobleToque } from '../src/lib/dobleToque'
 import { db } from '../src/lib/offline/db'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
 import { idTarea } from '../src/lib/routines/tareas'
@@ -47,6 +49,16 @@ const fotos = vi.hoisted(() => ({
   fotoAceptable: vi.fn(() => true),
 }))
 vi.mock('../src/lib/offline/fotos', () => fotos)
+
+// El marco (barra de arriba) se monta en algunas pruebas: sin envíos ni conteo de la cola.
+vi.mock('../src/lib/offline/useEstadoCola', () => ({
+  useEstadoCola: () => ({ porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0, borradores: 0, contado: true, enLinea: false }),
+}))
+vi.mock('../src/lib/offline/sincronizar', () => ({
+  iniciarSincronizacion: () => () => undefined,
+  detenerSincronizacion: () => undefined,
+  reanudarEnvios: async () => undefined,
+}))
 
 /* Datos INVENTADOS. */
 const CENTRO: CentroResumen = { id: 'c0000000-0000-4000-8000-000000000001', codigo: 'VER', nombre: 'CIIDENNA Prueba', activo: true }
@@ -204,17 +216,17 @@ afterEach(() => {
 /** Llena R-01 hasta el resumen con los mismos números de ayer. */
 async function llenarR01(user: ReturnType<typeof userEvent.setup>) {
   expect(await screen.findByText('Paso 1 de 7')).toBeInTheDocument()
-  expect(pasoActual()).toHaveTextContent('Aves')
+  expect(pasoActual()).toHaveTextContent('¿Cuántas aves hay?')
   await escribir(user, 'Hembras presentes', '400')
   await escribir(user, 'Machos presentes', '40')
   await siguiente(user)
 
-  expect(pasoActual()).toHaveTextContent('Mortalidad')
+  expect(pasoActual()).toHaveTextContent('¿Cuántas aves murieron?')
   await escribir(user, 'Hembras muertas', '1')
   await escribir(user, 'Machos muertos', '0')
   await siguiente(user)
 
-  expect(pasoActual()).toHaveTextContent('Alimento')
+  expect(pasoActual()).toHaveTextContent('¿Cuánto alimento serviste?')
   await user.click(screen.getByRole('radio', { name: 'Reproductora' }))
   await escribir(user, 'Alimento servido', '2')
   await user.click(screen.getByRole('radio', { name: /Costales de 25 kg/ }))
@@ -223,11 +235,11 @@ async function llenarR01(user: ReturnType<typeof userEvent.setup>) {
   expect(screen.getByText('costales de 25 kg')).toBeInTheDocument()
   await siguiente(user)
 
-  expect(pasoActual()).toHaveTextContent('Agua')
+  expect(pasoActual()).toHaveTextContent('¿Cuánta agua usaste?')
   await escribir(user, 'Agua', '50')
   await siguiente(user)
 
-  expect(pasoActual()).toHaveTextContent('Huevo')
+  expect(pasoActual()).toHaveTextContent('¿Cuánto huevo hubo?')
   await escribir(user, 'Primera incubable', '300')
   await escribir(user, 'Primera no incubable', '10')
   await escribir(user, 'Jumbo', '5')
@@ -239,7 +251,7 @@ async function llenarR01(user: ReturnType<typeof userEvent.setup>) {
   expect(screen.getByText('80 %')).toBeInTheDocument()
   await siguiente(user)
 
-  expect(pasoActual()).toHaveTextContent('Observaciones')
+  expect(pasoActual()).toHaveTextContent('¿Algo que anotar?')
   await siguiente(user)
   expect(pasoActual()).toHaveTextContent('Revisa y envía')
 }
@@ -252,9 +264,10 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     montar(`/centros/capturar/${ID_TAREA_R01}`)
 
     // La parvada la fija la tarea: se ve arriba, no se pregunta.
-    expect(await screen.findByText('R-01 · REP-DEMO-01 · Caseta Prueba 1')).toBeInTheDocument()
+    expect(await screen.findByText('Bitácora diaria de reproductoras, Caseta Prueba 1')).toBeInTheDocument()
+    expect(screen.queryByText(/R-01/)).not.toBeInTheDocument()
     // El valor de ayer se sugiere.
-    expect(await screen.findByText('Ayer: 400 aves')).toBeInTheDocument()
+    expect(await screen.findByText('Ayer 400')).toBeInTheDocument()
 
     await llenarR01(user)
 
@@ -294,6 +307,31 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     expect(enviada.camposActualizadosEn.hembras_presentes).toMatch(/^2026-12-18T/)
   })
 
+  it('un doble toque en el último «Siguiente» muestra el resumen, no envía', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await llenarR01(user)
+    await user.click(screen.getByRole('button', { name: /Atrás/ }))
+    expect(pasoActual()).toHaveTextContent('¿Algo que anotar?')
+
+    const pausa = () => new Promise((listo) => setTimeout(listo, 550))
+    dobleToque.espera = 500
+    try {
+      await pausa()
+      // «Enviar bitácora» aparece en el mismo lugar: el segundo toque le cae encima.
+      await user.dblClick(screen.getByRole('button', { name: /Siguiente/ }))
+      expect(pasoActual()).toHaveTextContent('Revisa y envía')
+      expect(cola.encolarCaptura).not.toHaveBeenCalled()
+
+      await pausa()
+      await user.click(screen.getByRole('button', { name: /Enviar bitácora/ }))
+      expect(cola.encolarCaptura).toHaveBeenCalledTimes(1)
+    } finally {
+      dobleToque.espera = 0
+    }
+  })
+
   it('bloquea el paso si las hembras muertas son más que las presentes y pone el foco en el campo', async () => {
     await guardarCatalogo()
     const user = userEvent.setup()
@@ -302,7 +340,7 @@ describe('Captura de la bitácora R-01 por pasos', () => {
 
     // Sin datos no se avanza: el mensaje va junto al campo.
     await siguiente(user)
-    expect(pasoActual()).toHaveTextContent('Aves')
+    expect(pasoActual()).toHaveTextContent('¿Cuántas aves hay?')
     expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Escribe «Hembras presentes».')
     expect(screen.getByLabelText('Hembras presentes')).toHaveFocus()
 
@@ -313,7 +351,7 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     await escribir(user, 'Machos muertos', '0')
     await siguiente(user)
 
-    expect(pasoActual()).toHaveTextContent('Mortalidad')
+    expect(pasoActual()).toHaveTextContent('¿Cuántas aves murieron?')
     expect(screen.getByRole('alert')).toHaveTextContent('Las hembras muertas no pueden ser más que las presentes.')
     expect(screen.getByLabelText('Hembras muertas')).toHaveFocus()
     expect(screen.getByLabelText('Hembras muertas')).toHaveAttribute('aria-invalid', 'true')
@@ -321,7 +359,7 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     await escribir(user, 'Hembras muertas', '2')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await siguiente(user)
-    expect(pasoActual()).toHaveTextContent('Alimento')
+    expect(pasoActual()).toHaveTextContent('¿Cuánto alimento serviste?')
     // Atrás regresa sin perder lo capturado.
     await user.click(screen.getByRole('button', { name: /Atrás/ }))
     expect(screen.getByLabelText('Hembras muertas')).toHaveValue('2')
@@ -332,12 +370,27 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     await guardarCatalogo()
     const user = userEvent.setup()
     montar(`/centros/capturar/${ID_TAREA_R01}`)
-    await screen.findByText('Ayer: 400 aves')
+    await screen.findByText('Ayer 400')
     await user.click(screen.getByRole('button', { name: 'Restar 1 a Hembras presentes' }))
     expect(screen.getByLabelText('Hembras presentes')).toHaveValue('399')
     await user.click(screen.getByRole('button', { name: 'Sumar 1 a Hembras presentes' }))
     await user.click(screen.getByRole('button', { name: 'Sumar 1 a Hembras presentes' }))
     expect(screen.getByLabelText('Hembras presentes')).toHaveValue('401')
+  })
+
+  it('ofrece el número de ayer en las aves presentes, nunca en la mortalidad', async () => {
+    cola.ayer = AYER
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await user.click(await screen.findByRole('button', { name: /^Usar 400, como ayer/ }))
+    await user.click(screen.getByRole('button', { name: /^Usar 40, como ayer/ }))
+    expect(screen.getByLabelText('Hembras presentes')).toHaveValue('400')
+    expect(screen.getByLabelText('Machos presentes')).toHaveValue('40')
+    await siguiente(user)
+    expect(pasoActual()).toHaveTextContent('¿Cuántas aves murieron?')
+    expect(screen.getByText('Ayer 1')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /como ayer/ })).not.toBeInTheDocument()
   })
 
   it('guarda el borrador en cada cambio y lo retoma al volver a abrir la rutina', async () => {
@@ -356,8 +409,9 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     vista.unmount()
     montar(`/centros/capturar/${ID_TAREA_R01}`)
     expect(await screen.findByText('Seguiste donde te quedaste.')).toBeInTheDocument()
+    expect(screen.getByText('Lo que habías capturado sigue aquí.')).toBeInTheDocument()
     // Retoma en el primer paso que falta, con lo capturado.
-    expect(pasoActual()).toHaveTextContent('Aves')
+    expect(pasoActual()).toHaveTextContent('¿Cuántas aves hay?')
     expect(screen.getByLabelText('Hembras presentes')).toHaveValue('398')
   })
 
@@ -396,7 +450,7 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     await llenarR01(user)
     await user.click(screen.getByRole('button', { name: /Enviar bitácora/ }))
     expect(await screen.findByRole('heading', { name: 'Guardada en tu celular' })).toBeInTheDocument()
-    expect(screen.getByText(/Todavía no llega al servidor/)).toBeInTheDocument()
+    expect(screen.getByText(/Todavía no se ha enviado/)).toBeInTheDocument()
   })
 
   it('una rutina que ya está por enviar no se vuelve a capturar', async () => {
@@ -420,7 +474,56 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     })
     montar(`/centros/capturar/${ID_TAREA_R01}`)
     expect(await screen.findByRole('heading', { name: 'Ya está por enviar' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Ver pendientes por enviar' })).toHaveAttribute('href', '/centros/pendientes')
+    expect(screen.getByRole('link', { name: 'Ver lo que está por enviar' })).toHaveAttribute('href', '/centros/pendientes')
+  })
+})
+
+describe('Barra de arriba durante la captura', () => {
+  function montarConMarco() {
+    const volver = { a: '/centros/hoy', nombre: 'Hoy' }
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/centros',
+          element: <LayoutCentros />,
+          children: [{ path: 'capturar/:tareaId', element: <PaginaCapturaTarea />, handle: { titulo: 'Capturar', volver, sinBarra: true } }],
+        },
+      ],
+      { initialEntries: [`/centros/capturar/${ID_TAREA_R01}`] },
+    )
+    render(
+      <SesionContexto.Provider value={sesion()}>
+        <RouterProvider router={router} />
+      </SesionContexto.Provider>,
+    )
+  }
+
+  it('dice de qué parvada es, y «Guardado» solo cuando el cambio ya quedó en el celular', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montarConMarco()
+    await screen.findByText('Paso 1 de 7')
+    expect(screen.getByRole('heading', { level: 1, name: 'REP-DEMO-01' })).toBeInTheDocument()
+    expect(screen.queryByText('Guardado')).not.toBeInTheDocument()
+
+    await escribir(user, 'Hembras presentes', '398')
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+  })
+
+  it('si el celular no pudo guardar, la barra dice «Sin guardar» y se explica qué hacer', async () => {
+    cola.guardarBorrador.mockRejectedValueOnce(new Error('sin espacio'))
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montarConMarco()
+    await screen.findByText('Paso 1 de 7')
+    await user.type(screen.getByLabelText('Hembras presentes'), '3')
+    expect(await screen.findByText('Sin guardar')).toBeInTheDocument()
+    expect(screen.queryByText('Guardado')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Revisa que tengas espacio libre.')
+    // El siguiente cambio sí se guarda: el aviso se quita solo.
+    await user.type(screen.getByLabelText('Hembras presentes'), '9')
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    expect(screen.queryByText('Sin guardar')).not.toBeInTheDocument()
   })
 })
 
@@ -450,7 +553,9 @@ describe('Capturas guardadas de otro día', () => {
     // Desde la tarea (ya no es de hoy) se redirige a la captura guardada.
     montar(`/centros/capturar/${tareaAyer}`)
     expect(await screen.findByText('El servidor no aceptó un dato de esta captura.')).toBeInTheDocument()
-    expect(screen.getByText('Corrígela y vuelve a enviarla.')).toBeInTheDocument()
+    expect(screen.getByText('Tus datos siguen guardados aquí.')).toBeInTheDocument()
+    // Se dice de qué día es: no es la de hoy.
+    expect(screen.getByText(/del jueves 17 de diciembre$/)).toBeInTheDocument()
     expect(screen.queryByText('Esta rutina ya no está en tu lista de hoy')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: /^Paso \d+ de \d+:/ })).toBeInTheDocument()
   })
@@ -475,14 +580,14 @@ describe('Foto obligatoria', () => {
     await user.click(screen.getByRole('radio', { name: 'Ocular' }))
     await siguiente(user)
 
-    expect(pasoActual()).toHaveTextContent('Biológico')
+    expect(pasoActual()).toHaveTextContent('¿Qué frasco usaste?')
     expect(screen.getByText('Que se vea el frasco con su lote.')).toBeInTheDocument()
     await escribir(user, 'Frascos', '2')
     await user.type(screen.getByLabelText(/Lote del biológico/), 'LOTE-DEMO-7')
     await escribir(user, 'Aves vacunadas', '300')
     await siguiente(user)
 
-    expect(pasoActual()).toHaveTextContent('Biológico')
+    expect(pasoActual()).toHaveTextContent('¿Qué frasco usaste?')
     expect(screen.getByRole('alert')).toHaveTextContent('Falta la foto del frasco con el lote.')
     expect(cola.encolarCaptura).not.toHaveBeenCalled()
 

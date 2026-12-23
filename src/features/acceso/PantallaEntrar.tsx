@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
+import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
+import { CampoTexto } from '../../components/CampoTexto'
+import { Icono } from '../../components/Icono'
 import { RUTAS_DE_ACCESO } from '../../lib/supabase/destinoAcceso'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { useModoDemo } from '../demo/contextoDemo'
 import { SeleccionPersonaDemo } from '../demo/SeleccionPersonaDemo'
-import { AvisoError } from './AvisoError'
 import { CampoContrasena } from './CampoContrasena'
 import { MENSAJES_ACCESO, mensajeErrorEntrar } from './erroresAcceso'
 import { MarcoAcceso } from './MarcoAcceso'
@@ -29,6 +31,8 @@ export function PantallaEntrar() {
   const [faltaUsuario, setFaltaUsuario] = useState(false)
   const [faltaContrasena, setFaltaContrasena] = useState(false)
   const [enviando, setEnviando] = useState(false)
+  const campoUsuario = useRef<HTMLInputElement>(null)
+  const campoContrasena = useRef<HTMLInputElement>(null)
   const [tocado, setTocado] = useState(false)
   useSinGuardar(tocado)
 
@@ -42,6 +46,9 @@ export function PantallaEntrar() {
     setFaltaContrasena(contrasena === '')
     if (correo === '' || contrasena === '') {
       setError(null)
+      // El foco va al primer campo que falta; con el foco, el lector de pantalla lee su mensaje.
+      const primero = correo === '' ? campoUsuario : campoContrasena
+      primero.current?.focus()
       return
     }
     if (!cliente) return
@@ -64,65 +71,75 @@ export function PantallaEntrar() {
 
   const formulario = (
     <>
-      <form onSubmit={entrar} onChange={() => setTocado(true)} noValidate className="flex flex-col gap-5">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="usuario" className="text-base font-semibold text-tinta">
-            Correo o usuario
-          </label>
-          <input
-            id="usuario"
-            name="usuario"
-            type="text"
-            inputMode="email"
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={usuario}
-            onChange={(e) => setUsuario(e.target.value)}
-            aria-invalid={faltaUsuario ? true : undefined}
-            aria-describedby="usuario-ayuda"
-            className={`min-h-12 w-full rounded-xl border-2 bg-white px-3 text-lg text-tinta focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-boton ${
-              faltaUsuario ? 'border-granate' : 'border-tinta-2'
-            }`}
-          />
-          <p id="usuario-ayuda" className={`text-base ${faltaUsuario ? 'font-semibold text-granate' : 'text-tinta-2'}`}>
-            {faltaUsuario ? 'Escribe tu correo o tu usuario.' : 'Si no tienes correo, escribe tu usuario, por ejemplo maria.veranda'}
-          </p>
-        </div>
+      <form onSubmit={entrar} onChange={() => setTocado(true)} noValidate className="flex flex-col gap-4">
+        <CampoTexto
+          ref={campoUsuario}
+          id="usuario"
+          name="usuario"
+          etiqueta="Correo o usuario"
+          obligatorio
+          inputMode="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          ayuda="Tu usuario se ve así: maria.veranda"
+          valor={usuario}
+          onCambio={(valor) => {
+            setUsuario(valor)
+            setFaltaUsuario(false)
+          }}
+          errores={faltaUsuario ? ['Escribe tu correo o tu usuario.'] : []}
+        />
 
         <CampoContrasena
+          ref={campoContrasena}
           etiqueta="Contraseña"
           name="contrasena"
           autoComplete="current-password"
           value={contrasena}
-          onChange={(e) => setContrasena(e.target.value)}
+          onChange={(e) => {
+            setContrasena(e.target.value)
+            setFaltaContrasena(false)
+          }}
           error={faltaContrasena ? 'Escribe tu contraseña.' : undefined}
         />
 
-        <AvisoError mensaje={error} />
+        {error ? (
+          <Aviso tipo="error" icono={error === MENSAJES_ACCESO.sinSenal ? 'sinSenal' : undefined}>
+            {error}
+          </Aviso>
+        ) : null}
 
-        <Boton type="submit" ancho tamano="captura" disabled={enviando}>
-          {enviando ? 'Entrando…' : 'Entrar'}
+        <Boton type="submit" ancho tamano="captura" className="mt-1" ocupado={enviando} textoOcupado="Entrando…">
+          Entrar
+          <Icono nombre="siguiente" />
         </Boton>
       </form>
 
-      <p className="text-base text-tinta-2">Si olvidaste tu contraseña, pídele una nueva a quien administra la app.</p>
+      <p className="text-base text-tinta-2">
+        Tu cuenta la crea quien administra la app. Si olvidaste tu contraseña, pídele una nueva.
+      </p>
     </>
   )
 
-  if (!modoDemo) return <MarcoAcceso titulo="Entrar">{formulario}</MarcoAcceso>
-
-  // Modo demostración: primero la selección de persona; el formulario normal queda plegado debajo.
   return (
-    <MarcoAcceso titulo="Entrar">
-      <SeleccionPersonaDemo />
-      <details className="rounded-2xl border-2 border-pulpa p-3">
-        <summary className="flex min-h-12 cursor-pointer items-center rounded-xl px-2 text-base font-semibold text-boton focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta">
-          Entrar con correo y contraseña
-        </summary>
-        <div className="mt-4 flex flex-col gap-6">{formulario}</div>
-      </details>
+    <MarcoAcceso titulo="Entra a tu centro" foto>
+      {modoDemo ? (
+        // Modo demostración: primero la selección de persona; el formulario normal queda plegado debajo.
+        <>
+          <SeleccionPersonaDemo />
+          <details className="group border-y-2 border-linea">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 text-lg font-bold text-tinta hover:bg-pulpa/40 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-tinta [&::-webkit-details-marker]:hidden">
+              Entrar con correo y contraseña
+              <Icono nombre="flecha" className="size-5 shrink-0 text-noche transition-transform group-open:rotate-90" />
+            </summary>
+            <div className="flex flex-col gap-5 pt-2 pb-6">{formulario}</div>
+          </details>
+        </>
+      ) : (
+        formulario
+      )}
     </MarcoAcceso>
   )
 }

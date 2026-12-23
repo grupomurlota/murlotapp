@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Icono } from '../../components/Icono'
-import { Insignia } from '../../components/Insignia'
+import { SinCortar } from '../../components/SinCortar'
 import type { CatalogoCentro } from '../../lib/offline/cache'
 import { idDispositivo } from '../../lib/offline/sincronizar'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
@@ -45,6 +46,7 @@ interface CampoVista {
   id: string
   etiqueta: string
   tipo?: string
+  unidad?: string
   opciones?: unknown
 }
 
@@ -80,13 +82,25 @@ function texto(valor: unknown, campo: CampoVista | undefined, catalogo: Catalogo
   return '(otro valor)'
 }
 
+/** Las plantillas traen la unidad en plural; con 1 se dice en singular. Las demás (kg, L, %) no cambian. */
+const UNA: Record<string, string> = { aves: 'ave', huevos: 'huevo', piezas: 'pieza', frascos: 'frasco' }
+
+/** El valor con su unidad («4 aves», «1 ave»), si es un número. */
+function conUnidad(valor: unknown, campo: CampoVista | undefined, catalogo: CatalogoCentro | null): string {
+  const t = texto(valor, campo, catalogo)
+  if (typeof valor !== 'number' || !campo?.unidad) return t
+  return `${t} ${valor === 1 ? (UNA[campo.unidad] ?? campo.unidad) : campo.unidad}`
+}
+
 /**
  * De qué celular llegó cada valor, en palabras. SUPUESTO: el identificador del celular es un UUID que
  * no le dice nada al responsable; solo se distingue «este celular» de «otro celular».
  */
-function textoCelular(dispositivo: string | null): string {
-  if (!dispositivo) return ''
-  return dispositivo === idDispositivo() ? ' (este celular)' : ' (otro celular)'
+function textoCelular(dispositivo: string | null, elOtro: string | null): string {
+  const este = idDispositivo()
+  // Si ninguno es este celular, «otro celular» en los dos no ayuda a distinguirlos.
+  if (!dispositivo || (dispositivo !== este && elOtro !== este)) return ''
+  return dispositivo === este ? ' (este celular)' : ' (otro celular)'
 }
 
 function mismo(a: unknown, b: unknown): boolean {
@@ -94,7 +108,7 @@ function mismo(a: unknown, b: unknown): boolean {
 }
 
 /**
- * Choques de datos (RF-CEN-05): cuando dos celulares editaron lo mismo sin señal, gana el último
+ * Datos distintos (choques, RF-CEN-05): cuando dos celulares editaron lo mismo sin señal, gana el último
  * cambio por campo y aquí queda constancia para el responsable del centro o el MVZ, que lo marca
  * revisado. Necesita señal (se lee del servidor); la base decide quién los ve y quién los marca.
  */
@@ -107,6 +121,7 @@ export function PaginaConflictos() {
   const [marcando, setMarcando] = useState<string | null>(null)
   const [errorMarcar, setErrorMarcar] = useState<string | null>(null)
   const centroId = centro?.id ?? null
+  const titulos = useRef(new Map<string, HTMLElement>())
 
   useEffect(() => {
     if (!cliente || !centroId) return
@@ -127,6 +142,8 @@ export function PaginaConflictos() {
         // Si no se pueden leer las capturas, se muestran los choques sin el nombre de la rutina.
         for (const c of (r.data ?? []) as CapturaResumen[]) capturas.set(c.id, c)
       }
+      // Lo que falta revisar va primero. Se ordena al cargar: al marcar uno, no brinca de lugar.
+      conflictos.sort((a, b) => Number(Boolean(a.revisado_en)) - Number(Boolean(b.revisado_en)))
       return { conflictos, capturas }
     }
     cargar()
@@ -163,7 +180,7 @@ export function PaginaConflictos() {
     // Sin filas de vuelta: la base no dejó cambiarlo (permisos por fila).
     if (error || !Array.isArray(data) || data.length === 0) {
       if (import.meta.env.DEV && error) console.warn('No se pudo marcar el choque como revisado', error)
-      setErrorMarcar(enLinea ? 'No se pudo marcar como revisado. Inténtalo otra vez.' : 'Necesitas señal para marcarlo como revisado.')
+      setErrorMarcar(enLinea ? 'No se pudo marcar como revisado. Inténtalo de nuevo.' : 'Necesitas señal para marcarlo como revisado.')
       return
     }
     setEstado((prev) =>
@@ -174,22 +191,23 @@ export function PaginaConflictos() {
           }
         : prev,
     )
+    // El botón desaparece: el foco pasa al título del dato que se acaba de revisar.
+    titulos.current.get(conflicto.id)?.focus({ preventScroll: true })
   }
 
-  if (estado.tipo === 'cargando') return <Cargando texto="Buscando choques de datos…" />
+  if (estado.tipo === 'cargando') return <Cargando texto="Buscando datos distintos…" />
   if (estado.tipo === 'error') {
     // Un error no es un estado vacío: se dice qué pasó y qué hacer, con el estilo normal (docs/05).
     return (
-      <div className="flex flex-col gap-4 text-lg">
-        <div role="alert" className="flex items-start gap-3 rounded-xl border-2 border-granate bg-costal p-4 text-granate">
-          <Icono nombre={enLinea ? 'error' : 'sinSenal'} className="mt-0.5 size-6 shrink-0" />
-          <div className="flex flex-col gap-1">
-            <p className="font-semibold">
-              {enLinea ? 'No pudimos leer los choques de datos.' : 'Necesitas señal para ver los choques de datos.'}
-            </p>
-            <p className="text-tinta">Se guardan en el servidor, no en tu celular. Toca Reintentar cuando tengas señal.</p>
-          </div>
-        </div>
+      <div className="flex flex-col gap-4">
+        <Aviso
+          tipo="error"
+          tamano="captura"
+          icono={enLinea ? undefined : 'sinSenal'}
+          titulo={enLinea ? 'No pudimos leer los datos distintos.' : 'Necesitas señal para ver los datos distintos.'}
+        >
+          No se guardan en tu celular. Toca Reintentar cuando tengas señal.
+        </Aviso>
         <Boton tamano="captura" ancho onClick={recargar}>
           <Icono nombre="reintentar" className="size-6" />
           Reintentar
@@ -200,20 +218,20 @@ export function PaginaConflictos() {
 
   const { conflictos, capturas } = estado
   if (conflictos.length === 0) {
-    return <EstadoVacio nota="Sin choques de datos" detalle="Cuando dos celulares cambien el mismo dato sin señal, lo verás aquí." />
+    return <EstadoVacio vacia nota="Nada por revisar" detalle="Si dos celulares anotan un dato distinto en la misma captura, lo verás aquí." />
   }
 
   const nombreRutina = (capturaId: string): string => {
     const c = capturas.get(capturaId)
     const p = c ? catalogo?.plantillas.find((x) => x.id === c.plantilla_id) : undefined
-    return p ? `${p.nombre} (${p.codigo})` : 'Captura'
+    return p?.nombre ?? 'Captura'
   }
   const lugarDe = (capturaId: string): string | null => {
     const c = capturas.get(capturaId)
     if (!c) return null
     const parvada = c.parvada_id ? catalogo?.parvadas.find((p) => p.id === c.parvada_id)?.codigo : null
     const area = c.area_id ? catalogo?.areas.find((a) => a.id === c.area_id)?.nombre : null
-    return [parvada, area].filter(Boolean).join(' · ') || null
+    return [parvada, area].filter(Boolean).join(', ') || null
   }
   const campoDe = (capturaId: string, campo: string): CampoVista | undefined => {
     const c = capturas.get(capturaId)
@@ -224,65 +242,80 @@ export function PaginaConflictos() {
   const sinRevisar = conflictos.filter((c) => !c.revisado_en).length
 
   return (
-    <div className="flex flex-col gap-4 text-lg">
-      <p>
-        Cuando dos celulares cambian el mismo dato sin señal, se queda el cambio más reciente. Revisa que el valor que quedó sea el
-        correcto.
+    <div className="flex flex-col gap-4 text-lg leading-snug">
+      <p>Dos celulares anotaron un dato distinto en la misma captura. Se quedó el que se anotó más tarde: revisa que sea el correcto.</p>
+      <p role="status" className="font-titulo text-xl font-extrabold text-noche">
+        {sinRevisar === 0 ? 'Ya revisaste todo' : `${sinRevisar} por revisar`}
       </p>
-      <p className="font-semibold">{sinRevisar === 1 ? '1 choque sin revisar' : `${sinRevisar} choques sin revisar`}</p>
-      {errorMarcar ? (
-        <p role="alert" className="rounded-xl border-2 border-granate bg-costal p-3 font-semibold text-granate">
-          {errorMarcar}
-        </p>
-      ) : null}
-      <ul className="flex flex-col gap-3">
+      {errorMarcar ? <Aviso tipo="error" tamano="captura" titulo={errorMarcar} /> : null}
+      <ul role="list" className="border-t-4 border-noche">
         {conflictos.map((c) => {
           const quedoA = mismo(c.valor_final, c.valor_a)
           const quedoB = mismo(c.valor_final, c.valor_b)
-          const lugar = lugarDe(c.captura_id)
           const campo = campoDe(c.captura_id, c.campo)
+          const valor = (v: unknown) => <SinCortar>{conUnidad(v, campo, catalogo)}</SinCortar>
+          const etiqueta = etiquetaCampo(c.captura_id, c.campo)
+          const celularA = textoCelular(c.dispositivo_a, c.dispositivo_b)
+          const celularB = textoCelular(c.dispositivo_b, c.dispositivo_a)
           return (
-            <li key={c.id}>
-              <article className="flex flex-col gap-3 rounded-2xl bg-pulpa p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="font-titulo text-xl font-semibold leading-tight">{etiquetaCampo(c.captura_id, c.campo)}</h2>
-                    <p className="text-base text-tinta-2">{[nombreRutina(c.captura_id), lugar].filter(Boolean).join(' · ')}</p>
-                  </div>
-                  {c.revisado_en ? <Insignia estado="completo" texto="Revisado" /> : <Insignia estado="pendiente" texto="Sin revisar" />}
+            <li key={c.id} className="border-t-2 border-linea first:border-t-0">
+              <article className="flex flex-col gap-3 py-4">
+                <div>
+                  <h2
+                    ref={(el) => {
+                      if (el) titulos.current.set(c.id, el)
+                      else titulos.current.delete(c.id)
+                    }}
+                    tabIndex={-1}
+                    className="scroll-mt-2 text-xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
+                  >
+                    {etiqueta}
+                  </h2>
+                  <p className="text-base text-tinta-2">
+                    <SinCortar>{[nombreRutina(c.captura_id), lugarDe(c.captura_id)].filter(Boolean).join(', ')}</SinCortar>
+                  </p>
                 </div>
-                <dl className="grid grid-cols-1 gap-2">
-                  <div className="rounded-xl bg-costal p-3">
-                    <dt className="text-base text-tinta-2">Lo que había{textoCelular(c.dispositivo_a)}</dt>
-                    <dd className="font-semibold">
-                      {texto(c.valor_a, campo, catalogo)}
-                      {quedoA ? <span className="ml-2 inline-flex items-center gap-1 text-verde-texto"><Icono nombre="completo" className="size-5" />Quedó este</span> : null}
-                    </dd>
+                {/* Primero lo que vale hoy, en grande; el otro dato queda como referencia. */}
+                <dl className="flex flex-col gap-2">
+                  <div>
+                    <dt className="text-base text-tinta-2">
+                      Quedó{quedoA ? celularA : quedoB ? celularB : ''}
+                    </dt>
+                    <dd className="font-titulo text-3xl leading-tight font-extrabold wrap-anywhere text-noche">{valor(c.valor_final)}</dd>
                   </div>
-                  <div className="rounded-xl bg-costal p-3">
-                    <dt className="text-base text-tinta-2">Lo que llegó{textoCelular(c.dispositivo_b)}</dt>
-                    <dd className="font-semibold">
-                      {texto(c.valor_b, campo, catalogo)}
-                      {quedoB && !quedoA ? <span className="ml-2 inline-flex items-center gap-1 text-verde-texto"><Icono nombre="completo" className="size-5" />Quedó este</span> : null}
-                    </dd>
-                  </div>
-                  {!quedoA && !quedoB ? (
-                    <div className="rounded-xl bg-costal p-3">
-                      <dt className="text-base text-tinta-2">Quedó</dt>
-                      <dd className="font-semibold">{texto(c.valor_final, campo, catalogo)}</dd>
+                  {quedoA ? null : (
+                    <div>
+                      <dt className="text-base text-tinta-2">No quedó{celularA}</dt>
+                      <dd className="font-semibold wrap-anywhere">{valor(c.valor_a)}</dd>
                     </div>
-                  ) : null}
+                  )}
+                  {quedoB ? null : (
+                    <div>
+                      <dt className="text-base text-tinta-2">No quedó{celularB}</dt>
+                      <dd className="font-semibold wrap-anywhere">{valor(c.valor_b)}</dd>
+                    </div>
+                  )}
                 </dl>
-                <p className="text-base text-tinta-2">Ocurrió {cuandoFue(c.ocurrido_en)}</p>
+                <p className="text-base text-tinta-2">Pasó: {cuandoFue(c.ocurrido_en)}</p>
                 {c.revisado_en ? (
-                  <p className="inline-flex items-center gap-2 text-base text-verde-texto">
-                    <Icono nombre="completo" className="size-5" />
-                    Revisado {cuandoFue(c.revisado_en)}
+                  <p className="flex items-start gap-2 text-base text-exito">
+                    <Icono nombre="completo" className="mt-0.5 size-5 shrink-0" />
+                    <span>
+                      <span className="font-bold">Revisado</span> {cuandoFue(c.revisado_en)}
+                    </span>
                   </p>
                 ) : (
-                  <Boton tamano="captura" variante="secundario" ancho disabled={marcando === c.id} onClick={() => marcarRevisado(c)}>
-                    <Icono nombre="completo" className="size-6" />
-                    {marcando === c.id ? 'Guardando…' : 'Marcar revisado'}
+                  <Boton
+                    tamano="captura"
+                    variante="secundario"
+                    ancho
+                    ocupado={marcando === c.id}
+                    textoOcupado="Guardando…"
+                    onClick={() => marcarRevisado(c)}
+                  >
+                    <Icono nombre="palomita" className="size-6" />
+                    Marcar revisado
+                    <span className="sr-only">{`: ${etiqueta}`}</span>
                   </Boton>
                 )}
               </article>

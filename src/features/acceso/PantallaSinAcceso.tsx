@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router'
 import { Boton, EnlaceBoton } from '../../components/Boton'
+import { Icono } from '../../components/Icono'
 import { espaciosPermitidos } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { AvisoPantalla } from './AvisoPantalla'
@@ -25,13 +26,21 @@ export function PantallaSinAcceso() {
 
   const acciones = (
     <>
-      <Boton ancho onClick={() => void revisar()} disabled={revision === 'en_curso'}>
-        {revision === 'en_curso' ? 'Revisando…' : 'Revisar otra vez'}
-      </Boton>
-      <p role="status" className="text-base text-tinta">
-        {revision === 'sin_cambios' ? 'Todavía no puedes entrar. Revisa que tengas señal e inténtalo más tarde.' : null}
-      </p>
-      <EnlaceBoton to="/salir" variante="secundario" ancho>
+      <div>
+        <Boton ancho tamano="captura" onClick={() => void revisar()} ocupado={revision === 'en_curso'} textoOcupado="Revisando…">
+          Revisar otra vez
+        </Boton>
+        {/* La región está siempre: así se anuncia lo que aparece después. */}
+        <div role="status">
+          {revision === 'sin_cambios' ? (
+            <p className="flex items-start gap-2 pt-3 text-base leading-snug text-tinta">
+              <Icono nombre="informacion" className="size-5 shrink-0 text-noche" />
+              <span>Todavía no puedes entrar. Revisa que tengas señal e inténtalo más tarde.</span>
+            </p>
+          ) : null}
+        </div>
+      </div>
+      <EnlaceBoton to="/salir" variante="secundario" tamano="captura" ancho>
         Salir
       </EnlaceBoton>
     </>
@@ -55,6 +64,7 @@ export function PantallaSinAcceso() {
       <MarcoAcceso titulo="Tu acceso está en pausa">
         <AvisoPantalla
           icono="pendiente"
+          tono="neutro"
           mensaje="Por ahora no puedes usar la app."
           detalle="Habla con quien administra la app para saber qué falta. Después toca «Revisar otra vez»."
           acciones={acciones}
@@ -66,6 +76,7 @@ export function PantallaSinAcceso() {
     <MarcoAcceso titulo="Tu cuenta aún no está lista">
       <AvisoPantalla
         icono="pendiente"
+        tono="neutro"
         mensaje="Todavía no tienes un centro ni un rol asignado."
         detalle="Pide a quien administra la app que te asigne tu rol y tu centro. Después toca «Revisar otra vez»."
         acciones={acciones}

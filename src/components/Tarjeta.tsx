@@ -2,15 +2,25 @@ import type { HTMLAttributes, ReactNode } from 'react'
 
 interface Props extends HTMLAttributes<HTMLElement> {
   titulo?: ReactNode
+  /** Nivel del título; por omisión h2. */
+  nivel?: 2 | 3
+  /** Por omisión, `section`. */
+  como?: 'section' | 'article' | 'div' | 'li'
   children?: ReactNode
 }
 
-/** Tarjeta pulpa (#D8D3C9) para agrupar contenido. */
-export function Tarjeta({ titulo, children, className = '', ...resto }: Props) {
+/**
+ * Cuadro recto con línea alrededor, para algo que se separa de verdad del resto (un formulario, una
+ * confirmación). Para partes de una pantalla usa `Seccion`; para listas, `FilaLista`.
+ */
+export function Tarjeta({ titulo, nivel = 2, como: Marco = 'section', children, className = '', ...resto }: Props) {
+  const Titulo = nivel === 2 ? 'h2' : 'h3'
   return (
-    <section className={`rounded-2xl bg-pulpa p-4 text-tinta ${className}`.trim()} {...resto}>
-      {titulo ? <h2 className="mb-2 font-titulo text-xl font-semibold">{titulo}</h2> : null}
+    <Marco {...resto} className={`border-2 border-linea bg-costal p-4 text-tinta ${className}`.trim()}>
+      {titulo ? (
+        <Titulo className="mb-2 text-xl">{titulo}</Titulo>
+      ) : null}
       {children}
-    </section>
+    </Marco>
   )
 }

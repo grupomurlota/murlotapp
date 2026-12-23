@@ -1,13 +1,27 @@
-import { EnlaceBoton } from '../../components/Boton'
 import { EstadoVacio } from '../../components/EstadoVacio'
-import { Icono } from '../../components/Icono'
+import { FilaLista, ListaFilas } from '../../components/FilaLista'
+import type { NombreIcono } from '../../components/Icono'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { rutinasPorEvento } from './rutinasCentro'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
+/** Dibujo de cada rutina por evento; las que no estén aquí llevan el de capturar. */
+const ICONOS: Record<string, NombreIcono> = {
+  'R-04': 'incubadora',
+  'R-05': 'jeringa',
+  'R-07': 'gallina',
+  'R-08': 'inventario',
+  'R-14': 'abasto',
+  'R-15': 'enviado',
+  'R-16': 'parvadas',
+  'R-17': 'efectivo',
+  'R-24': 'reportes',
+}
+
 /**
  * Capturar: rutinas por evento del centro (incubación, movimientos, vehículos, entregas, acopio,
- * caja chica, pedidos…), agrupadas por módulo, con un botón grande para cada una.
+ * caja chica, pedidos…), un renglón para cada una, en el orden de sus módulos. Debajo del nombre, cuándo
+ * se captura; si la rutina no lo dice, su módulo.
  */
 export function PaginaCapturar() {
   const { centro, catalogo, aviso } = useCatalogoActivo()
@@ -25,31 +39,21 @@ export function PaginaCapturar() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <p className="text-lg">Elige lo que pasó. Se guarda en tu celular aunque no haya señal.</p>
-      {grupos.map((grupo) => (
-        <section key={grupo.modulo} aria-labelledby={`modulo-${grupo.clave}`} className="flex flex-col gap-3">
-          <h2 id={`modulo-${grupo.clave}`} className="font-titulo text-2xl font-semibold">
-            {grupo.modulo}
-          </h2>
-          <ul className="flex flex-col gap-3">
-            {grupo.plantillas.map((p) => (
-              <li key={p.codigo}>
-                <EnlaceBoton
-                  to={`/centros/capturar/nueva/${encodeURIComponent(p.codigo)}`}
-                  tamano="captura"
-                  ancho
-                  className="justify-start text-left"
-                >
-                  <Icono nombre="capturar" className="size-6 shrink-0" />
-                  <span className="flex-1">{p.nombre}</span>
-                  <span className="text-base font-normal opacity-90">{p.codigo}</span>
-                </EnlaceBoton>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+    <div className="flex flex-col gap-4">
+      <p className="text-lg leading-snug">Elige lo que pasó. Se guarda en tu celular aunque no haya señal.</p>
+      <ListaFilas fuerte aria-label="Qué puedes capturar">
+        {grupos.flatMap((grupo) =>
+          grupo.plantillas.map((p) => (
+            <FilaLista
+              key={p.codigo}
+              a={`/centros/capturar/nueva/${encodeURIComponent(p.codigo)}`}
+              icono={ICONOS[p.codigo] ?? 'capturar'}
+              titulo={p.nombre}
+              detalle={p.frecuencia?.momento || grupo.modulo}
+            />
+          )),
+        )}
+      </ListaFilas>
     </div>
   )
 }

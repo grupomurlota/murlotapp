@@ -1,16 +1,22 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
+import { Icono } from '../../components/Icono'
+import { clasesBoton } from '../../components/estilosBoton'
+import { nombreCentro } from '../../lib/nombreCentro'
 import { AreasCentro } from './AreasCentro'
 import { ErrorCarga } from './Avisos'
 import { DatosCentroFormulario } from './DatosCentroFormulario'
 import { listarAreas, listarModulos, listarPlanSemanal, obtenerCentro } from './datosCatalogos'
+import { InsigniaActivo } from './InsigniaActivo'
 import { ModulosCentro } from './ModulosCentro'
 import { PlanSemanal } from './PlanSemanal'
 import type { Area, CentroCatalogo, DiaPlan, ModuloCentro } from './tipos'
 import { useCarga } from './useCarga'
+
+type Parte = 'datos' | 'areas' | 'plan'
 
 interface DetalleDatos {
   centro: CentroCatalogo | null
@@ -37,13 +43,13 @@ export function DetalleCentro({ cliente, centroId }: Props) {
   }, [cliente, centroId])
   const { datos, cargando, error, recargar, fijar } = useCarga(cargar)
 
+  /** La parte de la pantalla que se está usando: su botón es el único amarillo. */
+  const [enUso, setEnUso] = useState<Parte | null>(null)
+
   const volver = (
-    <Link
-      to={{ search: '' }}
-      className="inline-flex min-h-12 items-center gap-2 self-start rounded-xl px-2 font-semibold text-boton underline underline-offset-4 hover:text-noche focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
-    >
-      <span aria-hidden="true">←</span>
-      <span>Volver a la lista de centros</span>
+    <Link to={{ search: '' }} className={`${clasesBoton({ variante: 'enlace' })} self-start`}>
+      <Icono nombre="atras" className="size-5" />
+      Volver a los centros
     </Link>
   )
 
@@ -74,15 +80,31 @@ export function DetalleCentro({ cliente, centroId }: Props) {
     fijar((actual) => (actual ? { ...actual, areas: cambio(actual.areas) } : actual))
 
   return (
-    <div className="flex flex-col gap-6">
-      {volver}
-      <h2 className="font-titulo text-2xl font-bold text-tinta">
-        {centro.nombre} <span className="font-normal text-tinta-2">({centro.codigo})</span>
-      </h2>
-      <DatosCentroFormulario cliente={cliente} centro={centro} alGuardar={(nuevo) => actualizar({ centro: nuevo })} />
+    <div className="flex flex-col gap-8">
+      <div className="-mt-3 flex flex-col">
+        {volver}
+        <h2 className="text-2xl lg:text-3xl">{nombreCentro(centro.nombre)}</h2>
+        {centro.archivado_en || !centro.activo ? (
+          <div className="mt-1">
+            <InsigniaActivo activo={false} textoInactivo={centro.archivado_en ? 'Archivado' : 'Inactivo'} />
+          </div>
+        ) : null}
+      </div>
+      <div onFocusCapture={() => setEnUso('datos')}>
+        <DatosCentroFormulario
+          cliente={cliente}
+          centro={centro}
+          alGuardar={(nuevo) => actualizar({ centro: nuevo })}
+          principal={enUso === 'datos'}
+        />
+      </div>
       <ModulosCentro cliente={cliente} centroId={centro.id} modulos={modulos} alCambiar={cambiarModulos} />
-      <AreasCentro cliente={cliente} centroId={centro.id} areas={areas} modulos={modulos} alCambiar={cambiarAreas} />
-      <PlanSemanal cliente={cliente} centroId={centro.id} plan={plan} alGuardar={(nuevo) => actualizar({ plan: nuevo })} />
+      <div onFocusCapture={() => setEnUso('areas')}>
+        <AreasCentro cliente={cliente} centroId={centro.id} areas={areas} modulos={modulos} alCambiar={cambiarAreas} principal={enUso === 'areas'} />
+      </div>
+      <div onFocusCapture={() => setEnUso('plan')}>
+        <PlanSemanal cliente={cliente} centroId={centro.id} plan={plan} alGuardar={(nuevo) => actualizar({ plan: nuevo })} principal={enUso === 'plan'} />
+      </div>
     </div>
   )
 }

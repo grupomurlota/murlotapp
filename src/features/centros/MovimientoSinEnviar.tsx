@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Boton } from '../../components/Boton'
+import { FilaLista } from '../../components/FilaLista'
 import { Icono } from '../../components/Icono'
 import { Insignia } from '../../components/Insignia'
 import { fechaConAnio } from '../../lib/dominio/fechas'
@@ -22,7 +23,7 @@ function Comprobante({ fotoId, concepto }: { fotoId: string; concepto: string })
       liberarUrlFoto(fotoId)
     }
   }, [fotoId])
-  if (url) return <img src={url} alt={`Comprobante de ${concepto}`} className="max-h-96 w-full rounded-xl border-2 border-tinta-2 object-contain" />
+  if (url) return <img src={url} alt={`Comprobante de ${concepto}`} className="max-h-96 w-full bg-pulpa object-contain" />
   return <p role="status">{url === null ? 'La foto del comprobante ya no está en este celular.' : 'Abriendo la foto…'}</p>
 }
 
@@ -37,26 +38,27 @@ export function MovimientoSinEnviar({ envio, centro }: { envio: EnvioCola; centr
   const idFoto = useId()
   const conError = envio.estado === 'error'
   return (
-    <article className="flex flex-col gap-2 rounded-2xl bg-pulpa p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <h3 className="font-titulo text-xl leading-tight font-semibold">{movimiento.concepto}</h3>
-          <p className="text-base text-tinta-2">
-            {centro} · {fechaConAnio(movimiento.fecha)}
-          </p>
-        </div>
-        <Insignia estado={conError ? 'alerta' : 'pendiente'} texto={conError ? 'Con error' : envio.estado === 'enviando' ? 'Enviando…' : 'Pendiente'} />
-      </div>
-      <p>
-        <span className="text-tinta-2">Guardado </span>
-        {cuandoFue(envio.creadoEn)}
-      </p>
-      {conError ? (
+    <FilaLista
+      como="article"
+      icono="efectivo"
+      titulo={movimiento.concepto}
+      nivel={3}
+      detalle={`${centro}, ${fechaConAnio(movimiento.fecha)}`}
+      masDetalle={
         <>
-          <p role="note" className="flex items-start gap-2 rounded-xl border-2 border-granate bg-costal p-3 text-granate">
-            <Icono nombre="error" className="mt-0.5 size-6 shrink-0" />
-            <span className="font-semibold">{envio.ultimoError ?? 'No se pudo enviar.'}</span>
-          </p>
+          {conError ? (
+            <Insignia estado="alerta" icono="error" texto="Con error" />
+          ) : (
+            <span className="text-tinta">{envio.estado === 'enviando' ? 'Enviando…' : 'Por enviar'}</span>
+          )}
+          <span className="block">Guardado {cuandoFue(envio.creadoEn)}</span>
+          {!conError && envio.ultimoError ? <span className="block">{envio.ultimoError}</span> : null}
+        </>
+      }
+    >
+      {conError ? (
+        <div className="flex flex-col gap-3 text-lg leading-snug">
+          <p className="font-semibold text-error">{envio.ultimoError ?? 'No se pudo enviar.'}</p>
           <p>Sigue guardado. Enséñale este aviso y el comprobante a tu responsable o a Administración.</p>
           <Boton variante="secundario" tamano="captura" ancho aria-expanded={verFoto} aria-controls={idFoto} onClick={() => setVerFoto(!verFoto)}>
             <Icono nombre="camara" className="size-6" />
@@ -64,10 +66,8 @@ export function MovimientoSinEnviar({ envio, centro }: { envio: EnvioCola; centr
             <span className="sr-only">{` de ${movimiento.concepto}`}</span>
           </Boton>
           <div id={idFoto}>{verFoto ? <Comprobante fotoId={fotoId} concepto={movimiento.concepto} /> : null}</div>
-        </>
-      ) : envio.ultimoError ? (
-        <p className="text-tinta-2">{envio.ultimoError}</p>
+        </div>
       ) : null}
-    </article>
+    </FilaLista>
   )
 }

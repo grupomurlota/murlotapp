@@ -94,9 +94,10 @@ export default defineConfig(({ command, mode }) => {
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        orientation: 'portrait',
+        // Sin `orientation`: la app también gira (WCAG 1.3.4).
         background_color: '#FBFBF8',
-        theme_color: '#0090D8',
+        // Igual que en index.html: la barra de arriba es clara y el sistema pone sus íconos oscuros.
+        theme_color: '#FBFBF8',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -105,7 +106,7 @@ export default defineConfig(({ command, mode }) => {
       },
       workbox: {
         navigateFallback: '/index.html',
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
         // Lo del modo demostración no se precachea (ver arriba): se cachea al usarlo.
         globIgnores: [`**/${PREFIJO_CHUNK_DEMO}*.js`, '**/*.wasm', '**/*.data', '**/*.tar*.gz'],
         runtimeCaching: [

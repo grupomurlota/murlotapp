@@ -1,15 +1,17 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
-import { Boton } from '../../../components/Boton'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { Aviso } from '../../../components/Aviso'
+import { Boton, EnlaceBoton } from '../../../components/Boton'
 import { CampoEleccion } from '../../../components/CampoEleccion'
+import { CampoTexto } from '../../../components/CampoTexto'
 import { CapturaFoto } from '../../../components/CapturaFoto'
 import { EstadoVacio } from '../../../components/EstadoVacio'
+import { FilaLista, ListaFilas } from '../../../components/FilaLista'
+import { Huevo } from '../../../components/Huevo'
 import { Icono } from '../../../components/Icono'
 import { Insignia } from '../../../components/Insignia'
-import { MensajeCampo } from '../../../components/MensajeCampo'
-import { Tarjeta } from '../../../components/Tarjeta'
-import { fechaCorta } from '../../../lib/dominio/fechas'
+import { Seccion } from '../../../components/Seccion'
 import { encolarMovimientoCaja, useCajaLocal } from '../../../lib/offline/cajaChica'
-import type { PayloadCajaLocal } from '../../../lib/offline/db'
+import type { EnvioCola, PayloadCajaLocal } from '../../../lib/offline/db'
 import { useEnLinea } from '../../../lib/offline/useEnLinea'
 import { aNumero } from '../../../lib/routines/calcular'
 import { tieneAlgunRol } from '../../../lib/supabase/roles'
@@ -19,6 +21,7 @@ import { useSinGuardar } from '../../../lib/useSinGuardar'
 import { nuevoId } from '../captura/logica'
 import { ROLES_CAJA } from '../permisosCentros'
 import { useCatalogoActivo } from '../useCatalogoActivo'
+import { fechaCorta, unir } from './textos'
 
 /** SUPUESTO: categorías provisionales de R-17 hasta tener el catálogo de Administración. */
 const CATEGORIAS = [
@@ -67,10 +70,24 @@ export function PaginaCajaChica() {
   // Hay algo escrito o fotografiado que todavía no se guarda en el celular.
   const [tocado, setTocado] = useState(false)
   useSinGuardar(tocado)
-  const [guardado, setGuardado] = useState<'sin_senal' | 'enviando' | null>(null)
+  const [guardando, setGuardando] = useState(false)
+  // Lo último que se guardó: mientras exista, la confirmación ocupa el lugar del formulario.
+  const [guardado, setGuardado] = useState<{ id: string; concepto: string } | null>(null)
+  const tituloFormulario = useRef<HTMLHeadingElement>(null)
+  const registrandoOtro = useRef(false)
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null)
   const [delServidor, setDelServidor] = useState<MovimientoServidor[] | null>(null)
+  const [falloLectura, setFalloLectura] = useState(false)
 
+  // «Registrar otro» desaparece al tocarlo: el foco pasa al título del formulario.
+  useEffect(() => {
+    if (guardado || !registrandoOtro.current) return
+    registrandoOtro.current = false
+    enfocarArriba(tituloFormulario.current)
+  }, [guardado])
+
+  // Al confirmarse un envío se vuelve a leer: el celular ya borró su monto y lo tiene el servidor.
+  const enviados = locales.filter((l) => l.estado === 'enviado').length
   useEffect(() => {
     if (!cliente || !enLinea || !centro) return
     let activo = true
@@ -83,15 +100,19 @@ export function PaginaCajaChica() {
       .order('fecha', { ascending: false })
       .limit(30)
       .then(({ data, error }) => {
-        if (activo && !error) setDelServidor((data ?? []) as MovimientoServidor[])
+        if (!activo) return
+        setFalloLectura(Boolean(error))
+        if (!error) setDelServidor((data ?? []) as MovimientoServidor[])
       })
     return () => {
       activo = false
     }
-  }, [cliente, enLinea, centro, autorId, locales.length])
+  }, [cliente, enLinea, centro, autorId, locales.length, enviados])
 
   if (aviso || !centro) return <>{aviso}</>
-  if (!tieneAlgunRol(roles, ROLES_CAJA)) return <EstadoVacio nota="La caja chica la manejan el responsable, campo, logística y Administración" />
+  if (!tieneAlgunRol(roles, ROLES_CAJA)) {
+    return <EstadoVacio nota="La caja chica la manejan otras personas" detalle="La registran el responsable del centro, campo, logística y Administración." />
+  }
 
   const hoy = fechaHoyMexico()
   const montoNum = aNumero(monto)
@@ -112,9 +133,10 @@ export function PaginaCajaChica() {
       document.getElementById(`${base}-${primero}`)?.focus()
       return
     }
+    setGuardando(true)
     try {
       await encolarMovimientoCaja({ id, centroId: centro.id, fecha, concepto, categoria, tipo, monto: montoNum ?? 0, fotoId: fotoId ?? '', autorId })
-      setGuardado(enLinea ? 'enviando' : 'sin_senal')
+      setGuardado({ id, concepto: concepto.trim() })
       setId(nuevoId())
       setConcepto('')
       setCategoria('')
@@ -124,6 +146,8 @@ export function PaginaCajaChica() {
       setTocado(false)
     } catch {
       setErrorGuardar('No se pudo guardar en tu celular. Inténtalo de nuevo.')
+    } finally {
+      setGuardando(false)
     }
   }
 
@@ -133,148 +157,198 @@ export function PaginaCajaChica() {
   const idsLocales = new Set(localesVisibles.map((l) => l.id))
   const delServidorSolo = (delServidor ?? []).filter((m) => !idsLocales.has(m.id))
 
-  return (
-    <div className="flex flex-col gap-4">
-      {guardado ? (
-        <p role="status" className="flex items-center gap-2 rounded-xl bg-verde-huevo p-3 text-base font-semibold text-tinta">
-          <Icono nombre="completo" className="size-6 shrink-0" />
-          {guardado === 'sin_senal' ? 'Guardado en tu celular. Se enviará solo cuando haya señal.' : 'Guardado. Se está enviando.'}
-        </p>
-      ) : null}
-      <form noValidate onSubmit={(e) => void guardar(e)} onChange={() => setTocado(true)} className="flex flex-col gap-5">
-        <h2 className="font-titulo text-2xl font-semibold">Nuevo movimiento</h2>
-        <CampoEleccion
-          id={`${base}-tipo`}
-          etiqueta="Tipo"
-          modo="una"
-          obligatorio
-          enLinea
-          opciones={[
-            { valor: 'gasto', etiqueta: 'Gasto' },
-            { valor: 'ingreso', etiqueta: 'Ingreso' },
-          ]}
-          valor={tipo}
-          onCambio={(v) => setTipo((Array.isArray(v) ? v[0] : v) === 'ingreso' ? 'ingreso' : 'gasto')}
-        />
-        <div className="flex flex-col gap-2">
-          <label htmlFor={`${base}-fecha`} className="text-xl font-semibold">
-            Fecha
-          </label>
-          <input
-            id={`${base}-fecha`}
-            type="date"
-            max={hoy}
-            value={fecha}
-            onChange={(e) => setFecha(e.target.value)}
-            aria-invalid={ver('fecha').length > 0 || undefined}
-            aria-describedby={`${base}-fecha-error`}
-            className="min-h-14 rounded-xl border-2 border-tinta-2 bg-white px-4 text-lg"
-          />
-          <MensajeCampo id={`${base}-fecha-error`} tipo="error" mensajes={ver('fecha')} />
-        </div>
-        <div className="flex flex-col gap-2">
-          <label htmlFor={`${base}-concepto`} className="text-xl font-semibold">
-            Concepto
-          </label>
-          <input
-            id={`${base}-concepto`}
-            type="text"
-            value={concepto}
-            onChange={(e) => setConcepto(e.target.value)}
-            aria-invalid={ver('concepto').length > 0 || undefined}
-            aria-describedby={`${base}-concepto-error`}
-            className={`min-h-14 rounded-xl border-2 bg-white px-4 text-lg ${ver('concepto').length ? 'border-granate' : 'border-tinta-2'}`}
-          />
-          <MensajeCampo id={`${base}-concepto-error`} tipo="error" mensajes={ver('concepto')} />
-        </div>
-        <CampoEleccion id={`${base}-categoria`} etiqueta="Categoría" modo="una" obligatorio enLinea opciones={CATEGORIAS} valor={categoria} onCambio={(v) => setCategoria(Array.isArray(v) ? (v[0] ?? '') : v)} errores={ver('categoria')} />
-        <div className="flex flex-col gap-2">
-          <label htmlFor={`${base}-monto`} className="text-xl font-semibold">
-            Monto
-          </label>
-          <div className="flex items-center gap-2">
-            <span aria-hidden="true" className="text-2xl font-semibold">
-              $
-            </span>
-            <input
-              id={`${base}-monto`}
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              value={monto}
-              onChange={(e) => setMonto(e.target.value)}
-              aria-invalid={ver('monto').length > 0 || undefined}
-              aria-describedby={`${base}-monto-ayuda ${base}-monto-error`}
-              className={`min-h-14 w-full rounded-xl border-2 bg-white px-4 font-titulo text-2xl ${ver('monto').length ? 'border-granate' : 'border-tinta-2'}`}
-            />
-          </div>
-          <p id={`${base}-monto-ayuda`} className="text-lg text-tinta-2">
-            En pesos, con centavos si los hay (por ejemplo 125.50).
-          </p>
-          <MensajeCampo id={`${base}-monto-error`} tipo="error" mensajes={ver('monto')} />
-        </div>
-        <CapturaFoto
-          id={`${base}-comprobante`}
-          etiqueta="Foto del comprobante"
-          guia="Que se lean la fecha, el concepto y el total del ticket o la nota."
-          obligatorio
-          fotoId={fotoId}
-          onCambio={setFotoId}
-          datos={{ centroId: centro.id, tomadaPor: autorId, campoId: 'comprobante' }}
-          errores={ver('comprobante')}
-        />
-        {errorGuardar ? <MensajeCampo id={`${base}-guardar`} tipo="error" mensajes={[errorGuardar]} /> : null}
-        <Boton type="submit" tamano="captura" ancho>
-          <Icono nombre="enviado" className="size-6" />
-          Guardar movimiento
-        </Boton>
-        <p className="text-base text-tinta-2">Se guarda en tu celular y se envía en cuanto haya señal. Solo lo ven tú, Administración y Dirección.</p>
-      </form>
+  const notaServidor = delServidor
+    ? null
+    : !enLinea
+      ? 'Con señal verás tus movimientos enviados.'
+      : falloLectura
+        ? 'No pudimos leer tus movimientos enviados. Revisa tu señal.'
+        : 'Buscando tus movimientos enviados…'
+  const hayMovimientos = localesVisibles.length > 0 || delServidorSolo.length > 0
 
-      <Tarjeta titulo="Mis movimientos">
-        {localesVisibles.length === 0 && delServidorSolo.length === 0 ? (
-          <p className="text-base text-tinta-2">{enLinea || delServidor ? 'Aún no registras movimientos.' : 'Con señal verás tus movimientos enviados.'}</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-costal">
+  return (
+    <div className="flex flex-col gap-8">
+      {guardado ? (
+        <MovimientoGuardado
+          concepto={guardado.concepto}
+          envio={locales.find((l) => l.id === guardado.id) ?? null}
+          enLinea={enLinea}
+          alRegistrarOtro={() => {
+            registrandoOtro.current = true
+            setGuardado(null)
+          }}
+        />
+      ) : (
+        <form noValidate onSubmit={(e) => void guardar(e)} onChange={() => setTocado(true)} className="flex flex-col gap-6">
+          <h2 ref={tituloFormulario} tabIndex={-1} className="text-2xl focus:outline-none">
+            Nuevo movimiento
+          </h2>
+          <CampoEleccion
+            id={`${base}-tipo`}
+            etiqueta="Tipo"
+            modo="una"
+            obligatorio
+            enLinea
+            opciones={[
+              { valor: 'gasto', etiqueta: 'Gasto' },
+              { valor: 'ingreso', etiqueta: 'Ingreso' },
+            ]}
+            valor={tipo}
+            onCambio={(v) => setTipo((Array.isArray(v) ? v[0] : v) === 'ingreso' ? 'ingreso' : 'gasto')}
+          />
+          <CampoTexto id={`${base}-fecha`} etiqueta="Fecha" tipo="fecha" obligatorio max={hoy} valor={fecha} onCambio={setFecha} errores={ver('fecha')} />
+          <CampoTexto
+            id={`${base}-concepto`}
+            etiqueta="Concepto"
+            obligatorio
+            ayuda={tipo === 'gasto' ? 'En qué se gastó.' : 'De dónde entró.'}
+            valor={concepto}
+            onCambio={setConcepto}
+            errores={ver('concepto')}
+          />
+          <CampoEleccion
+            id={`${base}-categoria`}
+            etiqueta="Categoría"
+            modo="una"
+            obligatorio
+            opciones={CATEGORIAS}
+            valor={categoria}
+            onCambio={(v) => setCategoria(Array.isArray(v) ? (v[0] ?? '') : v)}
+            errores={ver('categoria')}
+          />
+          <CampoTexto
+            id={`${base}-monto`}
+            etiqueta="Monto"
+            tipo="monto"
+            obligatorio
+            ayuda="En pesos, con centavos si los hay."
+            valor={monto}
+            onCambio={setMonto}
+            errores={ver('monto')}
+          />
+          <CapturaFoto
+            id={`${base}-comprobante`}
+            etiqueta="Foto del comprobante"
+            guia="Que se lean la fecha, el concepto y el total del ticket o la nota."
+            obligatorio
+            fotoId={fotoId}
+            onCambio={setFotoId}
+            datos={{ centroId: centro.id, tomadaPor: autorId, campoId: 'comprobante' }}
+            errores={ver('comprobante')}
+          />
+          {errorGuardar ? <Aviso tipo="error" tamano="captura" titulo={errorGuardar} /> : null}
+          <div className="flex flex-col gap-2">
+            <Boton type="submit" tamano="captura" ancho ocupado={guardando} textoOcupado="Guardando…">
+              Guardar movimiento
+            </Boton>
+            <p className="text-base text-tinta-2">Se guarda en tu celular y se envía en cuanto haya señal. Solo lo ven tú, Administración y Dirección.</p>
+          </div>
+        </form>
+      )}
+
+      <Seccion titulo="Mis movimientos">
+        {hayMovimientos ? (
+          <ListaFilas>
             {localesVisibles.map((l) => {
               const m = (l.payload as PayloadCajaLocal).movimiento
               return (
-                <li key={l.id} className="flex flex-col gap-1 py-2 text-base">
-                  <span className="flex flex-wrap justify-between gap-2">
-                    <span className="font-semibold">{m.concepto}</span>
-                    <span>{typeof m.monto === 'number' ? `${m.tipo === 'ingreso' ? '+' : '−'}${pesos.format(m.monto)}` : ''}</span>
-                  </span>
-                  <span className="flex flex-wrap items-center justify-between gap-2 text-tinta-2">
-                    {NOMBRE_CATEGORIA[m.categoria] ?? m.categoria} · {fechaCorta(m.fecha)}
-                    {l.estado === 'enviado' ? (
-                      <Insignia estado="enviado" texto="Enviado" />
-                    ) : l.estado === 'error' ? (
-                      <Insignia estado="alerta" texto="No se pudo enviar" />
-                    ) : (
-                      <Insignia estado="pendiente" texto="Por enviar" />
-                    )}
-                  </span>
-                  {l.estado === 'error' && l.ultimoError ? <span className="text-granate">{l.ultimoError}</span> : null}
-                </li>
+                <FilaLista
+                  key={l.id}
+                  titulo={m.concepto}
+                  detalle={unir(NOMBRE_CATEGORIA[m.categoria] ?? m.categoria, fechaCorta(m.fecha))}
+                  masDetalle={<EstadoEnvio envio={l} />}
+                  valor={typeof m.monto === 'number' ? conSigno(m.tipo, m.monto) : undefined}
+                />
               )
             })}
             {delServidorSolo.map((m) => (
-              <li key={m.id} className="flex flex-col gap-1 py-2 text-base">
-                <span className="flex flex-wrap justify-between gap-2">
-                  <span className="font-semibold">{m.concepto}</span>
-                  <span>
-                    {m.tipo === 'ingreso' ? '+' : '−'}
-                    {pesos.format(Number(m.monto))}
-                  </span>
-                </span>
-                <span className="text-tinta-2">
-                  {NOMBRE_CATEGORIA[m.categoria] ?? m.categoria} · {fechaCorta(m.fecha)}
-                </span>
-              </li>
+              <FilaLista
+                key={m.id}
+                titulo={m.concepto}
+                detalle={unir(NOMBRE_CATEGORIA[m.categoria] ?? m.categoria, fechaCorta(m.fecha))}
+                valor={conSigno(m.tipo, Number(m.monto))}
+              />
             ))}
-          </ul>
-        )}
-      </Tarjeta>
+          </ListaFilas>
+        ) : null}
+        {notaServidor || !hayMovimientos ? <p className="text-base text-tinta-2">{notaServidor ?? 'Aún no registras movimientos.'}</p> : null}
+      </Seccion>
     </div>
+  )
+}
+
+/** Los dos títulos van al inicio de la página: se sube hasta arriba para que la franja fija no tape nada. */
+function enfocarArriba(titulo: HTMLElement | null) {
+  titulo?.focus({ preventScroll: true })
+  window.scrollTo(0, 0)
+}
+
+function conSigno(tipo: string, monto: number): string {
+  return `${tipo === 'ingreso' ? '+' : '−'}${pesos.format(monto)}`
+}
+
+function EstadoEnvio({ envio: l }: { envio: EnvioCola }) {
+  return (
+    <>
+      <span className="block">
+        {l.estado === 'enviado' ? (
+          <Insignia estado="enviado" texto="Enviado" />
+        ) : l.estado === 'error' ? (
+          <Insignia estado="alerta" texto="No se pudo enviar" />
+        ) : (
+          <Insignia estado="pendiente" texto="Por enviar" />
+        )}
+      </span>
+      {l.estado === 'error' && l.ultimoError ? <span className="block text-tinta">{l.ultimoError}</span> : null}
+    </>
+  )
+}
+
+interface PropsGuardado {
+  concepto: string
+  /** Cómo va en la cola del celular (nulo mientras se lee). */
+  envio: EnvioCola | null
+  enLinea: boolean
+  alRegistrarOtro: () => void
+}
+
+/**
+ * Toma el lugar del formulario al guardar: antes el aviso quedaba arriba, fuera de la vista, y parecía
+ * que los datos se habían borrado. «Enviado» solo cuando el servidor confirmó.
+ */
+function MovimientoGuardado({ concepto, envio, enLinea, alRegistrarOtro }: PropsGuardado) {
+  const titulo = useRef<HTMLHeadingElement>(null)
+  useEffect(() => enfocarArriba(titulo.current), [])
+  const enviado = envio?.estado === 'enviado'
+  const conError = envio?.estado === 'error'
+  const espera = !enLinea || Boolean(envio && (envio.intentos > 0 || envio.ultimoError))
+  return (
+    <section aria-labelledby="titulo-guardado" className="flex flex-col items-start gap-4">
+      <Huevo estado={enviado ? 'enviado' : conError ? 'alerta' : 'por_enviar'} className="size-16" />
+      <div className="flex flex-col gap-1">
+        <h2 id="titulo-guardado" ref={titulo} tabIndex={-1} className="text-3xl focus:outline-none">
+          {enviado ? 'Enviado' : 'Guardado en tu celular'}
+        </h2>
+        <p className="text-lg font-bold wrap-anywhere">{concepto}</p>
+        <p role="status" className="text-lg leading-snug">
+          {enviado
+            ? 'El movimiento ya se recibió.'
+            : conError
+              ? 'Hubo un problema al enviarlo. No se pierde: revísalo en Por enviar.'
+              : espera
+                ? 'Se enviará solo cuando haya señal.'
+                : 'Se está enviando.'}
+        </p>
+      </div>
+      <Boton tamano="captura" ancho onClick={alRegistrarOtro}>
+        <Icono nombre="sumar" className="size-6" />
+        Registrar otro
+      </Boton>
+      {conError ? (
+        <EnlaceBoton to="/centros/pendientes" variante="secundario" tamano="captura" ancho>
+          Ver lo que falta por enviar
+        </EnlaceBoton>
+      ) : null}
+    </section>
   )
 }

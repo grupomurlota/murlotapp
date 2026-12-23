@@ -109,11 +109,11 @@ export const PERSONAS_DEMO: readonly PersonaDemo[] = [
 
 const NOMBRE_CENTRO: Partial<Record<CodigoCentro, string>> = { VER: 'Veranda', CDMX: 'CDMX' }
 
-/** «Responsable de centro · Veranda», «MVZ · Toda la red». Varios roles se separan con «, ». */
+/** «Responsable de centro, Veranda», «MVZ, toda la red». Varios roles se separan con «; ». */
 export function rolesYCentroDemo(persona: Pick<PersonaDemo, 'roles'>): string {
   return persona.roles
-    .map((r) => `${ETIQUETAS_ROL[r.rol]} · ${r.centroCodigo ? (NOMBRE_CENTRO[r.centroCodigo] ?? r.centroCodigo) : 'Toda la red'}`)
-    .join(', ')
+    .map((r) => `${ETIQUETAS_ROL[r.rol]}, ${r.centroCodigo ? (NOMBRE_CENTRO[r.centroCodigo] ?? r.centroCodigo) : 'toda la red'}`)
+    .join('; ')
 }
 
 /** Primer nombre, para el botón «Entrar como Lucía». */

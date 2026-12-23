@@ -1,113 +1,180 @@
 import { EnlaceBoton } from '../../components/Boton'
 import { EstadoVacio } from '../../components/EstadoVacio'
-import { Icono } from '../../components/Icono'
-import { Tarjeta } from '../../components/Tarjeta'
-import { fechaCorta } from '../../lib/dominio/fechas'
+import { FilaLista, ListaFilas } from '../../components/FilaLista'
+import { Icono, type NombreIcono } from '../../components/Icono'
+import { Insignia } from '../../components/Insignia'
+import { Seccion } from '../../components/Seccion'
+import { diaDeLaSemana } from '../../lib/dominio/fechas'
+import type { DiasAlimento, Existencia, MovimientoInventario } from '../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { urlCaptura } from './captura/logica'
+import { cuentaDeAlimento, diasDeAlimento, semaforoDias } from './operacion/alimento'
+import { Cifra } from './operacion/Cifra'
 import { NOMBRE_MOVIMIENTO, numero, numero1 } from './operacion/formato'
-import { diasDeAlimento, semaforoDias } from './operacion/alimento'
+import { ListaCorta } from './operacion/ListaCorta'
+import { fechaCorta, unir } from './operacion/textos'
 import { useOperacionActiva } from './operacion/useOperacionActiva'
 
 /** Quién registra movimientos de inventario (roles_captura de R-08). */
 const ROLES_INVENTARIO = ['responsable_centro', 'campo', 'logistica'] as const
+const LUNES = 1
+
+type TipoMovimiento = 'conteo' | 'entrada' | 'salida'
+const BOTONES: Record<TipoMovimiento, { texto: string; icono: NombreIcono }> = {
+  conteo: { texto: 'Hacer conteo', icono: 'inventario' },
+  entrada: { texto: 'Registrar entrada', icono: 'sumar' },
+  salida: { texto: 'Registrar salida o consumo', icono: 'restar' },
+}
 
 /**
  * Inventario del centro (RF-CEN-10): días de alimento, existencias por producto y movimientos
  * recientes. Los botones abren la captura de R-08 con el tipo de movimiento ya elegido.
  */
 export function PaginaInventario() {
-  const { catalogo, aviso, operacion } = useOperacionActiva()
+  const { catalogo, aviso, avisoOperacion, operacion, hoy } = useOperacionActiva()
   const { roles } = useSesion()
   if (aviso || !catalogo) return <>{aviso}</>
-  if (operacion?.sincronizadoEn === null) {
-    return <EstadoVacio nota="Necesitas señal la primera vez" detalle="Abre esta pantalla con señal para guardar el inventario en tu celular." />
-  }
+  if (avisoOperacion || !operacion) return <>{avisoOperacion}</>
   const registra = tieneAlgunRol(roles, ROLES_INVENTARIO)
-  const dias = operacion?.diasAlimento ?? null
-  const quedan = diasDeAlimento(dias?.existencia_kg, dias?.consumo_diario_kg)
-  const semaforo = semaforoDias(quedan)
-  const existencias = [...(operacion?.existencias ?? [])].sort((a, b) => a.producto.localeCompare(b.producto, 'es-MX'))
-  const movimientos = (operacion?.inventario ?? []).slice(0, 15)
+  const existencias = [...operacion.existencias].sort((a, b) => a.producto.localeCompare(b.producto, 'es-MX'))
+  const movimientos = operacion.inventario.slice(0, 15)
+
+  if (existencias.length === 0 && movimientos.length === 0) {
+    return (
+      <EstadoVacio
+        vacia
+        nota="Aún no hay inventario"
+        detalle={registra ? 'Empieza con un conteo de lo que hay en la bodega.' : 'Lo registran el responsable del centro, campo y logística.'}
+        accion={
+          registra ? (
+            <EnlaceBoton to={urlCaptura('R-08', { tipo_movimiento: 'conteo' })} tamano="captura">
+              <Icono nombre="inventario" className="size-6" />
+              Hacer conteo
+            </EnlaceBoton>
+          ) : undefined
+        }
+      />
+    )
+  }
+
+  // El conteo físico es los lunes (R-08): ese día es lo que toca, hasta que haya uno de hoy.
+  const tocaConteo = diaDeLaSemana(hoy) === LUNES && !operacion.inventario.some((m) => m.tipo === 'conteo' && m.fecha === hoy)
+  const orden: TipoMovimiento[] = tocaConteo ? ['conteo', 'entrada', 'salida'] : ['entrada', 'salida', 'conteo']
 
   return (
-    <div className="flex flex-col gap-4">
-      <section aria-labelledby="titulo-dias" className="rounded-2xl bg-pulpa p-4">
-        <h2 id="titulo-dias" className="font-titulo text-xl font-semibold">
-          Días de alimento
-        </h2>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-          <p className="font-titulo text-5xl font-extrabold">{quedan === null ? '—' : quedan}</p>
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-base font-semibold ${semaforo.clases}`}>
-            <Icono nombre={semaforo.icono} className="size-5" />
-            {semaforo.palabra}
-          </span>
-        </div>
-        <p className="mt-2 text-base text-tinta-2">
-          {dias
-            ? `Quedan ${numero1(dias.existencia_kg)} kg; las aves comen ${numero1(dias.consumo_diario_kg)} kg al día (promedio de las bitácoras de 7 días).`
-            : 'Registra un conteo de alimento para calcularlos.'}
-        </p>
-        {dias?.ultimo_conteo ? <p className="text-base text-tinta-2">Último conteo: {fechaCorta(dias.ultimo_conteo)}.</p> : null}
-      </section>
+    <div className="flex flex-col gap-8">
+      <Alimento dias={operacion.diasAlimento} existencias={existencias} />
 
       {registra ? (
         <div className="grid gap-3">
-          <EnlaceBoton to={urlCaptura('R-08', { tipo_movimiento: 'entrada' })} tamano="captura" ancho>
-            <Icono nombre="sumar" className="size-6" />
-            Registrar entrada
-          </EnlaceBoton>
-          <EnlaceBoton to={urlCaptura('R-08', { tipo_movimiento: 'salida' })} variante="secundario" tamano="captura" ancho>
-            <Icono nombre="restar" className="size-6" />
-            Registrar salida o consumo
-          </EnlaceBoton>
-          <EnlaceBoton to={urlCaptura('R-08', { tipo_movimiento: 'conteo' })} variante="secundario" tamano="captura" ancho>
-            <Icono nombre="inventario" className="size-6" />
-            Conteo del lunes
-          </EnlaceBoton>
+          {tocaConteo ? <p className="text-lg font-bold">Hoy es lunes: toca contar la bodega.</p> : null}
+          {orden.map((tipo, i) => (
+            <EnlaceBoton key={tipo} to={urlCaptura('R-08', { tipo_movimiento: tipo })} variante={i === 0 ? 'primario' : 'secundario'} tamano="captura" ancho>
+              <Icono nombre={BOTONES[tipo].icono} className="size-6" />
+              {BOTONES[tipo].texto}
+            </EnlaceBoton>
+          ))}
         </div>
       ) : null}
 
-      <Tarjeta titulo="Existencias">
-        {existencias.length === 0 ? (
-          <p className="text-base text-tinta-2">Aún no hay movimientos de inventario.</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-costal">
-            {existencias.map((e) => (
-              <li key={e.producto_clave} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-base">
-                <span>
-                  <span className="font-semibold">{e.producto}</span>
-                  {e.ultimo_conteo_fecha ? <span className="text-tinta-2"> · conteo {fechaCorta(e.ultimo_conteo_fecha)}</span> : null}
-                </span>
-                <span className={`font-titulo text-lg font-semibold ${e.existencia < 0 ? 'text-granate' : ''}`}>
-                  {numero1(e.existencia)} {e.unidad_base}
-                  {e.existencia < 0 ? ' (revisa)' : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Tarjeta>
+      <Seccion titulo="Existencias" detalle="Último conteo, más entradas y menos salidas. No descuenta el alimento servido a las aves.">
+        <ListaFilas>
+          {existencias.map((e) => (
+            <FilaExistencia key={e.producto_clave} existencia={e} />
+          ))}
+        </ListaFilas>
+      </Seccion>
 
-      <Tarjeta titulo="Movimientos recientes">
+      <Seccion titulo="Movimientos recientes">
         {movimientos.length === 0 ? (
           <p className="text-base text-tinta-2">Sin movimientos en las últimas semanas.</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-costal">
-            {movimientos.map((m) => (
-              <li key={m.id} className="flex flex-wrap justify-between gap-2 py-2 text-base">
-                <span>
-                  <span className="font-semibold">{NOMBRE_MOVIMIENTO[m.tipo] ?? m.tipo}</span> · {m.producto}
-                </span>
-                <span className="text-tinta-2">
-                  {numero(m.cantidad_base)} {m.unidad_base} · {fechaCorta(m.fecha)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <ListaCorta nombre="movimientos" filas={movimientos.map((m) => <FilaMovimiento key={m.id} movimiento={m} />)} />
         )}
-      </Tarjeta>
+      </Seccion>
     </div>
+  )
+}
+
+/** Para cuántos días alcanza el alimento y de dónde sale la cuenta. */
+function Alimento({ dias, existencias }: { dias: DiasAlimento | null; existencias: Existencia[] }) {
+  const quedan = diasDeAlimento(dias?.existencia_kg, dias?.consumo_diario_kg)
+  const semaforo = semaforoDias(quedan)
+  const cuenta = cuentaDeAlimento(existencias, dias?.existencia_kg)
+  return (
+    <section aria-labelledby="titulo-dias" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 id="titulo-dias" className="flex flex-wrap items-baseline gap-x-2 text-xl">
+          {quedan === null ? (
+            'Días de alimento'
+          ) : (
+            <>
+              <span className="text-5xl leading-none">{quedan}</span> {quedan === 1 ? 'día de alimento' : 'días de alimento'}
+            </>
+          )}
+        </h2>
+        <Insignia estado={semaforo.estado} texto={semaforo.palabra} />
+      </div>
+      {!dias ? (
+        <p className="text-base text-tinta-2">Haz un conteo de alimento para calcularlos.</p>
+      ) : (
+        <>
+          {cuenta ? (
+            <dl className="text-base">
+              <Renglon etiqueta="En existencias" valor={`${numero(cuenta.enExistencias)} kg`} />
+              <Renglon etiqueta={dias.ultimo_conteo ? `Servido desde el conteo del ${fechaCorta(dias.ultimo_conteo)}` : 'Servido a las aves'} valor={`− ${numero(cuenta.servido)} kg`} />
+              <Renglon etiqueta="Quedan" valor={`${numero(cuenta.quedan)} kg`} fuerte />
+            </dl>
+          ) : (
+            <p className="text-base">
+              {/* Quien no ve las bitácoras (logística) tampoco ve lo que ya se sirvió: no se le dice que eso «queda». */}
+              {`${dias.consumo_diario_kg ? 'Quedan' : 'Hay'} ${numero(dias.existencia_kg)} kg${dias.ultimo_conteo ? `, según el conteo del ${fechaCorta(dias.ultimo_conteo)}` : ''}${dias.consumo_diario_kg ? '' : ', sin descontar lo que comen las aves'}.`}
+            </p>
+          )}
+          <p className="text-base text-tinta-2">
+            {dias.consumo_diario_kg
+              ? `Las aves comen ${numero(dias.consumo_diario_kg)} kg al día, según las bitácoras de los últimos 7 días.`
+              : 'Los días se calculan con las bitácoras de los últimos 7 días y aquí no hay ninguna.'}
+          </p>
+        </>
+      )}
+    </section>
+  )
+}
+
+function Renglon({ etiqueta, valor, fuerte = false }: { etiqueta: string; valor: string; fuerte?: boolean }) {
+  return (
+    // Con letra grande la cifra baja de renglón (a la derecha) antes que salirse de la pantalla.
+    <div className={`flex flex-wrap items-baseline justify-between gap-x-4 py-1.5 ${fuerte ? 'border-t-2 border-noche font-bold' : ''}`}>
+      <dt className={`min-w-0 flex-[1_1_8ch] ${fuerte ? '' : 'text-tinta-2'}`}>{etiqueta}</dt>
+      <dd className={`ml-auto shrink-0 tabular-nums ${fuerte ? 'font-titulo text-xl font-extrabold text-noche' : ''}`}>{valor}</dd>
+    </div>
+  )
+}
+
+function FilaExistencia({ existencia: e }: { existencia: Existencia }) {
+  const negativa = e.existencia < 0
+  return (
+    <FilaLista
+      tono={negativa ? 'error' : 'normal'}
+      icono={negativa ? 'alertas' : undefined}
+      titulo={e.producto}
+      detalle={e.ultimo_conteo_fecha ? `Contado el ${fechaCorta(e.ultimo_conteo_fecha)}` : 'Sin conteo todavía'}
+      masDetalle={negativa ? 'Salió más de lo que había. Revisa con un conteo.' : undefined}
+      valor={<Cifra numero={numero1(e.existencia).replace('-', '−')} unidad={e.unidad_base} />}
+    />
+  )
+}
+
+function FilaMovimiento({ movimiento: m }: { movimiento: MovimientoInventario }) {
+  // Un conteo es lo que hay; lo demás suma o resta.
+  const signo = m.cantidad_base === null || m.tipo === 'conteo' ? '' : m.tipo === 'entrada' ? '+' : '−'
+  return (
+    <FilaLista
+      titulo={m.producto}
+      detalle={unir(NOMBRE_MOVIMIENTO[m.tipo] ?? m.tipo, fechaCorta(m.fecha))}
+      valor={<Cifra numero={`${signo}${numero1(m.cantidad_base)}`} unidad={m.unidad_base} />}
+    />
   )
 }

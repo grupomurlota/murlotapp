@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
+import { Aviso } from '../../components/Aviso'
 import { Boton, EnlaceBoton } from '../../components/Boton'
 import { RUTAS_DE_ACCESO } from '../../lib/supabase/destinoAcceso'
 import { rutaInicio } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useSinGuardar } from '../../lib/useSinGuardar'
-import { AvisoError } from './AvisoError'
 import { AvisoPantalla } from './AvisoPantalla'
 import { CampoContrasena } from './CampoContrasena'
 import { fechaYHora } from '../centros/formatoHora'
@@ -57,6 +57,8 @@ export function PantallaCambiarContrasena() {
   const [contrasenaGuardada, setContrasenaGuardada] = useState(false)
   // Un intento se quedó sin respuesta: pudo guardarse aunque aquí no se supiera.
   const quizaGuardada = useRef(false)
+  const campoNueva = useRef<HTMLInputElement>(null)
+  const campoConfirmacion = useRef<HTMLInputElement>(null)
   const [listo, setListo] = useState(false)
   // La base dijo al guardar que la temporal venció (MU002). Se recuerda la fecha de esa temporal: si
   // después ponen otra, el formulario vuelve.
@@ -71,7 +73,8 @@ export function PantallaCambiarContrasena() {
     return () => clearTimeout(reloj)
   }, [enviando])
 
-  if (listo && !mustChangePassword) return <Navigate to={rutaDeOrigen(location.state) ?? '/'} replace />
+  // El marco de la pantalla de donde venía lo confirma (`AvisoContrasenaCambiada`).
+  if (listo && !mustChangePassword) return <Navigate to={rutaDeOrigen(location.state) ?? '/'} replace state={{ contrasenaCambiada: true }} />
 
   async function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -79,7 +82,14 @@ export function PantallaCambiarContrasena() {
     const distinta = !contrasenaGuardada && nueva !== confirmacion
     setErrorNueva(corta ? MENSAJES_CONTRASENA.corta : undefined)
     setErrorConfirmacion(!corta && distinta ? MENSAJES_CONTRASENA.noCoinciden : undefined)
-    if (corta || distinta || !cliente) return
+    if (corta || distinta) {
+      setError(null)
+      // El foco va al campo por corregir; con el foco, el lector de pantalla lee su mensaje.
+      const primero = corta ? campoNueva : campoConfirmacion
+      primero.current?.focus()
+      return
+    }
+    if (!cliente) return
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       setError(MENSAJES_CONTRASENA.sinSenal)
       return
@@ -95,8 +105,10 @@ export function PantallaCambiarContrasena() {
     setTarda(false)
     setError(null)
     setListo(false)
+    // Los campos se quedan a la vista hasta el final: el aviso «ya quedó guardada» solo sale si algo faltó.
+    let guardada = contrasenaGuardada
     try {
-      if (!contrasenaGuardada) {
+      if (!guardada) {
         await revisarQueSigueDentro()
         const { error: errorUsuario } = await cliente.auth.updateUser({ password: nueva })
         if (errorUsuario) {
@@ -105,7 +117,7 @@ export function PantallaCambiarContrasena() {
           // acepta la marca (MU001) y se vuelve a pedir.
           if (!(quizaGuardada.current && errorUsuario.code === 'same_password')) throw errorUsuario
         }
-        setContrasenaGuardada(true)
+        guardada = true
       }
       await revisarQueSigueDentro()
       const { error: errorMarca } = await cliente.rpc('marcar_contrasena_cambiada')
@@ -118,10 +130,12 @@ export function PantallaCambiarContrasena() {
     } catch (e) {
       // La base dice que la contraseña sigue siendo la temporal: hay que volver a escribirla.
       const codigo = (e as { code?: unknown } | null)?.code
-      if (codigo === 'MU001' || codigo === 'MU002') setContrasenaGuardada(false)
+      if (codigo === 'MU001' || codigo === 'MU002') guardada = false
       if (codigo === 'MU002') setVencidaAl(venceEn)
-      setError(e instanceof SesionCerrada ? MENSAJES_CONTRASENA.sesionCerrada : mensajeErrorContrasena(e))
+      const texto = e instanceof SesionCerrada ? MENSAJES_CONTRASENA.sesionCerrada : mensajeErrorContrasena(e)
+      setError(guardada && texto === MENSAJES_CONTRASENA.otro ? MENSAJES_CONTRASENA.sinTerminar : texto)
     } finally {
+      setContrasenaGuardada(guardada)
       setEnviando(false)
     }
   }
@@ -135,7 +149,7 @@ export function PantallaCambiarContrasena() {
             detalle="Cuando la tengas, sal y vuelve a entrar con ella. Lo que ya guardaste sigue en tu celular."
           />
         </div>
-        <EnlaceBoton to="/salir" variante="secundario" ancho>
+        <EnlaceBoton to="/salir" variante="secundario" tamano="captura" ancho>
           Salir
         </EnlaceBoton>
       </MarcoAcceso>
@@ -144,9 +158,16 @@ export function PantallaCambiarContrasena() {
 
   // Ya se guardó, pero la revisión no llegó: la app todavía cree que la contraseña es la temporal.
   const mensaje = error ?? (listo ? MENSAJES_CONTRASENA.sinRevisar : null)
+  const pideSalir = mensaje === MENSAJES_CONTRASENA.vencida || mensaje === MENSAJES_CONTRASENA.sesionCerrada
+  const mensajeTarda = mustChangePassword
+    ? MENSAJES_CONTRASENA.tardaTemporal
+    : contrasenaGuardada
+      ? MENSAJES_CONTRASENA.tardaGuardada
+      : MENSAJES_CONTRASENA.tarda
   const sinDejar = enviando && !tarda
   const propsEnlace = {
     variante: 'secundario',
+    tamano: 'captura',
     ancho: true,
     className: 'aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
     'aria-disabled': sinDejar || undefined,
@@ -157,47 +178,71 @@ export function PantallaCambiarContrasena() {
 
   return (
     <MarcoAcceso titulo={mustChangePassword ? 'Cambia tu contraseña' : 'Cambiar contraseña'}>
-      <p className="text-base text-tinta">
+      <p className="text-lg leading-snug text-tinta">
         {mustChangePassword
           ? 'Tu contraseña es temporal. Elige una nueva que solo tú conozcas.'
           : 'Elige una contraseña nueva que solo tú conozcas.'}
       </p>
-      {mustChangePassword && vence ? <p className="text-base font-semibold text-tinta">Cámbiala antes del {vence}.</p> : null}
+      {mustChangePassword && vence ? <p className="text-lg leading-snug font-bold text-tinta">Cámbiala antes del {vence}.</p> : null}
       <form onSubmit={guardar} onChange={() => setTocado(true)} noValidate className="flex flex-col gap-5">
         {contrasenaGuardada ? (
-          <p className="rounded-xl bg-verde-huevo p-3 text-base font-semibold text-tinta">
-            Tu contraseña nueva ya quedó guardada. Toca «Guardar contraseña» para terminar.
-          </p>
+          <Aviso tipo="exito">
+            Tu contraseña nueva ya quedó guardada.{enviando ? '' : ' Toca «Guardar contraseña» para terminar.'}
+          </Aviso>
         ) : (
           <>
             <CampoContrasena
+              ref={campoNueva}
               etiqueta="Contraseña nueva"
               name="nueva"
               autoComplete="new-password"
               value={nueva}
-              onChange={(e) => setNueva(e.target.value)}
+              onChange={(e) => {
+                setNueva(e.target.value)
+                setErrorNueva(undefined)
+                setErrorConfirmacion(undefined)
+              }}
               ayuda={`Mínimo ${LONGITUD_MINIMA_CONTRASENA} caracteres.`}
               error={errorNueva}
             />
             <CampoContrasena
+              ref={campoConfirmacion}
               etiqueta="Escríbela otra vez"
               name="confirmacion"
               autoComplete="new-password"
               value={confirmacion}
-              onChange={(e) => setConfirmacion(e.target.value)}
+              onChange={(e) => {
+                setConfirmacion(e.target.value)
+                setErrorConfirmacion(undefined)
+              }}
               error={errorConfirmacion}
             />
           </>
         )}
 
-        <AvisoError mensaje={mensaje} />
+        {mensaje ? (
+          <Aviso
+            tipo="error"
+            icono={mensaje === MENSAJES_CONTRASENA.sinSenal ? 'sinSenal' : undefined}
+            accion={
+              // En el cambio voluntario no hay botón «Salir» abajo.
+              pideSalir && !mustChangePassword ? (
+                <EnlaceBoton to="/salir" variante="enlace">
+                  Salir
+                </EnlaceBoton>
+              ) : null
+            }
+          >
+            {mensaje}
+          </Aviso>
+        ) : null}
 
-        <Boton type="submit" ancho tamano="captura" disabled={enviando}>
-          {enviando ? 'Guardando…' : 'Guardar contraseña'}
+        <Boton type="submit" ancho tamano="captura" ocupado={enviando} textoOcupado="Guardando…">
+          Guardar contraseña
         </Boton>
       </form>
       <p role="status" className={enviando && tarda ? 'text-base text-tinta' : 'sr-only'}>
-        {enviando && tarda ? (mustChangePassword ? MENSAJES_CONTRASENA.tardaTemporal : MENSAJES_CONTRASENA.tarda) : ''}
+        {enviando && tarda ? mensajeTarda : ''}
       </p>
       {mustChangePassword ? (
         // Contraseña temporal: no hay a dónde volver hasta cambiarla; solo se puede salir.

@@ -8,6 +8,12 @@ const formatoHora = new Intl.DateTimeFormat('es-MX', {
   hour12: false,
 })
 
+/** «08:10», con la hora de la Ciudad de México. Vacío si la marca no es válida. */
+export function horaDe(iso: string | null | undefined): string {
+  const fecha = new Date(iso ?? '')
+  return Number.isNaN(fecha.getTime()) ? '' : formatoHora.format(fecha)
+}
+
 /** «9 de enero de 2027 a las 21:30», con la hora de la Ciudad de México. Vacío si la marca no es válida. */
 export function fechaYHora(iso: string | null | undefined): string {
   const fecha = new Date(iso ?? '')

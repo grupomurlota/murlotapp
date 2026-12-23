@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Boton } from '../../components/Boton'
-import { Tarjeta } from '../../components/Tarjeta'
+import { CampoTexto } from '../../components/CampoTexto'
+import { Seccion } from '../../components/Seccion'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
-import { AvisoError, AvisoExito } from './Avisos'
-import { CampoCasilla, CampoTexto } from './Campos'
+import { AvisosGuardado } from './Avisos'
+import { CampoCasilla } from './Campos'
 import { actualizarCentro, textoONulo } from './datosCatalogos'
 import { mensajeErrorCatalogo } from './errores'
 import type { CentroCatalogo } from './tipos'
@@ -14,14 +15,20 @@ interface Props {
   cliente: SupabaseClient
   centro: CentroCatalogo
   alGuardar: (centro: CentroCatalogo) => void
+  /** Falso si la persona está usando otra parte de la pantalla: solo hay un botón amarillo a la vez. */
+  principal?: boolean
 }
+
+/** El nombre técnico de la zona, en palabras. */
+const ZONAS: Record<string, string> = { 'America/Mexico_City': 'hora del centro de México' }
 
 /**
  * Edición de los datos del centro (RF-ADM-01).
  * SUPUESTO: no hay alta de centros desde la app: la base solo acepta los cinco códigos de la red
  * (CDMX, VER, VCZ, TET, COL) y ya existen. El código y la zona horaria no se editan aquí.
  */
-export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
+export function DatosCentroFormulario({ cliente, centro, alGuardar, principal = true }: Props) {
+  const id = useId()
   const [nombre, setNombre] = useState(centro.nombre)
   const [estado, setEstado] = useState(centro.estado ?? '')
   const [municipio, setMunicipio] = useState(centro.municipio ?? '')
@@ -33,9 +40,17 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
   const [exito, setExito] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [tocado, setTocado] = useState(false)
+  /** Cuenta los cambios: si sube mientras se guarda, lo último que se escribió todavía no está guardado. */
+  const cambios = useRef(0)
   useSinGuardar(tocado)
   // SUPUESTO: ningún centro se da de alta con más de dos años de anticipación.
   const anioMaximo = Number(fechaHoyMexico().slice(0, 4)) + 2
+
+  const alCambiar = () => {
+    cambios.current += 1
+    setTocado(true)
+    setExito(null)
+  }
 
   async function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -50,8 +65,10 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
     setFechaInvalida(invalida)
     if (nombreLimpio === '' || invalida) {
       setError(null)
+      document.getElementById(`${id}-${nombreLimpio === '' ? 'nombre' : 'arranque'}`)?.focus()
       return
     }
+    const enviados = cambios.current
     setGuardando(true)
     setError(null)
     try {
@@ -63,8 +80,12 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
         fecha_arranque: textoONulo(fechaArranque),
       })
       alGuardar(nuevo)
-      setTocado(false)
-      setExito('Guardamos los datos del centro.')
+      if (cambios.current === enviados) {
+        setTocado(false)
+        setExito('Guardamos los datos del centro.')
+      } else {
+        setExito('Guardamos los datos del centro. Falta guardar lo que cambiaste después.')
+      }
     } catch (e) {
       setError(mensajeErrorCatalogo(e))
     } finally {
@@ -73,43 +94,49 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
   }
 
   return (
-    <Tarjeta titulo="Datos del centro">
-      <form onSubmit={guardar} onChange={() => setTocado(true)} noValidate className="flex flex-col gap-4" aria-label="Datos del centro">
+    <Seccion titulo="Datos del centro" detalle={`Código ${centro.codigo}, ${ZONAS[centro.zona_horaria] ?? `zona horaria ${centro.zona_horaria}`}`}>
+      <form onSubmit={guardar} onChange={alCambiar} noValidate className="flex flex-col gap-4" aria-label="Datos del centro">
         <div className="grid gap-4 md:grid-cols-3">
           <CampoTexto
+            id={`${id}-nombre`}
             etiqueta="Nombre"
             obligatorio
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            error={faltaNombre ? 'Escribe el nombre del centro.' : undefined}
+            tamano="normal"
+            valor={nombre}
+            onCambio={setNombre}
+            errores={faltaNombre ? ['Escribe el nombre del centro.'] : []}
             maxLength={80}
           />
-          <CampoTexto etiqueta="Estado" value={estado} onChange={(e) => setEstado(e.target.value)} maxLength={60} />
-          <CampoTexto etiqueta="Municipio" value={municipio} onChange={(e) => setMunicipio(e.target.value)} maxLength={80} />
+          <CampoTexto id={`${id}-estado`} etiqueta="Estado" tamano="normal" valor={estado} onCambio={setEstado} maxLength={60} />
+          <CampoTexto id={`${id}-municipio`} etiqueta="Municipio" tamano="normal" valor={municipio} onCambio={setMunicipio} maxLength={80} />
         </div>
         <div className="md:max-w-md">
           <CampoTexto
+            id={`${id}-arranque`}
             etiqueta="Fecha de arranque"
-            type="date"
+            tipo="fecha"
+            tamano="normal"
             name="fecha_arranque"
             min="2026-01-01"
             max={`${anioMaximo}-12-31`}
-            value={fechaArranque}
-            onChange={(e) => setFechaArranque(e.target.value)}
-            error={fechaInvalida ? `Escribe la fecha completa, entre 2026 y ${anioMaximo}, o bórrala.` : undefined}
+            valor={fechaArranque}
+            onCambio={setFechaArranque}
+            errores={fechaInvalida ? [`Escribe la fecha completa, entre 2026 y ${anioMaximo}, o bórrala.`] : []}
             ayuda="Desde este día se cuentan las rutinas y se avisa si faltan. Vacía: desde la primera rutina capturada."
           />
         </div>
-        <p className="text-base text-tinta-2">
-          Código {centro.codigo} · Zona horaria {centro.zona_horaria}
-        </p>
         <CampoCasilla etiqueta="Centro activo" checked={activo} onChange={(e) => setActivo(e.target.checked)} />
-        <AvisoError mensaje={error} />
-        <AvisoExito mensaje={exito} />
-        <Boton type="submit" className="self-start" disabled={guardando}>
-          {guardando ? 'Guardando…' : 'Guardar datos del centro'}
+        <AvisosGuardado error={error} exito={exito} />
+        <Boton
+          type="submit"
+          variante={tocado && principal ? 'primario' : 'secundario'}
+          className="max-sm:w-full sm:self-start"
+          ocupado={guardando}
+          textoOcupado="Guardando…"
+        >
+          Guardar datos del centro
         </Boton>
       </form>
-    </Tarjeta>
+    </Seccion>
   )
 }

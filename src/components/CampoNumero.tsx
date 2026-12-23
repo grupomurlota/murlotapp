@@ -1,7 +1,9 @@
+import { useRef, useState, type CSSProperties } from 'react'
 import { aNumero } from '../lib/routines/calcular'
+import { Boton } from './Boton'
 import { Icono } from './Icono'
-import { MensajeCampo } from './MensajeCampo'
-import { describirCon } from './describirCon'
+import { MarcoCampo } from './MarcoCampo'
+import { describirCampo } from './estilosCampo'
 
 interface Props {
   /** id del cuadro de texto (el foco va aquí si hay un error). */
@@ -15,8 +17,13 @@ interface Props {
   unidad?: string
   min?: number
   max?: number
-  /** Valor sugerido (el de ayer). Se muestra como pista y los botones +/− parten de él. */
+  /** Valor de ayer. Se lee junto a la etiqueta y los botones +/− parten de él. */
   sugerido?: number | null
+  /**
+   * Mientras el cuadro está vacío, ofrece «Usar 388, como ayer». Solo para lo que casi no cambia
+   * (aves presentes); nunca para mortalidad, huevo ni alimento.
+   */
+  ofrecerIgual?: boolean
   ayuda?: string
   obligatorio?: boolean
   errores?: string[]
@@ -29,10 +36,23 @@ function redondear(n: number): number {
   return Math.round(n * 1000) / 1000
 }
 
+/** Unidad corta («aves», «kg»): cabe junto al número. Las largas van arriba del cuadro. */
+const UNIDAD_CORTA = 6
+
+// 60 px fijos, no 4rem: con letra grande los botones no crecen y el espacio es para el número.
+const CLASE_BOTON =
+  'inline-flex min-h-15 items-center justify-center bg-pulpa text-noche hover:bg-pulpa-oscura ' +
+  'focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-tinta disabled:cursor-not-allowed'
+const CLASE_SIGNO = 'size-[min(1.75rem,36px)]'
+
 /**
- * Campo numérico de captura (docs/05 §9): botones − y + de 56 px, teclado numérico, unidad
- * visible y texto de 18 px o más. Si el cuadro está vacío, los botones parten del valor de ayer
- * (o de cero).
+ * Campo numérico de captura (docs/05 §9): − cuadro + en una sola pieza de 60 px, teclado numérico,
+ * unidad visible y número grande. El cuadro empieza vacío de verdad: el dato de ayer va aparte, para
+ * que nadie crea que ya lo capturó. Si está vacío, los botones parten del valor de ayer (o de cero).
+ *
+ * El número siempre se ve completo, también con letra grande o pantalla angosta: el cuadro guarda
+ * lugar para todas sus cifras, la unidad baja de renglón cuando no caben los dos y, si ni así
+ * alcanza, la letra del número se encoge (nunca a menos de 16 px).
  * SUPUESTO: los botones suman o restan 1 también en los campos con decimales.
  */
 export function CampoNumero({
@@ -45,13 +65,22 @@ export function CampoNumero({
   min,
   max,
   sugerido,
+  ofrecerIgual = false,
   ayuda,
   obligatorio,
   errores = [],
   avisos = [],
 }: Props) {
+  const botonSumar = useRef<HTMLButtonElement>(null)
+  // Lo que quedó al tocar un botón, para el lector de pantalla (al teclear ya se oye solo).
+  const [anuncio, setAnuncio] = useState('')
   const actual = aNumero(valor)
   const base = actual ?? sugerido ?? min ?? 0
+
+  const poner = (n: number) => {
+    onCambio(String(n))
+    setAnuncio(`${etiqueta}: ${formato.format(n)}`)
+  }
 
   const mover = (delta: number) => {
     // Desde vacío, el primer toque parte del sugerido (o del mínimo) y ya suma o resta.
@@ -59,43 +88,65 @@ export function CampoNumero({
     if (min !== undefined && n < min) n = min
     else if (min === undefined && n < 0) n = 0
     if (max !== undefined && n > max) n = max
-    onCambio(String(n))
+    poner(n)
   }
 
-  const idAyuda = ayuda ? `${id}-ayuda` : null
-  const idSugerido = sugerido !== null && sugerido !== undefined ? `${id}-ayer` : null
-  const idUnidad = unidad ? `${id}-unidad` : null
-  const idError = errores.length > 0 ? `${id}-error` : null
-  const idAviso = avisos.length > 0 ? `${id}-aviso` : null
+  const ayer = sugerido ?? null
+  const ofrece = ofrecerIgual && ayer !== null && valor.trim() === ''
+  const unidadCorta = unidad !== undefined && unidad.length <= UNIDAD_CORTA
+  const conError = errores.length > 0
+  // Lugar que el cuadro guarda para el número: sus cifras, y al menos tres mientras está vacío.
+  const cifras = Math.max(3, valor.length)
   const puedeRestar = !(actual !== null && actual <= (min ?? 0))
   const puedeSumar = !(actual !== null && max !== undefined && actual >= max)
 
+  const usarAyer = () => {
+    if (ayer === null) return
+    poner(ayer)
+    // Este botón desaparece. El foco pasa a «Sumar 1» y no al cuadro, que abriría el teclado.
+    botonSumar.current?.focus()
+  }
+
   return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-xl font-semibold">
-        {etiqueta}
-        {obligatorio ? null : <span className="font-normal text-tinta-2"> (opcional)</span>}
-      </label>
-      {ayuda ? (
-        <p id={idAyuda ?? undefined} className="text-lg text-tinta-2">
-          {ayuda}
+    <MarcoCampo
+      id={id}
+      etiqueta={etiqueta}
+      obligatorio={obligatorio}
+      ayuda={ayuda}
+      errores={errores}
+      avisos={avisos}
+      derecha={
+        ayer !== null ? (
+          // Mientras se ofrece «Usar 388, como ayer», aquí sobraría: solo lo dice el lector de pantalla.
+          <p id={`${id}-ayer`} className={ofrece ? 'sr-only' : 'text-base text-tinta-2'}>
+            {`Ayer ${formato.format(ayer)}`}
+          </p>
+        ) : undefined
+      }
+      despues={
+        ofrece ? (
+          <Boton variante="enlace" tamano="captura" onClick={usarAyer} className="self-start">
+            {`Usar ${formato.format(ayer)}, como ayer`}
+            <span className="sr-only">{`, en ${etiqueta}`}</span>
+          </Boton>
+        ) : null
+      }
+    >
+      {unidad && !unidadCorta ? (
+        <p className="text-lg leading-snug text-tinta-2">
+          En <span id={`${id}-unidad`}>{unidad}</span>
         </p>
       ) : null}
-      <div className="flex items-stretch gap-2">
-        <button
-          type="button"
-          onClick={() => mover(-1)}
-          disabled={!puedeRestar}
-          aria-label={`Restar 1 a ${etiqueta}`}
-          className="inline-flex size-14 shrink-0 items-center justify-center rounded-xl border-2 border-boton bg-costal text-boton hover:bg-pulpa focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta disabled:opacity-50"
-        >
-          <Icono nombre="restar" className="size-7" />
+      <div
+        className={`grid grid-cols-[60px_minmax(0,1fr)_60px] items-stretch overflow-hidden rounded-md border-2 bg-white has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-tinta ${
+          conError ? 'border-error' : 'border-noche'
+        }`}
+      >
+        <button type="button" onClick={() => mover(-1)} disabled={!puedeRestar} aria-label={`Restar 1 a ${etiqueta}`} className={CLASE_BOTON}>
+          <Icono nombre="restar" className={`${CLASE_SIGNO} ${puedeRestar ? '' : 'opacity-40'}`} />
         </button>
-        <div
-          className={`flex min-h-14 min-w-0 flex-1 items-center rounded-xl border-2 bg-white px-3 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-tinta ${
-            errores.length > 0 ? 'border-granate' : 'border-tinta-2'
-          }`}
-        >
+        {/* El número y su unidad: juntos si caben; si no, la unidad baja y el número se queda entero. */}
+        <div className="@container flex min-w-0 flex-wrap items-stretch justify-center">
           <input
             id={id}
             type="text"
@@ -103,36 +154,34 @@ export function CampoNumero({
             autoComplete="off"
             enterKeyHint="next"
             value={valor}
-            placeholder={idSugerido ? formato.format(sugerido as number) : undefined}
             onChange={(e) => onCambio(e.target.value)}
-            aria-invalid={errores.length > 0 || undefined}
-            aria-describedby={describirCon(idUnidad, idSugerido, idAyuda, idError, idAviso)}
-            className="min-w-0 flex-1 scroll-mt-36 scroll-mb-24 bg-transparent py-2 text-right font-titulo text-3xl font-semibold text-tinta outline-none placeholder:text-tinta-2/60"
+            aria-required={obligatorio || undefined}
+            aria-invalid={conError || undefined}
+            aria-describedby={describirCampo(id, { ayuda, errores, avisos }, unidad ? `${id}-unidad` : null, ayer !== null ? `${id}-ayer` : null)}
+            // Cada cifra de la letra de títulos mide hasta 0.67 em (el cero): de ahí el 0.68 de la clase.
+            style={{ '--cifras': cifras, '--letra': valor.length > 6 ? '1.25rem' : '1.875rem' } as CSSProperties}
+            className={`w-0 min-w-[min(100%,calc(var(--cifras)_*_1ch_+_0.5rem))] flex-1 scroll-mt-2 scroll-mb-2 bg-transparent px-1 text-center font-titulo text-[length:max(16px,min(var(--letra),calc((100cqw_-_0.5rem)_/_var(--cifras)_/_0.68)))] leading-tight font-extrabold text-noche outline-none`}
           />
-          {unidad ? (
-            <span id={idUnidad ?? undefined} className="ml-2 shrink-0 text-lg text-tinta-2">
+          {unidad && unidadCorta ? (
+            <span id={`${id}-unidad`} className="flex max-w-full shrink-0 items-center pr-3 pl-1 text-base text-tinta-2">
               {unidad}
             </span>
           ) : null}
         </div>
         <button
+          ref={botonSumar}
           type="button"
           onClick={() => mover(1)}
           disabled={!puedeSumar}
           aria-label={`Sumar 1 a ${etiqueta}`}
-          className="inline-flex size-14 shrink-0 items-center justify-center rounded-xl border-2 border-boton bg-costal text-boton hover:bg-pulpa focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta disabled:opacity-50"
+          className={CLASE_BOTON}
         >
-          <Icono nombre="sumar" className="size-7" />
+          <Icono nombre="sumar" className={`${CLASE_SIGNO} ${puedeSumar ? '' : 'opacity-40'}`} />
         </button>
       </div>
-      {idSugerido ? (
-        <p id={idSugerido} className="text-lg text-tinta-2">
-          Ayer: {formato.format(sugerido as number)}
-          {unidad ? ` ${unidad}` : ''}
-        </p>
-      ) : null}
-      <MensajeCampo id={`${id}-error`} tipo="error" mensajes={errores} />
-      <MensajeCampo id={`${id}-aviso`} tipo="aviso" mensajes={avisos} />
-    </div>
+      <span aria-live="polite" className="sr-only">
+        {anuncio}
+      </span>
+    </MarcoCampo>
   )
 }

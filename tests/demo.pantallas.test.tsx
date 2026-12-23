@@ -14,7 +14,7 @@ import { App } from '../src/App'
 import { BotonReiniciarDemo } from '../src/features/demo/BotonReiniciarDemo'
 import { DIAS_HISTORIAL, generarDatosDemo, sumarDias } from '../src/lib/demo/datos'
 import { crearAzar, semillaDeTexto } from '../src/lib/demo/azar'
-import { PERSONAS_DEMO, primerNombre } from '../src/lib/demo/personas'
+import { PERSONAS_DEMO, rolesYCentroDemo } from '../src/lib/demo/personas'
 import { idTarea } from '../src/lib/routines/tareas'
 import { rutas, type RouterApp } from '../src/router'
 import type { BaseDePrueba, CodigoCentro } from '../supabase/tests/harness'
@@ -39,15 +39,17 @@ beforeEach(() => {
 })
 
 describe('Entrar en modo demostración', () => {
-  it('muestra una tarjeta por persona y deja el formulario normal plegado', async () => {
+  it('muestra un renglón por persona y deja el formulario normal plegado', async () => {
     const { comoSupabase } = crearClienteFalso()
     montar(comoSupabase, '/entrar', true)
 
     expect(await screen.findByRole('heading', { name: 'Elige con quién entrar' })).toBeInTheDocument()
     for (const persona of PERSONAS_DEMO) {
-      expect(screen.getByRole('heading', { name: persona.nombre, level: 3 })).toBeInTheDocument()
+      const renglon = screen.getByRole('button', { name: new RegExp(`^Entrar como ${persona.nombre}`) })
+      expect(renglon).toHaveTextContent(rolesYCentroDemo(persona))
+      expect(renglon).toHaveTextContent(persona.descripcion)
     }
-    expect(screen.getByText('Nueva en la app')).toBeInTheDocument()
+    expect(screen.getByText(/Entras por primera vez/)).toBeInTheDocument()
     // La contraseña de demostración nunca aparece en pantalla.
     expect(screen.queryByText(new RegExp(CONTRASENA_SIMULADA))).not.toBeInTheDocument()
 
@@ -63,11 +65,28 @@ describe('Entrar en modo demostración', () => {
     const usuario = userEvent.setup()
     const graciela = PERSONAS_DEMO.find((p) => p.email.startsWith('graciela.'))!
 
-    await usuario.click(await screen.findByRole('button', { name: `Entrar como ${primerNombre(graciela)}` }))
+    await usuario.click(await screen.findByRole('button', { name: new RegExp(`^Entrar como ${graciela.nombre}`) }))
 
     await waitFor(() =>
       expect(cliente.auth.signInWithPassword).toHaveBeenCalledWith({ email: graciela.email, password: CONTRASENA_SIMULADA }),
     )
+  })
+
+  it('mientras entra lo dice y no acepta otra persona; si falla, lo dice', async () => {
+    const { cliente, comoSupabase } = crearClienteFalso()
+    let terminar!: (r: { data: { user: null; session: null }; error: unknown }) => void
+    cliente.auth.signInWithPassword.mockReturnValueOnce(new Promise((r) => (terminar = r)))
+    montar(comoSupabase, '/entrar', true)
+    const usuario = userEvent.setup()
+    const [una, otra] = PERSONAS_DEMO
+    await usuario.click(await screen.findByRole('button', { name: new RegExp(`^Entrar como ${una!.nombre}`) }))
+    expect(await screen.findByRole('button', { name: new RegExp(`${una!.nombre}.*Entrando…`) })).toBeInTheDocument()
+    expect(screen.getAllByRole('status').map((s) => s.textContent)).toContain(`Entrando como ${una!.nombre.split(' ')[0]}. La primera vez tarda un poco.`)
+    await usuario.click(screen.getByRole('button', { name: new RegExp(`^Entrar como ${otra!.nombre}`) }))
+    await waitFor(() => expect(cliente.auth.signInWithPassword).toHaveBeenCalledOnce())
+    await act(async () => terminar({ data: { user: null, session: null }, error: new Error('falla simulada') }))
+    expect(screen.getByRole('alert')).toHaveTextContent(`No pudimos entrar como ${una!.nombre.split(' ')[0]}`)
+    expect(screen.queryByText(/Entrando…/)).toBeNull()
   })
 
   it('con la sesión iniciada va a su espacio como al entrar normalmente', async () => {
@@ -87,15 +106,15 @@ describe('Entrar en modo demostración', () => {
     montar(comoSupabase, '/entrar', true)
     const usuario = userEvent.setup()
 
-    await usuario.click(await screen.findByRole('button', { name: `Entrar como ${primerNombre(PERSONAS_DEMO[4]!)}` }))
+    await usuario.click(await screen.findByRole('button', { name: new RegExp(`^Entrar como ${PERSONAS_DEMO[4]!.nombre}`) }))
 
-    expect(await screen.findByRole('heading', { name: 'Hoy', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Hoy', current: 'page' })).toBeInTheDocument()
   })
 
   it('sin modo demostración, Entrar no muestra personas ni el aviso', async () => {
     const { comoSupabase } = crearClienteFalso()
     montar(comoSupabase, '/entrar', false)
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeInTheDocument()
     expect(screen.queryByText('Elige con quién entrar')).not.toBeInTheDocument()
     expect(screen.queryByText(/Modo demostración/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Correo o usuario')).toBeVisible()
@@ -187,7 +206,7 @@ describe('Aviso de modo demostración', () => {
       tablas: { ...tablas, membresias: [membresia('direccion', null)] },
     })
     montar(comoSupabase, '/mando/red', true)
-    expect(await screen.findByRole('heading', { name: 'Red', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Modo demostración' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Reiniciar datos de demostración' }).length).toBeGreaterThan(0)
   })
@@ -198,7 +217,7 @@ describe('Aviso de modo demostración', () => {
       tablas: { ...tablas, membresias: [membresia('direccion', null)] },
     })
     montar(comoSupabase, '/mando/red', false)
-    expect(await screen.findByRole('heading', { name: 'Red', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Modo demostración' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Reiniciar datos de demostración' })).not.toBeInTheDocument()
   })
@@ -211,11 +230,12 @@ describe('Reiniciar datos de demostración', () => {
     const usuario = userEvent.setup()
 
     await usuario.click(screen.getByRole('button', { name: 'Reiniciar datos de demostración' }))
-    expect(screen.getByText('¿Reiniciar los datos de demostración?')).toHaveFocus()
+    expect(screen.getByRole('alertdialog', { name: '¿Reiniciar los datos de demostración?' })).toHaveFocus()
     expect(reiniciarDemo).not.toHaveBeenCalled()
 
     await usuario.click(screen.getByRole('button', { name: 'Cancelar' }))
     expect(reiniciarDemo).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Reiniciar datos de demostración' })).toHaveFocus()
 
     await usuario.click(screen.getByRole('button', { name: 'Reiniciar datos de demostración' }))
     await usuario.click(screen.getByRole('button', { name: 'Sí, reiniciar' }))
@@ -245,11 +265,15 @@ describe('Reiniciar datos de demostración', () => {
     expect(await baseApp.sincronizaciones.count()).toBe(0)
   })
 
-  it('en el menú del Mando, los botones de la confirmación tienen el anillo de foco en yema', async () => {
+  it('en el menú del Mando el foco se distingue: blanco sobre noche y tinta dentro de la confirmación, que va sobre costal', async () => {
     render(<BotonReiniciarDemo enMenu recargar={vi.fn()} />)
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Reiniciar datos de demostración' }))
-    expect(screen.getByRole('button', { name: 'Sí, reiniciar' }).className).toContain('focus-visible:outline-yema!')
-    expect(screen.getByRole('button', { name: 'Cancelar' }).className).toContain('focus-visible:outline-yema!')
+    const abrir = screen.getByRole('button', { name: 'Reiniciar datos de demostración' })
+    expect(abrir).toHaveClass('focus-visible:outline-white')
+    await userEvent.setup().click(abrir)
+    for (const nombre of ['Sí, reiniciar', 'Cancelar']) {
+      expect(screen.getByRole('button', { name: nombre })).toHaveClass('focus-visible:outline-tinta')
+    }
+    expect(screen.getByRole('alertdialog').parentElement).toHaveClass('bg-costal')
   })
 
   it('si falla, lo dice y no recarga', async () => {

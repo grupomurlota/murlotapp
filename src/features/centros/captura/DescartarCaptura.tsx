@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Boton } from '../../../components/Boton'
-import { Icono } from '../../../components/Icono'
+import { Confirmar } from '../../../components/Confirmar'
 import { descartarBorrador, descartarConError } from '../../../lib/offline/cola'
 import type { CapturaLocal } from '../../../lib/offline/db'
 
 interface Props {
   captura: Pick<CapturaLocal, 'id' | 'estado'>
-  /** Nombre de la rutina, para el lector de pantalla. */
+  /** De qué captura se trata («Bitácora diaria de reproductoras de REP-DOMI-01»): va en la pregunta. */
   nombre: string
   /** Después de descartar (por ejemplo, volver a Pendientes). */
   alDescartar?: () => void
@@ -18,6 +18,7 @@ interface Props {
  * (no se pierde nada que ya va en camino).
  */
 export function DescartarCaptura({ captura, nombre, alDescartar }: Props) {
+  const boton = useRef<HTMLButtonElement>(null)
   const [confirmando, setConfirmando] = useState(false)
   const [descartando, setDescartando] = useState(false)
   const [fallo, setFallo] = useState(false)
@@ -39,8 +40,7 @@ export function DescartarCaptura({ captura, nombre, alDescartar }: Props) {
 
   if (!confirmando) {
     return (
-      <Boton variante="secundario" tamano="captura" ancho onClick={() => setConfirmando(true)}>
-        <Icono nombre="cerrar" className="size-6" />
+      <Boton ref={boton} variante="enlace" tamano="captura" className="self-start" onClick={() => setConfirmando(true)}>
         Descartar
         <span className="sr-only">{` ${nombre}`}</span>
       </Boton>
@@ -48,22 +48,19 @@ export function DescartarCaptura({ captura, nombre, alDescartar }: Props) {
   }
 
   return (
-    <div role="group" aria-label={`Descartar ${nombre}`} className="flex flex-col gap-2 rounded-xl border-2 border-granate bg-costal p-3">
-      <p className="flex items-start gap-2 text-lg font-semibold text-granate">
-        <Icono nombre="alertas" className="mt-0.5 size-6 shrink-0" />
-        <span>¿Seguro? Se borra de tu celular con sus fotos y no se envía. No se puede deshacer.</span>
-      </p>
-      <Boton variante="peligro" tamano="captura" ancho disabled={descartando} onClick={descartar}>
-        {descartando ? 'Descartando…' : 'Sí, descartar'}
-      </Boton>
-      <Boton variante="secundario" tamano="captura" ancho disabled={descartando} onClick={() => setConfirmando(false)}>
-        No, conservarla
-      </Boton>
-      {fallo ? (
-        <p role="alert" className="text-lg font-semibold text-granate">
-          No pudimos descartarla. Inténtalo otra vez.
-        </p>
-      ) : null}
-    </div>
+    <Confirmar
+      pregunta={`¿Descartar ${nombre}?`}
+      textoConfirmar="Sí, descartar"
+      textoCancelar="No, conservarla"
+      tamano="captura"
+      ocupado={descartando}
+      textoOcupado="Descartando…"
+      error={fallo ? 'No pudimos descartarla. Inténtalo de nuevo.' : null}
+      disparador={boton}
+      alConfirmar={descartar}
+      alCancelar={() => setConfirmando(false)}
+    >
+      Se borra de tu celular con sus fotos y no se envía. No se puede deshacer.
+    </Confirmar>
   )
 }

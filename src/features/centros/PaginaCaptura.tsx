@@ -4,6 +4,7 @@ import { EnlaceBoton } from '../../components/Boton'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { leerCapturaLocal, listarCapturasDeTarea } from '../../lib/offline/cola'
 import type { CapturaLocal } from '../../lib/offline/db'
+import { nombreCentro } from '../../lib/nombreCentro'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { Cargando } from '../../components/Cargando'
@@ -135,7 +136,7 @@ function textoLugarDe(c: CapturaLocal, catalogo: { parvadas: { id: string; codig
   const parvada = c.parvadaId ? catalogo.parvadas.find((p) => p.id === c.parvadaId) : undefined
   const idArea = c.areaId ?? parvada?.area_id ?? null
   const area = idArea ? catalogo.areas.find((a) => a.id === idArea) : undefined
-  return [parvada?.codigo, area?.nombre].filter(Boolean).join(' · ') || null
+  return [parvada?.codigo, area?.nombre].filter(Boolean).join(', ') || null
 }
 
 /**
@@ -190,7 +191,7 @@ export function PaginaCapturaGuardada() {
     return (
       <EstadoVacio
         nota="Esta captura es de otro centro"
-        detalle={otro ? `Elige ${otro.nombre} arriba para abrirla.` : 'Ya no tienes ese centro asignado.'}
+        detalle={otro ? `Elige ${nombreCentro(otro.nombre)} arriba para abrirla.` : 'Ya no tienes ese centro asignado.'}
         accion={volver}
       />
     )
@@ -200,13 +201,13 @@ export function PaginaCapturaGuardada() {
   const fila = catalogo.plantillas.find((p) => p.id === captura.plantillaId) ?? null
   if (!fila) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
         <EstadoVacio
           nota="Esta rutina ya no está en tu celular"
           detalle="No se puede abrir para corregirla. Si ya no la necesitas, descártala."
           accion={volver}
         />
-        <DescartarCaptura captura={captura} nombre={captura.plantillaCodigo} alDescartar={() => navegar('/centros/pendientes')} />
+        <DescartarCaptura captura={captura} nombre="esta captura" alDescartar={() => navegar('/centros/pendientes')} />
       </div>
     )
   }

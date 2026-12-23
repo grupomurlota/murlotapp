@@ -51,10 +51,10 @@ export function mensajeErrorEntrar(error: unknown): string {
 export const MENSAJES_CONTRASENA = {
   corta: 'Usa al menos 10 caracteres.',
   noCoinciden: 'Las dos contraseñas no coinciden.',
-  igual: 'La nueva contraseña debe ser distinta a la temporal.',
+  igual: 'La nueva contraseña debe ser distinta a la que ya tienes.',
   debil: 'Esa contraseña es fácil de adivinar. Prueba con una más larga o con varias palabras.',
   sinSenal: 'No hay señal. Conéctate a internet para cambiar tu contraseña.',
-  vencida: 'Tu sesión venció. Sal y vuelve a entrar con tu contraseña temporal.',
+  vencida: 'Tu sesión venció. Sal y vuelve a entrar.',
   sesionCerrada: 'Tu sesión ya no está abierta. Sal y vuelve a entrar.',
   sigueTemporal: 'Tu contraseña sigue siendo la temporal. Escribe una nueva y guárdala otra vez.',
   temporalVencida: 'Tu contraseña temporal ya venció. Pide otra temporal a quien administra la app.',
@@ -62,6 +62,9 @@ export const MENSAJES_CONTRASENA = {
   tarda: 'Está tardando. Puedes esperar o volver. Si vuelves, quizá tu contraseña nueva no quede guardada.',
   tardaTemporal:
     'Está tardando. Puedes esperar o salir. Si sales, entra con tu contraseña nueva; si no funciona, usa la temporal.',
+  // La contraseña ya quedó guardada; falta avisarle a la app.
+  sinTerminar: 'No pudimos terminar el cambio. Intenta de nuevo en un momento.',
+  tardaGuardada: 'Está tardando. Puedes esperar o volver. Tu contraseña nueva ya quedó guardada.',
   otro: 'No pudimos guardar tu contraseña. Intenta de nuevo en un momento.',
 } as const
 

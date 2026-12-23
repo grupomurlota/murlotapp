@@ -11,16 +11,9 @@ export function numero1(n: number | null | undefined): string {
   return n === null || n === undefined ? 'Sin dato' : decimal.format(n)
 }
 
-/** Nombres de las vacunas de R-05 (valores de la opción). */
-export const NOMBRE_VACUNA: Record<string, string> = {
-  marek: 'Marek',
-  gumboro: 'Gumboro',
-  bronquitis: 'Bronquitis',
-  viruela: 'Viruela',
-  triple: 'Triple',
-  nc_bronquitis: 'Newcastle + Bronquitis',
-  encefalomielitis: 'Encefalomielitis',
-  otra: 'Otra',
+/** «84 %» */
+export function porciento(n: number | null | undefined): string {
+  return n === null || n === undefined ? 'Sin dato' : `${decimal.format(n)}\u00a0%`
 }
 
 export const NOMBRE_VIA: Record<string, string> = {

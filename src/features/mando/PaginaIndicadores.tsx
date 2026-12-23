@@ -1,24 +1,21 @@
-import { leerTodo } from '../../../supabase/functions/_shared/paginas'
-import { useEffect, useId, useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
+import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Icono } from '../../components/Icono'
-import { fechaCorta, sumarDiasFecha } from '../../lib/dominio/fechas'
-import { fechaHoyMexico } from '../../lib/supabase/tipos'
-import { useSesion } from '../../lib/supabase/sesionContexto'
-import { useDatosMando } from './useDatosMando'
+import { Seccion } from '../../components/Seccion'
+import { SinCortar } from '../../components/SinCortar'
+import { Selector } from '../../components/Selector'
+import { enLista, plural } from '../../components/trenteraConteo'
+import { fechaCorta } from '../../lib/dominio/fechas'
+import type { CumplimientoDia } from '../../lib/mando/cumplimiento'
+import { nombreCentro } from '../../lib/nombreCentro'
+import { DatosDeLas } from './DatosDeLas'
+import { useDatosMando, type Alerta, type DatosMando, type ResumenCentro } from './useDatosMando'
+import { DIAS_INDICADORES, useIndicadoresDia, type FilaIndicador } from './useIndicadoresDia'
 
-interface FilaIndicador {
-  centro_id: string
-  fecha: string
-  aves: number | null
-  mortalidad: number | null
-  porcentaje_postura: number | null
-  alimento_kg: number | null
-}
-
-const DIAS = 14
 const n = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 })
 
 /** Suma por centro y día (mortalidad sobre aves presentes de todas sus parvadas; postura promedio). */
@@ -36,136 +33,198 @@ function resumirDia(filas: readonly FilaIndicador[]) {
 }
 
 /**
- * Mando → Indicadores (RF-MAN-03): los últimos 14 días de cada centro, con cumplimiento de rutinas,
- * aves, mortalidad, postura y alimento. Fuente: las bitácoras R-01 y R-02 capturadas en los centros.
+ * Mando → Indicadores (RF-MAN-03): los últimos 14 días de cada centro, con mortalidad y postura
+ * primero. Fuente: las bitácoras R-01 y R-02 capturadas en los centros.
  */
 export function PaginaIndicadores() {
-  const { carga, recargar } = useDatosMando()
-  const { cliente } = useSesion()
-  const [filas, setFilas] = useState<FilaIndicador[] | null | 'error'>(null)
-  const [centroElegido, setCentroElegido] = useState<string | null>(null)
-  const base = useId()
-
-  useEffect(() => {
-    if (!cliente) return
-    let activo = true
-    const desde = sumarDiasFecha(fechaHoyMexico(), -(DIAS - 1))
-    leerTodo<FilaIndicador>((de, a) =>
-      cliente
-        .from('v_indicadores_parvada_dia')
-        .select('centro_id, fecha, aves, mortalidad, porcentaje_postura, alimento_kg')
-        .gte('fecha', desde)
-        .order('parvada_id')
-        .order('fecha')
-        .order('codigo')
-        .range(de, a),
-    ).then(
-      (todas) => {
-        if (activo) setFilas(todas.map((f) => ({ ...f, fecha: String(f.fecha).slice(0, 10) })))
-      },
-      () => {
-        if (activo) setFilas('error')
-      },
-    )
-    return () => {
-      activo = false
-    }
-  }, [cliente])
-
-  if (carga.estado === 'cargando' || filas === null) return <Cargando texto="Cargando indicadores…" />
-  if (carga.estado === 'error' || filas === 'error') {
+  const mando = useDatosMando()
+  const dia = useIndicadoresDia()
+  const { carga } = mando
+  const actualizando = mando.actualizando || dia.actualizando
+  // Las dos lecturas van juntas: si solo se repite una, la tabla mezcla datos de dos horas.
+  const recargar = () => {
+    mando.recargar()
+    dia.recargar()
+  }
+  if (carga.estado === 'error' || (dia.filas === null && dia.fallo)) {
     return (
-      <EstadoVacio
-        nota="No se pudieron cargar los indicadores"
-        detalle="Revisa tu conexión e inténtalo de nuevo."
+      <Aviso
+        tipo="error"
+        titulo="No se pudieron leer los indicadores"
         accion={
-          <Boton onClick={() => window.location.reload()}>
-            <Icono nombre="cambiar" className="size-5" />
+          <Boton variante="enlace" onClick={recargar} ocupado={actualizando} textoOcupado="Leyendo…">
             Reintentar
           </Boton>
         }
-      />
+      >
+        {carga.estado === 'error' ? carga.mensaje : 'Revisa tu conexión e inténtalo de nuevo.'}
+      </Aviso>
     )
   }
+  if (carga.estado === 'cargando' || dia.filas === null) return <Cargando texto="Cargando indicadores…" />
   const { datos } = carga
-  if (datos.centros.length === 0) return <EstadoVacio nota="No tienes centros a la vista" />
-  const centroId = centroElegido ?? datos.centros[0]!.centro.id
-  const resumen = datos.centros.find((c) => c.centro.id === centroId) ?? datos.centros[0]!
-  const dias = resumen.dias.slice(-DIAS).reverse()
-  // Quien captura en un centro ve sus bitácoras aunque su rol no incluya el cumplimiento.
-  const hayTabla = resumen.veRutinas || filas.some((f) => f.centro_id === centroId)
-
+  if (datos.centros.length === 0) {
+    return <EstadoVacio nota="No tienes centros a la vista" detalle="Pide a quien administra la app que revise tus roles." />
+  }
   return (
     <div className="flex flex-col gap-6">
-      {datos.centros.length > 1 ? (
-        <fieldset className="flex flex-wrap gap-2">
-          <legend className="sr-only">Centro</legend>
-          {datos.centros.map((c) => (
-            <label
-              key={c.centro.id}
-              className={`inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border-2 px-4 text-base font-semibold ${c.centro.id === centroId ? 'border-boton bg-boton text-white' : 'border-tinta-2 bg-white'}`}
-            >
-              <input
-                type="radio"
-                name={`${base}-centro`}
-                className="sr-only"
-                checked={c.centro.id === centroId}
-                onChange={() => setCentroElegido(c.centro.id)}
-              />
-              {c.centro.id === centroId ? <Icono nombre="completo" className="size-5" /> : null}
-              {c.centro.nombre}
-            </label>
-          ))}
-        </fieldset>
-      ) : null}
-      {resumen.veRutinas ? null : (
-        <p className="rounded-xl bg-pulpa p-4 text-base">Tu rol no incluye ver el cumplimiento de rutinas de {resumen.centro.nombre}.</p>
-      )}
-      <div className="overflow-x-auto rounded-2xl bg-pulpa p-4" hidden={!hayTabla}>
-        <table className="w-full min-w-[40rem] border-collapse text-left text-base">
-          <caption className="mb-3 text-left font-titulo text-xl font-semibold">
-            {resumen.centro.nombre}: últimos {DIAS} días
-          </caption>
-          <thead>
-            <tr className="border-b-2 border-tinta-2">
-              <th scope="col" className="py-2 pr-3">Día</th>
-              {resumen.veRutinas ? <th scope="col" className="py-2 pr-3">Rutinas</th> : null}
-              <th scope="col" className="py-2 pr-3">Aves</th>
-              <th scope="col" className="py-2 pr-3">Mortalidad</th>
-              <th scope="col" className="py-2 pr-3">Postura</th>
-              <th scope="col" className="py-2 pr-3">Alimento</th>
-            </tr>
-          </thead>
-          <tbody>
-            {dias.map((d) => {
-              const r = resumirDia(filas.filter((f) => f.centro_id === centroId && f.fecha === d.fecha))
-              return (
-                <tr key={d.fecha} className="border-b border-costal">
-                  <th scope="row" className="py-2 pr-3 font-semibold">{fechaCorta(d.fecha)}</th>
-                  {resumen.veRutinas ? (
-                    <td className="py-2 pr-3">
-                      {resumen.arranque === null || d.fecha < resumen.arranque ? 'Antes del arranque' : d.esperadas === 0 ? 'Sin rutinas' : `${d.hechas} de ${d.esperadas}`}
-                      {d.faltantes > 0 && d.fecha < datos.hoy ? <span className="text-granate"> · faltan {d.faltantes}</span> : null}
-                    </td>
-                  ) : null}
-                  <td className="py-2 pr-3">{r.aves ? n.format(r.aves) : '—'}</td>
-                  <td className="py-2 pr-3">{r.mortalidad === null ? '—' : `${n.format(r.mortalidad)} %`}</td>
-                  <td className="py-2 pr-3">{r.postura === null ? '—' : `${n.format(r.postura)} %`}</td>
-                  <td className="py-2 pr-3">{r.alimento === null ? '—' : `${n.format(r.alimento)} kg`}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+      <div className="-mt-3">
+        <DatosDeLas leido={datos.leido} actualizando={actualizando} fallo={mando.fallo || dia.fallo} alActualizar={recargar} />
       </div>
-      <p className="text-base text-tinta-2">
-        Fuente: bitácoras de reproductoras (R-01) y de crecimiento (R-02) capturadas en el centro. La mortalidad es sobre las aves presentes ese día; la
-        postura, el promedio de las parvadas en postura. «—» quiere decir que ese día no hubo captura.
-      </p>
-      <Boton variante="secundario" onClick={recargar} className="self-start">
-        <Icono nombre="cambiar" className="size-5" />
-        Actualizar
-      </Boton>
+      <Indicadores datos={datos} filas={dia.filas} />
     </div>
   )
+}
+
+function Indicadores({ datos, filas }: { datos: DatosMando; filas: FilaIndicador[] }) {
+  const [parametros] = useSearchParams()
+  // Red abre esta pantalla ya con el centro elegido.
+  const [elegido, setElegido] = useState(() => datos.centros.find((c) => c.centro.codigo === parametros.get('centro'))?.centro.id ?? null)
+  const resumen = datos.centros.find((c) => c.centro.id === elegido) ?? datos.centros[0]!
+  const suyas = filas.filter((f) => f.centro_id === resumen.centro.id)
+  // Quien captura en un centro ve sus bitácoras aunque su rol no incluya el cumplimiento.
+  const hayTabla = resumen.veRutinas || suyas.length > 0
+  return (
+    <>
+      {datos.centros.length > 1 ? (
+        <Selector
+          etiqueta="Centro"
+          valor={resumen.centro.id}
+          onCambio={setElegido}
+          opciones={datos.centros.map((c) => ({ valor: c.centro.id, etiqueta: c.centro.nombre }))}
+        />
+      ) : null}
+      {resumen.veRutinas ? null : (
+        <Aviso tipo="info">Tu rol no incluye ver el cumplimiento de rutinas de {resumen.centro.nombre}.</Aviso>
+      )}
+      {hayTabla ? <TablaCentro resumen={resumen} filas={suyas} datos={datos} /> : null}
+    </>
+  )
+}
+
+function TablaCentro({ resumen, filas, datos }: { resumen: ResumenCentro; filas: FilaIndicador[]; datos: DatosMando }) {
+  const dias = resumen.dias.slice(-DIAS_INDICADORES).reverse()
+  const conPostura = filas.some((f) => f.porcentaje_postura !== null && f.porcentaje_postura !== undefined)
+  const suyas = datos.alertas.filter((a) => a.centro_id === resumen.centro.id)
+  const fueraDe = (indicador: Alerta['indicador'], fecha: string) => suyas.filter((a) => a.indicador === indicador && a.fecha === fecha)
+  const titulo = `${nombreCentro(resumen.centro.nombre)}, últimos ${DIAS_INDICADORES} días`
+  const columnas = conPostura ? 3 : 2
+  const cabeza = 'py-2 pl-3 text-right align-bottom font-bold'
+  return (
+    <Seccion titulo={titulo} detalle={filas.length > 0 ? lectura(dias.map((d) => d.fecha), fueraDe, conPostura) : 'En estos días no hay datos de aves.'}>
+      <table className="w-full border-collapse text-base tabular-nums">
+        <caption className="sr-only">{titulo}</caption>
+        <thead>
+          <tr className="border-b-2 border-noche">
+            <th scope="col" className="py-2 text-left align-bottom font-bold md:w-[14%]">
+              Día
+            </th>
+            <th scope="col" className={`${cabeza} md:w-[22%]`}>
+              Mortalidad
+            </th>
+            {conPostura ? (
+              <th scope="col" className={`${cabeza} md:w-[22%]`}>
+                Postura
+              </th>
+            ) : null}
+            <th scope="col" className={`${cabeza} hidden md:table-cell`}>
+              Aves
+            </th>
+            <th scope="col" className={`${cabeza} hidden md:table-cell`}>
+              Alimento
+            </th>
+            {resumen.veRutinas ? (
+              <th scope="col" className={`${cabeza} hidden md:table-cell`}>
+                Rutinas
+              </th>
+            ) : null}
+          </tr>
+        </thead>
+        {dias.map((d) => {
+          const r = resumirDia(filas.filter((f) => f.fecha === d.fecha))
+          const rutinas = resumen.veRutinas ? textoRutinas(d, resumen.arranque) : null
+          const celda = 'pt-2.5 pb-1 pl-3 text-right align-top md:pb-2.5'
+          return (
+            // En celular cada día ocupa dos renglones: arriba mortalidad y postura; abajo lo demás.
+            <tbody key={d.fecha} className="border-b-2 border-linea">
+              <tr>
+                <th scope="row" className="pt-2.5 pb-1 text-left align-top font-bold whitespace-nowrap md:pb-2.5">
+                  {fechaCorta(d.fecha)}
+                  {d.fecha === datos.hoy ? <span className="font-normal text-tinta-2"> (hoy)</span> : null}
+                </th>
+                <td className={celda}>
+                  <Medida valor={r.mortalidad} alertas={fueraDe('mortalidad_diaria', d.fecha)} />
+                </td>
+                {conPostura ? (
+                  <td className={celda}>
+                    <Medida valor={r.postura} alertas={fueraDe('postura_minima', d.fecha)} />
+                  </td>
+                ) : null}
+                <td className={`${celda} hidden md:table-cell`}>{r.aves ? n.format(r.aves) : <SinDato />}</td>
+                <td className={`${celda} hidden md:table-cell`}>{r.alimento === null ? <SinDato /> : `${n.format(r.alimento)} kg`}</td>
+                {rutinas ? <td className={`${celda} hidden md:table-cell`}>{rutinas}</td> : null}
+              </tr>
+              <tr className="md:hidden">
+                <td colSpan={columnas} className="pb-2.5 text-tinta-2">
+                  {[
+                    r.aves ? plural(r.aves, 'ave', 'aves').replace(String(r.aves), n.format(r.aves)) : null,
+                    r.alimento === null ? null : `${n.format(r.alimento)} kg de alimento`,
+                    rutinas ? (/^\d/.test(rutinas) ? `${rutinas} rutinas` : rutinas.toLowerCase()) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')
+                    .replace(/^\p{Ll}/u, (letra) => letra.toUpperCase())}
+                </td>
+              </tr>
+            </tbody>
+          )
+        })}
+      </table>
+      <p className="max-w-prose text-base text-tinta-2">
+        {conPostura || filas.length === 0 ? '' : 'En estos días no hay datos de postura. '}
+        Datos de las bitácoras de reproductoras y de crecimiento. La mortalidad es sobre todas las aves presentes del centro ese día
+        {conPostura ? ' y la postura es el promedio de sus parvadas' : ''}. «Crítica» y «Aviso» marcan los días en que una parvada se salió de su límite.
+      </p>
+    </Seccion>
+  )
+}
+
+function textoRutinas(d: CumplimientoDia, arranque: string | null): string {
+  if (arranque === null || d.fecha < arranque) return 'Antes del arranque'
+  return d.esperadas === 0 ? 'Sin rutinas' : `${d.hechas} de ${d.esperadas}`
+}
+
+const SinDato = () => <span className="text-tinta-2">Sin dato</span>
+
+/** Cifra del centro y, si una parvada se salió de su límite ese día, cuál y cuánto. */
+function Medida({ valor, alertas }: { valor: number | null; alertas: Alerta[] }): ReactNode {
+  if (valor === null) return <SinDato />
+  const critica = alertas.some((a) => a.severidad === 'critica')
+  const peores = alertas.filter((a) => (critica ? a.severidad === 'critica' : true))
+  return (
+    <>
+      <span className={peores.length > 0 ? 'font-bold' : ''}>{n.format(valor)} %</span>
+      {peores.length > 0 ? (
+        <span className="block leading-snug">
+          <span className={`flex items-center justify-end gap-1 font-bold ${critica ? 'text-error' : 'text-tinta'}`}>
+            <Icono nombre="alertas" className="size-4 shrink-0" />
+            {critica ? 'Crítica' : 'Aviso'}
+          </span>
+          {peores.map((a) => (
+            <span key={a.clave} className="block text-pretty">
+              <SinCortar>{a.lugar ?? 'Una parvada'}</SinCortar> <span className="whitespace-nowrap">{n.format(a.valor)} %</span>
+            </span>
+          ))}
+        </span>
+      ) : null}
+    </>
+  )
+}
+
+/** Una frase con lo que hay que ver en la tabla: qué días se salió algo de su límite. */
+function lectura(fechas: string[], fueraDe: (i: Alerta['indicador'], fecha: string) => Alerta[], conPostura: boolean): string {
+  const dias = (indicador: Alerta['indicador']) => fechas.filter((f) => fueraDe(indicador, f).length > 0)
+  const frase = (que: string, suyos: string[]) => (suyos.length ? `${que} fuera de límite ${suyos.length === 1 ? 'el' : 'los días'} ${enLista([...suyos].reverse().map(fechaCorta))}` : '')
+  const partes = [frase('Mortalidad', dias('mortalidad_diaria')), conPostura ? frase('Postura', dias('postura_minima')) : ''].filter(Boolean)
+  return partes.length ? `${partes.join('. ')}.` : `Ningún día con mortalidad ${conPostura ? 'ni postura ' : ''}fuera de límite.`
 }

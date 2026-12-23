@@ -1,5 +1,6 @@
-import type { ReactNode, Ref } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Boton } from './Boton'
+import { Huevo } from './Huevo'
 import { Icono } from './Icono'
 
 interface Props {
@@ -9,6 +10,8 @@ interface Props {
   titulo: string
   /** Referencia al título: recibe el foco al cambiar de paso (lector de pantalla y teclado). */
   refTitulo?: Ref<HTMLHeadingElement>
+  /** Entre el título y los campos: borrador retomado, error al guardar… */
+  avisos?: ReactNode
   children: ReactNode
   /** Botón principal (Siguiente o Enviar). */
   accion: ReactNode
@@ -16,42 +19,94 @@ interface Props {
   onAtras?: () => void
 }
 
+/** Alto del pie mientras no se ha medido: 56 px del botón, 12 + 16 de aire y la línea. */
+const ALTO_PIE = 86
+
 /**
- * Un paso de la captura (docs/05 §9 «Paso de captura»): barra de avance «Paso 2 de 5», título del
- * bloque, sus campos y botones grandes Atrás / Siguiente (56 px).
+ * Un paso de la captura (docs/05 §9): avance en huevos sobre pulpa, título, «Paso 2 de 7», sus campos y
+ * un pie fijo con Atrás y Siguiente (56 px). La ruta no lleva barra inferior (`sinBarra`): el pie ocupa
+ * su lugar.
+ *
+ * El contenido reserva el alto real del pie (crece si la letra es grande o el botón ocupa dos renglones)
+ * y la página lo respeta al llevar el foco a un campo, para que nunca quede tapado.
  */
-export function PasoCaptura({ numero, total, titulo, refTitulo, children, accion, onAtras }: Props) {
-  const avance = Math.round((numero / total) * 100)
+export function PasoCaptura({ numero, total, titulo, refTitulo, avisos, children, accion, onAtras }: Props) {
+  const pie = useRef<HTMLDivElement>(null)
+  const [altoPie, setAltoPie] = useState(ALTO_PIE)
+
+  useLayoutEffect(() => {
+    const elemento = pie.current
+    if (!elemento) return
+    const raiz = document.documentElement
+    const anterior = raiz.style.scrollPaddingBottom
+    const medir = () => {
+      const alto = elemento.offsetHeight || ALTO_PIE
+      setAltoPie(alto)
+      raiz.style.scrollPaddingBottom = `${alto + 16}px`
+    }
+    medir()
+    const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(medir)
+    observador?.observe(elemento)
+    return () => {
+      observador?.disconnect()
+      raiz.style.scrollPaddingBottom = anterior
+    }
+  }, [])
+
   return (
-    <section aria-labelledby="titulo-paso" className="flex flex-col gap-5 text-lg">
-      <div className="flex flex-col gap-2">
-        <p className="text-lg font-semibold text-tinta-2">
-          Paso {numero} de {total}
-        </p>
-        <div aria-hidden="true" className="h-3 w-full overflow-hidden rounded-full bg-pulpa">
-          <div className="h-full rounded-full bg-boton" style={{ width: `${avance}%` }} />
+    <section aria-labelledby="titulo-paso" className="flex flex-col gap-5 text-lg" style={{ paddingBottom: altoPie }}>
+      <div className="flex flex-col gap-4">
+        {/* De orilla a orilla en el celular (el contenido lleva 16 px de margen). Lo dice el texto de abajo. */}
+        <div aria-hidden="true" className="-mx-4 flex justify-between gap-1 bg-pulpa px-4 py-2.5">
+          {Array.from({ length: total }, (_, i) => (
+            <Huevo
+              key={i}
+              sobre="pulpa"
+              estado={i + 1 < numero ? 'enviado' : i + 1 === numero ? 'a_medias' : 'vacio'}
+              className="aspect-square w-8.5 min-w-0 shrink!"
+            />
+          ))}
         </div>
-        <h2
-          id="titulo-paso"
-          ref={refTitulo}
-          tabIndex={-1}
-          className="scroll-mt-36 font-titulo text-3xl font-extrabold leading-tight focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
-        >
-          <span className="sr-only">
-            Paso {numero} de {total}:{' '}
-          </span>
-          {titulo}
-        </h2>
+        <div className="flex flex-col gap-0.5">
+          <h2
+            id="titulo-paso"
+            ref={refTitulo}
+            tabIndex={-1}
+            className="scroll-mt-2 text-[1.75rem] leading-[1.1] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
+          >
+            <span className="sr-only">
+              Paso {numero} de {total}:
+            </span>{' '}
+            {titulo}
+          </h2>
+          <p className="text-lg text-tinta-2">
+            Paso {numero} de {total}
+          </p>
+        </div>
       </div>
+      {avisos}
       <div className="flex flex-col gap-6">{children}</div>
-      <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row">
-        {onAtras ? (
-          <Boton variante="secundario" tamano="captura" onClick={onAtras} className="sm:flex-1">
-            <Icono nombre="atras" className="size-6" />
-            Atrás
-          </Boton>
-        ) : null}
-        <div className="flex flex-col sm:flex-[2]">{accion}</div>
+      <div
+        ref={pie}
+        data-pie-captura
+        className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-linea bg-costal pb-[env(safe-area-inset-bottom)]"
+      >
+        {/*
+          Lado a lado mientras quepan las palabras completas del botón principal; con letra grande o
+          pantalla angosta se apilan (Atrás arriba) y el pie crece. El texto nunca se sale de su botón.
+          Poco aire a los lados: a 320 px con letra de 115 % todavía caben juntos.
+        */}
+        <div className="mx-auto flex max-w-xl flex-wrap gap-x-2 gap-y-3 px-4 pt-3 pb-4">
+          {onAtras ? (
+            <Boton variante="secundario" tamano="captura" onClick={onAtras} className="max-w-full shrink-0 px-3!">
+              <Icono nombre="atras" className="size-6" />
+              Atrás
+            </Boton>
+          ) : null}
+          <div data-accion-paso className="flex min-w-0 grow basis-[min-content] flex-col [&>*]:px-1">
+            {accion}
+          </div>
+        </div>
       </div>
     </section>
   )

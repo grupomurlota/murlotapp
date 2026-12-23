@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { MemoryRouter } from 'react-router'
@@ -136,7 +136,7 @@ function montar(cliente: SupabaseClient, ruta = `/mando/administracion?centro=${
 const ERROR_RLS = { code: '42501', message: 'new row violates row-level security policy for table "areas"' }
 
 describe('Administración · Catálogos (RF-ADM-01)', () => {
-  it('Administración muestra Catálogos y las secciones Usuarios y Umbrales', async () => {
+  it('Administración tiene una sola fila de pestañas y abre en Centros', async () => {
     const { comoSupabase } = crearClienteFalso({
       sesion: crearSesionFalsa(),
       tablas: { membresias: [membresia('admin_app')], centros: [centro] },
@@ -144,10 +144,28 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     montarApp(comoSupabase, '/mando/administracion')
     expect(await screen.findByRole('link', { name: 'Usuarios' })).toHaveAttribute('href', '/mando/administracion/usuarios')
     expect(screen.getByRole('link', { name: 'Umbrales' })).toHaveAttribute('href', '/mando/administracion/umbrales')
-    expect(screen.getByRole('link', { name: 'Catálogos' })).toHaveAttribute('aria-current', 'page')
+    const pestanas = within(screen.getByRole('navigation', { name: 'Secciones de administración' })).getAllByRole('link')
+    expect(pestanas.map((p) => p.textContent?.trim())).toEqual(['Centros', 'Líneas genéticas', 'Usuarios', 'Umbrales'])
+    expect(pestanas.map((p) => p.getAttribute('aria-current'))).toEqual(['page', null, null, null])
+    expect(pestanas[1]).toHaveAttribute('href', '/mando/administracion?catalogo=lineas')
     const lista = await screen.findByRole('list', { name: 'Centros' })
     expect(within(lista).getByRole('heading', { name: 'Centro Prueba Uno' })).toBeInTheDocument()
     expect(within(lista).getByText('Activo')).toBeInTheDocument()
+  })
+
+  it('la pestaña de líneas genéticas queda marcada al abrirla por su dirección', async () => {
+    const { comoSupabase } = crearClienteFalso({ sesion: crearSesionFalsa(), tablas: { membresias: [membresia('admin_app')], lineas_geneticas: [] } })
+    montarApp(comoSupabase, '/mando/administracion?catalogo=lineas')
+    expect(await screen.findByRole('link', { name: 'Líneas genéticas' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Centros' })).not.toHaveAttribute('aria-current')
+    expect(await screen.findByRole('heading', { name: 'Líneas genéticas' })).toBeInTheDocument()
+  })
+
+  it('el MVZ entra directo a los umbrales, sin pestañas', async () => {
+    const { comoSupabase } = crearClienteFalso({ sesion: crearSesionFalsa(), tablas: { membresias: [membresia('mvz')], umbrales_alerta: [] } })
+    montarApp(comoSupabase, '/mando/administracion')
+    expect(await screen.findByRole('heading', { name: 'Límites que disparan alertas' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Secciones de administración' })).toBeNull()
   })
 
   it('el detalle muestra los módulos, las áreas y los 7 días del plan semanal', async () => {
@@ -177,8 +195,8 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
 
     await usuario.type(within(formulario).getByLabelText(/Nombre del área/), '  Caseta Prueba 2 ')
     await usuario.selectOptions(within(formulario).getByLabelText(/Tipo de área/), 'caseta')
-    await usuario.selectOptions(within(formulario).getByLabelText('Módulo'), MODULO_CRECEDORA)
-    await usuario.type(within(formulario).getByLabelText('Capacidad'), '1200')
+    await usuario.selectOptions(within(formulario).getByLabelText('Módulo (opcional)'), MODULO_CRECEDORA)
+    await usuario.type(within(formulario).getByLabelText('Capacidad (opcional)'), '1200')
     await usuario.click(within(formulario).getByRole('button', { name: 'Guardar área' }))
 
     expect(await screen.findByText('Agregamos el área Caseta Prueba 2.')).toBeInTheDocument()
@@ -264,7 +282,7 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     const usuario = userEvent.setup()
     montar(cliente)
     const guardar = await screen.findByRole('button', { name: 'Guardar datos del centro' })
-    const campo = screen.getByLabelText('Fecha de arranque')
+    const campo = screen.getByLabelText('Fecha de arranque (opcional)')
     const cambios = () => llamadas.filter((l) => l.tabla === 'centros' && l.operacion === 'update')
 
     await usuario.type(campo, '2027-01-04')
@@ -284,7 +302,7 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     const usuario = userEvent.setup()
     montar(cliente)
     const guardar = await screen.findByRole('button', { name: 'Guardar datos del centro' })
-    await usuario.type(screen.getByLabelText('Fecha de arranque'), fecha)
+    await usuario.type(screen.getByLabelText('Fecha de arranque (opcional)'), fecha)
     await usuario.click(guardar)
     expect(await screen.findByText(/^Escribe la fecha completa, entre 2026 y/)).toBeInTheDocument()
     expect(llamadas.some((l) => l.tabla === 'centros' && l.operacion === 'update')).toBe(false)
@@ -296,7 +314,7 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     montar(cliente)
     const guardar = await screen.findByRole('button', { name: 'Guardar datos del centro' })
     // jsdom no simula una fecha a medias: se marca como lo hace el navegador.
-    Object.defineProperty(screen.getByLabelText('Fecha de arranque'), 'validity', { value: { badInput: true } })
+    Object.defineProperty(screen.getByLabelText('Fecha de arranque (opcional)'), 'validity', { value: { badInput: true } })
     await usuario.click(guardar)
     expect(await screen.findByText(/^Escribe la fecha completa, entre 2026 y/)).toBeInTheDocument()
     expect(llamadas.some((l) => l.tabla === 'centros' && l.operacion === 'update')).toBe(false)
@@ -387,7 +405,7 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     expect(within(formulario).getByText(/Escribe el nombre de la línea genética/)).toBeInTheDocument()
 
     await usuario.type(within(formulario).getByLabelText(/Nombre/), 'Línea Prueba')
-    await usuario.type(within(formulario).getByLabelText('Color de huevo'), 'Café')
+    await usuario.type(within(formulario).getByLabelText('Color de huevo (opcional)'), 'Café')
     await usuario.click(within(formulario).getByRole('button', { name: 'Guardar línea' }))
 
     await waitFor(() => expect(llamadas.some((l) => l.operacion === 'insert')).toBe(true))
@@ -396,5 +414,71 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
       datos: { nombre: 'Línea Prueba', color_huevo: 'Café', origen: null, notas: null },
     })
     expect(await screen.findByText('Agregamos la línea Línea Prueba.')).toBeInTheDocument()
+  })
+
+  describe('lo que se escribe mientras se guarda', () => {
+    /** Cliente cuya siguiente escritura en esa tabla no contesta hasta llamar `responder`. */
+    function conEspera(tabla: string) {
+      const falso = crearClienteCatalogos()
+      let responder!: () => void
+      const from = (t: string) => {
+        const consulta = falso.from(t)
+        const actualizar = consulta.update
+        consulta.update = (datos: unknown) => {
+          const r = actualizar(datos)
+          const seguir = r.then
+          if (t === tabla) {
+            r.then = (bien, mal) => new Promise<void>((resolver) => (responder = resolver)).then(() => seguir(bien, mal))
+          }
+          return r
+        }
+        return consulta
+      }
+      return { ...falso, cliente: { from } as unknown as SupabaseClient, responder: () => act(async () => responder()) }
+    }
+
+    it('en los datos del centro se conserva y se dice que falta guardarlo', async () => {
+      const { cliente, llamadas, responder } = conEspera('centros')
+      const usuario = userEvent.setup()
+      montar(cliente)
+      const municipio = await screen.findByLabelText('Municipio (opcional)')
+      await usuario.type(municipio, ' A')
+      await usuario.click(screen.getByRole('button', { name: 'Guardar datos del centro' }))
+      expect(screen.getByRole('button', { name: 'Guardando…' })).toHaveAttribute('aria-disabled', 'true')
+      await usuario.type(municipio, 'BC')
+      await responder()
+      expect(municipio).toHaveValue('Municipio Prueba ABC')
+      expect(screen.getByText('Guardamos los datos del centro. Falta guardar lo que cambiaste después.')).toBeVisible()
+
+      await usuario.click(screen.getByRole('button', { name: 'Guardar datos del centro' }))
+      await responder()
+      expect(screen.getByText('Guardamos los datos del centro.')).toBeVisible()
+      const cambios = llamadas.filter((l) => l.tabla === 'centros' && l.operacion === 'update')
+      expect(cambios.map((c) => (c.datos as { municipio: string }).municipio)).toEqual(['Municipio Prueba A', 'Municipio Prueba ABC'])
+    })
+
+    it('en el plan semanal se conserva el día que se cambió después', async () => {
+      const { cliente, responder } = conEspera('plan_semanal')
+      const usuario = userEvent.setup()
+      montar(cliente)
+      const lunes = await screen.findByLabelText('Lunes')
+      await usuario.type(lunes, ' general')
+      await usuario.click(screen.getByRole('button', { name: 'Guardar plan semanal' }))
+      await usuario.type(screen.getByLabelText('Martes'), 'Informes')
+      await responder()
+      expect(await screen.findByText('Guardamos el plan semanal. Falta guardar lo que cambiaste después.')).toBeVisible()
+      expect(screen.getByLabelText('Martes')).toHaveValue('Informes')
+    })
+  })
+
+  it('con un formulario de área abierto no se puede abrir otro, y al cancelar el foco vuelve al botón', async () => {
+    const { cliente } = crearClienteCatalogos()
+    const usuario = userEvent.setup()
+    montar(cliente)
+    await usuario.click(await screen.findByRole('button', { name: 'Editar Caseta Prueba 1' }))
+    expect(screen.getByLabelText('Nombre del área')).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Agregar área' })).toBeDisabled()
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.getByRole('button', { name: 'Editar Caseta Prueba 1' })).toHaveFocus()
   })
 })

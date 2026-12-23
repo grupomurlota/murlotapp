@@ -1,41 +1,35 @@
 import { Icono } from './Icono'
+import type { TamanoCampo } from './estilosCampo'
 
 interface Props {
   /** id del elemento (para `aria-describedby` del control). */
   id: string
   tipo: 'error' | 'aviso'
   mensajes: string[]
+  tamano?: TamanoCampo
 }
 
 /**
- * Mensaje junto a un campo de captura. El color nunca va solo: ícono y palabra.
- * - Error (granate, `role="alert"`): impide avanzar o enviar.
- * - Aviso (yema): pide revisar, pero deja seguir.
+ * Mensaje debajo de un campo. El color nunca va solo: ícono y palabra. Para un mensaje de toda la
+ * pantalla o del formulario, usa `Aviso`.
+ * - Error (rojo, `role="alert"`): impide avanzar o enviar.
+ * - Aviso (tinta): pide revisar, pero deja seguir.
  */
-export function MensajeCampo({ id, tipo, mensajes }: Props) {
+export function MensajeCampo({ id, tipo, mensajes, tamano = 'captura' }: Props) {
   if (mensajes.length === 0) return null
-  if (tipo === 'error') {
-    return (
-      <div id={id} role="alert" className="flex items-start gap-2 rounded-xl border-2 border-granate bg-costal p-3 text-lg text-granate">
-        <Icono nombre="error" className="mt-0.5 size-6 shrink-0" />
-        <div>
-          <span className="sr-only">Error: </span>
-          {mensajes.map((m) => (
-            <p key={m} className="font-semibold">
-              {m}
-            </p>
-          ))}
-        </div>
-      </div>
-    )
-  }
+  const esError = tipo === 'error'
   return (
-    <div id={id} className="flex items-start gap-2 rounded-xl bg-yema p-3 text-lg text-yema-texto">
-      <Icono nombre="alertas" className="mt-0.5 size-6 shrink-0" />
-      <div>
-        <span className="font-semibold">Revisa: </span>
-        {mensajes.map((m) => (
-          <p key={m}>{m}</p>
+    <div
+      id={id}
+      role={esError ? 'alert' : undefined}
+      className={`flex items-start gap-2 leading-snug ${tamano === 'captura' ? 'text-lg' : 'text-base'} ${esError ? 'bg-costal font-semibold text-error' : 'text-tinta'}`}
+    >
+      <Icono nombre={esError ? 'error' : 'alertas'} className="mt-0.5 size-5 shrink-0" />
+      <div className="min-w-0">
+        {mensajes.map((m, i) => (
+          <p key={m}>
+            {i > 0 ? null : <span className={esError ? 'sr-only' : 'font-bold'}>{esError ? 'Error:' : 'Revisa:'}</span>} {m}
+          </p>
         ))}
       </div>
     </div>

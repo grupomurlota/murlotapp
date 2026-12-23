@@ -10,7 +10,7 @@ export function PantallaError() {
         mensaje="Esta pantalla no se pudo abrir."
         detalle="Lo que ya guardaste en tu celular sigue ahí. Vuelve a intentarlo."
         acciones={
-          <Boton ancho onClick={() => window.location.assign('/')}>
+          <Boton ancho tamano="captura" onClick={() => window.location.assign('/')}>
             Volver al inicio
           </Boton>
         }

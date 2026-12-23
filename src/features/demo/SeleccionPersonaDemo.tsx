@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Boton } from '../../components/Boton'
+import { Aviso } from '../../components/Aviso'
+import { FilaLista, ListaFilas } from '../../components/FilaLista'
+import { Giro } from '../../components/Giro'
 import { PERSONAS_DEMO, primerNombre, rolesYCentroDemo, type PersonaDemo } from '../../lib/demo/personas'
 import { useSesion } from '../../lib/supabase/sesionContexto'
-import { AvisoError } from '../acceso/AvisoError'
 
 /**
- * Entrada del modo demostración: una tarjeta por persona inventada con su rol, su centro y qué puede
+ * Entrada del modo demostración: un renglón por persona inventada con su rol, su centro y qué puede
  * hacer. Al elegirla entra con `signInWithPassword` igual que el formulario normal (la contraseña
  * común de demostración nunca se muestra) y la pantalla Entrar la manda a su espacio.
  */
@@ -13,6 +14,7 @@ export function SeleccionPersonaDemo() {
   const { cliente } = useSesion()
   const [entrandoComo, setEntrandoComo] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const eligio = PERSONAS_DEMO.find((p) => p.id === entrandoComo)
 
   async function entrarComo(persona: PersonaDemo) {
     if (!cliente || entrandoComo) return
@@ -32,44 +34,40 @@ export function SeleccionPersonaDemo() {
 
   return (
     <section aria-labelledby="titulo-personas-demo" className="flex flex-col gap-4">
-      <div>
-        <h2 id="titulo-personas-demo" className="font-titulo text-2xl font-bold text-tinta">
+      <div className="flex flex-col gap-1">
+        <h2 id="titulo-personas-demo" className="text-2xl">
           Elige con quién entrar
         </h2>
-        <p className="text-base text-tinta-2">Cada persona tiene un rol distinto: verás la app como la ve ella.</p>
+        <p className="text-lg leading-snug text-tinta-2">Cada persona tiene un rol distinto: verás la app como la ve ella.</p>
       </div>
 
-      <AvisoError mensaje={error} />
+      {error ? <Aviso tipo="error">{error}</Aviso> : null}
+      {/* La región está siempre: así se anuncia que está entrando. */}
+      <p role="status" className="sr-only">
+        {eligio ? `Entrando como ${primerNombre(eligio)}. La primera vez tarda un poco.` : ''}
+      </p>
 
-      <ul className="flex flex-col gap-3">
-        {PERSONAS_DEMO.map((persona) => {
-          const idDescripcion = `persona-demo-${persona.id}`
-          return (
-            <li key={persona.id} className="flex flex-col gap-2 rounded-2xl bg-pulpa p-4 text-tinta">
-              <div>
-                <h3 className="font-titulo text-xl font-semibold">{persona.nombre}</h3>
-                <p className="text-base font-semibold">{rolesYCentroDemo(persona)}</p>
-              </div>
-              {persona.mustChangePassword ? (
-                <p className="inline-flex w-fit items-center rounded-full bg-yema px-3 py-0.5 text-base font-semibold text-yema-texto">
-                  Nueva en la app
-                </p>
-              ) : null}
-              <p id={idDescripcion} className="text-base">
-                {persona.descripcion}
-              </p>
-              <Boton
-                ancho
-                onClick={() => void entrarComo(persona)}
-                disabled={entrandoComo !== null}
-                aria-describedby={idDescripcion}
-              >
-                {entrandoComo === persona.id ? 'Entrando…' : `Entrar como ${primerNombre(persona)}`}
-              </Boton>
-            </li>
-          )
-        })}
-      </ul>
+      <ListaFilas fuerte>
+        {PERSONAS_DEMO.map((persona) => (
+          <FilaLista
+            key={persona.id}
+            alTocar={() => void entrarComo(persona)}
+            verbo="Entrar como"
+            titulo={persona.nombre}
+            detalle={<span className="font-semibold text-tinta">{rolesYCentroDemo(persona)}</span>}
+            masDetalle={
+              entrandoComo === persona.id ? (
+                <span className="flex items-center gap-2 font-bold text-noche">
+                  <Giro />
+                  Entrando… La primera vez tarda un poco.
+                </span>
+              ) : (
+                persona.descripcion
+              )
+            }
+          />
+        ))}
+      </ListaFilas>
     </section>
   )
 }

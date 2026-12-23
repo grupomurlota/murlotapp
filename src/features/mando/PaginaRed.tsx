@@ -1,146 +1,220 @@
-import { Link } from 'react-router'
-import { Boton } from '../../components/Boton'
+import type { ReactNode } from 'react'
+import { Aviso } from '../../components/Aviso'
+import { Boton, EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Icono } from '../../components/Icono'
 import { Insignia } from '../../components/Insignia'
-import { Tarjeta } from '../../components/Tarjeta'
+import { Seccion } from '../../components/Seccion'
 import { Trentera } from '../../components/Trentera'
-import { fechaConAnio, fechaCorta, fechaLarga } from '../../lib/dominio/fechas'
-import { NOMBRE_INDICADOR, textoMedicion } from './formatoAlertas'
+import { enLista, plural } from '../../components/trenteraConteo'
+import { fechaConAnio, fechaLarga } from '../../lib/dominio/fechas'
+import { nombreCentro } from '../../lib/nombreCentro'
+import { tieneAlgunRol } from '../../lib/supabase/roles'
+import { useSesion } from '../../lib/supabase/sesionContexto'
+import { ROLES_ATIENDEN } from './atencion'
+import { DatosDeLas } from './DatosDeLas'
+import { FilaAlerta } from './FilaAlerta'
+import { textoMedicion } from './formatoAlertas'
+import { agruparAlertas, cifraGrupo, cuandoGrupo, fraseRed, motivoAlertas, tituloEnCentro } from './gruposAlertas'
 import { porArrancar, semaforoCentro } from './semaforo'
-import { useDatosMando, type Alerta, type ResumenCentro } from './useDatosMando'
+import { useDatosMando, type DatosMando, type ResumenCentro } from './useDatosMando'
 
-function Porcentaje({ valor }: { valor: number | null }) {
-  return <>{valor === null ? 'Sin rutinas' : `${valor} %`}</>
-}
+/** Cuántas alertas se adelantan en Red; las demás están en Alertas. */
+const PRIMERAS = 3
 
-function TarjetaCentro({ r }: { r: ResumenCentro }) {
-  const s = semaforoCentro(r)
+/** Mando → Red (RF-MAN-01, RF-MAN-02): una frase con el estado de la red, los centros y lo que va primero. */
+export function PaginaRed() {
+  const { carga, recargar, actualizando, fallo } = useDatosMando()
+  if (carga.estado === 'cargando') {
+    return (
+      <SinDatos>
+        <Cargando texto="Cargando la red…" />
+      </SinDatos>
+    )
+  }
+  if (carga.estado === 'error') {
+    return (
+      <SinDatos>
+        <Aviso
+          tipo="error"
+          titulo="No se pudo leer la red"
+          accion={
+            <Boton variante="enlace" onClick={recargar} ocupado={actualizando} textoOcupado="Leyendo…">
+              Reintentar
+            </Boton>
+          }
+        >
+          {carga.mensaje}
+        </Aviso>
+      </SinDatos>
+    )
+  }
+  const { datos } = carga
+  if (datos.centros.length === 0) {
+    return (
+      <SinDatos>
+        <EstadoVacio nota="No tienes centros a la vista" detalle="Pide a quien administra la app que revise tus roles." />
+      </SinDatos>
+    )
+  }
   return (
-    <Tarjeta className="flex flex-col gap-4" aria-labelledby={`centro-${r.centro.id}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={`centro-${r.centro.id}`} className="font-titulo text-2xl font-extrabold">
-          {r.centro.nombre}
-        </h2>
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-base font-semibold ${s.clases}`}>
-          <Icono nombre={s.icono} className="size-5" />
-          {s.texto}
-        </span>
-      </div>
-      {r.veRutinas ? (
-        <RutinasCentro r={r} />
-      ) : (
-        <p className="text-base text-tinta-2">Tu rol no incluye ver el cumplimiento de rutinas de este centro.</p>
-      )}
-    </Tarjeta>
+    <div className="flex flex-col gap-8">
+      <Red datos={datos} />
+      <DatosDeLas leido={datos.leido} actualizando={actualizando} fallo={fallo} alActualizar={recargar} />
+    </div>
   )
 }
 
-/** Cumplimiento del centro: solo para quien puede ver sus rutinas. */
-function RutinasCentro({ r }: { r: ResumenCentro }) {
-  const sinArrancar = porArrancar(r)
-  const criticas = r.alertasAbiertas.filter((a) => a.severidad === 'critica').length
+/** El marco no pone título en Red: sin datos para la frase, se llama por su nombre. */
+function SinDatos({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-5">
+      <h1 className="text-3xl lg:text-4xl">Red de centros</h1>
+      {children}
+    </div>
+  )
+}
+
+function Red({ datos }: { datos: DatosMando }) {
+  const { roles } = useSesion()
+  const atiende = tieneAlgunRol(roles, ROLES_ATIENDEN)
+  const nombres = new Map(datos.centros.map((c) => [c.centro.id, c.centro.nombre]))
+  const abiertas = datos.alertas.filter((a) => a.estado === 'abierta')
+  const criticas = abiertas.filter((a) => a.severidad === 'critica')
+  const primeras = agruparAlertas(criticas.length > 0 ? criticas : abiertas).slice(0, PRIMERAS)
+  const verbo = atiende ? 'Atender' : 'Ver'
+  // Quien no ve rutinas ni alertas no debe leer que no las hay.
+  const sinVista = abiertas.length === 0 && datos.centros.every((c) => !c.veRutinas)
   return (
     <>
-      <dl className="grid grid-cols-3 gap-3">
-        <div>
-          <dt className="text-base text-tinta-2">Hoy</dt>
-          <dd className="font-titulo text-2xl font-extrabold">
-            {r.hoy.esperadas === 0 ? 'Sin rutinas' : `${r.hoy.hechas} de ${r.hoy.esperadas}`}
-          </dd>
-          {r.hoy.esperadas === 0 ? null : <dd className="text-base text-tinta-2">rutinas</dd>}
-        </div>
-        <div>
-          <dt className="text-base text-tinta-2">Esta semana</dt>
-          <dd className="font-titulo text-2xl font-extrabold">
-            <Porcentaje valor={r.porcentajeSemana} />
-          </dd>
-          <dd className="text-base text-tinta-2">de lunes a hoy</dd>
-        </div>
-        <div>
-          <dt className="text-base text-tinta-2">Alertas abiertas</dt>
-          <dd className="font-titulo text-2xl font-extrabold">{r.alertasAbiertas.length}</dd>
-          <dd className="text-base text-tinta-2">{criticas > 0 ? `${criticas} críticas` : 'sin críticas'}</dd>
-        </div>
-      </dl>
-      <div className="flex flex-col items-center gap-2">
-        <h3 className="self-start font-titulo text-lg font-semibold">Trentera del mes</h3>
-        <Trentera variante="mes" dias={r.dias.map((d) => d.estado)} />
-        <p className="self-start text-base text-tinta-2">
-          Del {fechaCorta(r.dias[0]?.fecha)} al {fechaCorta(r.hoy.fecha)}. Un huevo por día: completo, parcial o faltante según las rutinas capturadas.
-        </p>
-        {sinArrancar ? (
-          <p className="self-start text-base font-semibold text-tinta">
-            {r.arranque
-              ? `Este centro arranca con la app el ${fechaConAnio(r.arranque)}. Desde ese día se cuentan sus rutinas.`
-              : 'Este centro todavía no captura rutinas. Se empiezan a contar con la primera, o desde la fecha de arranque que pongas en Administración.'}
+      {/* Con letra grande el botón baja de renglón en lugar de salirse de la pantalla. */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-x-8">
+        <div className="flex min-w-0 flex-col gap-1 lg:flex-[1_1_20rem]">
+          <h1 className="text-3xl lg:text-4xl">{sinVista ? 'Red de centros' : fraseRed(abiertas, nombres)}</h1>
+          <p className="text-base text-tinta-2 first-letter:uppercase lg:text-lg">
+            {fechaLarga(datos.hoy)}. {rutinasDeHoy(datos.centros)}
           </p>
+        </div>
+        {abiertas.length > 0 ? (
+          <EnlaceBoton to="/mando/alertas" tamano="captura" className="max-w-full self-stretch sm:self-start sm:px-10 lg:shrink-0 lg:self-center">
+            {verbo} alertas
+            <Icono nombre="siguiente" className="size-5" />
+          </EnlaceBoton>
         ) : null}
       </div>
+
+      <div className={`grid gap-x-10 gap-y-8 ${datos.centros.length > 1 ? 'xl:grid-cols-2' : ''}`}>
+        {datos.centros.map((r) => (
+          <SeccionCentro key={r.centro.id} r={r} datos={datos} />
+        ))}
+      </div>
+
+      {primeras.length > 0 ? (
+        <Seccion titulo="Primero estas" className="gap-0">
+          <ul role="list">
+            {primeras.map((g) => (
+              <FilaAlerta
+                key={g.id}
+                a={`/mando/alertas?${new URLSearchParams({ alerta: g.id })}`}
+                verbo={verbo}
+                titulo={tituloEnCentro(g, nombres.get(g.centro_id) ?? 'el centro')}
+                detalle={g.indicador === 'falta_captura' ? textoMedicion(g.peor) : (g.peor.lugar ?? '')}
+                masDetalle={cuandoGrupo(g, datos.hoy)}
+                {...cifraGrupo(g)}
+                textoAccion={verbo}
+              />
+            ))}
+          </ul>
+        </Seccion>
+      ) : null}
+
+      {datos.sinUsar.length > 0 ? (
+        <p className="-mb-4 text-base text-tinta-2">Sin usar la app todavía: {enLista(datos.sinUsar.map((c) => c.nombre))}.</p>
+      ) : null}
     </>
   )
 }
 
-function ListaAlertas({ alertas, centros }: { alertas: Alerta[]; centros: ResumenCentro[] }) {
-  const nombre = new Map(centros.map((c) => [c.centro.id, c.centro.nombre]))
-  if (alertas.length === 0) return <p className="text-base text-tinta-2">No hay alertas abiertas.</p>
+/** «Hoy van 2 de 8 rutinas enviadas.», sumando los centros cuyas rutinas puede ver. */
+function rutinasDeHoy(centros: readonly ResumenCentro[]): string {
+  const visibles = centros.filter((c) => c.veRutinas)
+  if (visibles.length === 0) return ''
+  const esperadas = visibles.reduce((s, c) => s + c.hoy.esperadas, 0)
+  if (esperadas === 0) return 'Hoy no toca ninguna rutina.'
+  const hechas = visibles.reduce((s, c) => s + c.hoy.hechas, 0)
+  return `Hoy ${hechas === 1 ? 'va' : 'van'} ${hechas} de ${esperadas} ${esperadas === 1 ? 'rutina enviada' : 'rutinas enviadas'}.`
+}
+
+/** Por qué el centro está como está, en una frase. */
+function motivo(r: ResumenCentro, hoy: string): string {
+  if (r.alertasAbiertas.length > 0) return motivoAlertas(r.alertasAbiertas, hoy)
+  if (!r.veRutinas) return 'Tu rol no incluye ver el cumplimiento de rutinas de este centro.'
+  if (porArrancar(r)) {
+    return r.arranque
+      ? `Arranca con la app el ${fechaConAnio(r.arranque)}. Desde ese día se cuentan sus rutinas.`
+      : 'Todavía no captura rutinas. Se empiezan a contar con la primera, o desde la fecha de arranque que pongas en Administración.'
+  }
+  const ayer = r.dias[r.dias.length - 2]
+  if (ayer && ayer.faltantes > 0) return `Ayer ${ayer.faltantes === 1 ? 'faltó' : 'faltaron'} ${ayer.faltantes} de ${plural(ayer.esperadas, 'rutina', 'rutinas')}`
+  return 'Sin alertas abiertas'
+}
+
+function SeccionCentro({ r, datos }: { r: ResumenCentro; datos: DatosMando }) {
+  const s = semaforoCentro(r)
+  const nombre = nombreCentro(r.centro.nombre)
+  const criticas = r.alertasAbiertas.filter((a) => a.severidad === 'critica').length
+  const abiertas = r.alertasAbiertas.length
+  // La cuenta dice más que «Crítico» o «Atención», y conserva el ícono.
+  const estado = criticas > 0 ? plural(criticas, 'crítica', 'críticas') : abiertas > 0 ? plural(abiertas, 'aviso', 'avisos') : s.texto
+  const sinArrancar = r.veRutinas && porArrancar(r)
+  const consulta = new URLSearchParams({ centro: r.centro.codigo })
   return (
-    <ul className="flex flex-col divide-y divide-costal">
-      {alertas.slice(0, 8).map((a) => (
-        <li key={a.clave} className="flex flex-col gap-1 py-2 text-base">
-          <span className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold">{NOMBRE_INDICADOR[a.indicador]}</span>
-            {a.severidad === 'critica' ? <Insignia estado="alerta" texto="Crítica" /> : <Insignia estado="pendiente" texto="Aviso" />}
+    <Seccion titulo={nombre} accion={<Insignia estado={s.estado} texto={estado} icono={s.icono} />}>
+      <p className="text-base text-pretty text-tinta">{motivo(r, datos.hoy)}</p>
+      {r.veRutinas && !sinArrancar ? (
+        <>
+          {/* Tres columnas mientras quepan sus palabras; con letra grande, dos o una. */}
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.2em),1fr))] gap-x-3 gap-y-2 pt-1">
+            <Cifra valor={r.hoy.esperadas === 0 ? 'Ninguna' : `${r.hoy.hechas} de ${r.hoy.esperadas}`} texto={r.hoy.esperadas === 0 ? 'rutina hoy' : 'rutinas hoy'} />
+            <Cifra
+              valor={r.porcentajeSemana === null ? 'Sin dato' : `${r.porcentajeSemana} %`}
+              texto={datos.semanaPasada ? 'semana pasada' : 'semana, hasta ayer'}
+            />
+            <Cifra valor={String(abiertas)} texto={abiertas === 1 ? 'alerta abierta' : 'alertas abiertas'} />
+          </dl>
+          <Trentera variante="mes" dias={r.dias.map((d) => d.estado)} hoy />
+        </>
+      ) : null}
+      <div className="flex flex-wrap gap-x-6">
+        {abiertas > 0 ? (
+          <EnlaceBoton variante="enlace" to={`/mando/alertas?${consulta}`}>
+            <span>
+              {abiertas === 1 ? 'Ver su alerta' : `Ver sus ${abiertas} alertas`} <span className="sr-only">de {nombre}</span>
+            </span>
+          </EnlaceBoton>
+        ) : null}
+        <EnlaceBoton variante="enlace" to={`/mando/indicadores?${consulta}`}>
+          <span>
+            Ver indicadores <span className="sr-only">de {nombre}</span>
           </span>
-          <span className="text-tinta-2">
-            {nombre.get(a.centro_id)} · {a.lugar ? `${a.lugar} · ` : ''}
-            {fechaCorta(a.fecha)}
-          </span>
-          <span>{textoMedicion(a)}</span>
-        </li>
-      ))}
-    </ul>
+        </EnlaceBoton>
+      </div>
+    </Seccion>
   )
 }
 
-/** Mando → Red (RF-MAN-01, RF-MAN-02): los centros con su semáforo, cumplimiento y alertas abiertas. */
-export function PaginaRed() {
-  const { carga, recargar } = useDatosMando()
-  if (carga.estado === 'cargando') return <Cargando texto="Cargando la red…" />
-  if (carga.estado === 'error') {
-    return (
-      <EstadoVacio
-        nota="No se pudo cargar la red"
-        detalle={carga.mensaje}
-        accion={
-          <Boton onClick={recargar}>
-            <Icono nombre="cambiar" className="size-5" />
-            Reintentar
-          </Boton>
-        }
-      />
-    )
-  }
-  const { datos } = carga
-  const abiertas = datos.alertas.filter((a) => a.estado === 'abierta')
-  if (datos.centros.length === 0) return <EstadoVacio nota="No tienes centros a la vista" />
+/** Cifra grande con su explicación debajo (para el lector de pantalla, primero la explicación). */
+function Cifra({ valor, texto }: { valor: string; texto: string }) {
   return (
-    <div className="flex flex-col gap-6">
-      <p className="font-titulo text-xl font-semibold text-tinta-2 first-letter:uppercase">{fechaLarga(datos.hoy)}</p>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="flex flex-col gap-6 lg:col-span-2">
-          {datos.centros.map((r) => (
-            <TarjetaCentro key={r.centro.id} r={r} />
-          ))}
-        </div>
-        <Tarjeta titulo={`Alertas abiertas (${abiertas.length})`} className="self-start">
-          <ListaAlertas alertas={abiertas} centros={datos.centros} />
-          <Link to="/mando/alertas" className="mt-3 inline-flex min-h-12 items-center gap-2 font-semibold text-boton underline">
-            Ver y atender alertas
-          </Link>
-        </Tarjeta>
-      </div>
+    <div className="flex flex-col-reverse justify-end">
+      <dt className="text-base leading-snug text-tinta-2">{texto}</dt>
+      {/* «Ninguna» y «Sin dato» van más chicas: con el tamaño de la cifra se enciman a 320 px. */}
+      <dd
+        className={`flex min-h-8 items-end font-titulo leading-tight font-extrabold text-noche tabular-nums sm:min-h-9 ${/\d/.test(valor) ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-2xl'}`}
+      >
+        {valor}
+      </dd>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { Icono } from '../../components/Icono'
+import { Insignia } from '../../components/Insignia'
 
 interface Props {
   activo: boolean
@@ -7,16 +7,12 @@ interface Props {
   textoInactivo?: string
 }
 
-/** Estado activo o inactivo de un catálogo. El color nunca va solo: ícono y palabra. */
+/** Estado activo o inactivo. Inactivo no es un error: círculo vacío y texto neutro, sin tache. */
 export function InsigniaActivo({ activo, textoActivo = 'Activo', textoInactivo = 'Inactivo' }: Props) {
-  return activo ? (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-verde-huevo px-3 py-1 text-base font-semibold text-tinta">
-      <Icono nombre="completo" className="size-5" />
-      <span>{textoActivo}</span>
-    </span>
-  ) : (
-    <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-tinta-2 bg-costal px-3 py-1 text-base font-semibold text-tinta-2">
-      <Icono nombre="cerrar" className="size-5" />
+  if (activo) return <Insignia estado="completo" texto={textoActivo} />
+  return (
+    <span className="inline-flex items-center gap-1.5 text-base font-bold leading-snug text-tinta-2">
+      <span aria-hidden="true" className="m-0.5 size-4 shrink-0 rounded-full border-2 border-current" />
       <span>{textoInactivo}</span>
     </span>
   )

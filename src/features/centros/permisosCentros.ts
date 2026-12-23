@@ -6,6 +6,8 @@ import type { RolApp } from '../../lib/supabase/roles'
  */
 export const ROLES_CONFLICTOS: readonly RolApp[] = ['responsable_centro', 'mvz']
 
+/** Ven las parvadas (política parvadas_ver de 0004). */
+export const ROLES_VEN_PARVADAS: readonly RolApp[] = ['direccion', 'mvz', 'responsable_centro', 'campo', 'compras', 'comercial']
 /** Dan de alta y editan parvadas (políticas parvadas_crear y parvadas_editar de 0004). */
 export const ROLES_PARVADA: readonly RolApp[] = ['responsable_centro', 'mvz']
 /** Registran vacunas (roles_captura de R-05). */
