@@ -2,7 +2,7 @@
 
 **Estado:** aprobado el 23 de diciembre de 2026. Etapa 1 publicada; siguen las etapas 2 a 5 · **Fecha:** 23 de diciembre de 2026 · **Base:** PRD v0.2, secciones 5.5 y 5.6 · **Cubre:** RF-ACC-01, 04 a 06 y 08 a 13
 
-En acceso y cuentas, este documento manda sobre los demás.
+En acceso y cuentas, este documento manda sobre los demás. Es un resumen: el detalle de las etapas 2 a 5 y las tareas de Murlota están en la versión completa, que va en el Brain.
 
 ## 1. Qué se busca
 
@@ -41,7 +41,7 @@ Reglas que quedaron:
 
 - **Roles reservados:** `direccion`, `administracion` y `admin_app`. Nadie cambia su propia cuenta. Quien cambia una cuenta reservada debe conservar `direccion` y `admin_app` de toda la red, sin fecha de fin; así siempre queda alguien que administre.
 - **Las mismas reglas valen al escribir directo en las tablas**, no solo desde la app.
-- **Una cuenta en pausa no pierde nada.** Con la cuenta desactivada o con una contraseña temporal, la app no reemplaza lo guardado en el celular y las capturas quedan pendientes. La base responde 401 (o 423 en las fotos), que la app reintenta.
+- **Una cuenta en pausa no pierde nada.** Con la cuenta desactivada o con una contraseña temporal, la app no reemplaza lo guardado en el celular y las capturas quedan pendientes. Los envíos quedan pendientes y la app los reintenta sola.
 
 | Entrega | Qué trajo | Estado |
 |---|---|---|

@@ -8,7 +8,7 @@ Los bloques 0 a 4 están terminados y **la app ya está publicada: https://murlo
 
 Lo que ya quedó:
 
-1. **Base de datos (Supabase, `murlotapp-piloto`, región Oregon, plan gratuito).** Migraciones 0001 a 0013 y seed aplicados (0012 y 0013, aplicadas el FECHA_DE_C), `finanzas` expuesto, registro público apagado, mínimo 10 caracteres, bucket `evidencias` privado. Sin datos de demostración. Permisos comparados con los de las pruebas: iguales.
+1. **Base de datos (Supabase, `murlotapp-piloto`, región Oregon, plan gratuito).** Migraciones 0001 a 0013 y seed aplicados (0012 y 0013, aplicadas el FECHA_DE_C), `finanzas` expuesto, registro público apagado, mínimo 10 caracteres, bucket `evidencias` privado. Sin datos de demostración. Permisos de 0001 a 0009 comparados con los de las pruebas: iguales.
 2. **Primer usuario**, con `admin_app` y `direccion` de toda la red. Entró y cambió su contraseña temporal en la app publicada.
 3. **Función `admin-usuarios`** desplegada desde el panel de Supabase (un solo archivo con `_shared` incluido). Comprobado en vivo: rechaza a quien no tiene sesión y reconoce a quien administra (rechazó un alta con correo repetido). Actualizada el 22 de diciembre de 2026 con la entrega B de acceso. Esta versión también se comprobó ese día con la sesión de quien administra: un alta con un usuario que ya existe se rechaza (409) y no cambia nada. La prueba de APLICAR §11.4 cubre un alta completa, una contraseña temporal nueva y una baja. El exporte nocturno sigue **apagado** (APLICAR §10).
 4. **Vercel** conectado a `main`, con las dos variables solo en Production; *Site URL* de Supabase con la dirección publicada.
@@ -27,7 +27,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 
 ## Estado
 
-- `main` publicada en Vercel y conectada a Supabase real (PR 1 a 5 integrados).
+- `main` publicada en Vercel y conectada a Supabase real (con las entregas A, B y C de acceso).
 - Acceso, etapa 1: publicada completa. La base tiene 0012 y 0013 aplicadas el FECHA_DE_C.
 - Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 8).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
@@ -381,4 +381,4 @@ Corrige los diez defectos de `docs/08-Diseno-acceso-y-recorrido.md`, sección 3.
 - Al abrir la app sin señal y con la sesión vencida, «Cargando…» tarda unos 25 segundos.
 - Cuando la app se actualiza, se recarga y puede borrar un formulario de caja chica a medio llenar.
 - Un movimiento de caja chica rechazado se puede reintentar, pero no corregir ni descartar en el celular.
-- Copiar al Brain los cambios de docs/00, 01, 02, 04, 07 y 08.
+- Copiar al Brain los cambios de docs/00, 01, 02, 04 y 07, y la versión completa de docs/08 (la del repositorio es un resumen).
