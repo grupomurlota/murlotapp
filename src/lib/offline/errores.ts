@@ -52,6 +52,22 @@ export class ErrorSesionCambio extends Error {
   }
 }
 
+/** No se pudo preguntar el estado de la cuenta. No dice nada de la cuenta ni de sus permisos: cuenta como sin señal. */
+export class ErrorEstadoSinConsultar extends ErrorTransporte {
+  constructor() {
+    super('No se pudo consultar el estado de la cuenta.', { status: 0 })
+    this.name = 'ErrorEstadoSinConsultar'
+  }
+}
+
+/** Otra pestaña tomó el candado de envío: esta deja la fila «pendiente» y ya no envía. */
+export class ErrorOtraPestana extends Error {
+  constructor() {
+    super('Otra pestaña está enviando.')
+    this.name = 'ErrorOtraPestana'
+  }
+}
+
 export interface Clasificacion {
   /** true: se reintenta sola con espera exponencial. false: queda en «error» hasta que la persona reintente. */
   reintentar: boolean

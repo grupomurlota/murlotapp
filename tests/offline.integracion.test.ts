@@ -57,7 +57,7 @@ describe.skipIf(!hayRpc)('cola sin señal contra la base de demostración', () =
     // La primera respuesta de la RPC «se pierde» (el servidor ya guardó).
     let perder = true
     const transporte: Transporte = {
-      subirFoto: real.subirFoto,
+      ...real,
       async enviarCaptura(payload) {
         const r = await real.enviarCaptura(payload)
         if (perder) {
@@ -76,12 +76,13 @@ describe.skipIf(!hayRpc)('cola sin señal contra la base de demostración', () =
     const centroId = (centro.data as { id: string }).id
     const { id: plantillaId, version } = plantilla.data as { id: string; version: number }
 
+    const autorId = (await cliente.auth.getSession()).data.session!.user.id
     const fecha = fechaHoyMexico()
     const ahora = new Date().toISOString()
     const fotoId = await guardarFoto(new Blob([new Uint8Array(1024).fill(9)], { type: 'image/jpeg' }), {
       centroId,
       tomadaEn: ahora,
-      tomadaPor: PERSONAS_DEMO[4]!.id,
+      tomadaPor: autorId,
       campoId: 'foto',
     })
     const id = crypto.randomUUID()
@@ -99,6 +100,7 @@ describe.skipIf(!hayRpc)('cola sin señal contra la base de demostración', () =
       datos,
       camposActualizadosEn: Object.fromEntries(Object.keys(datos).map((k) => [k, ahora])),
       fotoIds: [fotoId],
+      autorId,
       capturadoEn: ahora,
     })
     await motor.esperarInactivo()
@@ -112,17 +114,17 @@ describe.skipIf(!hayRpc)('cola sin señal contra la base de demostración', () =
     expect(local?.resultado).toEqual({ id, resultado: 'sin_cambios', conflictos: 0 })
 
     const ruta = `${centroId}/${fecha.slice(0, 7)}/${fotoId}.jpg`
-    const enServidor = await base.db.query<{ n: number; fotos: string[]; dispositivo: string }>(
-      `select count(*) over ()::int as n, fotos, dispositivo from public.capturas where id = $1`,
+    const enServidor = await base.db.query<{ n: number; fotos: string[]; dispositivo: string; creado_por: string }>(
+      `select count(*) over ()::int as n, fotos, dispositivo, creado_por from public.capturas where id = $1`,
       [id],
     )
     expect(enServidor.rows).toHaveLength(1)
-    expect(enServidor.rows[0]).toMatchObject({ n: 1, fotos: [ruta], dispositivo: 'celular-prueba' })
-    const objetos = await base.db.query<{ n: number }>(
-      `select count(*)::int as n from storage.objects where bucket_id = 'evidencias' and name = $1`,
+    expect(enServidor.rows[0]).toMatchObject({ n: 1, fotos: [ruta], dispositivo: 'celular-prueba', creado_por: autorId })
+    const objetos = await base.db.query<{ user_metadata: unknown }>(
+      `select user_metadata from storage.objects where bucket_id = 'evidencias' and name = $1`,
       [ruta],
     )
-    expect(objetos.rows[0]?.n).toBe(1)
+    expect(objetos.rows).toEqual([{ user_metadata: { autor_id: autorId } }])
     // La foto del celular ya se liberó.
     expect((await db.fotos.get(fotoId))?.blob).toBeNull()
   })

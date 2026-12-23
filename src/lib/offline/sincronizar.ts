@@ -1,11 +1,13 @@
 import { supabase } from '../supabase/cliente'
 import { avisarPausa, ErrorAccesoPausado, type EstadoAcceso } from '../supabase/estadoAcceso'
-import { db as baseLocal, esDe, esDeCola, TIPO_CAJA_CHICA, type BaseMurlotApp, type CapturaLocal, type FotoLocal, type PayloadCajaLocal } from './db'
+import { db as baseLocal, esDe, esDeCola, TIPO_CAJA_CHICA, type BaseMurlotApp, type CapturaLocal, type EnvioCola, type FotoLocal, type PayloadCajaLocal } from './db'
 import { guardarAnterior } from './anterior'
 import {
   clasificarError,
   esperaReintento,
+  ErrorEstadoSinConsultar,
   ErrorFotoFaltante,
+  ErrorOtraPestana,
   ErrorSesionCambio,
   ErrorTiempoAgotado,
   ErrorTransporte,
@@ -52,6 +54,8 @@ const TIEMPO_LIMITE_FOTO_MS = 60_000
 export const DIAS_CONSERVAR_ENVIADAS = 7
 const DIA_MS = 24 * 60 * 60_000
 const CADA_CUANTO_LIMPIAR_MS = 60 * 60_000
+/** Vueltas que se piden de inmediato por cambio de sesión; si sigue cambiando, se espera entre una y otra. */
+const CAMBIOS_DE_SESION_SIN_ESPERA = 2
 
 export interface OpcionesMotor {
   /** Por omisión, el transporte real sobre el cliente de la app. */
@@ -71,7 +75,7 @@ export interface OpcionesMotor {
   dispositivo?: () => string | null
 }
 
-type ResultadoUno = 'enviada' | 'reintentar' | 'error' | 'omitida' | 'sesion_cambio'
+type ResultadoUno = 'enviada' | 'reintentar' | 'error' | 'omitida' | 'sesion_cambio' | 'otra_pestana'
 
 function enLineaNavegador(): boolean {
   return typeof navigator === 'undefined' ? true : navigator.onLine !== false
@@ -165,6 +169,8 @@ export class MotorSincronizacion {
   #otraVuelta = false
   /** Pidieron reanudar: la siguiente vuelta empieza olvidando las esperas. */
   #sinEsperas = false
+  /** Vueltas seguidas que terminaron por un cambio de sesión. */
+  #cambiosDeSesion = 0
   #iniciado = false
   #temporizador: ReturnType<typeof setTimeout> | null = null
   #intervalo: ReturnType<typeof setInterval> | null = null
@@ -270,6 +276,7 @@ export class MotorSincronizacion {
 
   async #quitarEsperas(): Promise<void> {
     this.#sinEsperas = false
+    this.#cambiosDeSesion = 0
     this.#pausaHasta = 0
     await this.#base.capturas
       .where('estado')
@@ -384,15 +391,14 @@ export class MotorSincronizacion {
    */
   async #exigirQuePuedaEnviar(autorId: string | null | undefined): Promise<void> {
     // Revisar alarga cada envío: se renueva la marca para que otra pestaña no la dé por caducada.
-    if (!this.#usarLocks) await this.#tomarMarca()
+    if (!(await this.#conservaCandado())) throw new ErrorOtraPestana()
     const leerEstado = this.#transporte.estadoAcceso
     if (leerEstado) {
       let acceso: EstadoAcceso | null
       try {
         acceso = await conTiempoLimite(leerEstado.call(this.#transporte), this.#limiteRpc)
       } catch {
-        // No poder preguntar no dice nada de la cuenta ni de sus permisos: cuenta como sin señal.
-        throw new ErrorTransporte('No se pudo consultar el estado de la cuenta.', { status: 0 })
+        throw new ErrorEstadoSinConsultar()
       }
       if (acceso && acceso.estado !== 'activa') throw new ErrorAccesoPausado(acceso)
     }
@@ -400,13 +406,32 @@ export class MotorSincronizacion {
   }
 
   /**
-   * Revisa un envío que falló. Un «sin permiso» con otra sesión (o sin ella) no es un rechazo de la
-   * captura: es un cambio de sesión. Si la cuenta está en pausa, avisa al resto de la app.
+   * Revisa un envío que falló. Una pausa, un estado que no se pudo consultar o un «sin permiso» hablan de
+   * la sesión del momento: si ya no es de quien capturó, no se cargan a su fila, es un cambio de sesión.
+   * Si la pausa sí es de esa persona, avisa al resto de la app.
    */
   async #revisarFallo(error: unknown, autorId: string | null | undefined): Promise<unknown> {
+    const dependeDeLaSesion = error instanceof ErrorAccesoPausado || error instanceof ErrorEstadoSinConsultar || esSinPermiso(error)
+    if (dependeDeLaSesion && !(await this.#siguePersona(autorId))) return new ErrorSesionCambio()
     if (error instanceof ErrorAccesoPausado) avisarPausa()
-    if (esSinPermiso(error) && !(await this.#siguePersona(autorId))) return new ErrorSesionCambio()
     return error
+  }
+
+  /**
+   * La vuelta terminó por un cambio de sesión: se pide otra, que ya lee a la persona nueva y manda lo
+   * suyo. Si vuelve a pasar en vueltas seguidas (por ejemplo, la sesión no se puede leer), la cola
+   * espera cada vez más, sin contarle intentos a ninguna fila.
+   */
+  #trasCambioDeSesion(): void {
+    this.#cambiosDeSesion += 1
+    const deMas = this.#cambiosDeSesion - CAMBIOS_DE_SESION_SIN_ESPERA
+    if (deMas <= 0) this.#otraVuelta = true
+    else this.#pausaHasta = Math.max(this.#pausaHasta, this.#ahora() + esperaReintento(deMas, this.#azar))
+  }
+
+  /** Renueva la marca de Dexie. false si otra pestaña ya la tomó. Con navigator.locks el candado no caduca. */
+  async #conservaCandado(): Promise<boolean> {
+    return this.#usarLocks || (await this.#tomarMarca())
   }
 
   async #vuelta(): Promise<void> {
@@ -426,24 +451,37 @@ export class MotorSincronizacion {
       intentadas.add(captura.id)
       const resultado = await this.#enviarUna(captura)
       if (resultado === 'sesion_cambio') {
-        // La siguiente vuelta ya lee a la persona nueva y manda lo suyo.
-        this.#otraVuelta = true
+        this.#trasCambioDeSesion()
         return
       }
       if (resultado === 'reintentar') break
-      if (!this.#usarLocks) await this.#tomarMarca()
+      if (resultado === 'otra_pestana' || !(await this.#conservaCandado())) {
+        this.#otraPestana = true
+        return
+      }
     }
     // Bloque 3: otros envíos de la cola genérica (caja chica), con las mismas reglas.
-    if (this.#ahora() >= this.#pausaHasta) await this.#enviarCola(usuario)
+    if (this.#ahora() >= this.#pausaHasta) {
+      const resultado = await this.#enviarCola(usuario)
+      if (resultado === 'sesion_cambio') {
+        this.#trasCambioDeSesion()
+        return
+      }
+      if (resultado === 'otra_pestana') {
+        this.#otraPestana = true
+        return
+      }
+    }
+    this.#cambiosDeSesion = 0
     await this.#limpiarViejas()
   }
 
   /**
    * Envíos de la tabla genérica `cola` (por ahora, `caja_chica`): la foto del comprobante primero y
    * después el movimiento, idempotente por id. Mismos reintentos y mismo «solo con la sesión de quien
-   * lo capturó» que las capturas.
+   * lo capturó» que las capturas. Regresa por qué se detuvo antes de tiempo, si la vuelta debe terminar.
    */
-  async #enviarCola(usuario: string | undefined): Promise<void> {
+  async #enviarCola(usuario: string | undefined): Promise<'sesion_cambio' | 'otra_pestana' | undefined> {
     const base = this.#base
     const ahora = this.#ahora()
     const pendientes = (await base.cola.where('estado').equals('pendiente').toArray())
@@ -496,15 +534,20 @@ export class MotorSincronizacion {
         })
       } catch (fallo) {
         const error = await this.#revisarFallo(fallo, payload.autorId)
-        if (error instanceof ErrorSesionCambio) {
-          await base.cola.update(tomado.id, { estado: 'pendiente', siguienteIntento: null })
-          this.#otraVuelta = true
-          return
+        // Solo se cambia si sigue «enviando»: un movimiento que otra pestaña ya envió no vuelve a la cola
+        // (su monto ya se borró del celular).
+        const anotar = (cambios: Partial<EnvioCola>) =>
+          base.transaction('rw', base.cola, async () => {
+            if ((await base.cola.get(tomado.id))?.estado === 'enviando') await base.cola.update(tomado.id, cambios)
+          })
+        if (error instanceof ErrorSesionCambio || error instanceof ErrorOtraPestana) {
+          await anotar({ estado: 'pendiente', siguienteIntento: null })
+          return error instanceof ErrorSesionCambio ? 'sesion_cambio' : 'otra_pestana'
         }
         const { reintentar, mensaje } = clasificarError(error)
         const intentos = tomado.intentos + 1
         const pausa = reintentar ? this.#ahora() + esperaReintento(intentos, this.#azar) : 0
-        await base.cola.update(tomado.id, {
+        await anotar({
           estado: reintentar ? 'pendiente' : 'error',
           intentos,
           ultimoError: mensaje,
@@ -617,12 +660,12 @@ export class MotorSincronizacion {
       return 'enviada'
     } catch (fallo) {
       const error = await this.#revisarFallo(fallo, captura.autorId)
-      if (error instanceof ErrorSesionCambio) {
+      if (error instanceof ErrorSesionCambio || error instanceof ErrorOtraPestana) {
         await base.transaction('rw', base.capturas, async () => {
           const actual = await base.capturas.get(captura.id)
           if (actual?.estado === 'enviando') await base.capturas.update(actual.id, { estado: 'pendiente', siguienteIntento: undefined })
         })
-        return 'sesion_cambio'
+        return error instanceof ErrorSesionCambio ? 'sesion_cambio' : 'otra_pestana'
       }
       const { reintentar, mensaje } = clasificarError(error)
       const ahora = this.#ahora()
