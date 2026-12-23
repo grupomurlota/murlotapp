@@ -5,7 +5,7 @@ import { MarcoAcceso } from './MarcoAcceso'
 export function PantallaFaltaConfiguracion() {
   return (
     <MarcoAcceso titulo="Falta configurar la conexión">
-      <AvisoPantalla mensaje="La app no sabe a qué servidor conectarse." detalle="Avisa a quien administra la app." />
+      <AvisoPantalla mensaje="A la app le falta un ajuste para poder conectarse." detalle="Avisa a quien administra la app." />
       <div className="border-t-2 border-linea pt-4 text-base">
         <p className="font-bold">Para quien administra la app:</p>
         <p className="mt-1 wrap-anywhere">
