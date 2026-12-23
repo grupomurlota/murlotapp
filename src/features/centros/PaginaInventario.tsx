@@ -105,7 +105,7 @@ function Alimento({ dias, existencias }: { dias: DiasAlimento | null; existencia
   return (
     <section aria-labelledby="titulo-dias" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id="titulo-dias" className="flex items-baseline gap-2 text-xl">
+        <h2 id="titulo-dias" className="flex flex-wrap items-baseline gap-x-2 text-xl">
           {quedan === null ? (
             'Días de alimento'
           ) : (
@@ -145,9 +145,10 @@ function Alimento({ dias, existencias }: { dias: DiasAlimento | null; existencia
 
 function Renglon({ etiqueta, valor, fuerte = false }: { etiqueta: string; valor: string; fuerte?: boolean }) {
   return (
-    <div className={`flex items-baseline justify-between gap-4 py-1.5 ${fuerte ? 'border-t-2 border-noche font-bold' : ''}`}>
-      <dt className={fuerte ? '' : 'text-tinta-2'}>{etiqueta}</dt>
-      <dd className={`shrink-0 tabular-nums ${fuerte ? 'font-titulo text-xl font-extrabold text-noche' : ''}`}>{valor}</dd>
+    // Con letra grande la cifra baja de renglón (a la derecha) antes que salirse de la pantalla.
+    <div className={`flex flex-wrap items-baseline justify-between gap-x-4 py-1.5 ${fuerte ? 'border-t-2 border-noche font-bold' : ''}`}>
+      <dt className={`min-w-0 flex-[1_1_8ch] ${fuerte ? '' : 'text-tinta-2'}`}>{etiqueta}</dt>
+      <dd className={`ml-auto shrink-0 tabular-nums ${fuerte ? 'font-titulo text-xl font-extrabold text-noche' : ''}`}>{valor}</dd>
     </div>
   )
 }

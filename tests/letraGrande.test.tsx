@@ -1,7 +1,9 @@
 import { render, screen, within } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { Boton } from '../src/components/Boton'
+import { CampoEleccion } from '../src/components/CampoEleccion'
 import { CampoNumero } from '../src/components/CampoNumero'
+import { FilaLista, ListaFilas } from '../src/components/FilaLista'
 import { PasoCaptura } from '../src/components/PasoCaptura'
 import { BarraInferior } from '../src/features/centros/BarraInferior'
 import { crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
@@ -121,5 +123,84 @@ describe('Barra del Mando en el celular con letra grande', () => {
     const nombre = within(fila).getByText('MurlotApp')
     expect(clases(nombre)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'truncate']))
     expect(clases(within(fila).getByRole('img', { name: 'Grupo Murlota' }))).toContain('shrink-0')
+  })
+})
+
+describe('Barra de arriba de Centros con letra grande', () => {
+  it('puede crecer y el estado baja de renglón antes que dejar el título en una letra', async () => {
+    montarApp(
+      crearClienteFalso({
+        sesion: crearSesionFalsa(),
+        tablas: {
+          membresias: [membresia('responsable_centro', '00000000-0000-4000-8000-0000000000a1')],
+          centros: [{ id: '00000000-0000-4000-8000-0000000000a1', codigo: 'VER', nombre: 'Prueba Uno', activo: true }],
+        },
+      }).comoSupabase,
+      '/centros/mas',
+    )
+    await screen.findByRole('heading', { level: 1, name: 'Más' })
+    const barra = screen.getByRole('banner')
+    const fila = within(barra).getByRole('img', { name: 'Grupo Murlota' }).parentElement!
+    expect(clases(fila)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'min-h-[3.375rem]']))
+    expect(clases(fila).some((c) => /^h-/.test(c))).toBe(false)
+    // El centro pide lugar para unas siete letras; el estado no se encoge y, si no cabe, baja.
+    const centro = within(barra).getByText('CIIDENNA Prueba Uno').parentElement!
+    expect(clases(centro)).toEqual(expect.arrayContaining(['min-w-0', 'flex-[1_1_7ch]']))
+    expect(clases(within(barra).getByRole('link', { name: /Ver pendientes por enviar/ }))).toContain('shrink-0')
+  })
+})
+
+describe('Opciones y renglones con letra grande', () => {
+  it('el grupo de opciones se encoge con la pantalla y una palabra larga se parte dentro de su opción', () => {
+    render(
+      <CampoEleccion
+        id="c"
+        etiqueta="Categoría"
+        modo="una"
+        opciones={[{ valor: 'm', etiqueta: 'Mantenimiento' }]}
+        valor={null}
+        onCambio={() => undefined}
+      />,
+    )
+    expect(clases(screen.getByRole('group', { name: /Categoría/ }))).toContain('min-w-0')
+    expect(clases(screen.getByText('Mantenimiento').parentElement)).toEqual(expect.arrayContaining(['min-w-0', 'wrap-anywhere']))
+  })
+
+  it('en un renglón, la cifra baja de renglón antes que dejar el texto en dos letras', () => {
+    render(
+      <MemoryRouter>
+        <ListaFilas>
+          <FilaLista a="/x" titulo="Mortalidad en Prueba" detalle="Con su comprobante" valor="2.86 %" />
+        </ListaFilas>
+      </MemoryRouter>,
+    )
+    const enlace = screen.getByRole('link', { name: /Mortalidad en Prueba/ })
+    expect(clases(enlace)).toEqual(expect.arrayContaining(['flex', 'flex-wrap']))
+    const texto = screen.getByText('Mortalidad en Prueba').parentElement!
+    // Título y detalle se parten si hace falta; antes solo el título.
+    expect(clases(texto)).toEqual(expect.arrayContaining(['min-w-0', 'flex-[1_1_8ch]', 'wrap-anywhere']))
+    expect(texto).toContainElement(screen.getByText('Con su comprobante'))
+    expect(clases(screen.getByText('2.86 %'))).toEqual(expect.arrayContaining(['ml-auto', 'shrink-0']))
+  })
+
+  it('un renglón en rojo no se pinta de pulpa al pasar ni al tocar: fondo blanco y título subrayado', () => {
+    render(
+      <MemoryRouter>
+        <ListaFilas>
+          <FilaLista a="/vacunas" tono="error" icono="alertas" titulo="1 vacuna vencida" textoAccion="Registrar" />
+          <FilaLista a="/caja" titulo="Caja chica" />
+        </ListaFilas>
+      </MemoryRouter>,
+    )
+    // #C8382A sobre el tinte pulpa da 4.3:1 (al pasar) y 4.0:1 (al tocar); sobre blanco, 5.0:1.
+    const rojo = screen.getByRole('link', { name: /1 vacuna vencida/ })
+    expect(clases(rojo).filter((c) => /^(hover|active):bg-/.test(c))).toEqual(['hover:bg-white', 'active:bg-white'])
+    expect(clases(screen.getByText('1 vacuna vencida'))).toEqual(expect.arrayContaining(['text-error', 'group-hover:underline', 'group-active:underline']))
+    expect(clases(rojo)).toContain('group')
+    // El foco se ve igual en los dos.
+    expect(clases(rojo)).toEqual(expect.arrayContaining(['focus-visible:outline-3', 'focus-visible:outline-tinta']))
+    const normal = screen.getByRole('link', { name: /Caja chica/ })
+    expect(clases(normal)).toEqual(expect.arrayContaining(['hover:bg-pulpa/40', 'active:bg-pulpa/60']))
+    expect(clases(screen.getByText('Caja chica'))).not.toContain('group-hover:underline')
   })
 })
