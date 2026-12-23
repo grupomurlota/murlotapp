@@ -88,7 +88,7 @@ export function Trentera(props: PropsTrentera) {
   const tope = variante === 'mes' ? ANCHO_MAXIMO_MES : ancho
 
   return (
-    <div className={`flex flex-col gap-2 ${className}`.trim()}>
+    <div className={`flex w-full flex-col gap-2 ${className}`.trim()}>
       {visibles.length > 0 ? (
         <div className={charola ? 'rounded-xl bg-pulpa p-3' : ''} style={{ maxWidth: tope + (charola ? ORILLA * 2 : 0) }}>
           <svg

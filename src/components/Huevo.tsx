@@ -57,6 +57,8 @@ export function DibujoHuevo({ estado, sobre = 'costal', marcado = false }: Props
           <path d={HUEVO} className="fill-huevo-crema" />
           <path d={MITAD} className="fill-huevo-azul" />
           <Brillo />
+          {/* La raya del nivel se ve aunque no se distinga el azul del crema (1.4:1 entre ellos). */}
+          <path d="M17 52h66" {...trazo} strokeWidth={4} className="stroke-noche" />
         </>
       ) : estado === 'por_enviar' ? (
         <>
