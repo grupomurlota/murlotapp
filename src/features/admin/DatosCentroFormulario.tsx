@@ -23,8 +23,10 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
   const [nombre, setNombre] = useState(centro.nombre)
   const [estado, setEstado] = useState(centro.estado ?? '')
   const [municipio, setMunicipio] = useState(centro.municipio ?? '')
+  const [fechaArranque, setFechaArranque] = useState(centro.fecha_arranque?.slice(0, 10) ?? '')
   const [activo, setActivo] = useState(centro.activo)
   const [faltaNombre, setFaltaNombre] = useState(false)
+  const [fechaInvalida, setFechaInvalida] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [exito, setExito] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
@@ -34,7 +36,12 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
     setExito(null)
     const nombreLimpio = nombre.trim()
     setFaltaNombre(nombreLimpio === '')
-    if (nombreLimpio === '') {
+    // Una fecha a medio escribir llega vacía: sin esta revisión, guardar borraría la que ya estaba.
+    // Un año mal escrito (0026) contaría como faltantes los días anteriores al arranque.
+    const campoFecha = evento.currentTarget.elements.namedItem('fecha_arranque')
+    const invalida = campoFecha instanceof HTMLInputElement && (campoFecha.validity.badInput || campoFecha.validity.rangeUnderflow)
+    setFechaInvalida(invalida)
+    if (nombreLimpio === '' || invalida) {
       setError(null)
       return
     }
@@ -46,6 +53,7 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
         estado: textoONulo(estado),
         municipio: textoONulo(municipio),
         activo,
+        fecha_arranque: textoONulo(fechaArranque),
       })
       alGuardar(nuevo)
       setExito('Guardamos los datos del centro.')
@@ -70,6 +78,18 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
           />
           <CampoTexto etiqueta="Estado" value={estado} onChange={(e) => setEstado(e.target.value)} maxLength={60} />
           <CampoTexto etiqueta="Municipio" value={municipio} onChange={(e) => setMunicipio(e.target.value)} maxLength={80} />
+        </div>
+        <div className="md:max-w-md">
+          <CampoTexto
+            etiqueta="Fecha de arranque"
+            type="date"
+            name="fecha_arranque"
+            min="2026-01-01"
+            value={fechaArranque}
+            onChange={(e) => setFechaArranque(e.target.value)}
+            error={fechaInvalida ? 'Escribe la fecha completa, con año 2026 o posterior, o bórrala.' : undefined}
+            ayuda="Desde este día se cuentan las rutinas y se avisa si faltan. Vacía: desde la primera rutina capturada."
+          />
         </div>
         <p className="text-base text-tinta-2">
           Código {centro.codigo} · Zona horaria {centro.zona_horaria}

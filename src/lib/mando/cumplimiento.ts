@@ -10,6 +10,8 @@ import type { Area, CentroResumen, ModuloCentro, Parvada, PlanSemanal, Plantilla
  *
  * SUPUESTO: para días pasados se usan las áreas y parvadas de hoy, sin las parvadas que aún no
  * nacían ese día. Una rutina omitida con motivo cuenta como hecha.
+ *
+ * Antes de que el centro arranque con la app no se espera nada (ver `cumplimientoDelPeriodo`).
  */
 
 export interface CatalogoRed {
@@ -92,18 +94,30 @@ export function cumplimientoDelDia(
   }
 }
 
-/** Los últimos `dias` días (el último es `hoy`) de un centro, del más antiguo al más reciente. */
+/**
+ * Los últimos `dias` días (el último es `hoy`) de un centro, del más antiguo al más reciente.
+ * Los días anteriores a `arranque` no esperan rutinas; con `arranque` nulo (el centro todavía no
+ * empieza), ninguno.
+ */
 export function cumplimientoDelPeriodo(
   catalogo: CatalogoRed,
   centro: CentroResumen,
   hoy: string,
   tareas: readonly TareaServidor[],
+  arranque: string | null,
   dias = 30,
 ): CumplimientoDia[] {
   const estados = new Map<string, string>()
   for (const t of tareas) if (t.centro_id === centro.id) estados.set(t.id, t.estado)
   const resultado: CumplimientoDia[] = []
-  for (let i = dias - 1; i >= 0; i -= 1) resultado.push(cumplimientoDelDia(catalogo, centro, sumarDiasFecha(hoy, -i), estados))
+  for (let i = dias - 1; i >= 0; i -= 1) {
+    const fecha = sumarDiasFecha(hoy, -i)
+    resultado.push(
+      arranque !== null && fecha >= arranque
+        ? cumplimientoDelDia(catalogo, centro, fecha, estados)
+        : { fecha, esperadas: 0, hechas: 0, enBorrador: 0, faltantes: 0, estado: 'sin_dato' },
+    )
+  }
   return resultado
 }
 

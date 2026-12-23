@@ -20,6 +20,7 @@ const centro = {
   municipio: 'Municipio Prueba',
   zona_horaria: 'America/Mexico_City',
   activo: true,
+  fecha_arranque: null,
   archivado_en: null,
 }
 const modulos = [{ id: MODULO_CRECEDORA, centro_id: CENTRO, tipo: 'crecedora', activo: true }]
@@ -256,6 +257,49 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     expect(await screen.findByRole('button', { name: 'Desactivar Ponedora' })).toBeInTheDocument()
     const insert = llamadas.find((l) => l.operacion === 'insert')
     expect(insert).toMatchObject({ tabla: 'modulos_centro', datos: { centro_id: CENTRO, tipo: 'ponedora', activo: true } })
+  })
+
+  it('la fecha de arranque se guarda, y vacía se manda como nula', async () => {
+    const { cliente, llamadas } = crearClienteCatalogos()
+    const usuario = userEvent.setup()
+    montar(cliente)
+    const guardar = await screen.findByRole('button', { name: 'Guardar datos del centro' })
+    const campo = screen.getByLabelText('Fecha de arranque')
+    const cambios = () => llamadas.filter((l) => l.tabla === 'centros' && l.operacion === 'update')
+
+    await usuario.type(campo, '2027-01-04')
+    await usuario.click(guardar)
+    await waitFor(() => expect(cambios()).toHaveLength(1))
+    expect(cambios()[0]).toMatchObject({ datos: { fecha_arranque: '2027-01-04' } })
+
+    await waitFor(() => expect(guardar).toBeEnabled())
+    await usuario.clear(campo)
+    await usuario.click(guardar)
+    await waitFor(() => expect(cambios()).toHaveLength(2))
+    expect(cambios()[1]).toMatchObject({ datos: { fecha_arranque: null } })
+  })
+
+  it('una fecha de arranque con el año mal escrito no se guarda', async () => {
+    const { cliente, llamadas } = crearClienteCatalogos()
+    const usuario = userEvent.setup()
+    montar(cliente)
+    const guardar = await screen.findByRole('button', { name: 'Guardar datos del centro' })
+    await usuario.type(screen.getByLabelText('Fecha de arranque'), '0026-01-04')
+    await usuario.click(guardar)
+    expect(await screen.findByText('Escribe la fecha completa, con año 2026 o posterior, o bórrala.')).toBeInTheDocument()
+    expect(llamadas.some((l) => l.tabla === 'centros' && l.operacion === 'update')).toBe(false)
+  })
+
+  it('una fecha de arranque a medio escribir no se guarda como vacía', async () => {
+    const { cliente, llamadas } = crearClienteCatalogos()
+    const usuario = userEvent.setup()
+    montar(cliente)
+    const guardar = await screen.findByRole('button', { name: 'Guardar datos del centro' })
+    // jsdom no simula una fecha a medias: se marca como lo hace el navegador.
+    Object.defineProperty(screen.getByLabelText('Fecha de arranque'), 'validity', { value: { badInput: true } })
+    await usuario.click(guardar)
+    expect(await screen.findByText('Escribe la fecha completa, con año 2026 o posterior, o bórrala.')).toBeInTheDocument()
+    expect(llamadas.some((l) => l.tabla === 'centros' && l.operacion === 'update')).toBe(false)
   })
 
   it('el plan semanal guarda solo los días que cambiaron', async () => {

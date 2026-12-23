@@ -17,7 +17,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 7. `supabase/migrations/0007_operacion_diaria.sql` (bloque 3): catálogos de plan de vacunación (provisional, por definir con el MVZ), vehículos e insumos; vistas de operación sobre las capturas (aves actuales, movimientos, calendario de vacunas, lotes de incubación, existencias y días de alimento, salidas de vehículo, entregas y acopio); reglas que rechazan más aves que las presentes y kilometraje hacia atrás; y quién ve cada rutina de logística y acopio. Necesita 0006. No crea tablas de caja chica: usa `finanzas.movimientos_caja` de 0002.
 8. `supabase/migrations/0008_mando.sql` (bloque 4): umbrales de alerta (provisionales, por definir con el MVZ), atención de alertas y las vistas del Mando (indicadores por parvada y día, cumplimiento de rutinas y alertas de los últimos 14 días). Necesita 0007.
 9. `supabase/migrations/0009_permisos_explicitos.sql`: permisos que los proyectos nuevos de Supabase ya no dan solos. Al crear el proyecto, deja **apagado** «Grant API access to new tables automatically». Necesita 0008.
-10. Las migraciones que agreguen los bloques siguientes (`0010_...`), siempre en orden numérico.
+10. `supabase/migrations/0010_arranque_centros.sql`: fecha de arranque por centro y función `arranque_centros()`. Aplícala **antes** de publicar la versión de la app que la usa. Necesita 0004.
+11. Las migraciones que agreguen los bloques siguientes (`0011_...`), siempre en orden numérico.
 
 Reglas:
 
@@ -195,7 +196,24 @@ end $$;
 
 `admin_app` no puede asignarse roles a sí mismo, y los roles `direccion` y `administracion` (los que ven la caja chica) solo los puede asignar desde la app quien además es Dirección de red. Desde el SQL Editor no hay esa limitación: asígnalos con cuidado.
 
-Si a una persona le vuelves a poner una contraseña temporal (Authentication → Users → la persona → Reset password o cambiar contraseña), corre otra vez `select public.exigir_cambio_de_contrasena(id) from auth.users where email = lower('CORREO_DE_LA_PERSONA');` para que la cambie al entrar.
+### Poner otra contraseña temporal desde Supabase
+
+Lo normal es **Mando → Administración → Usuarios → Nueva contraseña temporal**. Esto es solo para cuando nadie más puede hacerlo (por ejemplo, el único administrador olvidó la suya). Los botones *Send password recovery* y *Send magic link* de Supabase **no sirven**: la app no acepta enlaces por correo (`detectSessionInUrl: false`).
+
+En el **SQL Editor**, cambia `ESCRIBE_AQUI` (10 o más letras y números) y `CORREO_DE_LA_PERSONA` (tres veces), presiona **Run** y borra la consulta al terminar, sin guardarla:
+
+```sql
+with nueva as (select 'ESCRIBE_AQUI' as clave)
+update auth.users u
+   set encrypted_password = extensions.crypt(nueva.clave, extensions.gen_salt('bf', 10)), updated_at = now()
+  from nueva
+ where u.email = lower('CORREO_DE_LA_PERSONA') and nueva.clave ~ '^[A-Za-z0-9]{10,}$';
+
+select public.exigir_cambio_de_contrasena(id) from auth.users where email = lower('CORREO_DE_LA_PERSONA');
+
+select case when updated_at > now() - interval '1 minute' then 'LISTO' else 'NO SE CAMBIÓ' end as resultado
+  from auth.users where email = lower('CORREO_DE_LA_PERSONA');
+```
 
 Para dar de baja: `update public.personas set activa = false where correo = lower('CORREO_DE_LA_PERSONA');` (nunca se borra a una persona).
 
@@ -296,7 +314,7 @@ Las mismas migraciones (incluidas `0005_plantillas_fase1.sql`, `0006_capturas.sq
 
 La pantalla **Administración → Usuarios** llama a esta función. Solo la acepta quien tiene `admin_app`. La llave secreta la pone Supabase dentro de la función (`supabase/functions/_shared/llaves.ts`): **no la copies a ningún lado**.
 
-La contraseña de quien tiene Dirección o Administración solo la restablece alguien que tenga `admin_app` **y** Dirección de toda la red. Si no hay nadie así, se hace en Supabase → Authentication → Users y luego con `exigir_cambio_de_contrasena` (sección 6).
+La contraseña de quien tiene Dirección o Administración solo la restablece alguien que tenga `admin_app` **y** Dirección de toda la red. Si no hay nadie así, se hace con el SQL de la sección 6 («Poner otra contraseña temporal desde Supabase»).
 
 1. Instala la CLI de Supabase y entra: `npx supabase login`.
 2. Desde la carpeta del proyecto: `npx supabase link --project-ref TU_PROJECT_REF` (el ref está en Project Settings → General).

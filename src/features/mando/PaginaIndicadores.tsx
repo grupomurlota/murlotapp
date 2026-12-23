@@ -116,7 +116,10 @@ export function PaginaIndicadores() {
           ))}
         </fieldset>
       ) : null}
-      <div className="overflow-x-auto rounded-2xl bg-pulpa p-4">
+      {resumen.veRutinas ? null : (
+        <p className="rounded-xl bg-pulpa p-4 text-base">Tu rol no incluye ver las rutinas ni las bitácoras de {resumen.centro.nombre}.</p>
+      )}
+      <div className="overflow-x-auto rounded-2xl bg-pulpa p-4" hidden={!resumen.veRutinas}>
         <table className="w-full min-w-[40rem] border-collapse text-left text-base">
           <caption className="mb-3 text-left font-titulo text-xl font-semibold">
             {resumen.centro.nombre}: últimos {DIAS} días
@@ -138,7 +141,7 @@ export function PaginaIndicadores() {
                 <tr key={d.fecha} className="border-b border-costal">
                   <th scope="row" className="py-2 pr-3 font-semibold">{fechaCorta(d.fecha)}</th>
                   <td className="py-2 pr-3">
-                    {d.esperadas === 0 ? 'Sin rutinas' : `${d.hechas} de ${d.esperadas}`}
+                    {resumen.arranque === null || d.fecha < resumen.arranque ? 'Antes del arranque' : d.esperadas === 0 ? 'Sin rutinas' : `${d.hechas} de ${d.esperadas}`}
                     {d.faltantes > 0 && d.fecha < datos.hoy ? <span className="text-granate"> · faltan {d.faltantes}</span> : null}
                   </td>
                   <td className="py-2 pr-3">{r.aves ? n.format(r.aves) : '—'}</td>

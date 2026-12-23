@@ -47,6 +47,10 @@ export interface Umbral {
 
 export interface ResumenCentro {
   centro: CentroResumen
+  /** Falso si los permisos de la persona no le dejan ver las rutinas de este centro. */
+  veRutinas: boolean
+  /** Primer día en que se esperan rutinas; nulo si el centro todavía no arranca (o si no las ve). */
+  arranque: string | null
   dias: CumplimientoDia[]
   hoy: CumplimientoDia
   porcentajeSemana: number | null
@@ -120,7 +124,7 @@ export function alertasFaltaCaptura(
 
 export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fechaHoyMexico()): Promise<DatosMando> {
   const desde = sumarDiasFecha(hoy, -29)
-  const [centros, modulos, areas, parvadas, planSemanal, plantillas, tareas, alertasServidor, umbrales, atenciones] = await Promise.all([
+  const [centros, modulos, areas, parvadas, planSemanal, plantillas, tareas, alertasServidor, umbrales, atenciones, arranques] = await Promise.all([
     cliente.from('centros').select('id, codigo, nombre, activo').eq('activo', true).order('codigo').then(filas<CentroResumen>),
     cliente.from('modulos_centro').select('*').then(filas<CatalogoRed['modulos'][number]>),
     cliente.from('areas').select('*').is('archivado_en', null).then(filas<CatalogoRed['areas'][number]>),
@@ -133,6 +137,9 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
     leerTodo<{ clave: string; estado: string; accion: string; atendida_por: string | null; atendida_en: string | null }>((de, a) =>
       cliente.from('alertas_atencion').select('clave, estado, accion, atendida_por, atendida_en').like('clave', 'falta_captura:%').order('clave').range(de, a),
     ),
+    // SUPUESTO: sin fecha de arranque, la primera captura marca el inicio (0010). Una captura de
+    // prueba también cuenta; se corrige poniendo la fecha en Administración.
+    cliente.rpc('arranque_centros').then(filas<{ centro_id: string; ve_rutinas: boolean; arranque: string | null }>),
   ])
 
   const listaUmbrales: Umbral[] = umbrales.map((u) => ({ ...(u as unknown as Umbral), valor: num(u.valor) }))
@@ -149,10 +156,15 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
 
   const lunes = lunesDeLaSemana(hoy)
   const resumenes: ResumenCentro[] = centros.map((centro) => {
-    const dias = cumplimientoDelPeriodo(catalogo, centro, hoy, tareasNormales, 30)
+    const inicio = arranques.find((a) => a.centro_id === centro.id)
+    const veRutinas = inicio?.ve_rutinas ?? false
+    const arranque = veRutinas && inicio?.arranque ? String(inicio.arranque).slice(0, 10) : null
+    const dias = cumplimientoDelPeriodo(catalogo, centro, hoy, tareasNormales, arranque, 30)
     alertas.push(...alertasFaltaCaptura(centro, dias, hoy, listaUmbrales, atencion))
     return {
       centro,
+      veRutinas,
+      arranque,
       dias,
       hoy: dias[dias.length - 1]!,
       porcentajeSemana: porcentajeCumplimiento(dias.filter((d) => d.fecha >= lunes)),

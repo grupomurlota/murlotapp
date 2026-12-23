@@ -74,6 +74,8 @@ export interface CentroCatalogo {
   municipio: string | null
   zona_horaria: string
   activo: boolean
+  /** Desde qué día el Mando espera rutinas; nula = desde la primera capturada (0010). */
+  fecha_arranque: string | null
   archivado_en: string | null
 }
 
@@ -120,7 +122,7 @@ export interface DatosArea {
 
 export type DatosLinea = Omit<LineaGenetica, 'id'>
 
-export type DatosCentro = Pick<CentroCatalogo, 'nombre' | 'estado' | 'municipio' | 'activo'>
+export type DatosCentro = Pick<CentroCatalogo, 'nombre' | 'estado' | 'municipio' | 'activo' | 'fecha_arranque'>
 
 export function esTipoArea(valor: unknown): valor is TipoArea {
   return typeof valor === 'string' && (TIPOS_AREA as readonly string[]).includes(valor)

@@ -20,7 +20,7 @@ import type {
  * Nunca se borran áreas ni centros: se archivan (`archivado_en`) o se desactivan.
  */
 
-const COLUMNAS_CENTRO = 'id, codigo, nombre, estado, municipio, zona_horaria, activo, archivado_en'
+const COLUMNAS_CENTRO = 'id, codigo, nombre, estado, municipio, zona_horaria, activo, fecha_arranque, archivado_en'
 const COLUMNAS_AREA = 'id, centro_id, modulo_id, nombre, tipo_area, capacidad, activa, archivado_en'
 const COLUMNAS_LINEA = 'id, nombre, color_huevo, origen, notas'
 
