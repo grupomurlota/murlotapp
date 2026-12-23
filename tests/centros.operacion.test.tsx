@@ -265,16 +265,19 @@ describe('Incubación: línea y fechas de cada lote', () => {
     vi.setSystemTime(new Date(`${hoy}T18:00:00Z`))
     await guardar({ lotes: [lote('l1', { fecha: '2026-03-05', fecha_ingreso: '2026-03-05', linea: 'domi', ...datos })] })
     await db.areas.put({ id: 'a1', centro_id: CENTRO.id, modulo_id: 'm1', nombre: 'Incubadora Ejemplo', tipo_area: 'incubadora', capacidad: 5000, activa: true })
-    await db.plantillas.put({ ...PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!, id: 'r04' } as unknown as PlantillaRutinaFila)
+    // La etiqueta no se parece al valor guardado: con «Domi» y «domi» no se notaría si la página enseña el valor.
+    const r04 = PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!
+    const campos = r04.campos.map((c) => (c.id === 'linea' ? { ...c, opciones: [{ valor: 'domi', etiqueta: 'Ponedora Ejemplo' }] } : c))
+    await db.plantillas.put({ ...r04, id: 'r04', campos } as unknown as PlantillaRutinaFila)
     montar(<PaginaIncubacion />)
     return (await screen.findByText(/^Carga del/)).closest('li')!
   }
 
   it('dice la línea con su nombre, los huevos, el lugar y cuándo pasa a nacedora', async () => {
     const fila = within(await abrir('2026-03-23'))
-    expect(fila.getByText('Domi, 900 huevos en Incubadora Ejemplo')).toBeVisible()
+    expect(fila.getByText('Ponedora Ejemplo, 900 huevos en Incubadora Ejemplo')).toBeVisible()
     expect(fila.getByText('Pasa a nacedora el 24 mar')).toBeVisible()
-    expect(fila.queryByText(/domi/)).not.toBeInTheDocument()
+    expect(fila.queryByText(/domi/i)).not.toBeInTheDocument()
   })
 
   it.each([
@@ -296,7 +299,7 @@ describe('Incubación: línea y fechas de cada lote', () => {
 
   it('el lote que ya nació dice su línea y no lo que sigue', async () => {
     const fila = within(await abrir('2026-03-28', { estado: 'eclosionado', nacidos_vivos: 700, porcentaje_nacimiento: 77.8 }))
-    expect(fila.getByText('Domi, 700 vivos de 900 huevos')).toBeVisible()
+    expect(fila.getByText('Ponedora Ejemplo, 700 vivos de 900 huevos')).toBeVisible()
     expect(fila.queryByText(/nacedora|Nace /)).not.toBeInTheDocument()
   })
 })
