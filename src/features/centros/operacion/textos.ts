@@ -1,6 +1,6 @@
 import { fechaCorta as corta } from '../../../lib/dominio/fechas'
 import type { LotesPorAtender, PasoLote } from '../../../lib/dominio/incubacion'
-import type { VacunaCalendario } from '../../../lib/offline/operacion'
+import type { EstadoLote, VacunaCalendario } from '../../../lib/offline/operacion'
 
 /** «18 dic», sin partirse entre dos renglones. */
 export function fechaCorta(fecha: string | null | undefined): string {
@@ -46,6 +46,11 @@ export function textoPasoLote({ paso, fecha, faltan }: PasoLote): string {
   if (faltan === 0) return nacedora ? 'Pasa hoy a nacedora' : 'Nace hoy'
   if (faltan < 0) return `${nacedora ? 'Debía pasar a nacedora' : 'Debía nacer'} el ${fechaCorta(fecha)}`
   return `${nacedora ? 'Pasa a nacedora' : 'Nace'} el ${fechaCorta(fecha)}`
+}
+
+/** «Por enviar: paso a nacedora»: lo último del lote que ya se capturó en este celular. */
+export function textoPorEnviar(estado: EstadoLote): string {
+  return `Por enviar: ${estado === 'eclosionado' ? 'eclosión' : 'paso a nacedora'}`
 }
 
 /** Lo que se avisa en Hoy de los lotes, primero lo atrasado: «1 lote pasa hoy a nacedora». Vacío si no toca nada. */

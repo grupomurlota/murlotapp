@@ -1,7 +1,7 @@
 import type { CatalogoCentro } from '../offline/cache'
 import type { PlantillaGuardada } from '../offline/db'
 import type { LoteIncubacion } from '../offline/operacion'
-import { etiquetaLinea, lotesPorAtender, pasoSiguiente, plantillaDelLote } from './incubacion'
+import { etiquetaLinea, loteAlEnviar, lotesPorAtender, pasoSiguiente, plantillaDelLote } from './incubacion'
 
 /* Datos INVENTADOS. */
 const version = (codigo: string, numero: number) => ({ id: `${codigo}-v${numero}`, codigo, version: numero }) as PlantillaGuardada
@@ -76,5 +76,34 @@ describe('Lo que sigue para cada lote', () => {
   it('después de 30 días un lote ya no cuenta', () => {
     expect(lotesPorAtender([cargado], '2026-04-04').nacedora).toBe(1)
     expect(lotesPorAtender([cargado, { ...cargado, estado: 'en_nacedora' }], '2026-04-05')).toMatchObject({ nacedora: 0, nacimiento: 0 })
+  })
+})
+
+describe('Lote con algo que espera enviarse en este celular', () => {
+  const cargado = lote({ fecha: '2026-03-05', fecha_ingreso: '2026-03-05', estado: 'cargado' })
+  const enNacedora = lote({ ...cargado, estado: 'en_nacedora' })
+  const carga = { huevos_ingresados: 900 }
+
+  it.each([
+    ['la nacedora', { ...carga, nacedora: 'a1' }, 'en_nacedora'],
+    ['la fecha a nacedora', { ...carga, fecha_nacedora: '2026-03-24' }, 'en_nacedora'],
+    ['los nacidos vivos, aunque sean cero', { ...carga, nacidos_vivos: 0 }, 'eclosionado'],
+    ['solo la carga', carga, 'cargado'],
+    ['nada', undefined, 'cargado'],
+  ] as const)('cargado, si lo que espera trae %s', (_, datos, estado) => {
+    expect(loteAlEnviar(cargado, datos).estado).toBe(estado)
+  })
+
+  it('de la nacedora solo pasa a eclosionado, con los nacidos vivos; nunca regresa', () => {
+    expect(loteAlEnviar(enNacedora, { ...carga, nacidos_vivos: 700 }).estado).toBe('eclosionado')
+    expect(loteAlEnviar(enNacedora, { ...carga, fecha_eclosion: '2026-03-26' }).estado).toBe('en_nacedora')
+    expect(loteAlEnviar(enNacedora, carga).estado).toBe('en_nacedora')
+    expect(loteAlEnviar({ ...cargado, estado: 'eclosionado' }, { nacedora: 'a1' }).estado).toBe('eclosionado')
+  })
+
+  it('con el paso a nacedora por enviar, el nacimiento sí cuenta cuando le toca', () => {
+    const lotes = [loteAlEnviar(cargado, { nacedora: 'a1' })]
+    expect(lotesPorAtender(lotes, '2026-03-25')).toMatchObject({ nacedora: 0, nacimiento: 0 })
+    expect(lotesPorAtender(lotes, '2026-03-26')).toMatchObject({ nacedora: 0, nacimiento: 1 })
   })
 })

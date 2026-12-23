@@ -8,7 +8,7 @@ import { TarjetaRutina } from '../../components/TarjetaRutina'
 import { Trentera } from '../../components/Trentera'
 import type { EstadoHuevoDia } from '../../components/trenteraConteo'
 import { diaDeLaSemana, fechaLarga } from '../../lib/dominio/fechas'
-import { lotesPorAtender } from '../../lib/dominio/incubacion'
+import { loteAlEnviar, lotesPorAtender } from '../../lib/dominio/incubacion'
 import { plantillaPorId } from '../../lib/offline/cache'
 import type { ValoresCaptura } from '../../lib/routines/tipos'
 import { validarCaptura } from '../../lib/routines/validar'
@@ -24,6 +24,7 @@ import { useCatalogoActivo } from './useCatalogoActivo'
 import { useOperacionCentro, type Operacion } from '../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { avisosLotes } from './operacion/textos'
+import { useLotesPorEnviar } from './operacion/useLotesPorEnviar'
 import { ROLES_INCUBACION, ROLES_VACUNA } from './permisosCentros'
 
 /** La charola se va llenando de izquierda a derecha: lo enviado, lo que sigue en el celular, lo empezado y lo que falta. */
@@ -45,6 +46,7 @@ export function PaginaHoy() {
   const hoy = fechaHoyMexico()
   // Lo capturado en este celular hoy (borradores, por enviar y enviadas), en vivo.
   const locales = useCapturasDelDia(centro?.id ?? null, hoy)
+  const lotesPorEnviar = useLotesPorEnviar()
   const { operacion } = useOperacionCentro(centro?.id ?? null, hoy)
 
   const dia = diaDeLaSemana(hoy)
@@ -65,7 +67,7 @@ export function PaginaHoy() {
     )
   }
   // Sin saber qué hay en el celular no se dice qué sigue: mandaría a empezar algo ya capturado.
-  if (locales === null) {
+  if (locales === null || lotesPorEnviar === null) {
     return (
       <>
         {encabezado}
@@ -110,11 +112,13 @@ export function PaginaHoy() {
   const sigue = rutinas.find((r) => faltaCapturar(r.estadoTarjeta)) ?? rutinas.find((r) => r.estadoTarjeta === 'con_error')
 
   const tieneIncubacion = catalogo.modulos.some((m) => m.tipo === 'incubacion' && m.activo)
+  // Lo que ya se capturó en este celular no se vuelve a pedir, aunque falte que se envíe.
+  const lotes = (operacion?.lotes ?? []).map((l) => loteAlEnviar(l, lotesPorEnviar.get(l.id)))
   const avisos = (
     <AvisosHoy
       avisos={[
         avisoVacunas(operacion?.calendario ?? [], tieneAlgunRol(roles, ROLES_VACUNA)),
-        tieneIncubacion ? avisoIncubacion(operacion?.lotes ?? [], hoy, tieneAlgunRol(roles, ROLES_INCUBACION)) : null,
+        tieneIncubacion ? avisoIncubacion(lotes, hoy, tieneAlgunRol(roles, ROLES_INCUBACION)) : null,
       ].filter((a) => a !== null)}
     />
   )

@@ -55,6 +55,17 @@ export function pasoSiguiente(lote: LoteIncubacion, hoy: string): PasoLote | nul
   return { paso, fecha, faltan: diasEntreFechas(hoy, fecha) }
 }
 
+/**
+ * Cómo queda el lote cuando se envíe lo que ya se capturó en este celular (`datos`). Mismas reglas que la
+ * base: con nacidos vivos ya eclosionó; con nacedora o su fecha está en la nacedora. Nunca regresa de paso.
+ */
+export function loteAlEnviar(lote: LoteIncubacion, datos: Readonly<Record<string, unknown>> | undefined): LoteIncubacion {
+  if (!datos) return lote
+  if ('nacidos_vivos' in datos) return { ...lote, estado: 'eclosionado' }
+  if (lote.estado === 'cargado' && ('nacedora' in datos || 'fecha_nacedora' in datos)) return { ...lote, estado: 'en_nacedora' }
+  return lote
+}
+
 export interface LotesPorAtender {
   /** Lotes a los que ya les tocó pasar a nacedora, hoy o antes. */
   nacedora: number

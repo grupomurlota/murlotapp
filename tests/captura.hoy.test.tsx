@@ -17,11 +17,13 @@ import { crearClienteFalso } from './apoyo/clienteFalso'
 
 const cola = vi.hoisted(() => ({
   delDia: [] as CapturaLocal[],
+  sinEnviar: [] as CapturaLocal[],
   ayer: null as Record<string, unknown> | null,
 }))
 
 vi.mock('../src/lib/offline/cola', () => ({
   listarCapturasDelDia: vi.fn(async () => cola.delDia),
+  listarPendientes: vi.fn(async () => cola.sinEnviar),
   capturaAnterior: vi.fn(async () => cola.ayer),
 }))
 
@@ -136,6 +138,7 @@ beforeEach(async () => {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false })
   await Promise.all(db.tables.map((t) => t.clear()))
   cola.delDia = []
+  cola.sinEnviar = []
   cola.ayer = null
 })
 
@@ -458,6 +461,49 @@ describe('Aviso de incubación en Hoy', () => {
     expect(renglones.map((r) => r.getAttribute('href'))).toEqual(['/centros/vacunas', '/centros/incubacion'])
     expect(renglones[0]).toHaveTextContent('1 vacuna toca hoy')
     expect(renglones[1]).toHaveTextContent('1 lote nace hoy')
+  })
+
+  /** Lo capturado de un lote en este celular: lleva el mismo id que el lote. */
+  const delLote = (l: LoteIncubacion, estado: CapturaLocal['estado'], datos: Record<string, unknown>): CapturaLocal => ({
+    ...captura(AREAS[0], estado, datos),
+    id: l.id,
+    tareaId: null,
+    plantillaId: 't-R-04',
+    plantillaCodigo: 'R-04',
+    fecha: l.fecha,
+  })
+  const VACUNA_HOY = [{ parvada_id: 'p1', vacuna: 'gumboro', estado: 'hoy' }]
+
+  it.each([
+    ['el paso a nacedora', 'pendiente', PASA_HOY, { nacedora: 'a1' }],
+    ['el paso a nacedora', 'enviando', PASA_HOY, { fecha_nacedora: HOY }],
+    ['la eclosión', 'pendiente', NACE_HOY, { nacedora: 'a1', nacidos_vivos: 700 }],
+  ] as const)('ya no avisa si %s ya se capturó y espera enviarse (%s)', async (_, estado, elLote, datos) => {
+    await guardarLotes([elLote], true, VACUNA_HOY)
+    cola.sinEnviar = [delLote(elLote, estado, datos)]
+    montar()
+    expect(await screen.findByText('1 vacuna toca hoy')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Avisos' })).getAllByRole('link')).toHaveLength(1)
+  })
+
+  it.each([
+    ['si no se pudo enviar', 'error', { nacedora: 'a1' }],
+    ['si quedó a medias', 'borrador', { nacedora: 'a1' }],
+    ['si lo que espera no lo pasa a nacedora', 'pendiente', { huevos_ingresados: 900 }],
+  ] as const)('sigue avisando %s', async (_, estado, datos) => {
+    await guardarLotes([PASA_HOY])
+    cola.sinEnviar = [delLote(PASA_HOY, estado, datos)]
+    montar()
+    expect(await screen.findByText('1 lote pasa hoy a nacedora')).toBeInTheDocument()
+  })
+
+  it('con el paso a nacedora por enviar, avisa el nacimiento si ya toca', async () => {
+    const elLote = lote('l5', '2026-11-27', 'cargado')
+    await guardarLotes([elLote])
+    cola.sinEnviar = [delLote(elLote, 'pendiente', { nacedora: 'a1' })]
+    montar()
+    expect(await screen.findByText('1 lote nace hoy')).toBeInTheDocument()
+    expect(screen.queryByText(/nacedora/)).not.toBeInTheDocument()
   })
 
   it.each([

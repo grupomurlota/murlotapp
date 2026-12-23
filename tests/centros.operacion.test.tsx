@@ -13,7 +13,7 @@ import { PaginaIncubacion } from '../src/features/centros/operacion/PaginaIncuba
 import { PaginaVacunas } from '../src/features/centros/operacion/PaginaVacunas'
 import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from '../src/features/centros/operacion/PaginasLogistica'
 import { avisoVacunas, recordatorioVacunas } from '../src/features/centros/operacion/textos'
-import { db } from '../src/lib/offline/db'
+import { db, type CapturaLocal } from '../src/lib/offline/db'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
 import { operacionVacia, type Existencia, type LoteIncubacion, type Operacion, type VacunaCalendario } from '../src/lib/offline/operacion'
 import type { RolApp } from '../src/lib/supabase/roles'
@@ -295,6 +295,57 @@ describe('Incubación: línea y fechas de cada lote', () => {
     const aviso = within(await abrir('2026-03-28', datos)).getByText(texto)
     expect(aviso).toBeVisible()
     expect(aviso.querySelector('svg')).toBeInTheDocument()
+  })
+
+  /** Guarda en el celular la captura del lote: lleva su mismo id. */
+  const enElCelular = (estado: CapturaLocal['estado'], datos: Record<string, unknown>) =>
+    db.capturas.put({
+      id: 'l1', tareaId: null, centroId: CENTRO.id, plantillaId: 'r04', plantillaVersion: 1, plantillaCodigo: 'R-04', fecha: '2026-03-05',
+      areaId: null, parvadaId: null, datos, camposActualizadosEn: {}, fotoIds: [], capturadoEn: '2026-03-24T16:00:00.000Z', estado, intentos: 0,
+    })
+
+  it.each([
+    ['pendiente', 'cargado', { nacedora: 'a1' }, 'Por enviar: paso a nacedora'],
+    ['enviando', 'cargado', { nacedora: 'a1' }, 'Por enviar: paso a nacedora'],
+    ['pendiente', 'en_nacedora', { nacedora: 'a1', nacidos_vivos: 700 }, 'Por enviar: eclosión'],
+  ] as const)('lo ya capturado en este celular (%s, lote %s) dice que está por enviar, no que ya debía', async (local, estado, datos, texto) => {
+    await enElCelular(local, datos)
+    const fila = within(await abrir('2026-03-25', { estado }))
+    const aviso = await fila.findByText(texto)
+    expect(aviso).toBeVisible()
+    expect(aviso.parentElement?.querySelector('svg')).toBeInTheDocument()
+    expect(fila.queryByText(/Debía|Pasa /)).not.toBeInTheDocument()
+    // El botón no ofrece hacer otra vez lo mismo.
+    expect(fila.getByRole('button')).toHaveAccessibleName('Ver lo guardado de la carga del 5\u00a0mar')
+  })
+
+  it('con el paso a nacedora por enviar, sigue diciendo cuándo nace', async () => {
+    await enElCelular('pendiente', { nacedora: 'a1' })
+    const fila = within(await abrir('2026-03-28'))
+    expect(await fila.findByText('Por enviar: paso a nacedora')).toBeVisible()
+    expect(fila.getByText('Debía nacer el 26 mar')).toBeVisible()
+    expect(fila.queryByText(/Debía pasar/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['borrador', { nacedora: 'a1' }],
+    ['error', { nacedora: 'a1' }],
+    ['pendiente', { huevos_ingresados: 900 }],
+  ] as const)('una captura %s con %o no cuenta como hecha', async (local, datos) => {
+    await enElCelular(local, datos)
+    const fila = within(await abrir('2026-03-25'))
+    expect(await fila.findByText('Debía pasar a nacedora el 24 mar')).toBeVisible()
+    expect(fila.queryByText(/Por enviar/)).not.toBeInTheDocument()
+    expect(fila.getByRole('button', { name: /Pasar a nacedora/ })).toBeVisible()
+  })
+
+  it.each(['pendiente', 'enviando'] as const)('al abrir un lote con algo por enviar (%s) no se pierde lo capturado', async (local) => {
+    await enElCelular(local, { nacedora: 'a1' })
+    const fila = within(await abrir('2026-03-25'))
+    const antes = await db.capturas.get('l1')
+    await userEvent.setup().click(await fila.findByRole('button', { name: /Ver lo guardado/ }))
+    await waitFor(() => expect(screen.queryByText(/^Carga del/)).not.toBeInTheDocument())
+    expect(await db.capturas.get('l1')).toEqual(antes)
   })
 
   it('el lote que ya nació dice su línea y no lo que sigue', async () => {
