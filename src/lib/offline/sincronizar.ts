@@ -1,8 +1,21 @@
 import { supabase } from '../supabase/cliente'
-import { db as baseLocal, esDe, esDeCola, TIPO_CAJA_CHICA, type BaseMurlotApp, type CapturaLocal, type FotoLocal, type PayloadCajaLocal } from './db'
+import { avisarPausa, ErrorAccesoPausado, type EstadoAcceso } from '../supabase/estadoAcceso'
+import { db as baseLocal, esDe, esDeCola, TIPO_CAJA_CHICA, type BaseMurlotApp, type CapturaLocal, type EnvioCola, type FotoLocal, type PayloadCajaLocal } from './db'
 import { guardarAnterior } from './anterior'
-import { clasificarError, esperaReintento, ErrorFotoFaltante, ErrorTiempoAgotado, ErrorTransporte } from './errores'
-import { crearTransporteSupabase, type PayloadCaptura, type Transporte } from './transporte'
+import {
+  clasificarError,
+  dependeDeLaSesion,
+  ESPERA_MAXIMA_MS,
+  esperaReintento,
+  ErrorEstadoSinConsultar,
+  ErrorFotoFaltante,
+  ErrorOtraPestana,
+  ErrorSesionCambio,
+  ErrorTiempoAgotado,
+  ErrorTransporte,
+  esSesionVencida,
+} from './errores'
+import { crearTransporteSupabase, type MovimientoCajaEnvio, type PayloadCaptura, type Transporte } from './transporte'
 
 export { crearTransporteSupabase, BUCKET_EVIDENCIAS, type MovimientoCajaEnvio, type PayloadCaptura, type Transporte } from './transporte'
 export { capturaAnterior, type ConsultaAnterior } from './anterior'
@@ -27,6 +40,10 @@ export { clasificarError, esperaReintento, ErrorTransporte, MENSAJES_ENVIO } fro
  * - Celular compartido: cada captura guarda su autor (`autorId`). En cada vuelta se pregunta al
  *   transporte de quién es la sesión y solo se envían las de esa persona; las de otra esperan a que
  *   vuelva a entrar. Sin sesión (después de salir) no se envía nada y nada pasa a «error».
+ * - Justo antes de cada foto, captura y movimiento se revisa otra vez que la cuenta esté activa y que
+ *   la sesión siga siendo de quien capturó (`#exigirQuePuedaEnviar`). Si no, lo guardado sigue
+ *   «pendiente». Una captura sin autor (de una versión anterior) sale solo con la sesión con la que
+ *   empezó la vuelta.
  */
 
 const NOMBRE_CANDADO = 'murlotapp-envio-capturas'
@@ -39,6 +56,8 @@ const TIEMPO_LIMITE_FOTO_MS = 60_000
 export const DIAS_CONSERVAR_ENVIADAS = 7
 const DIA_MS = 24 * 60 * 60_000
 const CADA_CUANTO_LIMPIAR_MS = 60 * 60_000
+/** Vueltas que se piden de inmediato por cambio de sesión; si sigue cambiando, se espera entre una y otra. */
+const CAMBIOS_DE_SESION_SIN_ESPERA = 2
 
 export interface OpcionesMotor {
   /** Por omisión, el transporte real sobre el cliente de la app. */
@@ -58,7 +77,23 @@ export interface OpcionesMotor {
   dispositivo?: () => string | null
 }
 
-type ResultadoUno = 'enviada' | 'reintentar' | 'error' | 'omitida'
+type ResultadoUno = 'enviada' | 'reintentar' | 'error' | 'omitida' | 'sesion_cambio' | 'otra_pestana'
+
+/** La espera más larga que pone `esperaReintento`: el tope más 20 % de azar. */
+const ESPERA_POSIBLE_MS = 1.2 * ESPERA_MAXIMA_MS
+
+/**
+ * ¿Hay que esperar todavía hasta `hasta`? Una hora más lejana que cualquier espera posible la puso un
+ * reloj adelantado que ya se corrigió: no cuenta.
+ */
+function enEspera(hasta: number, ahora: number): boolean {
+  return hasta > ahora && hasta - ahora <= ESPERA_POSIBLE_MS
+}
+
+/** Lo mismo para la marca ISO de una fila. Sin marca, no espera. */
+function filaEnEspera(siguienteIntento: string | null | undefined, ahora: number): boolean {
+  return !!siguienteIntento && enEspera(Date.parse(siguienteIntento), ahora)
+}
 
 function enLineaNavegador(): boolean {
   return typeof navigator === 'undefined' ? true : navigator.onLine !== false
@@ -132,6 +167,7 @@ export function construirPayload(c: CapturaLocal, fotos: FotoLocal[], dispositiv
     })),
     capturado_en: c.capturadoEn,
     dispositivo,
+    ...(c.autorId ? { autor_id: c.autorId } : {}),
   }
 }
 
@@ -149,6 +185,10 @@ export class MotorSincronizacion {
 
   #enCurso: Promise<void> | null = null
   #otraVuelta = false
+  /** Pidieron reanudar: la siguiente vuelta empieza olvidando las esperas. */
+  #sinEsperas = false
+  /** Vueltas seguidas que terminaron por un cambio de sesión sin enviar nada. */
+  #cambiosDeSesion = 0
   #iniciado = false
   #temporizador: ReturnType<typeof setTimeout> | null = null
   #intervalo: ReturnType<typeof setInterval> | null = null
@@ -229,6 +269,7 @@ export class MotorSincronizacion {
       try {
         do {
           this.#otraVuelta = false
+          if (this.#sinEsperas) await this.#quitarEsperas()
           await this.#vueltaConCandado()
         } while (this.#otraVuelta)
       } catch {
@@ -242,8 +283,18 @@ export class MotorSincronizacion {
     return vuelta
   }
 
-  /** La señal volvió: se olvida la espera y se intenta de inmediato. */
-  async alVolverSenal(): Promise<void> {
+  /**
+   * La señal volvió o la cuenta se activó: se olvidan las esperas y se intenta de inmediato. Si hay una
+   * vuelta en curso, se olvidan al terminar, también las que esa vuelta haya puesto.
+   */
+  alVolverSenal(): Promise<void> {
+    this.#sinEsperas = true
+    return this.intentar()
+  }
+
+  async #quitarEsperas(): Promise<void> {
+    this.#sinEsperas = false
+    this.#cambiosDeSesion = 0
     this.#pausaHasta = 0
     await this.#base.capturas
       .where('estado')
@@ -259,7 +310,6 @@ export class MotorSincronizacion {
         e.siguienteIntento = null
       })
       .catch(() => undefined)
-    await this.intentar()
   }
 
   /** Botón «Reintentar»: las capturas con error y las que esperan (de quien tiene la sesión) vuelven a intentarse ya. */
@@ -317,7 +367,10 @@ export class MotorSincronizacion {
     return base.transaction('rw', base.candados, async () => {
       const marca = await base.candados.get(NOMBRE_CANDADO)
       const ahora = this.#ahora()
-      if (marca && marca.dueno !== this.#idMotor && marca.caduca > ahora) return false
+      // Las pestañas comparten el reloj: una marca viva nunca caduca más allá de CADUCIDAD_CANDADO_MS. Si
+      // caduca después, la puso un reloj adelantado que ya se corrigió.
+      const vigente = marca && marca.caduca > ahora && marca.caduca <= ahora + CADUCIDAD_CANDADO_MS
+      if (vigente && marca.dueno !== this.#idMotor) return false
       await base.candados.put({ nombre: NOMBRE_CANDADO, dueno: this.#idMotor, caduca: ahora + CADUCIDAD_CANDADO_MS })
       return true
     })
@@ -345,10 +398,73 @@ export class MotorSincronizacion {
     }
   }
 
+  /** ¿La sesión sigue siendo de quien capturó? Sin autor, de la persona con la que empezó la vuelta. */
+  async #siguePersona(autorId: string | null | undefined): Promise<boolean> {
+    const actual = await this.#usuarioActual()
+    if (actual === undefined) return true
+    return actual !== null && actual === (autorId || this.#usuario)
+  }
+
+  /**
+   * Se llama justo antes de cada foto, captura y movimiento. El orden importa: primero el estado de la
+   * cuenta, que va a la red, y al final la persona, que se lee en el celular. Entre comprobar a la
+   * persona y enviar no debe quedar nada lento.
+   */
+  async #exigirQuePuedaEnviar(autorId: string | null | undefined): Promise<void> {
+    // Revisar alarga cada envío: se renueva la marca para que otra pestaña no la dé por caducada.
+    if (!(await this.#conservaCandado())) throw new ErrorOtraPestana()
+    const leerEstado = this.#transporte.estadoAcceso
+    if (leerEstado) {
+      let acceso: EstadoAcceso | null
+      try {
+        acceso = await conTiempoLimite(leerEstado.call(this.#transporte), this.#limiteRpc)
+      } catch (error) {
+        // Una sesión vencida no es falta de señal: se reintenta igual, pero la persona lo sabe.
+        if (esSesionVencida(error)) throw error
+        throw new ErrorEstadoSinConsultar()
+      }
+      if (acceso && acceso.estado !== 'activa') throw new ErrorAccesoPausado(acceso)
+    }
+    if (!(await this.#siguePersona(autorId))) throw new ErrorSesionCambio()
+  }
+
+  /**
+   * Revisa un envío que falló. Un error que depende de la sesión del momento (pausa, sin permiso, sesión
+   * vencida…) no se carga a la fila si la sesión ya no es de quien capturó: es un cambio de sesión.
+   * Si la pausa sí es de esa persona, avisa al resto de la app.
+   */
+  async #revisarFallo(error: unknown, autorId: string | null | undefined): Promise<unknown> {
+    if (dependeDeLaSesion(error) && !(await this.#siguePersona(autorId))) return new ErrorSesionCambio()
+    if (error instanceof ErrorAccesoPausado) avisarPausa()
+    return error
+  }
+
+  /** La cola espera al menos hasta esa hora. */
+  #pausar(hasta: number): void {
+    this.#pausaHasta = enEspera(this.#pausaHasta, this.#ahora()) ? Math.max(this.#pausaHasta, hasta) : hasta
+  }
+
+  /**
+   * La vuelta terminó por un cambio de sesión: se pide otra, que ya lee a la persona nueva y manda lo
+   * suyo. Si vuelve a pasar en vueltas seguidas que no enviaron nada (por ejemplo, la sesión no se puede
+   * leer), la cola espera cada vez más, sin contarle intentos a ninguna fila.
+   */
+  #trasCambioDeSesion(): void {
+    this.#cambiosDeSesion += 1
+    const deMas = this.#cambiosDeSesion - CAMBIOS_DE_SESION_SIN_ESPERA
+    if (deMas <= 0) this.#otraVuelta = true
+    else this.#pausar(this.#ahora() + esperaReintento(deMas, this.#azar))
+  }
+
+  /** Renueva la marca de Dexie. false si otra pestaña ya la tomó. Con navigator.locks el candado no caduca. */
+  async #conservaCandado(): Promise<boolean> {
+    return this.#usarLocks || (await this.#tomarMarca())
+  }
+
   async #vuelta(): Promise<void> {
     await this.#recuperarHuerfanas()
     if (!this.#enLinea()) return
-    if (this.#ahora() < this.#pausaHasta) return
+    if (enEspera(this.#pausaHasta, this.#ahora())) return
     const usuario = await this.#usuarioActual()
     this.#usuario = usuario
     // Sin sesión (salió, o en la pantalla Entrar): nada se envía y nada se marca con error.
@@ -361,25 +477,44 @@ export class MotorSincronizacion {
       if (!captura) break
       intentadas.add(captura.id)
       const resultado = await this.#enviarUna(captura)
+      if (resultado === 'enviada') this.#cambiosDeSesion = 0
+      if (resultado === 'sesion_cambio') {
+        this.#trasCambioDeSesion()
+        return
+      }
       if (resultado === 'reintentar') break
-      if (!this.#usarLocks) await this.#tomarMarca()
+      if (resultado === 'otra_pestana' || !(await this.#conservaCandado())) {
+        this.#otraPestana = true
+        return
+      }
     }
     // Bloque 3: otros envíos de la cola genérica (caja chica), con las mismas reglas.
-    if (this.#ahora() >= this.#pausaHasta) await this.#enviarCola(usuario)
+    if (!enEspera(this.#pausaHasta, this.#ahora())) {
+      const resultado = await this.#enviarCola(usuario)
+      if (resultado === 'sesion_cambio') {
+        this.#trasCambioDeSesion()
+        return
+      }
+      if (resultado === 'otra_pestana') {
+        this.#otraPestana = true
+        return
+      }
+    }
+    this.#cambiosDeSesion = 0
     await this.#limpiarViejas()
   }
 
   /**
    * Envíos de la tabla genérica `cola` (por ahora, `caja_chica`): la foto del comprobante primero y
    * después el movimiento, idempotente por id. Mismos reintentos y mismo «solo con la sesión de quien
-   * lo capturó» que las capturas.
+   * lo capturó» que las capturas. Regresa por qué se detuvo antes de tiempo, si la vuelta debe terminar.
    */
-  async #enviarCola(usuario: string | undefined): Promise<void> {
+  async #enviarCola(usuario: string | undefined): Promise<'sesion_cambio' | 'otra_pestana' | undefined> {
     const base = this.#base
     const ahora = this.#ahora()
     const pendientes = (await base.cola.where('estado').equals('pendiente').toArray())
       .filter((e) => e.tipo === TIPO_CAJA_CHICA)
-      .filter((e) => esDeCola(e, usuario) && (!e.siguienteIntento || Date.parse(e.siguienteIntento) <= ahora))
+      .filter((e) => esDeCola(e, usuario) && !filaEnEspera(e.siguienteIntento, ahora))
       .sort((a, b) => a.intentos - b.intentos || a.creadoEn.localeCompare(b.creadoEn))
     for (const envio of pendientes) {
       if (!this.#enLinea()) return
@@ -401,10 +536,17 @@ export class MotorSincronizacion {
         if (foto.estado !== 'subida') {
           if (!foto.blob) throw new ErrorFotoFaltante(foto.id)
           if (!foto.ruta || foto.colaId !== tomado.id) await base.fotos.update(foto.id, { ruta, colaId: tomado.id })
-          await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob), this.#limiteFoto)
+          await this.#exigirQuePuedaEnviar(payload.autorId)
+          await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob, payload.autorId), this.#limiteFoto)
           await base.fotos.update(foto.id, { estado: 'subida' })
         }
-        await conTiempoLimite(this.#transporte.registrarCaja({ ...payload.movimiento, comprobante_ruta: ruta }), this.#limiteRpc)
+        const movimiento: MovimientoCajaEnvio = {
+          ...payload.movimiento,
+          comprobante_ruta: ruta,
+          ...(payload.autorId ? { creado_por: payload.autorId } : {}),
+        }
+        await this.#exigirQuePuedaEnviar(payload.autorId)
+        await conTiempoLimite(this.#transporte.registrarCaja(movimiento), this.#limiteRpc)
         await base.transaction('rw', [base.cola, base.fotos], async () => {
           // Enviado: el monto ya no se guarda en el celular (vive solo en finanzas).
           const { monto: _monto, ...sinMonto } = payload.movimiento
@@ -418,18 +560,30 @@ export class MotorSincronizacion {
           })
           await base.fotos.update(foto.id, { blob: null, estado: 'subida' })
         })
-      } catch (error) {
+        this.#cambiosDeSesion = 0
+      } catch (fallo) {
+        const error = await this.#revisarFallo(fallo, payload.autorId)
+        // Solo se cambia si sigue «enviando»: un movimiento que otra pestaña ya envió no vuelve a la cola
+        // (su monto ya se borró del celular).
+        const anotar = (cambios: Partial<EnvioCola>) =>
+          base.transaction('rw', base.cola, async () => {
+            if ((await base.cola.get(tomado.id))?.estado === 'enviando') await base.cola.update(tomado.id, cambios)
+          })
+        if (error instanceof ErrorSesionCambio || error instanceof ErrorOtraPestana) {
+          await anotar({ estado: 'pendiente', siguienteIntento: null })
+          return error instanceof ErrorSesionCambio ? 'sesion_cambio' : 'otra_pestana'
+        }
         const { reintentar, mensaje } = clasificarError(error)
         const intentos = tomado.intentos + 1
         const pausa = reintentar ? this.#ahora() + esperaReintento(intentos, this.#azar) : 0
-        await base.cola.update(tomado.id, {
+        await anotar({
           estado: reintentar ? 'pendiente' : 'error',
           intentos,
           ultimoError: mensaje,
           siguienteIntento: reintentar ? new Date(pausa).toISOString() : null,
         })
         if (reintentar) {
-          this.#pausaHasta = Math.max(this.#pausaHasta, pausa)
+          this.#pausar(pausa)
           return
         }
       }
@@ -462,7 +616,7 @@ export class MotorSincronizacion {
     return pendientes
       .filter(
         (c) =>
-          esDe(c, usuario) && !intentadas.has(c.id) && (!c.siguienteIntento || Date.parse(c.siguienteIntento) <= ahora),
+          esDe(c, usuario) && !intentadas.has(c.id) && !filaEnEspera(c.siguienteIntento, ahora),
       )
       .sort((a, b) => a.intentos - b.intentos || a.capturadoEn.localeCompare(b.capturadoEn))[0]
   }
@@ -495,13 +649,16 @@ export class MotorSincronizacion {
         // La ruta se decide una vez y se guarda: los reintentos suben al mismo lugar.
         const ruta = foto.ruta ?? rutaFoto(captura.centroId, captura.fecha, foto.id)
         if (!foto.ruta || foto.colaId !== captura.id) await base.fotos.update(foto.id, { ruta, colaId: captura.id })
-        await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob), this.#limiteFoto)
+        await this.#exigirQuePuedaEnviar(captura.autorId)
+        await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob, captura.autorId), this.#limiteFoto)
         await base.fotos.update(foto.id, { estado: 'subida' })
         fotos.push({ ...foto, ruta, estado: 'subida' })
       }
 
       // 3. La captura, con las rutas.
-      const respuesta = await conTiempoLimite(this.#transporte.enviarCaptura(construirPayload(captura, fotos, this.#dispositivo())), this.#limiteRpc)
+      const payload = construirPayload(captura, fotos, this.#dispositivo())
+      await this.#exigirQuePuedaEnviar(captura.autorId)
+      const respuesta = await conTiempoLimite(this.#transporte.enviarCaptura(payload), this.#limiteRpc)
 
       // 4. Éxito.
       const enviadaEn = new Date(this.#ahora()).toISOString()
@@ -530,7 +687,15 @@ export class MotorSincronizacion {
         await guardarAnterior(base, actual)
       })
       return 'enviada'
-    } catch (error) {
+    } catch (fallo) {
+      const error = await this.#revisarFallo(fallo, captura.autorId)
+      if (error instanceof ErrorSesionCambio || error instanceof ErrorOtraPestana) {
+        await base.transaction('rw', base.capturas, async () => {
+          const actual = await base.capturas.get(captura.id)
+          if (actual?.estado === 'enviando') await base.capturas.update(actual.id, { estado: 'pendiente', siguienteIntento: undefined })
+        })
+        return error instanceof ErrorSesionCambio ? 'sesion_cambio' : 'otra_pestana'
+      }
       const { reintentar, mensaje } = clasificarError(error)
       const ahora = this.#ahora()
       let pausa = 0
@@ -553,7 +718,7 @@ export class MotorSincronizacion {
       })
       if (reintentar) {
         // Sin señal o servidor caído: las demás también esperan (no tiene caso intentarlas ya).
-        this.#pausaHasta = Math.max(this.#pausaHasta, pausa)
+        this.#pausar(pausa)
         return 'reintentar'
       }
       return 'error'
@@ -582,10 +747,11 @@ export class MotorSincronizacion {
     ]
     if (pendientes.length === 0) return
     const ahora = this.#ahora()
-    const proxima = Math.min(...pendientes.map((c) => (c.siguienteIntento ? Date.parse(c.siguienteIntento) : ahora)))
-    const cuando = Math.max(proxima, this.#pausaHasta)
+    const proxima = Math.min(...pendientes.map((c) => (filaEnEspera(c.siguienteIntento, ahora) ? Date.parse(c.siguienteIntento!) : ahora)))
+    const cuando = enEspera(this.#pausaHasta, ahora) ? Math.max(proxima, this.#pausaHasta) : proxima
     // Si algo quedó listo sin espera (por ejemplo, se encoló durante la vuelta), se intenta en un momento.
-    const espera = Math.max(cuando - ahora, 250)
+    // Nunca se duerme más que el intervalo: si el reloj se corrige, lo nota en la siguiente revisión.
+    const espera = Math.min(Math.max(cuando - ahora, 250), INTERVALO_MS)
     this.#temporizador = setTimeout(() => void this.intentar(), espera)
   }
 
@@ -678,6 +844,14 @@ export function detenerSincronizacion(): void {
 /** Pide un intento de envío (si hay señal). No espera a que termine. */
 export function intentarEnviar(): Promise<void> {
   return motorDeLaApp().intentar()
+}
+
+/**
+ * La cuenta se activó o la persona entró: quita las esperas e intenta ya. No toca lo que está en
+ * «error». Se puede llamar sin nada pendiente, sin señal, varias veces o a media vuelta.
+ */
+export function reanudarEnvios(): Promise<void> {
+  return motorDeLaApp().alVolverSenal()
 }
 
 /** Botón «Reintentar»: incluye las capturas con error. Espera a que termine la vuelta. */

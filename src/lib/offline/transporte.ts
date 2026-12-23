@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { leerEstadoAcceso, type EstadoAcceso } from '../supabase/estadoAcceso'
 import type { ResultadoEnvioCaptura } from './db'
 import { CODIGO_FOTO_RECHAZADA, ErrorTransporte } from './errores'
 
@@ -32,16 +33,21 @@ export interface PayloadCaptura {
    * de otro celular y dejar constancia del conflicto (RF-CEN-05).
    */
   dispositivo: string | null
+  /** `auth.uid()` de quien capturó. No va si la captura es de una versión anterior, que no lo guardaba. */
+  autor_id?: string
 }
 
 /**
  * Capa de transporte inyectable (docs/TECNICO-PILOTO.md §5): las pruebas la cambian por una falsa
  * para simular pérdida de señal, errores 5xx y respuestas perdidas.
- * Ambos métodos lanzan un error si el envío falla (ver `clasificarError`).
+ * Los envíos lanzan un error si fallan (ver `clasificarError`).
  */
 export interface Transporte {
-  /** Sube una foto sin sobrescribir. Si ya existía (reintento), responde 'ya_existia'. */
-  subirFoto(ruta: string, blob: Blob): Promise<'ok' | 'ya_existia'>
+  /**
+   * Sube una foto sin sobrescribir. Si ya existía (reintento), responde 'ya_existia'. `autorId` es quien
+   * hizo la captura; se guarda en los metadatos de la foto.
+   */
+  subirFoto(ruta: string, blob: Blob, autorId?: string | null): Promise<'ok' | 'ya_existia'>
   /** Llama a la RPC idempotente. */
   enviarCaptura(payload: PayloadCaptura): Promise<ResultadoEnvioCaptura>
   /**
@@ -50,13 +56,18 @@ export interface Transporte {
    */
   usuarioActual?(): Promise<string | null>
   /**
+   * Estado de la cuenta con la que se va a enviar, según la base. Nulo si la base todavía no tiene esa
+   * consulta: cuenta como activa. Lanza si no se pudo preguntar.
+   */
+  estadoAcceso?(): Promise<EstadoAcceso | null>
+  /**
    * Registra un movimiento de caja chica en `finanzas.movimientos_caja` (RF-CEN-14), idempotente por
    * id: reenviar el mismo movimiento no lo duplica.
    */
   registrarCaja?(movimiento: MovimientoCajaEnvio): Promise<void>
 }
 
-/** Movimiento de caja chica tal como se inserta en finanzas (sin creado_por: lo pone la base). */
+/** Movimiento de caja chica tal como se inserta en finanzas. */
 export interface MovimientoCajaEnvio {
   id: string
   centro_id: string
@@ -66,6 +77,8 @@ export interface MovimientoCajaEnvio {
   tipo: 'ingreso' | 'gasto'
   monto: number
   comprobante_ruta: string
+  /** `auth.uid()` de quien lo capturó. No va si se guardó sin autor. */
+  creado_por?: string
 }
 
 export const BUCKET_EVIDENCIAS = 'evidencias'
@@ -130,10 +143,14 @@ export function crearTransporteSupabase(obtenerCliente: () => SupabaseClient | n
     return c
   }
   return {
-    async subirFoto(ruta, blob) {
+    async subirFoto(ruta, blob, autorId) {
       const { error } = await cliente()
         .storage.from(BUCKET_EVIDENCIAS)
-        .upload(ruta, blob, { upsert: false, contentType: blob.type || 'image/jpeg' })
+        .upload(ruta, blob, {
+          upsert: false,
+          contentType: blob.type || 'image/jpeg',
+          ...(autorId ? { metadata: { autor_id: autorId } } : {}),
+        })
       if (!error) return 'ok'
       const e = error as ErrorStorage
       if (yaExiste(e)) return 'ya_existia'
@@ -162,6 +179,9 @@ export function crearTransporteSupabase(obtenerCliente: () => SupabaseClient | n
       if (!c) return null
       const { data } = await c.auth.getSession()
       return data.session?.user?.id ?? null
+    },
+    async estadoAcceso() {
+      return leerEstadoAcceso(cliente())
     },
     async enviarCaptura(payload) {
       const { data, error, status } = await cliente().rpc('enviar_captura', { p: payload })

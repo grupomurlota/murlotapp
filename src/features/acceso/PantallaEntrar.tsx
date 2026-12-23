@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { Boton } from '../../components/Boton'
+import { RUTAS_DE_ACCESO } from '../../lib/supabase/destinoAcceso'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useModoDemo } from '../demo/contextoDemo'
 import { SeleccionPersonaDemo } from '../demo/SeleccionPersonaDemo'
@@ -13,7 +14,7 @@ import { normalizarUsuario } from './normalizarUsuario'
 /** Ruta a la que se quería llegar antes de pedir el acceso (solo rutas internas). */
 function rutaDeRegreso(estado: unknown): string {
   const desde = (estado as { desde?: unknown } | null)?.desde
-  if (typeof desde === 'string' && desde.startsWith('/') && !desde.startsWith('//') && !['/entrar', '/salir'].includes(desde)) return desde
+  if (typeof desde === 'string' && desde.startsWith('/') && !desde.startsWith('//') && !RUTAS_DE_ACCESO.includes(desde)) return desde
   return '/'
 }
 

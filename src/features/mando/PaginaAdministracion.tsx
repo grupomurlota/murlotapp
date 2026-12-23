@@ -15,7 +15,7 @@ type Seccion = 'catalogos' | 'usuarios' | 'umbrales'
  * SUPUESTO: esta sección es para personal interno de oficina y también le habla de «tú».
  */
 export function PaginaAdministracion() {
-  const { cliente, roles } = useSesion()
+  const { cliente, sesion, roles, membresias } = useSesion()
   const { seccion } = useParams()
   const catalogos = tieneAlgunRol(roles, ROLES_CATALOGOS)
   const disponibles: { id: Seccion; etiqueta: string }[] = [
@@ -29,6 +29,10 @@ export function PaginaAdministracion() {
   ]
   const actual = (seccion ?? disponibles[0]!.id) as Seccion
   if (!disponibles.some((d) => d.id === actual)) return <Navigate to="/mando/administracion" replace />
+  // Las cuentas reservadas solo las cambia quien tiene Dirección y admin_app de red sin fecha de fin.
+  const puedeReservados = (['direccion', 'admin_app'] as const).every((rol) =>
+    membresias.some((m) => m.rol === rol && !m.centro_id && !m.hasta),
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -55,7 +59,12 @@ export function PaginaAdministracion() {
       ) : actual === 'catalogos' ? (
         <SeccionCatalogos cliente={cliente} />
       ) : actual === 'usuarios' ? (
-        <SeccionUsuarios cliente={cliente} puedeEditar={tieneAlgunRol(roles, ROLES_CUENTAS)} />
+        <SeccionUsuarios
+          cliente={cliente}
+          puedeEditar={tieneAlgunRol(roles, ROLES_CUENTAS)}
+          puedeReservados={puedeReservados}
+          miId={sesion?.user.id ?? null}
+        />
       ) : (
         <SeccionUmbrales cliente={cliente} puedeEditar={tieneAlgunRol(roles, ROLES_UMBRALES)} />
       )}

@@ -8,6 +8,13 @@ const formatoHora = new Intl.DateTimeFormat('es-MX', {
   hour12: false,
 })
 
+/** «9 de enero de 2027 a las 21:30», con la hora de la Ciudad de México. Vacío si la marca no es válida. */
+export function fechaYHora(iso: string | null | undefined): string {
+  const fecha = new Date(iso ?? '')
+  if (Number.isNaN(fecha.getTime())) return ''
+  return `${fechaConAnio(fechaHoyMexico(fecha))} a las ${formatoHora.format(fecha)}`
+}
+
 /**
  * Marca ISO en palabras, con la hora de la Ciudad de México: «hoy a las 14:05», «ayer a las 9:30»
  * o «16 de diciembre de 2026 a las 18:00». Vacío si la marca no es válida.
@@ -22,5 +29,5 @@ export function cuandoFue(iso: string | null | undefined, ahora: Date = new Date
   const hora = formatoHora.format(fecha)
   if (dia === hoy) return `hoy a las ${hora}`
   if (dia === ayer) return `ayer a las ${hora}`
-  return `${fechaConAnio(dia)} a las ${hora}`
+  return fechaYHora(iso)
 }

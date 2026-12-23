@@ -1,5 +1,5 @@
 import { db } from '../../lib/offline/db'
-import { CLAVE_CENTRO_ACTIVO, PREFIJO_PERFIL } from '../../lib/supabase/sesion'
+import { CLAVE_CENTRO_ANTERIOR, PREFIJO_CENTRO_ACTIVO, PREFIJO_PERFIL } from '../../lib/supabase/sesion'
 
 /**
  * Lo que la app guarda en el celular aparte de la base de demostración: la base Dexie «murlotapp»
@@ -27,10 +27,11 @@ export async function borrarDatosLocalesDeLaApp(esperaMs = 10_000): Promise<void
   try {
     const almacen = globalThis.localStorage
     if (!almacen) return
+    const prefijos = [PREFIJO_CENTRO_ACTIVO, PREFIJO_PERFIL]
     const claves: string[] = []
     for (let i = 0; i < almacen.length; i++) {
       const clave = almacen.key(i)
-      if (clave && (clave === CLAVE_CENTRO_ACTIVO || clave.startsWith(PREFIJO_PERFIL))) claves.push(clave)
+      if (clave && (clave === CLAVE_CENTRO_ANTERIOR || prefijos.some((p) => clave.startsWith(p)))) claves.push(clave)
     }
     for (const clave of claves) almacen.removeItem(clave)
   } catch {

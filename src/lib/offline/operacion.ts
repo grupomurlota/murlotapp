@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { descargarParaCelular } from '../supabase/estadoAcceso'
 import { useSesion } from '../supabase/sesionContexto'
 import { db } from './db'
 import { useEnLinea } from './useEnLinea'
@@ -213,13 +214,13 @@ function haceDias(hoy: string, dias: number): string {
 }
 
 /**
- * Descarga la operación del centro y la guarda en el celular. Si una consulta falla, no toca lo
- * guardado (sigue la copia anterior).
+ * Descarga la operación del centro y la guarda en el celular. Si una consulta falla o la cuenta está
+ * en pausa, no toca lo guardado (sigue la copia anterior).
  */
 export async function sincronizarOperacion(centroId: string, cliente: SupabaseClient, hoy: string): Promise<Operacion> {
   const desde = haceDias(hoy, DIAS_HISTORIAL_OPERACION)
   const [aves, movimientos, calendario, lotes, existencias, dias, inventario, vehiculos, ultimoKm, salidas, entregas, acopio, insumos] =
-    await Promise.all([
+    await descargarParaCelular(cliente, () => Promise.all([
       filas(cliente.from('v_aves_parvada').select('*').eq('centro_id', centroId)),
       filas(cliente.from('v_movimientos_parvada').select('*').eq('centro_id', centroId).order('capturado_en', { ascending: false }).limit(200)),
       filas(cliente.from('v_calendario_vacunas').select('*').eq('centro_id', centroId).order('fecha_programada')),
@@ -233,7 +234,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
       filas(cliente.from('v_entregas').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).limit(200)),
       filas(cliente.from('v_recepciones_acopio').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).limit(300)),
       filas(cliente.from('insumos').select('id, nombre, categoria, unidad_base').eq('activo', true).order('nombre')),
-    ])
+    ]))
   const operacion: Operacion = {
     centroId,
     sincronizadoEn: new Date().toISOString(),

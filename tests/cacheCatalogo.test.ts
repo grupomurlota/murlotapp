@@ -1,6 +1,8 @@
 import { ErrorSinConexion, leerCatalogo, sincronizarCatalogo } from '../src/lib/offline/cache'
 import { db } from '../src/lib/offline/db'
-import { crearClienteFalso } from './apoyo/clienteFalso'
+import { leerOperacion, sincronizarOperacion } from '../src/lib/offline/operacion'
+import { ErrorAccesoPausado, alPausarAcceso } from '../src/lib/supabase/estadoAcceso'
+import { RESPUESTA_SIN_FUNCION, crearClienteFalso, respuestaEstado } from './apoyo/clienteFalso'
 
 /* Datos INVENTADOS. */
 const CENTRO = 'c0000000-0000-4000-8000-0000000000aa'
@@ -17,7 +19,9 @@ const tablas = {
     { id: 'p2', codigo: 'R-99', version: 1, vigente: true, nombre: 'Rota' },
   ],
   tareas_rutina: [],
+  insumos: [{ id: 'i1', nombre: 'Insumo Ejemplo', categoria: 'alimento', unidad_base: 'kg' }],
 }
+const HOY = '2026-12-18'
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()))
@@ -48,5 +52,63 @@ describe('Caché del catálogo del centro', () => {
 
   it('sin cliente de Supabase avisa que no hay conexión', async () => {
     await expect(sincronizarCatalogo(CENTRO, null)).rejects.toBeInstanceOf(ErrorSinConexion)
+  })
+})
+
+describe('Cuenta en pausa', () => {
+  let avisos: ReturnType<typeof vi.fn<() => void>>
+  let dejarDeEscuchar: () => void
+  beforeEach(() => {
+    avisos = vi.fn<() => void>()
+    dejarDeEscuchar = alPausarAcceso(avisos)
+  })
+  afterEach(() => dejarDeEscuchar())
+
+  async function guardarBuenaCopia() {
+    const { comoSupabase } = crearClienteFalso({ tablas })
+    await sincronizarCatalogo(CENTRO, comoSupabase, HOY)
+    await sincronizarOperacion(CENTRO, comoSupabase, HOY)
+  }
+  async function esperarLaBuenaCopia() {
+    expect((await leerCatalogo(CENTRO)).plantillas).toHaveLength(1)
+    expect((await leerOperacion(CENTRO)).insumos).toHaveLength(1)
+  }
+
+  it.each(['desactivada', 'contrasena_temporal', 'invitada'])('en pausa (%s) no reemplaza el catálogo ni la operación guardados, y avisa', async (estadoAcceso) => {
+    await guardarBuenaCopia()
+    expect(avisos).not.toHaveBeenCalled()
+    const { comoSupabase } = crearClienteFalso({ estadoAcceso })
+    await expect(sincronizarCatalogo(CENTRO, comoSupabase, HOY)).rejects.toBeInstanceOf(ErrorAccesoPausado)
+    await expect(sincronizarOperacion(CENTRO, comoSupabase, HOY)).rejects.toBeInstanceOf(ErrorAccesoPausado)
+    await esperarLaBuenaCopia()
+    expect(avisos).toHaveBeenCalledTimes(2)
+  })
+
+  it('si la pausa empieza a media descarga tampoco reemplaza lo guardado', async () => {
+    await guardarBuenaCopia()
+    for (const sincronizar of [sincronizarCatalogo, sincronizarOperacion]) {
+      const { cliente, comoSupabase } = crearClienteFalso({ estadoAcceso: 'desactivada' })
+      cliente.rpc.mockResolvedValueOnce(respuestaEstado('activa'))
+      await expect(sincronizar(CENTRO, comoSupabase, HOY)).rejects.toBeInstanceOf(ErrorAccesoPausado)
+    }
+    await esperarLaBuenaCopia()
+  })
+
+  it('si no se pudo preguntar el estado conserva lo guardado y no avisa de una pausa', async () => {
+    await guardarBuenaCopia()
+    const { comoSupabase, control } = crearClienteFalso()
+    control.respuestasRpc.mi_estado_de_acceso = { data: null, error: { message: 'Failed to fetch' } }
+    await expect(sincronizarCatalogo(CENTRO, comoSupabase, HOY)).rejects.toBeTruthy()
+    await expect(sincronizarOperacion(CENTRO, comoSupabase, HOY)).rejects.toBeTruthy()
+    await esperarLaBuenaCopia()
+    expect(avisos).not.toHaveBeenCalled()
+  })
+
+  it('si la función todavía no está en la base, descarga y guarda igual', async () => {
+    const { comoSupabase, control } = crearClienteFalso({ tablas })
+    control.respuestasRpc.mi_estado_de_acceso = RESPUESTA_SIN_FUNCION
+    await sincronizarCatalogo(CENTRO, comoSupabase, HOY)
+    await sincronizarOperacion(CENTRO, comoSupabase, HOY)
+    await esperarLaBuenaCopia()
   })
 })

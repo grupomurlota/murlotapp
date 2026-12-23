@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
+import type { DestinoAcceso } from './destinoAcceso'
+import type { EstadoAcceso } from './estadoAcceso'
 import type { RolApp } from './roles'
 import type { CentroResumen, Membresia, Persona } from './tipos'
 
@@ -25,13 +27,22 @@ export interface EstadoSesion {
   roles: RolApp[]
   /** Tiene al menos un rol de red (ve todos los centros). */
   esRolDeRed: boolean
-  /** `app_metadata.must_change_password` de la cuenta. */
+  /** Tiene que cambiar su contraseña temporal antes de seguir (`destinoAcceso` es `/cambiar-contrasena`). */
   mustChangePassword: boolean
+  /** Lo último que dijo la base sobre la cuenta. Nulo si no se pudo preguntar o la función aún no existe. */
+  estadoAcceso: EstadoAcceso | null
+  /** Pantalla de acceso a la que debe ir, o nulo si puede seguir a su espacio. */
+  destinoAcceso: DestinoAcceso
+  /** Vuelve a preguntar el estado y a cargar el perfil sin pasar por «Cargando». Nunca lanza. */
+  revisarAcceso: () => Promise<void>
   /** Centros que la persona puede ver (los filtra la base con sus permisos por fila). Para Mando. */
   centros: CentroResumen[]
   /** Espacio Centros: centros activos donde tiene un rol de centro vigente (ROLES_DE_CENTRO). */
   centrosDeTrabajo: CentroResumen[]
-  /** Centro con el que trabaja en el espacio Centros (uno de `centrosDeTrabajo`). */
+  /**
+   * Centro con el que trabaja en el espacio Centros (uno de `centrosDeTrabajo`). Dentro de las pantallas
+   * no cambia solo mientras estén abiertas (`useSesionDePantalla`).
+   */
   centroActivo: CentroResumen | null
   elegirCentro: (centroId: string) => void
   /** Pide a Supabase una sesión nueva (por ejemplo, tras cambiar la contraseña). */

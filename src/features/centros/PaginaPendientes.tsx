@@ -8,24 +8,29 @@ import { Insignia, type EstadoInsignia } from '../../components/Insignia'
 import { plural } from '../../components/trenteraConteo'
 import type { CatalogoCentro } from '../../lib/offline/cache'
 import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../../lib/offline/cola'
-import type { CapturaLocal, EstadoCaptura } from '../../lib/offline/db'
+import { db, type CapturaLocal, type EnvioCola, type EstadoCaptura, type PayloadCajaLocal } from '../../lib/offline/db'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { cuandoFue } from './formatoHora'
 import { useCatalogoCentro } from '../../lib/offline/useCatalogoCentro'
 import { DescartarCaptura } from './captura/DescartarCaptura'
-import { useCajaLocal } from '../../lib/offline/cajaChica'
+import { listarCajaSinEnviar } from '../../lib/offline/cajaChica'
+import { MovimientoSinEnviar } from './MovimientoSinEnviar'
 
 interface Listas {
   pendientes: CapturaLocal[]
   borradores: CapturaLocal[]
   /** De otra persona que usó este celular: se envían cuando vuelva a entrar; aquí no se tocan. */
   deOtraPersona: CapturaLocal[]
+  /** Movimientos de caja chica de la persona, de todos los centros. */
+  caja: EnvioCola[]
+  /** Nombre de cada centro guardado en el celular. */
+  centros: Map<string, string>
 }
 
 /** Lo que falta por enviar, separando lo de quien tiene la sesión de lo de otras personas. */
-function useCapturasSinEnviar(personaId: string | null): Listas | null {
-  const [listas, setListas] = useState<Listas | null>(null)
+function useSinEnviar(personaId: string | null): Listas | 'error' | null {
+  const [listas, setListas] = useState<Listas | 'error' | null>(null)
   useEffect(() => {
     const quien = personaId ?? undefined
     const suscripcion = liveQuery(async () => {
@@ -35,10 +40,12 @@ function useCapturasSinEnviar(personaId: string | null): Listas | null {
         pendientes: pendientes.filter((c) => esDe(c, quien)),
         borradores: borradores.filter((c) => esDe(c, quien)),
         deOtraPersona: [...pendientes, ...borradores].filter((c) => !esDe(c, quien)),
+        caja: await listarCajaSinEnviar(quien),
+        centros: new Map((await db.centros.toArray()).map((c) => [c.id, c.nombre])),
       }
     }).subscribe({
       next: setListas,
-      error: () => setListas({ pendientes: [], borradores: [], deOtraPersona: [] }),
+      error: () => setListas('error'),
     })
     return () => suscripcion.unsubscribe()
   }, [personaId])
@@ -69,18 +76,28 @@ function rutaDe(c: CapturaLocal): string {
 /**
  * Pendientes por enviar (RF-CEN-04, docs/05 «Confianza sin señal»): lo guardado en el celular que
  * aún no llega al servidor, con su estado, último intento y el botón «Reintentar». Los borradores
- * van aparte (no se envían hasta que los termines).
+ * van aparte (no se envían hasta que los termines). La caja chica se lista completa, de todos los
+ * centros de la persona, sin el monto: ese solo se ve en Caja chica.
  */
 export function PaginaPendientes() {
-  const { centroActivo, sesion } = useSesion()
+  const { centroActivo, centros: centrosDeSesion, sesion } = useSesion()
   const { catalogo } = useCatalogoCentro(centroActivo?.id ?? null)
-  const listas = useCapturasSinEnviar(sesion?.user?.id ?? null)
+  const listas = useSinEnviar(sesion?.user?.id ?? null)
   const enLinea = useEnLinea()
   const [reintentando, setReintentando] = useState(false)
-  const caja = useCajaLocal(centroActivo?.id ?? null, sesion?.user?.id ?? null).filter((e) => e.estado !== 'enviado')
 
   if (!listas) return <Cargando texto="Leyendo lo guardado en tu celular…" />
-  const { pendientes, borradores, deOtraPersona } = listas
+  if (listas === 'error') {
+    return (
+      <p role="alert" className="flex items-start gap-2 rounded-xl border-2 border-granate p-3 text-lg font-semibold text-granate">
+        <Icono nombre="error" className="mt-0.5 size-6 shrink-0" />
+        <span>No pudimos leer lo guardado en tu celular. Cierra la app y vuelve a abrirla.</span>
+      </p>
+    )
+  }
+  const { pendientes, borradores, deOtraPersona, caja, centros } = listas
+  const centroDe = (e: EnvioCola) => (e.payload as PayloadCajaLocal).movimiento.centro_id
+  const nombreCentro = (id: string) => centrosDeSesion.find((c) => c.id === id)?.nombre ?? centros.get(id) ?? 'Otro centro'
 
   const reintentar = async () => {
     if (reintentando) return
@@ -94,36 +111,27 @@ export function PaginaPendientes() {
 
   return (
     <div className="flex flex-col gap-6 text-lg">
-      {caja.length > 0 ? (
-        <p className="flex flex-wrap items-center gap-3 rounded-xl bg-yema p-3 font-semibold text-yema-texto">
-          <Icono nombre="pendiente" className="size-6 shrink-0" />
-          <span className="flex-1">
-            {plural(caja.length, 'movimiento de caja chica por enviar', 'movimientos de caja chica por enviar')}
-            {caja.some((e) => e.estado === 'error') ? ' (alguno con error)' : ''}
-          </span>
-          <EnlaceBoton to="/centros/caja" variante="secundario">
-            Ver caja chica
-          </EnlaceBoton>
-        </p>
-      ) : null}
-      {pendientes.length === 0 ? (
-        <EstadoVacio nota="¡Todo enviado!" detalle="No tienes capturas esperando señal en este celular." />
+      {pendientes.length + caja.length === 0 ? (
+        <EstadoVacio nota="¡Todo enviado!" detalle="No tienes capturas ni movimientos de caja chica esperando señal en este celular." />
       ) : (
-        <section aria-labelledby="titulo-por-enviar" className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <h2 id="titulo-por-enviar" className="font-titulo text-2xl font-semibold">
-              {plural(pendientes.length, 'captura por enviar', 'capturas por enviar')}
-            </h2>
-            <p className="text-tinta-2">
-              {enLinea
-                ? 'Se envían solas. Si alguna tiene error, revísala o toca Reintentar.'
-                : 'No hay señal. Están guardadas en tu celular y se enviarán solas cuando vuelva.'}
-            </p>
-          </div>
+        <div className="flex flex-col gap-4">
+          <p className="text-tinta-2">
+            {enLinea
+              ? 'Se envía solo. Si algo tiene error, revísalo o toca Reintentar.'
+              : 'No hay señal. Todo está guardado en tu celular y se enviará solo cuando vuelva.'}
+          </p>
           <Boton tamano="captura" ancho onClick={reintentar} disabled={reintentando}>
             <Icono nombre="reintentar" className="size-6" />
             {reintentando ? 'Reintentando…' : 'Reintentar'}
           </Boton>
+        </div>
+      )}
+
+      {pendientes.length > 0 ? (
+        <section aria-labelledby="titulo-por-enviar" className="flex flex-col gap-4">
+          <h2 id="titulo-por-enviar" className="font-titulo text-2xl font-semibold">
+            {plural(pendientes.length, 'captura por enviar', 'capturas por enviar')}
+          </h2>
           <ul className="flex flex-col gap-3">
             {pendientes.map((c) => {
               const { nombre, lugar } = describir(c, catalogo)
@@ -171,7 +179,27 @@ export function PaginaPendientes() {
             })}
           </ul>
         </section>
-      )}
+      ) : null}
+
+      {caja.length > 0 ? (
+        <section aria-labelledby="titulo-caja" className="flex flex-col gap-4">
+          <h2 id="titulo-caja" className="font-titulo text-2xl font-semibold">
+            {plural(caja.length, 'movimiento de caja chica por enviar', 'movimientos de caja chica por enviar')}
+          </h2>
+          <ul className="flex flex-col gap-3">
+            {caja.map((e) => (
+              <li key={e.id}>
+                <MovimientoSinEnviar envio={e} centro={nombreCentro(centroDe(e))} />
+              </li>
+            ))}
+          </ul>
+          {caja.some((e) => centroDe(e) === centroActivo?.id) ? (
+            <EnlaceBoton to="/centros/caja" variante="secundario" tamano="captura" ancho>
+              Ver caja chica
+            </EnlaceBoton>
+          ) : null}
+        </section>
+      ) : null}
 
       {borradores.length > 0 ? (
         <section aria-labelledby="titulo-borradores" className="flex flex-col gap-3">

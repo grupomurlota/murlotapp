@@ -24,6 +24,8 @@ interface OpcionesUpload {
   upsert?: boolean
   contentType?: string
   cacheControl?: string
+  /** Datos propios de quien sube; Supabase los guarda en `storage.objects.user_metadata`. */
+  metadata?: Record<string, unknown>
 }
 
 function errorStorage(message: string, statusCode: string, status = 400): ErrorStorageDemo {
@@ -36,6 +38,7 @@ function aErrorStorage(error: unknown): ErrorStorageDemo {
   if (code === '23505') return errorStorage('The resource already exists', '409')
   if (code === '42501') return errorStorage('new row violates row-level security policy', '403')
   if (code === '23503') return errorStorage('Bucket not found', '404')
+  if (code === '55P03') return errorStorage('The resource is locked', '423')
   return { name: 'StorageUnknownError', message, status: 500, statusCode: '500' }
 }
 
@@ -114,12 +117,19 @@ export class BucketDemo {
       const { bytes, tipo } = await aBytes(cuerpo)
       const tipoFinal = opciones.contentType ?? tipo ?? 'application/octet-stream'
       const metadata = JSON.stringify({ mimetype: tipoFinal, size: bytes.byteLength, cacheControl: opciones.cacheControl ?? '3600' })
+      const metadataPropia = opciones.metadata ? JSON.stringify(opciones.metadata) : null
       const id = await this.#transaccion(async (tx) => {
         const nuevoId = globalThis.crypto.randomUUID()
         await tx.query(
-          `insert into storage.objects (id, bucket_id, name, metadata) values ($1::uuid, $2, $3, $4::text::jsonb)
-           ${opciones.upsert ? 'on conflict (bucket_id, name) do update set metadata = excluded.metadata, updated_at = now()' : ''}`,
-          [nuevoId, this.#bucket, ruta, metadata],
+          `insert into storage.objects (id, bucket_id, name, metadata, user_metadata)
+           values ($1::uuid, $2, $3, $4::text::jsonb, $5::text::jsonb)
+           ${
+             opciones.upsert
+               ? `on conflict (bucket_id, name) do update
+                    set metadata = excluded.metadata, user_metadata = excluded.user_metadata, updated_at = now()`
+               : ''
+           }`,
+          [nuevoId, this.#bucket, ruta, metadata, metadataPropia],
         )
         await comoSuperusuario(tx)
         const objeto = await tx.query<{ id: string }>('select id from storage.objects where bucket_id = $1 and name = $2', [

@@ -67,7 +67,13 @@ export async function listarCajaLocal(centroId: string, personaId: string | null
     .sort((a, b) => b.creadoEn.localeCompare(a.creadoEn))
 }
 
-/** Lo mismo, en vivo. */
+/** Lo que falta por enviar de esta persona, en cualquier centro (la pantalla activa no lo limita). */
+export async function listarCajaSinEnviar(personaId: string | undefined): Promise<EnvioCola[]> {
+  const todos = await db.cola.where('estado').anyOf('pendiente', 'enviando', 'error').toArray()
+  return todos.filter((e) => e.tipo === TIPO_CAJA_CHICA && esDeCola(e, personaId)).sort((a, b) => a.creadoEn.localeCompare(b.creadoEn))
+}
+
+/** `listarCajaLocal`, en vivo. */
 export function useCajaLocal(centroId: string | null, personaId: string | null | undefined): EnvioCola[] {
   const [lista, setLista] = useState<EnvioCola[]>([])
   useEffect(() => {
