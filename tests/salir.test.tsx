@@ -15,9 +15,9 @@ import { montarApp } from './apoyo/montar'
 const CENTRO = '00000000-0000-4000-8000-0000000000a1'
 const OTRA = '00000000-0000-4000-8000-000000000002'
 const SIN_SENAL = 'No tienes señal. Si sales, no podrás volver a entrar hasta tenerla.'
-const SE_QUEDAN = 'Se quedan guardadas en este celular y se envían cuando vuelvas a entrar aquí.'
+const SE_QUEDAN = 'Lo que falta por enviar se queda en este celular y se envía cuando vuelvas a entrar aquí.'
 const NADA = 'No tienes nada pendiente.'
-const ERRORES = 'Lo que tiene error se queda guardado, pero no se envía solo: revísalo en Pendientes por enviar'
+const ERRORES = 'Lo que tiene error se queda guardado, pero no se envía solo: revísalo en «Por enviar»'
 const CON_BOTON = `${ERRORES} o toca «Enviar ahora».`
 const NO_SALIO = 'No se pudo enviar todo. Sigue guardado en tu celular.'
 const NO_LEIDO = 'No pudimos revisar lo guardado en tu celular. Salir no lo borra.'
@@ -112,23 +112,23 @@ afterEach(async () => {
 })
 
 describe('Salir', () => {
-  it('muestra lo pendiente, lo que tiene error y los borradores, y no sale hasta confirmar', async () => {
+  it('muestra lo pendiente, lo que tiene error y lo que está a medias, y no sale hasta confirmar', async () => {
     await guardarLocal({ pendientes: 2, conError: 1, borradores: 1, deOtraPersona: 3, borradoresAjenos: 2 })
     const { signOut, user } = abrirSalir()
     expect(await screen.findByText('2 por enviar')).toBeVisible()
     expect(screen.getByText('1 con error')).toBeVisible()
-    expect(screen.getByText('1 borrador')).toBeVisible()
+    expect(screen.getByText('1 a medias')).toBeVisible()
     expect(screen.getByText(SE_QUEDAN)).toBeVisible()
     expect(screen.queryByText(/3/)).toBeNull()
     expect(signOut).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Salir' }))
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
     expect(signOut).toHaveBeenCalledOnce()
     expect(await db.capturas.count()).toBe(9)
     expect(obtenerMotor().iniciado).toBe(false)
   })
 
-  it('cuenta la caja chica propia y escribe en plural los borradores', async () => {
+  it('cuenta la caja chica propia y las rutinas a medias', async () => {
     await guardarLocal({ borradores: 2 })
     const envio = (id: string, autorId: string) => ({
       id,
@@ -143,7 +143,7 @@ describe('Salir', () => {
     await db.cola.bulkPut([envio('caja-propia', UID_PRUEBA), envio('caja-ajena', OTRA)])
     abrirSalir()
     expect(await screen.findByText('1 por enviar')).toBeVisible()
-    expect(screen.getByText('2 borradores')).toBeVisible()
+    expect(screen.getByText('2 a medias')).toBeVisible()
   })
 
   it('sin nada guardado lo dice y no ofrece «Enviar ahora»', async () => {
@@ -190,7 +190,10 @@ describe('Salir', () => {
     signOut.mockReturnValue(new Promise<never>(() => undefined))
     await screen.findByText('1 por enviar')
     await user.click(boton('Salir'))
-    expect(boton('Saliendo…')).toBeDisabled()
+    expect(boton('Saliendo…')).toHaveAttribute('aria-disabled', 'true')
+    expect(boton('Saliendo…')).toHaveFocus()
+    await user.click(boton('Saliendo…'))
+    await user.click(boton('Enviar ahora'))
     expect(boton('Quedarme')).toBeDisabled()
     expect(boton('Enviar ahora')).toHaveAttribute('aria-disabled', 'true')
     expect(signOut).toHaveBeenCalledOnce()
@@ -242,7 +245,7 @@ describe('Salir', () => {
     vi.spyOn(db.capturas, 'each').mockRejectedValue(new Error('base cerrada'))
     abrirSalir()
     expect(await screen.findByText(NO_LEIDO)).toBeVisible()
-    expect(anuncios()).toEqual([NO_LEIDO])
+    expect(anuncios()).toEqual([`Atención: ${NO_LEIDO}`])
     expect(screen.queryByText(NADA)).toBeNull()
     expect(screen.queryByText('Revisando lo guardado en tu celular…')).toBeNull()
     expect(boton('Salir')).toBeEnabled()
@@ -264,7 +267,7 @@ describe('Salir', () => {
     expect(reintentos).not.toHaveBeenCalled()
     await soltar()
     expect(await screen.findByText(NO_SALIO)).toBeVisible()
-    expect(anuncios()).toEqual([NO_SALIO])
+    expect(anuncios()).toEqual([`Atención: ${NO_SALIO}`])
     expect(boton('Enviar ahora')).toHaveFocus()
 
     const soltarOtra = detenerEnvio()
@@ -281,29 +284,29 @@ describe('Salir', () => {
     await screen.findByText('2 por enviar')
     expect(anuncios()).toEqual(['Guardado en tu celular: 2 por enviar.'])
     await act(async () => guardarLocal({ borradores: 1 }))
-    expect(await screen.findByText('1 borrador')).toBeVisible()
+    expect(await screen.findByText('1 a medias')).toBeVisible()
     expect(anuncios()).toEqual(['Guardado en tu celular: 2 por enviar.'])
     usuarioEnvio = UID_PRUEBA
     await user.click(boton('Enviar ahora'))
-    await waitFor(() => expect(anuncios()).toEqual(['Guardado en tu celular: 1 borrador.']))
+    await waitFor(() => expect(anuncios()).toEqual(['Guardado en tu celular: 1 a medias.']))
     expect(screen.queryByRole('button', { name: 'Enviar ahora' })).toBeNull()
     expect(boton('Quedarme')).toHaveFocus()
   })
 
   it.each([
-    ['contrasena_temporal', 'Se quedan guardadas en este celular. Se envían cuando cambies tu contraseña.'],
-    ['desactivada', 'Se quedan guardadas en este celular. Se envían cuando tu cuenta esté activa otra vez.'],
+    ['contrasena_temporal', 'Lo que falta por enviar se queda en este celular. Se envía cuando cambies tu contraseña.'],
+    ['desactivada', 'Lo que falta por enviar se queda en este celular. Se envía cuando tu cuenta esté activa otra vez.'],
   ])('con la cuenta en «%s» no ofrece «Enviar ahora» y dice cuándo se envían', async (estadoAcceso, texto) => {
     await guardarLocal({ pendientes: 1, conError: 1 })
     abrirSalir({ estadoAcceso })
     expect(await screen.findByText(texto)).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Enviar ahora' })).toBeNull()
     expect(screen.queryByText(SE_QUEDAN)).toBeNull()
-    // No puede abrir Centros: no se le manda a «Pendientes por enviar».
+    // No puede abrir Centros: no se le manda a «Por enviar».
     expect(screen.getByText('Lo que tiene error se queda guardado, pero no se envía solo: pide ayuda a tu responsable.')).toBeVisible()
   })
 
-  it('quien no trabaja en un centro no recibe la indicación de abrir «Pendientes por enviar»', async () => {
+  it('quien no trabaja en un centro no recibe la indicación de abrir «Por enviar»', async () => {
     await guardarLocal({ conError: 1 })
     abrirSalir({ rol: 'direccion' })
     expect(
@@ -332,10 +335,10 @@ describe('Salir', () => {
   it('anuncia que se fue la señal con la pantalla abierta', async () => {
     abrirSalir()
     await screen.findByText(NADA)
-    expect(anuncios()).not.toContain(SIN_SENAL)
+    expect(anuncios()).not.toContain(`Atención: ${SIN_SENAL}`)
     fijarEnLinea(false)
     await act(async () => void window.dispatchEvent(new Event('offline')))
-    expect(anuncios()).toContain(SIN_SENAL)
+    expect(anuncios()).toContain(`Atención: ${SIN_SENAL}`)
   })
 
   it('al cambiar de persona no muestra el conteo de la anterior', async () => {
@@ -352,7 +355,7 @@ describe('Salir', () => {
     signOut.mockRejectedValue(new Error('Failed to fetch'))
     await titulo()
     await user.click(screen.getByRole('button', { name: 'Salir' }))
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
   })
 
   it.each(['desactivada', 'contrasena_temporal', 'activa'])('se puede salir con la cuenta en «%s» y sin roles', async (estadoAcceso) => {
@@ -361,7 +364,7 @@ describe('Salir', () => {
     await titulo()
     expect(router.state.location.pathname).toBe('/salir')
     await userEvent.setup().click(screen.getByRole('button', { name: 'Salir' }))
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
   })
 
   it('«Quedarme» regresa a Centros sin cerrar la sesión y el envío queda encendido', async () => {
@@ -384,6 +387,33 @@ describe('Salir', () => {
     await user.click(screen.getByRole('button', { name: 'Quedarme' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/mando/red'))
     expect(obtenerMotor().iniciado).toBe(false)
+  })
+
+  it('el amarillo es uno solo: enviar si se puede, quedarse si algo queda pendiente y salir si no hay nada', async () => {
+    const amarillos = () => screen.getAllByRole('button').filter((b) => b.classList.contains('bg-yema')).map((b) => b.textContent)
+    await guardarLocal({ pendientes: 1 })
+    abrirSalir()
+    await screen.findByText('1 por enviar')
+    expect(amarillos()).toEqual(['Enviar ahora'])
+    fijarEnLinea(false)
+    await act(async () => void window.dispatchEvent(new Event('offline')))
+    expect(amarillos()).toEqual(['Quedarme'])
+    fijarEnLinea(true)
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+      await db.capturas.clear()
+    })
+    await screen.findByText(NADA)
+    await waitFor(() => expect(amarillos()).toEqual(['Salir']))
+  })
+
+  it('lo que tiene error se puede abrir para revisarlo, y volver', async () => {
+    await guardarLocal({ conError: 1 })
+    const { router, user } = abrirSalir()
+    await user.click(await screen.findByRole('link', { name: /1 con error/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/centros/pendientes'))
+    await act(() => router.navigate(-1))
+    expect(await titulo()).toBeVisible()
   })
 
   it('sin pantalla anterior, «Quedarme» lleva al inicio', async () => {

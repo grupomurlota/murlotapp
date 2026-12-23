@@ -13,14 +13,15 @@ export function PantallaErrorPerfil() {
     <MarcoAcceso titulo="No pudimos cargar tu cuenta">
       <AvisoPantalla
         icono="sinSenal"
-        mensaje="No se pudieron traer tus datos."
-        detalle="Puede ser la señal. Revisa tu conexión y vuelve a intentarlo."
+        tono="neutro"
+        mensaje="Puede ser la señal."
+        detalle="Revisa tu conexión y vuelve a intentarlo. Lo que ya guardaste sigue en tu celular."
         acciones={
           <>
             <Boton ancho tamano="captura" onClick={reintentarPerfil}>
               Reintentar
             </Boton>
-            <EnlaceBoton to="/salir" variante="secundario" ancho>
+            <EnlaceBoton to="/salir" variante="secundario" tamano="captura" ancho>
               Salir
             </EnlaceBoton>
           </>

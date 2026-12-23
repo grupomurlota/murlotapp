@@ -22,7 +22,7 @@ describe('Guardas de ruta', () => {
   it('sin sesión lleva a /entrar', async () => {
     const { comoSupabase } = crearClienteFalso()
     const { router } = montarApp(comoSupabase, '/centros/hoy')
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/entrar')
   })
 
@@ -115,7 +115,7 @@ describe('Guardas de ruta', () => {
     const usuario = userEvent.setup()
     await usuario.click(await screen.findByRole('link', { name: 'Salir' }))
     await usuario.click(await screen.findByRole('button', { name: 'Salir' }))
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeInTheDocument()
     expect(cliente.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(router.state.location.pathname).toBe('/entrar')
   })
@@ -231,7 +231,7 @@ describe('Cuenta en pausa', () => {
     const { cliente, user, ruta } = montar({ estadoAcceso })
     await user.click(await screen.findByRole('link', { name: 'Salir' }))
     await user.click(await screen.findByRole('button', { name: 'Salir' }))
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
     expect(ruta()).toBe('/entrar')
     expect(cliente.auth.signOut).toHaveBeenCalled()
   })
@@ -256,7 +256,7 @@ describe('Cuenta en pausa', () => {
   it.each(['/sin-acceso', '/cambiar-contrasena'])('%s no se recuerda como destino al entrar', async (ruta) => {
     const { comoSupabase, entrarComo } = crearClienteFalso({ tablas: conRoles })
     const { router } = montarApp(comoSupabase, ruta)
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
     expect(router.state.location.state).toBeNull()
     // Aunque llegue como destino, no se acepta.
     await act(() => router.navigate('/entrar', { state: { desde: ruta } }))
@@ -554,7 +554,7 @@ describe('Centro en uso', () => {
       const cambiarA = async (uid: string, tablas: Record<string, unknown[]>) => {
         await act(() => router.navigate('/salir'))
         await user.click(await screen.findByRole('button', { name: 'Salir' }))
-        await screen.findByRole('heading', { name: 'Entrar' })
+        await screen.findByRole('heading', { name: 'Entra a tu centro' })
         control.tablas = tablas
         await act(async () => entrarComo(crearSesionFalsa({ uid })))
         await enHoy()
@@ -607,7 +607,7 @@ describe('Centro en uso', () => {
 
       it('si nadie tenía la sesión, se borra y quien entra no la hereda', async () => {
         const { entrarComo } = montar({ sesion: null, tablas: losDos('campo') })
-        await screen.findByRole('heading', { name: 'Entrar' })
+        await screen.findByRole('heading', { name: 'Entra a tu centro' })
         expect(anterior()).toBeNull()
         await act(async () => entrarComo(crearSesionFalsa()))
         await enHoy()
@@ -675,7 +675,7 @@ describe('Centro en uso', () => {
         await screen.findByRole('button', { name: 'Reintentar' })
         await act(() => router.navigate('/salir'))
         await user.click(await screen.findByRole('button', { name: 'Salir' }))
-        await screen.findByRole('heading', { name: 'Entrar' })
+        await screen.findByRole('heading', { name: 'Entra a tu centro' })
         control.errorConsultas = null
         control.tablas = deBeto
         await act(async () => entrarComo(crearSesionFalsa({ uid: UID_B })))

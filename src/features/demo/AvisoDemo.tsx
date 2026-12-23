@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInRouterContext, useLocation } from 'react-router'
+import { Aviso } from '../../components/Aviso'
+import { Boton } from '../../components/Boton'
 import { useExplicacionDemo, type ControlExplicacionDemo } from './explicacionDemo'
 
 /** Matraz: «prueba, no es de verdad». Propio de este aviso (el color nunca va solo). */
@@ -57,8 +59,9 @@ interface PropsAviso {
 }
 
 /**
- * Aviso del modo demostración (docs/TECNICO-PILOTO.md §10): barra discreta color yema, siempre
- * arriba en Centros, Mando y las pantallas de acceso. Solo se monta cuando `useModoDemo()` es true.
+ * Aviso del modo demostración (docs/TECNICO-PILOTO.md §10): una sola línea, neutra (el amarillo es
+ * solo del botón principal), siempre arriba en Centros, Mando y las pantallas de acceso. Solo se monta
+ * cuando `useModoDemo()` es true.
  */
 export function AvisoDemo({ explicacionAparte }: PropsAviso = {}) {
   const propio = useExplicacionDemo()
@@ -66,35 +69,31 @@ export function AvisoDemo({ explicacionAparte }: PropsAviso = {}) {
   const enRouter = useInRouterContext()
   const cedida = useDemoCedida()
   return (
-    <section aria-label="Modo demostración" className="border-b border-yema-texto/25 bg-yema text-yema-texto">
+    <section aria-label="Modo demostración" className="border-b-2 border-linea bg-costal text-tinta">
       {enRouter ? <CerrarAlNavegar cerrar={control.cerrar} /> : null}
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-x-2 px-4">
-        <p className="inline-flex min-w-0 items-center gap-2 text-base font-semibold">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-x-3 px-4">
+        <p className="inline-flex min-w-0 items-center gap-2 text-base leading-tight text-tinta-2">
           <IconoDemo className="size-5 shrink-0" />
-          {/* En celular, una sola línea corta para no robar pantalla; el texto completo en pantallas anchas. */}
-          <span className="sm:hidden">Demostración · datos inventados</span>
-          <span className="hidden sm:inline">Modo demostración · datos inventados, guardados solo en este dispositivo</span>
+          {/* En celular, lo indispensable en una sola línea (cabe a 320 px); el texto completo en pantallas anchas. */}
+          <span className="sm:hidden">Datos inventados</span>
+          <span className="hidden sm:inline">Modo demostración: datos inventados, guardados solo en este dispositivo</span>
         </p>
-        <button
-          type="button"
-          onClick={control.alternar}
-          aria-expanded={control.abierto}
-          aria-controls={control.id}
-          className="min-h-12 shrink-0 rounded-lg px-2 text-base font-semibold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
-        >
+        <Boton variante="enlace" className="shrink-0 justify-end" onClick={control.alternar} aria-expanded={control.abierto} aria-controls={control.id}>
           {control.abierto ? 'Cerrar' : 'Qué es esto'}
-        </button>
+        </Boton>
       </div>
       {cedida ? (
-        <div role="alert" className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 px-4 pb-2">
-          <p className="text-base font-semibold">Abriste la demostración en otra pestaña. Recarga esta para seguir aquí.</p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="min-h-12 rounded-lg px-2 text-base font-semibold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
+        <div role="alert" className="mx-auto max-w-6xl px-4 pb-3">
+          <Aviso
+            tipo="atencion"
+            accion={
+              <Boton variante="enlace" onClick={() => window.location.reload()}>
+                Recargar
+              </Boton>
+            }
           >
-            Recargar
-          </button>
+            Abriste la demostración en otra pestaña. Recarga esta para seguir aquí.
+          </Aviso>
         </div>
       ) : null}
       {explicacionAparte ? null : <ExplicacionDemo control={control} />}
@@ -108,10 +107,10 @@ export function ExplicacionDemo({ control, aparte = false }: { control: ControlE
     <div
       id={control.id}
       hidden={!control.abierto}
-      className={aparte ? 'border-b border-yema-texto/25 bg-yema text-yema-texto' : undefined}
+      className={aparte ? 'border-b-2 border-linea bg-costal text-tinta' : undefined}
     >
-      <div className="mx-auto max-w-6xl px-4 pb-3 text-base">
-        <p className={aparte ? 'pt-2' : undefined}>
+      <div className="mx-auto max-w-6xl px-4 pb-4 text-base *:max-w-prose">
+        <p className={aparte ? 'pt-3' : 'pt-1'}>
           Es una copia de prueba de MurlotApp para conocerla sin riesgo. Las personas, centros, parvadas y rutinas son
           inventados: nada es información real.
         </p>

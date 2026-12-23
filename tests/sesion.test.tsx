@@ -71,7 +71,7 @@ describe('Sesión sin señal', () => {
     simularSinSenal()
     const { comoSupabase } = crearClienteFalso({ errorGetSession: ERROR_SIN_SENAL })
     const { router } = montarApp(comoSupabase, '/centros/hoy')
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/entrar')
   })
 })
@@ -136,6 +136,58 @@ describe('Cambio voluntario de contraseña', () => {
     expect(screen.queryByRole('link', { name: 'Salir' })).not.toBeInTheDocument()
     await usuario.click(screen.getByRole('link', { name: 'Volver' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/centros/mas'))
+  })
+
+  it('si la sesión venció lo dice sin hablar de una temporal y ofrece «Salir»', async () => {
+    const { cliente, comoSupabase } = crearClienteFalso({
+      sesion: crearSesionFalsa(),
+      tablas: { membresias: [membresia('campo', VERANDA)], centros },
+    })
+    cliente.auth.updateUser.mockResolvedValueOnce({ data: { user: null }, error: { name: 'AuthApiError', code: 'session_expired', status: 403, message: 'x' } })
+    montarApp(comoSupabase, '/cambiar-contrasena')
+    await cambiarContrasena()
+    const alerta = await screen.findByRole('alert')
+    expect(alerta).toHaveTextContent('Tu sesión venció. Sal y vuelve a entrar.')
+    expect(alerta).not.toHaveTextContent('temporal')
+    expect(within(alerta).getByRole('link', { name: 'Salir' })).toHaveAttribute('href', '/salir')
+  })
+
+  it('si la contraseña sí se guardó y falló lo demás, no dice que no se guardó', async () => {
+    const { cliente, control, comoSupabase } = crearClienteFalso({
+      sesion: crearSesionFalsa(),
+      tablas: { membresias: [membresia('campo', VERANDA)], centros },
+    })
+    control.respuestasRpc.marcar_contrasena_cambiada = { data: null, error: { code: 'XX000', message: 'falla inventada' } }
+    montarApp(comoSupabase, '/cambiar-contrasena')
+    await cambiarContrasena()
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos terminar el cambio. Intenta de nuevo en un momento.')
+    expect(screen.getByText(/Tu contraseña nueva ya quedó guardada/)).toBeVisible()
+    expect(screen.queryByText(/No pudimos guardar tu contraseña/)).toBeNull()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+    await screen.findByRole('alert')
+    expect(cliente.auth.updateUser).toHaveBeenCalledOnce()
+  })
+
+  it('al faltar algo, el foco va al campo por corregir y el mensaje queda ligado a él', async () => {
+    const { cliente, comoSupabase } = crearClienteFalso({
+      sesion: crearSesionFalsa(),
+      tablas: { membresias: [membresia('campo', VERANDA)], centros },
+    })
+    montarApp(comoSupabase, '/cambiar-contrasena')
+    const usuario = userEvent.setup()
+    const nueva = await screen.findByLabelText('Contraseña nueva')
+    const otraVez = screen.getByLabelText('Escríbela otra vez')
+    const guardar = screen.getByRole('button', { name: 'Guardar contraseña' })
+    await usuario.type(nueva, 'corta')
+    await usuario.click(guardar)
+    expect(nueva).toHaveFocus()
+    expect(nueva).toHaveAccessibleDescription(/Usa al menos 10 caracteres\./)
+    await usuario.type(nueva, '-pero-ya-larga')
+    await usuario.type(otraVez, 'otra-distinta')
+    await usuario.click(guardar)
+    expect(otraVez).toHaveFocus()
+    expect(otraVez).toHaveAccessibleDescription(/Las dos contraseñas no coinciden\./)
+    expect(cliente.auth.updateUser).not.toHaveBeenCalled()
   })
 
   it('si la base dice que sigue la temporal, vuelve a pedir la contraseña', async () => {
@@ -282,7 +334,7 @@ function conSupabaseReal(guardada: Session) {
 async function salirDeLaApp(router: ReturnType<typeof montar>['router']) {
   await act(() => router.navigate('/salir'))
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Salir' }))
-  expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
 }
 
 async function enHoy() {
@@ -955,7 +1007,7 @@ describe('Pasos del cambio de contraseña', () => {
     const { cliente } = montar({ estadoAcceso: 'contrasena_temporal' })
     cliente.auth.updateUser.mockResolvedValueOnce(errorDeAuth('same_password') as never)
     await cambiarContrasena()
-    expect(await screen.findByText('La nueva contraseña debe ser distinta a la temporal.')).toBeVisible()
+    expect(await screen.findByText('La nueva contraseña debe ser distinta a la que ya tienes.')).toBeVisible()
     expect(cliente.rpc).not.toHaveBeenCalledWith('marcar_contrasena_cambiada')
   })
 
@@ -1046,7 +1098,7 @@ describe('Cambio de contraseña con la señal lenta', () => {
   async function sigueEnEntrar({ router, guardadaAhora, llavesDe, cliente }: App) {
     await reposo()
     expect(router.state.location.pathname).toBe('/entrar')
-    expect(screen.getByRole('heading', { name: 'Entrar' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
     expect(guardadaAhora()).toBeNull()
     expect((await cliente.auth.getSession()).data.session).toBeNull()
     expect(llavesDe('marcar_contrasena_cambiada')).toEqual([])
