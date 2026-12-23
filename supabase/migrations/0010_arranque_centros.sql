@@ -8,10 +8,11 @@
 -- política centros_editar (0001).
 -- =============================================================================
 
--- El límite evita un año mal escrito (0026): contaría como faltantes todos los días anteriores.
+-- Los límites evitan un año mal escrito: con 0026 contarían como faltantes todos los días
+-- anteriores; con uno de más cifras, el centro nunca arrancaría.
 alter table public.centros
   add column fecha_arranque date
-  constraint centros_fecha_arranque check (fecha_arranque >= date '2026-01-01');
+  constraint centros_fecha_arranque check (fecha_arranque between date '2026-01-01' and date '2099-12-31');
 
 comment on column public.centros.fecha_arranque is
   'Desde qué día el Mando espera rutinas de este centro. Vacía = desde su primera rutina capturada.';
@@ -20,7 +21,7 @@ comment on column public.centros.fecha_arranque is
 -- Comercial y administración ven los centros pero no las rutinas (política tareas_rutina_ver, 0004):
 -- sin este dato, el Mando tomaba «no las puedes ver» por «el centro no ha capturado nada».
 -- Los roles de aquí son los que ven todas las rutinas del centro en esa política; si cambia allá,
--- cambia aquí. A quien no las ve no se le dice la fecha.
+-- cambia aquí. A quien no las ve, esta función le regresa la fecha vacía.
 create function public.arranque_centros()
 returns table (centro_id uuid, ve_rutinas boolean, arranque date)
 language sql

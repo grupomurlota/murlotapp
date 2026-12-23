@@ -72,7 +72,9 @@ describe('arranque de un centro', () => {
   })
 
   it('la base no acepta un año mal escrito', async () => {
-    await expect(arrancar('CDMX', '0026-01-04')).rejects.toThrow(/centros_fecha_arranque/)
+    for (const fecha of ['0026-01-04', '20260-01-04', 'infinity']) {
+      await expect(arrancar('CDMX', fecha), fecha).rejects.toThrow(/centros_fecha_arranque/)
+    }
   })
 
   it('con arranque en el futuro todavía no se espera nada', async () => {

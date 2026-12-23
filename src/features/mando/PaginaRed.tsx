@@ -6,7 +6,7 @@ import { Icono } from '../../components/Icono'
 import { Insignia } from '../../components/Insignia'
 import { Tarjeta } from '../../components/Tarjeta'
 import { Trentera } from '../../components/Trentera'
-import { fechaCorta, fechaLarga } from '../../lib/dominio/fechas'
+import { fechaConAnio, fechaCorta, fechaLarga } from '../../lib/dominio/fechas'
 import { NOMBRE_INDICADOR, textoMedicion } from './formatoAlertas'
 import { porArrancar, semaforoCentro } from './semaforo'
 import { useDatosMando, type Alerta, type ResumenCentro } from './useDatosMando'
@@ -31,7 +31,7 @@ function TarjetaCentro({ r }: { r: ResumenCentro }) {
       {r.veRutinas ? (
         <RutinasCentro r={r} />
       ) : (
-        <p className="text-base text-tinta-2">Tu rol no incluye ver las rutinas ni las bitácoras de este centro.</p>
+        <p className="text-base text-tinta-2">Tu rol no incluye ver el cumplimiento de rutinas de este centro.</p>
       )}
     </Tarjeta>
   )
@@ -73,7 +73,7 @@ function RutinasCentro({ r }: { r: ResumenCentro }) {
         {sinArrancar ? (
           <p className="self-start text-base font-semibold text-tinta">
             {r.arranque
-              ? `Este centro arranca con la app el ${fechaCorta(r.arranque)}. Desde ese día se cuentan sus rutinas.`
+              ? `Este centro arranca con la app el ${fechaConAnio(r.arranque)}. Desde ese día se cuentan sus rutinas.`
               : 'Este centro todavía no captura rutinas. Se empiezan a contar con la primera, o desde la fecha de arranque que pongas en Administración.'}
           </p>
         ) : null}

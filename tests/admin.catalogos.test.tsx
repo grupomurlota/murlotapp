@@ -279,14 +279,14 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     expect(cambios()[1]).toMatchObject({ datos: { fecha_arranque: null } })
   })
 
-  it('una fecha de arranque con el año mal escrito no se guarda', async () => {
+  it.each(['0026-01-04', '2062-01-04'])('una fecha de arranque con el año mal escrito (%s) no se guarda', async (fecha) => {
     const { cliente, llamadas } = crearClienteCatalogos()
     const usuario = userEvent.setup()
     montar(cliente)
     const guardar = await screen.findByRole('button', { name: 'Guardar datos del centro' })
-    await usuario.type(screen.getByLabelText('Fecha de arranque'), '0026-01-04')
+    await usuario.type(screen.getByLabelText('Fecha de arranque'), fecha)
     await usuario.click(guardar)
-    expect(await screen.findByText('Escribe la fecha completa, con año 2026 o posterior, o bórrala.')).toBeInTheDocument()
+    expect(await screen.findByText(/^Escribe la fecha completa, entre 2026 y/)).toBeInTheDocument()
     expect(llamadas.some((l) => l.tabla === 'centros' && l.operacion === 'update')).toBe(false)
   })
 
@@ -298,7 +298,7 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     // jsdom no simula una fecha a medias: se marca como lo hace el navegador.
     Object.defineProperty(screen.getByLabelText('Fecha de arranque'), 'validity', { value: { badInput: true } })
     await usuario.click(guardar)
-    expect(await screen.findByText('Escribe la fecha completa, con año 2026 o posterior, o bórrala.')).toBeInTheDocument()
+    expect(await screen.findByText(/^Escribe la fecha completa, entre 2026 y/)).toBeInTheDocument()
     expect(llamadas.some((l) => l.tabla === 'centros' && l.operacion === 'update')).toBe(false)
   })
 
