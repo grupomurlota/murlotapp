@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
@@ -216,6 +216,15 @@ describe('Pendientes por enviar', () => {
 
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(cola.reintentarAhora).toHaveBeenCalledTimes(1)
+  })
+
+  it('una captura de una versión anterior dice el nombre que tenía su rutina', async () => {
+    const actual = (await db.plantillas.get('t-R-01'))!
+    await db.plantillas.put({ ...actual, id: 't-R-01-v1', vigente: false, nombre: 'Bitácora de antes' })
+    await db.plantillas.put({ ...actual, version: 2 })
+    cola.pendientes = [captura({ id: 'k1', estado: 'pendiente', plantillaId: 't-R-01-v1' })]
+    montar()
+    await waitFor(() => expect(screen.getByRole('article')).toHaveTextContent('Bitácora de antes'))
   })
 
   it('sin nada en espera pero con algo a medias, no celebra y deja seguir los borradores', async () => {

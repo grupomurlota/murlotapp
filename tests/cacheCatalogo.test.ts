@@ -1,4 +1,5 @@
-import { ErrorSinConexion, leerCatalogo, sincronizarCatalogo } from '../src/lib/offline/cache'
+import { plantillasDelCentro } from '../src/features/centros/rutinasCentro'
+import { ErrorSinConexion, leerCatalogo, plantillaPorId, sincronizarCatalogo } from '../src/lib/offline/cache'
 import { db } from '../src/lib/offline/db'
 import { leerOperacion, sincronizarOperacion } from '../src/lib/offline/operacion'
 import { ErrorAccesoPausado, alPausarAcceso } from '../src/lib/supabase/estadoAcceso'
@@ -48,6 +49,36 @@ describe('Caché del catálogo del centro', () => {
     control.errorConsultas = { message: 'Failed to fetch' }
     await expect(sincronizarCatalogo(CENTRO, comoSupabase, '2026-12-18')).rejects.toBeTruthy()
     expect((await leerCatalogo(CENTRO)).areas).toHaveLength(1)
+  })
+
+  it('guarda todas las versiones de una rutina, y las anteriores van aparte de las vigentes', async () => {
+    const version = (id: string, numero: number, vigente: boolean) => ({
+      id, codigo: 'R-10', version: numero, vigente, nombre: `Limpieza ${numero}`, campos: [], centros: ['CDMX'], fase: 1,
+    })
+    const { cliente, comoSupabase } = crearClienteFalso({
+      tablas: { ...tablas, plantillas_rutina: [version('limpieza-v1', 1, false), version('limpieza-v2', 2, true)] },
+    })
+    // El cliente falso no filtra: se anota lo que se le pide a la base.
+    const filtros: unknown[][] = []
+    const consultar = cliente.from.getMockImplementation()!
+    cliente.from.mockImplementation((tabla) => {
+      const consulta = consultar(tabla)
+      const eq = consulta.eq
+      if (tabla === 'plantillas_rutina') consulta.eq = (...filtro: unknown[]) => (filtros.push(filtro), eq())
+      return consulta
+    })
+
+    const descargado = await sincronizarCatalogo(CENTRO, comoSupabase, HOY)
+    expect(filtros).toEqual([])
+    expect(await db.plantillas.count()).toBe(2)
+    for (const catalogo of [descargado, await leerCatalogo(CENTRO)]) {
+      expect(catalogo.plantillas.map((p) => p.version)).toEqual([2])
+      expect(catalogo.plantillasAnteriores.map((p) => p.version)).toEqual([1])
+      expect(plantillasDelCentro(catalogo, tablas.centros[0]).map((p) => p.version)).toEqual([2])
+      expect(plantillaPorId(catalogo, 'limpieza-v1')?.version).toBe(1)
+      expect(plantillaPorId(catalogo, 'limpieza-v2')?.version).toBe(2)
+      expect(plantillaPorId(catalogo, 'no-existe')).toBeNull()
+    }
   })
 
   it('sin cliente de Supabase avisa que no hay conexión', async () => {

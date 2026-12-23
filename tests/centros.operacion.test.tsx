@@ -13,10 +13,11 @@ import { PaginaIncubacion } from '../src/features/centros/operacion/PaginaIncuba
 import { PaginaVacunas } from '../src/features/centros/operacion/PaginaVacunas'
 import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from '../src/features/centros/operacion/PaginasLogistica'
 import { db } from '../src/lib/offline/db'
+import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
 import { operacionVacia, type Existencia, type LoteIncubacion, type Operacion, type VacunaCalendario } from '../src/lib/offline/operacion'
 import type { RolApp } from '../src/lib/supabase/roles'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
-import type { CentroResumen, Parvada } from '../src/lib/supabase/tipos'
+import type { CentroResumen, Parvada, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
 import { crearClienteFalso } from './apoyo/clienteFalso'
 
 /* Pantallas de operación de Centros con lo guardado en el celular, sin señal. Datos INVENTADOS. */
@@ -242,6 +243,28 @@ it('Incubación: el lote con más días va primero y cada botón dice de qué ca
   ;['Registrar eclosión de la carga del 3 dic', 'Pasar a nacedora la carga del 10 dic', 'Pasar a nacedora la carga del 17 dic'].forEach((nombre, i) =>
     expect(botones[i]).toHaveAccessibleName(nombre.replace(/ dic$/, '\u00a0dic')),
   )
+})
+
+it.each([
+  ['Registrar eclosión', 'en_nacedora'],
+  ['Pasar a nacedora', 'cargado'],
+] as const)('Incubación: «%s» de un lote sin versión lo abre con la primera, no con la vigente', async (boton, estado) => {
+  const r04 = PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!
+  // La vigente queda primero al leerlas del celular (van por id): no basta con tomar la primera.
+  const version = (id: string, numero: number, vigente: boolean) => ({ ...r04, id, version: numero, vigente }) as unknown as PlantillaRutinaFila
+  await guardar({ lotes: [lote('l1', { estado })] })
+  await db.plantillas.bulkPut([version('a-vigente', 2, true), version('b-anterior', 1, false)])
+  montar(<PaginaIncubacion />)
+  await userEvent.setup().click(await screen.findByRole('button', { name: new RegExp(boton) }))
+  await waitFor(async () => expect(await db.capturas.get('l1')).toMatchObject({ estado: 'borrador', plantillaId: 'b-anterior', plantillaVersion: 1 }))
+})
+
+it('Incubación: si la versión del lote no está en el celular, lo dice y no crea nada', async () => {
+  await guardar({ lotes: [lote('l1', { plantilla_id: 'incubacion-v3' })] })
+  montar(<PaginaIncubacion />)
+  await userEvent.setup().click(await screen.findByRole('button', { name: /Pasar a nacedora/ }))
+  expect(await screen.findByText('No pudimos abrir el lote en tu celular')).toBeVisible()
+  expect(await db.capturas.count()).toBe(0)
 })
 
 it('Más: renglones con palabras simples, sin anuncios de lo que falta', async () => {

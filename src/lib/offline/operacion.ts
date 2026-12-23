@@ -66,6 +66,9 @@ export interface LoteIncubacion {
   nacidos_vivos: number | null
   porcentaje_nacimiento: number | null
   estado: EstadoLote
+  /** Versión de R-04 con la que se creó el lote; ausente si el servidor todavía no la manda. */
+  plantilla_id?: string | null
+  plantilla_version?: number | null
   datos: Record<string, unknown>
 }
 

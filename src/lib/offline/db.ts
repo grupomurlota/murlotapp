@@ -179,7 +179,7 @@ export interface CapturaAnteriorGuardada {
   datos: Record<string, unknown>
 }
 
-/** Plantilla guardada en el celular: la fila de `plantillas_rutina` tal cual (solo las vigentes). */
+/** Plantilla guardada en el celular: la fila de `plantillas_rutina` tal cual, de todas las versiones. */
 export type PlantillaGuardada = PlantillaRutinaFila
 
 /** Foto de la operación diaria de un centro (bloque 3). La define `operacion.ts`. */

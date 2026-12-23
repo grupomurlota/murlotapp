@@ -10,7 +10,7 @@ import { SinCortar } from '../../../components/SinCortar'
 import { retenerActualizacion } from '../../../lib/actualizacion'
 import { esDobleToque } from '../../../lib/dobleToque'
 import { fechaLarga } from '../../../lib/dominio/fechas'
-import type { CatalogoCentro } from '../../../lib/offline/cache'
+import { plantillaPorId, type CatalogoCentro } from '../../../lib/offline/cache'
 import {
   capturaAnterior,
   encolarCaptura,
@@ -49,6 +49,7 @@ import {
 } from './logica'
 
 export interface PropsFormularioCaptura {
+  /** Versión vigente de la rutina. Si se retoma algo ya capturado, manda la versión de esa captura. */
   fila: PlantillaRutinaFila
   centro: CentroResumen
   catalogo: CatalogoCentro
@@ -92,8 +93,9 @@ function partesLugar(textoLugar: string | null, lugar: Lugar): [string, string] 
 
 type Carga =
   | { estado: 'cargando' }
-  | { estado: 'listo'; previa: CapturaLocal | null; ayer: ValoresCaptura | null }
-  | { estado: 'guardada'; captura: CapturaLocal }
+  /** `fila` se fija al abrir: aunque llegue una versión nueva, la captura se termina con la que empezó. */
+  | { estado: 'listo'; fila: PlantillaRutinaFila; previa: CapturaLocal | null; ayer: ValoresCaptura | null }
+  | { estado: 'guardada'; fila: PlantillaRutinaFila; captura: CapturaLocal }
   | { estado: 'yaEnviada' }
 
 /**
@@ -112,7 +114,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
 
   useEffect(() => {
     let activo = true
-    const { fila: f, centro: c, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales } = entrada.current
+    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales } = entrada.current
     const cargar = async (): Promise<Carga> => {
       let previa: CapturaLocal | null = null
       try {
@@ -141,14 +143,15 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
       } catch {
         previa = null
       }
+      const suFila = (previa && plantillaPorId(catalogo, previa.plantillaId)) ?? f
       // Un borrador se retoma; una captura que el servidor rechazó (error) también se abre para corregirla.
-      if (previa && previa.estado !== 'borrador' && previa.estado !== 'error') return { estado: 'guardada', captura: previa }
+      if (previa && previa.estado !== 'borrador' && previa.estado !== 'error') return { estado: 'guardada', fila: suFila, captura: previa }
       // SUPUESTO: una rutina que el servidor ya tiene enviada o revisada no se vuelve a capturar aquí.
       if (!previa && (estadoServidor === 'enviada' || estadoServidor === 'revisada')) return { estado: 'yaEnviada' }
       let ayer: ValoresCaptura | null = null
       try {
         const anterior = await capturaAnterior({
-          plantillaId: f.id,
+          plantillaId: suFila.id,
           plantillaCodigo: f.codigo,
           areaId: lugar.areaId,
           parvadaId: lugar.parvadaId,
@@ -158,7 +161,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
       } catch {
         ayer = null
       }
-      return { estado: 'listo', previa, ayer }
+      return { estado: 'listo', fila: suFila, previa, ayer }
     }
     cargar().then((valor) => {
       if (activo) setCarga({ de: clave, valor })
@@ -185,14 +188,14 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
           {barra}
           <EstadoCapturaGuardada
             captura={actual.estado === 'guardada' ? actual.captura : null}
-            nombre={fila.nombre}
+            nombre={actual.estado === 'guardada' ? actual.fila.nombre : fila.nombre}
             volverA={props.volverA}
             volverTexto={props.volverTexto}
           />
         </>
       )
     case 'listo':
-      return <Formulario key={clave} {...props} previa={actual.previa} ayer={actual.ayer} />
+      return <Formulario key={clave} {...props} fila={actual.fila} previa={actual.previa} ayer={actual.ayer} />
   }
 }
 

@@ -8,6 +8,7 @@ import { TarjetaRutina } from '../../components/TarjetaRutina'
 import { Trentera } from '../../components/Trentera'
 import type { EstadoHuevoDia } from '../../components/trenteraConteo'
 import { diaDeLaSemana, fechaLarga } from '../../lib/dominio/fechas'
+import { plantillaPorId } from '../../lib/offline/cache'
 import type { ValoresCaptura } from '../../lib/routines/tipos'
 import { validarCaptura } from '../../lib/routines/validar'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
@@ -80,12 +81,12 @@ export function PaginaHoy() {
   const rutinas = ordenarRutinas(
     rutinasDeHoy(catalogo, centro, hoy, roles).map((r): RutinaVista => {
       const local = porTarea.get(r.id)
-      // Avisos de validación (por ejemplo, «igual que ayer») de lo ya capturado.
+      // Avisos de validación (por ejemplo, «igual que ayer») de lo ya capturado, con la versión con la que se hizo.
       // SUPUESTO: las alertas por umbral del MVZ llegan con el bloque 4.
       const conAviso =
         local !== undefined &&
         local.captura.estado !== 'borrador' &&
-        validarCaptura(aPlantillaMotor(r.plantilla), valoresDesdeDatos(local.captura.datos), {
+        validarCaptura(aPlantillaMotor(plantillaPorId(catalogo, local.captura.plantillaId) ?? r.plantilla), valoresDesdeDatos(local.captura.datos), {
           ayer: local.ayer ? (valoresDesdeDatos(local.ayer) as ValoresCaptura) : undefined,
         }).avisos.length > 0
       return {

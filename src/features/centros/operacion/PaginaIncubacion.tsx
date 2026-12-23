@@ -7,6 +7,7 @@ import { FilaLista, ListaFilas } from '../../../components/FilaLista'
 import { Icono } from '../../../components/Icono'
 import { Seccion } from '../../../components/Seccion'
 import { diasEntreFechas } from '../../../lib/dominio/fechas'
+import { plantillaDelLote } from '../../../lib/dominio/incubacion'
 import { guardarBorrador, leerCapturaLocal } from '../../../lib/offline/cola'
 import type { LoteIncubacion } from '../../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../../lib/supabase/roles'
@@ -38,7 +39,6 @@ export function PaginaIncubacion() {
   const tieneIncubacion = catalogo.modulos.some((m) => m.tipo === 'incubacion' && m.activo)
   if (!tieneIncubacion) return <EstadoVacio nota="Este centro no tiene incubación" />
   const captura = tieneAlgunRol(roles, ROLES_INCUBACION)
-  const plantilla = catalogo.plantillas.find((p) => p.codigo === 'R-04')
   const areas = new Map(catalogo.areas.map((a) => [a.id, a.nombre]))
   const lotes = operacion?.lotes ?? []
   const grupos = [
@@ -49,13 +49,14 @@ export function PaginaIncubacion() {
 
   /** Abre el lote para completarlo: lo pone como borrador en el celular con lo que ya tiene el servidor. */
   const continuar = async (lote: LoteIncubacion) => {
-    if (!plantilla) return
     setAbriendo(lote.id)
     setFallo(false)
     try {
       const local = await leerCapturaLocal(lote.id)
       // Si en este celular hay una versión sin enviar del lote, se retoma esa.
       if (!local || (local.estado !== 'borrador' && local.estado !== 'error' && local.estado !== 'pendiente')) {
+        const plantilla = plantillaDelLote(catalogo, lote)
+        if (!plantilla) throw new Error('La versión de la rutina de este lote no está en el celular.')
         await guardarBorrador({
           id: lote.id,
           tareaId: null,

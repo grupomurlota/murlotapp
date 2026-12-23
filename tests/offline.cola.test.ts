@@ -13,7 +13,7 @@ import type { BaseDemo } from '../src/lib/demo/baseLocal'
 import { statusDeError, textoStatus } from '../src/lib/demo/errores'
 import { BucketDemo } from '../src/lib/demo/storageDemo'
 import { encolarMovimientoCaja, type MovimientoCajaNuevo } from '../src/lib/offline/cajaChica'
-import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EnvioCola, type EstadoCola } from '../src/lib/offline/db'
+import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EnvioCola, type EstadoCola, type PlantillaGuardada } from '../src/lib/offline/db'
 import {
   encolarCaptura,
   descartarBorrador,
@@ -1427,11 +1427,18 @@ describe('limpieza y «ayer»', () => {
     await db.capturas.clear()
     const consulta = { plantillaId: PLANTILLA, areaId: AREA, parvadaId: null, fecha: '2026-12-18' }
     expect(await capturaAnterior(consulta, { cliente: null })).toEqual({ hembras: 130 })
+    // En el servidor cuentan todas las versiones de la rutina que hay en el celular, y ninguna otra rutina.
+    await db.plantillas.bulkPut([
+      { id: PLANTILLA, codigo: 'R-02', version: 2, vigente: true },
+      { id: 'version-anterior', codigo: 'R-02', version: 1, vigente: false },
+      { id: 'otra-rutina', codigo: 'R-03', version: 1, vigente: true },
+    ] as PlantillaGuardada[])
 
     const filtros: string[] = []
     const consultaFalsa = {
       select: (cols: string) => (filtros.push(`select ${cols}`), consultaFalsa),
       eq: (c: string, v: unknown) => (filtros.push(`eq ${c} ${String(v)}`), consultaFalsa),
+      in: (c: string, v: unknown[]) => (filtros.push(`in ${c} ${[...v].sort().join(' ')}`), consultaFalsa),
       is: (c: string, v: unknown) => (filtros.push(`is ${c} ${String(v)}`), consultaFalsa),
       lt: (c: string, v: unknown) => (filtros.push(`lt ${c} ${String(v)}`), consultaFalsa),
       order: () => consultaFalsa,
@@ -1441,7 +1448,7 @@ describe('limpieza y «ayer»', () => {
     expect(await capturaAnterior(consulta, { cliente, enLinea: true })).toEqual({ hembras: 128 })
     expect(filtros).toEqual([
       'select fecha, datos, capturado_en',
-      `eq plantilla_id ${PLANTILLA}`,
+      `in plantilla_id ${[PLANTILLA, 'version-anterior'].sort().join(' ')}`,
       'lt fecha 2026-12-18',
       `eq area_id ${AREA}`,
       'is parvada_id null',

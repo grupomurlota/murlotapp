@@ -185,6 +185,19 @@ describe('Hoy con lo capturado en el celular', () => {
     expect(within(tarjeta('Corral Prueba 1')).getByText('Con aviso')).toBeInTheDocument()
   })
 
+  it('lo capturado se revisa con la versión con la que se hizo, no con la vigente', async () => {
+    await guardarCatalogo([{ tipo: 'repite_ayer', campos: ['agua'] }])
+    const v1 = (await db.plantillas.get('t-R-30'))!
+    await db.plantillas.bulkPut([
+      { ...v1, vigente: false },
+      { ...v1, id: 't-R-30-v2', version: 2, validaciones: [] },
+    ])
+    cola.ayer = { agua: 40 }
+    cola.delDia = [captura(AREAS[0], 'enviada', { agua: 40 })]
+    montar()
+    expect(await screen.findByRole('img', { name: '1 de 3 rutinas enviadas, 1 con aviso' })).toBeInTheDocument()
+  })
+
   it('con todo capturado pero sin llegar, no ofrece otra rutina ni celebra', async () => {
     await guardarCatalogo()
     cola.delDia = [captura(AREAS[0], 'enviada'), captura(AREAS[1], 'pendiente'), captura(AREAS[2], 'enviando')]

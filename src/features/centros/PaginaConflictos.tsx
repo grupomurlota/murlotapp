@@ -5,7 +5,7 @@ import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Icono } from '../../components/Icono'
 import { SinCortar } from '../../components/SinCortar'
-import type { CatalogoCentro } from '../../lib/offline/cache'
+import { plantillaPorId, type CatalogoCentro } from '../../lib/offline/cache'
 import { idDispositivo } from '../../lib/offline/sincronizar'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
@@ -221,11 +221,11 @@ export function PaginaConflictos() {
     return <EstadoVacio vacia nota="Nada por revisar" detalle="Si dos celulares anotan un dato distinto en la misma captura, lo verás aquí." />
   }
 
-  const nombreRutina = (capturaId: string): string => {
+  const plantillaDe = (capturaId: string) => {
     const c = capturas.get(capturaId)
-    const p = c ? catalogo?.plantillas.find((x) => x.id === c.plantilla_id) : undefined
-    return p?.nombre ?? 'Captura'
+    return c && catalogo ? plantillaPorId(catalogo, c.plantilla_id) : null
   }
+  const nombreRutina = (capturaId: string): string => plantillaDe(capturaId)?.nombre ?? 'Captura'
   const lugarDe = (capturaId: string): string | null => {
     const c = capturas.get(capturaId)
     if (!c) return null
@@ -233,11 +233,8 @@ export function PaginaConflictos() {
     const area = c.area_id ? catalogo?.areas.find((a) => a.id === c.area_id)?.nombre : null
     return [parvada, area].filter(Boolean).join(', ') || null
   }
-  const campoDe = (capturaId: string, campo: string): CampoVista | undefined => {
-    const c = capturas.get(capturaId)
-    const p = c ? catalogo?.plantillas.find((x) => x.id === c.plantilla_id) : undefined
-    return p?.campos.find((x) => x.id === campo) as CampoVista | undefined
-  }
+  const campoDe = (capturaId: string, campo: string): CampoVista | undefined =>
+    plantillaDe(capturaId)?.campos.find((x) => x.id === campo) as CampoVista | undefined
   const etiquetaCampo = (capturaId: string, campo: string): string => campoDe(capturaId, campo)?.etiqueta ?? campo.replaceAll('_', ' ')
   const sinRevisar = conflictos.filter((c) => !c.revisado_en).length
 

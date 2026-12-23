@@ -9,7 +9,7 @@ import { Icono } from '../../components/Icono'
 import { Insignia } from '../../components/Insignia'
 import { Seccion } from '../../components/Seccion'
 import { plural } from '../../components/trenteraConteo'
-import type { CatalogoCentro } from '../../lib/offline/cache'
+import { plantillaPorId, type CatalogoCentro } from '../../lib/offline/cache'
 import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../../lib/offline/cola'
 import { db, type CapturaLocal, type EnvioCola, type PayloadCajaLocal } from '../../lib/offline/db'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
@@ -67,7 +67,9 @@ interface Descripcion {
 
 /** Qué captura es, en palabras, con lo guardado en el celular. Nunca muestra la clave de la rutina. */
 function describir(c: CapturaLocal, catalogo: CatalogoCentro | null): Descripcion {
-  const plantilla = catalogo?.plantillas.find((p) => p.id === c.plantillaId) ?? catalogo?.plantillas.find((p) => p.codigo === c.plantillaCodigo)
+  const plantilla = catalogo
+    ? (plantillaPorId(catalogo, c.plantillaId) ?? catalogo.plantillas.find((p) => p.codigo === c.plantillaCodigo))
+    : undefined
   const parvada = c.parvadaId ? catalogo?.parvadas.find((p) => p.id === c.parvadaId) : undefined
   const idArea = c.areaId ?? parvada?.area_id ?? null
   const area = idArea ? catalogo?.areas.find((a) => a.id === idArea) : undefined

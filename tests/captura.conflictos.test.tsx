@@ -151,6 +151,23 @@ describe('Datos distintos', () => {
     })
   })
 
+  it('si la rutina ya cambió de versión, usa los nombres de la versión con la que se capturó', async () => {
+    const v1 = (await db.plantillas.get('t-R-01'))!
+    await db.plantillas.bulkPut([
+      { ...v1, vigente: false },
+      { ...v1, id: 't-R-01-v2', version: 2, nombre: 'Bitácora nueva', campos: [] },
+    ])
+    const { cliente } = clienteDePrueba()
+    const router = createMemoryRouter([{ path: '/centros/choques', element: <PaginaConflictos /> }], { initialEntries: ['/centros/choques'] })
+    render(
+      <SesionContexto.Provider value={sesion(cliente)}>
+        <RouterProvider router={router} />
+      </SesionContexto.Provider>,
+    )
+    expect(await screen.findByRole('heading', { name: 'Hembras muertas' })).toBeInTheDocument()
+    expect(screen.getByRole('article')).toHaveTextContent('Bitácora diaria de reproductoras')
+  })
+
   it('con 1, la unidad va en singular', async () => {
     const { cliente } = clienteDePrueba({ valor_a: 1 })
     const router = createMemoryRouter([{ path: '/centros/choques', element: <PaginaConflictos /> }], { initialEntries: ['/centros/choques'] })

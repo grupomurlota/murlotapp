@@ -1,9 +1,12 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { LayoutCentros } from '../src/features/centros/LayoutCentros'
 import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from '../src/features/centros/PaginaCaptura'
+import { capturaAnterior as buscarAnterior } from '../src/lib/offline/anterior'
+import { capturaAnterior } from '../src/lib/offline/cola'
 import type { CapturaLocal } from '../src/lib/offline/db'
 import { dobleToque } from '../src/lib/dobleToque'
 import { db } from '../src/lib/offline/db'
@@ -565,6 +568,135 @@ describe('Capturas guardadas de otro día', () => {
     await guardarCatalogo()
     montar(`/centros/capturar/${idTarea(CENTRO.id, 'R-01', '2026-12-10', PARVADA)}`)
     expect(await screen.findByText('Esta rutina ya no está en tu lista de hoy')).toBeInTheDocument()
+  })
+})
+
+describe('Una rutina que cambió de versión', () => {
+  const ETIQUETA_V1 = 'Hembras en caseta'
+  const V1 = 't-R-01'
+  const V2 = 't-R-01-v2'
+
+  /** R-01 v1 ya no está vigente (su primer campo se llamaba distinto) y v2 sí. */
+  async function guardarDosVersiones() {
+    await guardarCatalogo()
+    const r01 = plantilla('R-01')
+    const campos = r01.campos.map((c) => (c.id === 'hembras_presentes' ? { ...c, etiqueta: ETIQUETA_V1 } : c))
+    await db.plantillas.bulkPut([
+      aFila(r01, { id: V1, vigente: false, campos: campos as unknown as PlantillaRutinaFila['campos'] }),
+      aFila(r01, { id: V2, version: 2 }),
+    ])
+  }
+
+  function borradorV1(fecha: string): CapturaLocal {
+    const id = idTarea(CENTRO.id, 'R-01', fecha, PARVADA)
+    return {
+      id,
+      tareaId: id,
+      centroId: CENTRO.id,
+      plantillaId: V1,
+      plantillaVersion: 1,
+      plantillaCodigo: 'R-01',
+      fecha,
+      areaId: null,
+      parvadaId: PARVADA,
+      datos: { parvada: PARVADA, hembras_presentes: 400 },
+      camposActualizadosEn: { hembras_presentes: `${fecha}T17:00:00.000Z` },
+      fotoIds: [],
+      capturadoEn: `${fecha}T17:00:00.000Z`,
+      estado: 'borrador',
+      intentos: 0,
+    }
+  }
+
+  it('un borrador de la versión anterior abre su formulario', async () => {
+    await guardarDosVersiones()
+    const borrador = borradorV1('2026-12-17')
+    cola.guardadas.set(borrador.id, borrador)
+    montar(`/centros/capturas/${borrador.id}`)
+    expect(await screen.findByLabelText(ETIQUETA_V1)).toHaveValue('400')
+    expect(screen.queryByText('Esta rutina ya no está en tu celular')).not.toBeInTheDocument()
+  })
+
+  it('el borrador de hoy, abierto desde Hoy, sigue en su versión', async () => {
+    await guardarDosVersiones()
+    cola.guardadas.set(ID_TAREA_R01, borradorV1(HOY))
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    expect(await screen.findByLabelText(ETIQUETA_V1)).toHaveValue('400')
+    await escribir(user, 'Machos presentes', '40')
+    await waitFor(() => expect(cola.guardarBorrador).toHaveBeenCalled())
+    expect(cola.guardarBorrador.mock.calls.at(-1)?.[0]).toMatchObject({ id: ID_TAREA_R01, plantillaId: V1, plantillaVersion: 1 })
+  })
+
+  it('el borrador de una rutina por evento también sigue en su versión', async () => {
+    await guardarCatalogo()
+    const r05 = plantilla('R-05')
+    const porEvento = { frecuencia: { tipo: 'por_evento' as const } }
+    await db.plantillas.bulkPut([
+      aFila(r05, { ...porEvento, vigente: false }),
+      aFila(r05, { ...porEvento, id: 't-R-05-v2', version: 2 }),
+    ])
+    cola.guardadas.set('vacuna-1', {
+      ...borradorV1(HOY), id: 'vacuna-1', tareaId: null, plantillaId: 't-R-05', plantillaCodigo: 'R-05', datos: { parvada: PARVADA },
+    })
+    const user = userEvent.setup()
+    montar('/centros/capturar/nueva/R-05')
+    await user.click(await screen.findByRole('radio', { name: 'Gumboro' }))
+    await waitFor(() => expect(cola.guardarBorrador).toHaveBeenCalled())
+    expect(cola.guardarBorrador.mock.calls.at(-1)?.[0]).toMatchObject({ id: 'vacuna-1', plantillaId: 't-R-05', plantillaVersion: 1 })
+  })
+
+  it('una captura nueva empieza con la versión vigente', async () => {
+    await guardarDosVersiones()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await screen.findByText('Paso 1 de 7')
+    expect(screen.queryByLabelText(ETIQUETA_V1)).not.toBeInTheDocument()
+    await escribir(user, 'Hembras presentes', '4')
+    await waitFor(() => expect(cola.guardarBorrador).toHaveBeenCalled())
+    expect(cola.guardarBorrador.mock.calls.at(-1)?.[0]).toMatchObject({ plantillaId: V2, plantillaVersion: 2 })
+  })
+
+  it('si la versión nueva llega a media captura, se termina con la que se empezó', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await screen.findByText('Paso 1 de 7')
+    await escribir(user, 'Hembras presentes', '4')
+    await db.plantillas.bulkPut([
+      aFila(plantilla('R-01'), { vigente: false }),
+      aFila(plantilla('R-01'), { id: V2, version: 2, nombre: 'Bitácora nueva' }),
+    ])
+    // Tiempo para que la pantalla reciba el catálogo nuevo.
+    await new Promise((listo) => setTimeout(listo, 100))
+    await escribir(user, 'Machos presentes', '40')
+    await waitFor(() => expect(cola.guardarBorrador.mock.calls.at(-1)?.[0].datos).toMatchObject({ machos_presentes: 40 }))
+    expect(cola.guardarBorrador.mock.calls.at(-1)?.[0]).toMatchObject({ plantillaId: V1, plantillaVersion: 1 })
+  })
+
+  it('«como ayer» encuentra lo que otro celular capturó ayer con la versión anterior', async () => {
+    await guardarDosVersiones()
+    const enServidor = [{ plantilla_id: V1, fecha: '2026-12-17', capturado_en: '2026-12-17T18:00:00Z', datos: AYER }]
+    let filas = enServidor
+    const consulta = {
+      select: () => consulta,
+      eq: (columna: string, valor: unknown) => {
+        if (columna === 'plantilla_id') filas = filas.filter((f) => f.plantilla_id === valor)
+        return consulta
+      },
+      in: (columna: string, valores: unknown[]) => {
+        if (columna === 'plantilla_id') filas = filas.filter((f) => valores.includes(f.plantilla_id))
+        return consulta
+      },
+      is: () => consulta,
+      lt: () => consulta,
+      order: () => consulta,
+      limit: async () => ({ data: filas, error: null }),
+    }
+    const cliente = { from: () => consulta } as unknown as SupabaseClient
+    vi.mocked(capturaAnterior).mockImplementationOnce((c) => buscarAnterior(c, { cliente, enLinea: true }))
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    expect(await screen.findByRole('button', { name: /^Usar 400, como ayer/ })).toBeInTheDocument()
   })
 })
 

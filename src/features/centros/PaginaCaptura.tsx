@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { EnlaceBoton } from '../../components/Boton'
 import { EstadoVacio } from '../../components/EstadoVacio'
+import { plantillaPorId } from '../../lib/offline/cache'
 import { leerCapturaLocal, listarCapturasDeTarea } from '../../lib/offline/cola'
 import type { CapturaLocal } from '../../lib/offline/db'
 import { nombreCentro } from '../../lib/nombreCentro'
@@ -196,9 +197,8 @@ export function PaginaCapturaGuardada() {
       />
     )
   }
-  // SUPUESTO: si la rutina cambió de versión, se abre con la versión guardada en el celular (la
-  // vigente); la captura se vuelve a validar con ella al enviar.
-  const fila = catalogo.plantillas.find((p) => p.id === captura.plantillaId) ?? null
+  // Si la rutina cambió de versión, la captura se termina con la suya.
+  const fila = plantillaPorId(catalogo, captura.plantillaId)
   if (!fila) {
     return (
       <div className="flex flex-col gap-2">
