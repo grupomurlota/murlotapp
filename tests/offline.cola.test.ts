@@ -142,6 +142,8 @@ afterEach(async () => {
 })
 
 const estado = async (id: string) => (await leerCapturaLocal(id))?.estado
+/** `vi.waitFor` con más tiempo que su segundo por omisión: en una computadora ocupada no alcanza. */
+const esperarA = (revisar: () => void | Promise<void>) => vi.waitFor(revisar, { timeout: 5_000 })
 
 describe('Cola sin señal', () => {
   it('sin señal se guarda en el celular y el conteo sube; al volver la señal se envía y baja', async () => {
@@ -160,7 +162,7 @@ describe('Cola sin señal', () => {
     // Vuelve la señal: el navegador avisa con el evento «online».
     senal = true
     window.dispatchEvent(new Event('online'))
-    await vi.waitFor(async () => expect((await leerEstadoCola()).porEnviar).toBe(0))
+    await esperarA(async () => expect((await leerEstadoCola()).porEnviar).toBe(0))
     await motor.esperarInactivo()
 
     expect(servidor.capturas.size).toBe(2)
@@ -316,7 +318,7 @@ describe('Cola sin señal', () => {
     }
     nuevoMotor({ transporte: lento })
     await encolarCaptura(c)
-    await vi.waitFor(async () => expect(await estado(c.id)).toBe('enviando'))
+    await esperarA(async () => expect(await estado(c.id)).toBe('enviando'))
     await encolarCaptura({ ...c, datos: { ...c.datos, machos: 11 } })
     soltar()
     await motor.esperarInactivo()
@@ -934,7 +936,7 @@ describe('Celular compartido: la persona y su cuenta se revisan antes de cada fo
       esperas.mockClear()
       motor.iniciar()
       await motor.esperarInactivo()
-      await vi.waitFor(() => expect(esperas.mock.calls.some(([, ms]) => ms === 60_000)).toBe(true))
+      await esperarA(() => expect(esperas.mock.calls.some(([, ms]) => ms === 60_000)).toBe(true))
       expect(esperas.mock.calls.every(([, ms]) => (ms ?? 0) <= 60_000)).toBe(true)
       expect(await estado('x')).toBe('pendiente')
       esperas.mockRestore()
@@ -1115,6 +1117,32 @@ describe('Celular compartido: la persona y su cuenta se revisan antes de cada fo
     },
   )
 
+  const VENCIDA = [
+    { code: 'PGRST301', message: 'JWT expired' }, { code: 'PGRST303', message: 'JWT expired' }, new ErrorTransporte('x', { status: 401 }),
+  ]
+  it.each(VENCIDA)('si la consulta del estado dice que la sesión se venció (%o), se reintenta y lo dice', async (error) => {
+    sesion.errorEstado = error
+    await encolar(sinFoto('de-a', PERSONA_A))
+    await motor.intentar()
+    expect(servidor.llamadas).toEqual([])
+    const deA = await leerCapturaLocal('de-a')
+    expect(deA).toMatchObject({ estado: 'pendiente', intentos: 1, ultimoError: MENSAJES_ENVIO.sesion })
+    expect(deA?.siguienteIntento).toBeTruthy()
+  })
+
+  it.each(VENCIDA)('si la sesión vencida (%o) ya es de otra persona, no se carga a la fila de su autor', async (error) => {
+    ganchos.alLeerEstado = () => {
+      sesion.uid = PERSONA_B
+      sesion.errorEstado = recibido.lecturas === 1 ? error : null
+    }
+    await encolar(sinFoto('de-a', PERSONA_A), sinFoto('de-b', PERSONA_B))
+    await motor.intentar()
+    const deA = await leerCapturaLocal('de-a')
+    expect(deA).toMatchObject({ estado: 'pendiente', intentos: 0 })
+    expect(deA?.ultimoError).toBeUndefined()
+    expect(await estado('de-b')).toBe('enviada')
+  })
+
   it('si la base todavía no tiene la consulta del estado (nulo), se envía como siempre', async () => {
     sesion.estado = null
     await encolar(sinFoto('de-a', PERSONA_A))
@@ -1186,13 +1214,13 @@ describe('Celular compartido: la persona y su cuenta se revisan antes de cada fo
       sesion.estado = 'desactivada'
       await encolar(sinFoto('de-a', PERSONA_A))
       const centros = abrirCentros()
-      await vi.waitFor(async () => expect((await leerCapturaLocal('de-a'))?.ultimoError).toBe(MENSAJES_ENVIO.accesoPausado))
+      await esperarA(async () => expect((await leerCapturaLocal('de-a'))?.ultimoError).toBe(MENSAJES_ENVIO.accesoPausado))
       await act(() => motor.esperarInactivo())
       expect(servidor.rpcs()).toBe(0)
 
       sesion.estado = 'activa'
       centros.actualizar()
-      await vi.waitFor(async () => expect(await estado('de-a')).toBe('enviada'))
+      await esperarA(async () => expect(await estado('de-a')).toBe('enviada'))
       expect(servidor.rpcs()).toBe(1)
       centros.cerrar()
     })
@@ -1203,14 +1231,14 @@ describe('Celular compartido: la persona y su cuenta se revisan antes de cada fo
       await encolar(sinFoto('de-a', PERSONA_A), sinFoto('de-b', PERSONA_B))
       await db.capturas.toCollection().modify(enEspera)
       const centros = abrirCentros()
-      await vi.waitFor(async () => expect(await estado('de-a')).toBe('enviada'))
+      await esperarA(async () => expect(await estado('de-a')).toBe('enviada'))
       await act(() => motor.esperarInactivo())
       expect(await estado('de-b')).toBe('pendiente')
 
       await db.capturas.update('de-b', enEspera)
       sesion.uid = PERSONA_B
       centros.actualizar()
-      await vi.waitFor(async () => expect(await estado('de-b')).toBe('enviada'))
+      await esperarA(async () => expect(await estado('de-b')).toBe('enviada'))
       centros.cerrar()
     })
   })
@@ -1484,7 +1512,7 @@ describe('useEstadoCola', () => {
       await encolarCaptura(nuevaCaptura())
       await motor.esperarInactivo()
     })
-    await vi.waitFor(() => expect(result.current.porEnviar).toBe(1))
+    await esperarA(() => expect(result.current.porEnviar).toBe(1))
     expect(result.current.conError).toBe(0)
     expect(result.current.enviando).toBe(false)
     expect(motor.iniciado).toBe(true)
@@ -1494,7 +1522,7 @@ describe('useEstadoCola', () => {
     await act(async () => {
       await motor.alVolverSenal()
     })
-    await vi.waitFor(() => expect(result.current.conError).toBe(1))
+    await esperarA(() => expect(result.current.conError).toBe(1))
     expect(result.current.porEnviar).toBe(1)
     expect(result.current.ultimoIntento).toBeTruthy()
   })

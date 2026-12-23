@@ -13,6 +13,7 @@ import {
   ErrorSesionCambio,
   ErrorTiempoAgotado,
   ErrorTransporte,
+  esSesionVencida,
 } from './errores'
 import { crearTransporteSupabase, type MovimientoCajaEnvio, type PayloadCaptura, type Transporte } from './transporte'
 
@@ -417,7 +418,9 @@ export class MotorSincronizacion {
       let acceso: EstadoAcceso | null
       try {
         acceso = await conTiempoLimite(leerEstado.call(this.#transporte), this.#limiteRpc)
-      } catch {
+      } catch (error) {
+        // Una sesión vencida no es falta de señal: se reintenta igual, pero la persona lo sabe.
+        if (esSesionVencida(error)) throw error
         throw new ErrorEstadoSinConsultar()
       }
       if (acceso && acceso.estado !== 'activa') throw new ErrorAccesoPausado(acceso)
