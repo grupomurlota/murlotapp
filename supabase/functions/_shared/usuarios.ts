@@ -2,7 +2,8 @@
  * Reglas de la administración de cuentas (RF-ACC-05, docs/07 §4). Sin dependencias: lo usan la
  * Edge Function `admin-usuarios` (Deno), su gemelo del modo demostración y las pruebas.
  *
- * - Solo `admin_app` llama a la función (lo revisa la función con la llave de servicio).
+ * - Quién administra a quién lo decide la base (migración 0011): la función pregunta con el cliente
+ *   de quien llama. La llave de servicio nunca decide permisos.
  * - Nunca se borra a una persona: se desactiva. Las membresías que se quitan se cierran con `hasta`.
  * - La contraseña temporal la genera el servidor, se muestra una sola vez a quien administra y la
  *   persona debe cambiarla al entrar (`must_change_password`). Nunca se guarda en claro.
@@ -28,6 +29,9 @@ export type RolInterno = (typeof ROLES_INTERNOS)[number]
 /** Igual que public.es_rol_de_red: pueden ir sin centro (toda la red). */
 export const ROLES_DE_RED: readonly string[] = ['direccion', 'mvz', 'compras', 'comercial', 'administracion', 'admin_app']
 
+/** Igual que public.cuenta_reservada (0011): estos roles solo los da o quita Dirección. */
+export const ROLES_RESERVADOS: readonly string[] = ['direccion', 'administracion', 'admin_app']
+
 export interface MembresiaPedida {
   rol: RolInterno
   /** Nulo = toda la red (solo roles de red). */
@@ -36,15 +40,16 @@ export interface MembresiaPedida {
 
 export type SolicitudUsuarios =
   | { accion: 'crear'; usuario: string; nombre: string; membresias: MembresiaPedida[] }
-  | { accion: 'membresias'; persona_id: string; membresias: MembresiaPedida[] }
+  /** `mostradas`: los roles que la pantalla tenía al empezar a editar. Nulo = versión anterior de la app. */
+  | { accion: 'membresias'; persona_id: string; membresias: MembresiaPedida[]; mostradas: MembresiaPedida[] | null }
   | { accion: 'desactivar'; persona_id: string }
   | { accion: 'reactivar'; persona_id: string }
   | { accion: 'restablecer'; persona_id: string }
 
 export class ErrorSolicitud extends Error {
   readonly status: number
-  constructor(mensaje: string, status = 400) {
-    super(mensaje)
+  constructor(mensaje: string, status = 400, opciones?: { cause?: unknown }) {
+    super(mensaje, opciones)
     this.name = 'ErrorSolicitud'
     this.status = status
   }
@@ -60,19 +65,36 @@ export function normalizarUsuario(texto: string): string {
   return limpio.includes('@') ? limpio : `${limpio}@${DOMINIO_USUARIOS}`
 }
 
+/** Nulo = toda la red, pero la clave debe venir: su ausencia no cuenta como toda la red (igual que 0011). */
+function validarCentro(centro: unknown): string | null {
+  if (centro !== null && (typeof centro !== 'string' || !RE_UUID.test(centro))) throw new ErrorSolicitud('Hay un centro que no es válido.')
+  return centro
+}
+
 function validarMembresias(lista: unknown): MembresiaPedida[] {
   if (!Array.isArray(lista) || lista.length === 0) throw new ErrorSolicitud('Elige al menos un rol.')
   const vistas = new Set<string>()
   return lista.map((m) => {
     const rol = (m as { rol?: unknown })?.rol
-    const centro = (m as { centro_id?: unknown })?.centro_id ?? null
     if (typeof rol !== 'string' || !(ROLES_INTERNOS as readonly string[]).includes(rol)) throw new ErrorSolicitud('Hay un rol que no existe.')
-    if (centro !== null && (typeof centro !== 'string' || !RE_UUID.test(centro))) throw new ErrorSolicitud('Hay un centro que no es válido.')
+    const centro = validarCentro((m as { centro_id?: unknown }).centro_id)
+    if (rol === 'admin_app' && centro !== null) throw new ErrorSolicitud('El rol Administrador de la app es de toda la red: no lleva centro.')
     if (centro === null && !ROLES_DE_RED.includes(rol)) throw new ErrorSolicitud('Ese rol necesita un centro.')
     const clave = `${rol}|${centro ?? ''}`
     if (vistas.has(clave)) throw new ErrorSolicitud('Hay un rol repetido.')
     vistas.add(clave)
-    return { rol: rol as RolInterno, centro_id: centro as string | null }
+    return { rol: rol as RolInterno, centro_id: centro }
+  })
+}
+
+/** Solo la forma: si coinciden con los roles vigentes lo revisa la base. Sin lista, nulo: ella pide actualizar la app. */
+function validarMostradas(lista: unknown): MembresiaPedida[] | null {
+  if (lista === undefined || lista === null) return null
+  if (!Array.isArray(lista)) throw new ErrorSolicitud('La lista de roles no es válida.')
+  return lista.map((m) => {
+    const rol = (m as { rol?: unknown } | null)?.rol
+    if (typeof rol !== 'string') throw new ErrorSolicitud('La lista de roles no es válida.')
+    return { rol: rol as RolInterno, centro_id: validarCentro((m as { centro_id?: unknown }).centro_id) }
   })
 }
 
@@ -93,7 +115,12 @@ export function validarSolicitud(cuerpo: unknown): SolicitudUsuarios {
       return { accion: 'crear', usuario: correo, nombre, membresias: validarMembresias(c.membresias) }
     }
     case 'membresias':
-      return { accion: 'membresias', persona_id: validarId(c.persona_id), membresias: validarMembresias(c.membresias) }
+      return {
+        accion: 'membresias',
+        persona_id: validarId(c.persona_id),
+        membresias: validarMembresias(c.membresias),
+        mostradas: validarMostradas(c.mostradas),
+      }
     case 'desactivar':
     case 'reactivar':
     case 'restablecer':
@@ -118,103 +145,97 @@ export function generarContrasenaTemporal(aleatorio: (b: Uint8Array<ArrayBuffer>
   }
 }
 
-export interface MembresiaLeida {
-  rol: string
-  centro_id: string | null
-  desde: string
-  hasta: string | null
-}
-
-const vigente = (m: MembresiaLeida, hoy: string) => m.desde <= hoy && (m.hasta === null || m.hasta >= hoy)
-
-/** ¿Tiene `admin_app` vigente? (filas de membresías de quien llama). */
-export function esAdminApp(membresias: readonly MembresiaLeida[], hoy: string): boolean {
-  return membresias.some((m) => m.rol === 'admin_app' && vigente(m, hoy))
-}
-
-/** Roles que ven la caja chica: solo Dirección de toda la red decide sobre esas cuentas (0001). */
-const ROLES_RESERVADOS: readonly string[] = ['direccion', 'administracion']
-
-function esDireccionDeRed(membresias: readonly MembresiaLeida[], hoy: string): boolean {
-  return membresias.some((m) => m.rol === 'direccion' && m.centro_id === null && vigente(m, hoy))
-}
-
 /** Antes de crear la cuenta: la base también lo impide, pero ya con la cuenta creada. */
-export function revisarRolesPedidos(propias: readonly MembresiaLeida[], pedidas: readonly MembresiaPedida[], hoy: string): void {
-  if (pedidas.some((m) => ROLES_RESERVADOS.includes(m.rol)) && !esDireccionDeRed(propias, hoy)) {
-    throw new ErrorSolicitud('Dirección o Administración solo los asigna Dirección.', 403)
+export function revisarRolesPedidos(esDireccionDeRed: boolean, pedidas: readonly MembresiaPedida[]): void {
+  if (!esDireccionDeRed && pedidas.some((m) => ROLES_RESERVADOS.includes(m.rol))) {
+    throw new ErrorSolicitud('Dirección, Administración y Administrador de la app solo los asigna Dirección.', 403)
   }
 }
 
-/**
- * Quien administra recibe la contraseña temporal: si fuera la de Dirección o Administración, podría
- * entrar con esa cuenta y ver la caja chica. Cuenta cualquier rol que no haya terminado.
- */
-export function revisarRestablecer(propias: readonly MembresiaLeida[], deLaPersona: readonly MembresiaLeida[], hoy: string): void {
-  const reservada = deLaPersona.some((m) => ROLES_RESERVADOS.includes(m.rol) && (m.hasta === null || m.hasta >= hoy))
-  if (reservada && !esDireccionDeRed(propias, hoy)) {
-    throw new ErrorSolicitud('La contraseña de Dirección o Administración solo la restablece Dirección.', 403)
-  }
+type ErrorBase = { code?: string; message?: string }
+/** Lo mínimo del cliente de Supabase que se usa aquí (supabase-js o el de demostración). */
+type Resultado = PromiseLike<{ data: unknown; error: ErrorBase | null }>
+export interface ClienteRpc {
+  rpc(funcion: string, args?: Record<string, unknown>): Resultado
 }
-
-/** Lo mínimo del cliente de Supabase que usa aplicarMembresias (supabase-js o el de demostración). */
-type Resultado = PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>
-interface ClienteTablas {
+export interface ClientePersonas {
   from(tabla: string): {
-    select(columnas: string): { eq(columna: string, valor: string): Resultado }
-    update(valores: Record<string, unknown>): { eq(columna: string, valor: string): Resultado }
     insert(filas: Record<string, unknown>[]): Resultado
+    update(valores: Record<string, unknown>): { eq(columna: string, valor: string): { select(columnas: string): Resultado } }
   }
 }
 
-function ayerDe(hoy: string): string {
-  const [a, m, d] = hoy.split('-').map(Number)
-  return new Date(Date.UTC(a!, m! - 1, d! - 1)).toISOString().slice(0, 10)
-}
+const SIN_PERMISO = 'No puedes hacer ese cambio en esta cuenta.'
 
-function revisar(error: { code?: string; message?: string } | null): void {
-  if (!error) return
-  if (error.code === '42501') {
-    throw new ErrorSolicitud('No puedes hacer ese cambio: nadie cambia sus propios roles, y Dirección o Administración solo los asigna Dirección.', 403)
+/**
+ * Convierte un error de la base en la respuesta para la persona. Los mensajes propios (en español)
+ * se muestran tal cual; los que escribe PostgreSQL en inglés se cambian por uno en español.
+ * Para el registro quedan en `cause` el código y el mensaje, sin los detalles (pueden traer datos de la persona).
+ */
+export function errorDeBase(error: ErrorBase): ErrorSolicitud {
+  const mensaje = error.message ?? ''
+  const opciones = { cause: { code: error.code, message: error.message } }
+  switch (error.code) {
+    case '42501':
+      return new ErrorSolicitud(mensaje === '' || /row-level security|permission denied/i.test(mensaje) ? SIN_PERMISO : mensaje, 403, opciones)
+    case 'MU010': // versión anterior de la app
+    case 'MU011': // los roles cambiaron desde que se abrió la pantalla
+    case 'MU012': // la persona aún tiene contraseña temporal
+      return new ErrorSolicitud(mensaje, 409, opciones)
+    case '22023':
+      return new ErrorSolicitud(mensaje, 400, opciones)
+    case '22P02':
+    case '23503':
+    case '23514':
+      return new ErrorSolicitud('Hay un rol o un centro que no es válido.', 400, opciones)
+    default:
+      return new ErrorSolicitud('No se pudo completar. Inténtalo de nuevo.', 500, opciones)
   }
-  throw new Error(error.message ?? 'Error de la base')
 }
 
 /**
- * Cierra las membresías vigentes que ya no se piden y agrega las nuevas (nunca borra). Se llama con
- * el cliente DE QUIEN ADMINISTRA (no con la llave de servicio): así aplican las reglas por fila
- * de 0001 (nadie toca sus propios roles; Dirección y Administración solo los da Dirección) y la
- * auditoría guarda quién hizo el cambio.
- * SUPUESTO: una membresía dada hoy y quitada hoy (corrección del mismo día) queda con desde y hasta
- * de ayer; las demás terminan ayer.
+ * Pregunta de sí o no a la base, con el cliente DE QUIEN LLAMA. Un error cuenta como «no».
  */
-export async function aplicarMembresias(cliente: ClienteTablas, personaId: string, pedidas: readonly MembresiaPedida[], hoy: string): Promise<void> {
-  const r = await cliente.from('membresias').select('id, rol, centro_id, desde, hasta').eq('persona_id', personaId)
-  revisar(r.error)
-  const ayer = ayerDe(hoy)
-  const actuales = ((r.data ?? []) as { id: string; rol: string; centro_id: string | null; desde: string; hasta: string | null }[]).filter(
-    (m) => m.hasta === null || String(m.hasta) >= hoy,
-  )
-  const clave = (m: { rol: string; centro_id: string | null }) => `${m.rol}|${m.centro_id ?? ''}`
-  const pedidasPorClave = new Set(pedidas.map(clave))
-  const actualesPorClave = new Set(actuales.map(clave))
-  for (const m of actuales) {
-    if (pedidasPorClave.has(clave(m))) continue
-    const cambio = String(m.desde) >= hoy ? { desde: ayer, hasta: ayer } : { hasta: ayer }
-    revisar((await cliente.from('membresias').update(cambio).eq('id', m.id)).error)
-  }
-  const nuevas = pedidas.filter((m) => !actualesPorClave.has(clave(m))).map((m) => ({ persona_id: personaId, rol: m.rol, centro_id: m.centro_id, desde: hoy }))
-  if (nuevas.length) revisar((await cliente.from('membresias').insert(nuevas)).error)
+export async function preguntarALaBase(cliente: ClienteRpc, funcion: string, args?: Record<string, unknown>): Promise<boolean> {
+  const r = await cliente.rpc(funcion, args)
+  return !r.error && r.data === true
 }
 
-/** Cambia `activa` (o crea la persona) con el cliente de quien administra, por la misma razón. */
+/** Antes de tocar la cuenta de alguien con la llave de servicio. */
+export async function exigirPoderAdministrar(cliente: ClienteRpc, personaId: string): Promise<void> {
+  if (!(await preguntarALaBase(cliente, 'puedo_administrar_cuenta', { persona: personaId }))) throw new ErrorSolicitud(SIN_PERMISO, 403)
+}
+
+/**
+ * Deja a la persona con los roles pedidos, todo o nada (public.guardar_membresias, 0011). Se llama con
+ * el cliente DE QUIEN ADMINISTRA (no con la llave de servicio): así la base decide si puede y la
+ * auditoría guarda quién hizo el cambio.
+ */
+export async function guardarMembresias(
+  cliente: ClienteRpc,
+  personaId: string,
+  pedidas: readonly MembresiaPedida[],
+  mostradas: readonly MembresiaPedida[] | null,
+): Promise<void> {
+  const { error } = await cliente.rpc('guardar_membresias', { persona: personaId, membresias: pedidas, mostradas })
+  if (error) throw errorDeBase(error)
+}
+
+/**
+ * Cambia `activa` (o crea la persona) con el cliente de quien administra, por la misma razón. Al
+ * actualizar pide la fila de vuelta: si las reglas por fila la ocultan, la base no da error y no cambia nada.
+ */
 export async function guardarPersona(
-  cliente: { from(tabla: string): { insert(f: Record<string, unknown>[]): Resultado; update(v: Record<string, unknown>): { eq(c: string, v: string): Resultado } } },
+  cliente: ClientePersonas,
   persona: { id: string; nombre?: string; correo?: string; activa: boolean },
   nueva: boolean,
 ): Promise<void> {
-  const r = nueva
-    ? await cliente.from('personas').insert([{ id: persona.id, nombre: persona.nombre, correo: persona.correo, activa: persona.activa }])
-    : await cliente.from('personas').update({ activa: persona.activa }).eq('id', persona.id)
-  revisar(r.error)
+  if (nueva) {
+    const { error } = await cliente.from('personas').insert([{ id: persona.id, nombre: persona.nombre, correo: persona.correo, activa: persona.activa }])
+    if (error) throw errorDeBase(error)
+    return
+  }
+  const { data, error } = await cliente.from('personas').update({ activa: persona.activa }).eq('id', persona.id).select('id')
+  if (error) throw errorDeBase(error)
+  if (!Array.isArray(data) || data.length === 0) throw new ErrorSolicitud(SIN_PERMISO, 403)
 }

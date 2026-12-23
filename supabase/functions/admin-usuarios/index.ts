@@ -8,11 +8,11 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { llavePublica, llaveServicio } from '../_shared/llaves.ts'
 import {
   ErrorSolicitud,
-  aplicarMembresias,
-  esAdminApp,
+  exigirPoderAdministrar,
   generarContrasenaTemporal,
+  guardarMembresias,
   guardarPersona,
-  revisarRestablecer,
+  preguntarALaBase,
   revisarRolesPedidos,
   validarSolicitud,
 } from '../_shared/usuarios.ts'
@@ -25,10 +25,6 @@ const CORS = {
 
 function respuesta(cuerpo: unknown, status = 200): Response {
   return new Response(JSON.stringify(cuerpo), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
-}
-
-function hoyMx(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date())
 }
 
 const contrasena = () => generarContrasenaTemporal((b) => crypto.getRandomValues(b))
@@ -48,24 +44,19 @@ Deno.serve(async (req) => {
   const { data: quien } = await comoPersona.auth.getUser()
   if (!quien?.user) return respuesta({ error: 'Necesitas entrar a la app.' }, 401)
 
-  const admin = createClient(url, servicio, { auth: { persistSession: false } })
-  const hoy = hoyMx()
-
-  // 2. Solo admin_app (con su persona activa).
-  const [{ data: persona }, { data: membresias }] = await Promise.all([
-    admin.from('personas').select('activa').eq('id', quien.user.id).maybeSingle(),
-    admin.from('membresias').select('rol, centro_id, desde, hasta').eq('persona_id', quien.user.id),
-  ])
-  const propias = membresias ?? []
-  if (!persona?.activa || !esAdminApp(propias, hoy)) {
+  // 2. Solo admin_app con su persona activa. Lo decide la base, con el cliente de quien llama.
+  if (!(await preguntarALaBase(comoPersona, 'es_admin_app'))) {
     return respuesta({ error: 'Solo quien administra la app puede dar de alta o cambiar cuentas.' }, 403)
   }
+
+  // Llave de servicio: solo para las cuentas de Auth y sus marcas, después de que la base dijo que sí.
+  const admin = createClient(url, servicio, { auth: { persistSession: false } })
 
   try {
     const s = validarSolicitud(await req.json().catch(() => null))
     switch (s.accion) {
       case 'crear': {
-        revisarRolesPedidos(propias, s.membresias, hoy)
+        revisarRolesPedidos(await preguntarALaBase(comoPersona, 'tengo_rol_de_red', { roles: ['direccion'] }), s.membresias)
         const temporal = contrasena()
         const { data: creado, error } = await admin.auth.admin.createUser({
           email: s.usuario,
@@ -82,7 +73,7 @@ Deno.serve(async (req) => {
         try {
           // Persona y roles con el cliente de quien administra: aplican RLS y auditoría.
           await guardarPersona(comoPersona, { id, nombre: s.nombre, correo: s.usuario, activa: true }, true)
-          await aplicarMembresias(comoPersona, id, s.membresias, hoy)
+          await guardarMembresias(comoPersona, id, s.membresias, [])
         } catch (e) {
           // Sin persona la cuenta no sirve: se quita para poder repetir el alta.
           const perfil = await admin.rpc('deshacer_alta', { usuario: id })
@@ -95,11 +86,12 @@ Deno.serve(async (req) => {
         return respuesta({ persona_id: id, usuario: s.usuario, contrasena_temporal: temporal })
       }
       case 'membresias':
-        await aplicarMembresias(comoPersona, s.persona_id, s.membresias, hoy)
+        await guardarMembresias(comoPersona, s.persona_id, s.membresias, s.mostradas)
         return respuesta({ persona_id: s.persona_id })
       case 'desactivar':
       case 'reactivar': {
         if (s.persona_id === quien.user.id) throw new ErrorSolicitud('No puedes desactivar tu propia cuenta.')
+        await exigirPoderAdministrar(comoPersona, s.persona_id)
         const activa = s.accion === 'reactivar'
         await guardarPersona(comoPersona, { id: s.persona_id, activa }, false)
         // Sin borrar: la cuenta queda bloqueada para entrar mientras esté desactivada.
@@ -108,9 +100,7 @@ Deno.serve(async (req) => {
         return respuesta({ persona_id: s.persona_id, activa })
       }
       case 'restablecer': {
-        const suyas = await admin.from('membresias').select('rol, centro_id, desde, hasta').eq('persona_id', s.persona_id)
-        if (suyas.error) throw suyas.error
-        revisarRestablecer(propias, suyas.data, hoy)
+        await exigirPoderAdministrar(comoPersona, s.persona_id)
         const temporal = contrasena()
         const r = await admin.auth.admin.updateUserById(s.persona_id, { password: temporal })
         if (r.error) throw r.error
@@ -120,7 +110,10 @@ Deno.serve(async (req) => {
       }
     }
   } catch (e) {
-    if (e instanceof ErrorSolicitud) return respuesta({ error: e.message }, e.status)
+    if (e instanceof ErrorSolicitud) {
+      if (e.status >= 500) console.error('admin-usuarios', e.cause)
+      return respuesta({ error: e.message }, e.status)
+    }
     console.error('admin-usuarios', e)
     return respuesta({ error: 'No se pudo completar. Inténtalo de nuevo.' }, 500)
   }

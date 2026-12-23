@@ -11,6 +11,7 @@ import { generarContrasenaTemporal, normalizarUsuario, validarSolicitud } from '
 import { normalizarUsuario as normalizarEnEntrar } from '../src/features/acceso/normalizarUsuario'
 
 const estado = (e: unknown) => (e as { context?: { status?: number } } | null)?.context?.status
+const mensaje = async (e: unknown) => ((await (e as { context: Response }).context.json()) as { error: string }).error
 
 let base: BaseDemo
 let VER = ''
@@ -87,7 +88,7 @@ describe('admin-usuarios en el modo demostración', () => {
     const ernesto = await entrarComo('ernesto.salinas')
     const persona = (await base.db.query<{ id: string }>(`select id from auth.users where email = 'rosa.prueba@ejemplo.test'`)).rows[0]!.id
     const cambio = await ernesto.functions.invoke('admin-usuarios', {
-      body: { accion: 'membresias', persona_id: persona, membresias: [{ rol: 'responsable_centro', centro_id: VER }] },
+      body: { accion: 'membresias', persona_id: persona, mostradas: [{ rol: 'campo', centro_id: VER }], membresias: [{ rol: 'responsable_centro', centro_id: VER }] },
     })
     expect(cambio.error).toBeNull()
     const m = await base.db.query<{ rol: string; vigente: boolean }>(
@@ -107,7 +108,7 @@ describe('admin-usuarios en el modo demostración', () => {
     const ernesto = await entrarComo('ernesto.salinas')
     const persona = (await base.db.query<{ id: string }>(`select id from auth.users where email = 'rosa.prueba@ejemplo.test'`)).rows[0]!.id
     const { error } = await ernesto.functions.invoke('admin-usuarios', {
-      body: { accion: 'membresias', persona_id: persona, membresias: [{ rol: 'direccion', centro_id: null }] },
+      body: { accion: 'membresias', persona_id: persona, mostradas: [{ rol: 'responsable_centro', centro_id: VER }], membresias: [{ rol: 'direccion', centro_id: null }] },
     })
     expect(estado(error)).toBe(403)
     const m = await base.db.query(`select 1 from public.membresias where persona_id = $1 and rol = 'direccion'`, [persona])
@@ -146,5 +147,147 @@ describe('admin-usuarios en el modo demostración', () => {
     const yo = (await ernesto.auth.getSession()).data.session!.user.id
     const { error } = await ernesto.functions.invoke('admin-usuarios', { body: { accion: 'desactivar', persona_id: yo } })
     expect(estado(error)).toBe(400)
+  })
+})
+
+describe('la base decide quién administra cada cuenta', () => {
+  let ernesto: ClienteDemo
+  let ernestoId = ''
+  let lucia = ''
+  let CDMX = ''
+  let rosa = ''
+  let altas = 0
+  const direccionRed = { rol: 'direccion', centro_id: null }
+  let campoVer = { rol: 'campo', centro_id: '' }
+  let logisticaCdmx = { rol: 'logistica', centro_id: '' }
+
+  const invocar = (cliente: ClienteDemo, body: Record<string, unknown>) => cliente.functions.invoke('admin-usuarios', { body })
+  const alta = (usuario: string, rol: string, centro_id: string | null = null) => ({
+    accion: 'crear',
+    usuario,
+    nombre: 'Persona Prueba Inventada',
+    membresias: [{ rol, centro_id }],
+  })
+  const idDe = async (correo: string) => (await base.db.query<{ id: string }>('select id from auth.users where email = $1', [correo])).rows[0]?.id
+  const vigentes = async (persona: string) =>
+    (
+      await base.db.query<{ clave: string }>(
+        `select rol::text || '|' || coalesce(centro_id::text, '') as clave from public.membresias
+          where persona_id = $1 and (hasta is null or hasta >= public.hoy_mx()) order by rol::text`,
+        [persona],
+      )
+    ).rows.map((f) => f.clave)
+  const activa = async (persona: string) =>
+    (await base.db.query<{ activa: boolean }>('select activa from public.personas where id = $1', [persona])).rows[0]?.activa
+  const clave = async (persona: string) =>
+    (await base.db.query<{ clave: string }>('select encrypted_password as clave from auth.users where id = $1', [persona])).rows[0]?.clave
+
+  /** Corre la prueba con Ernesto como Dirección de red, además de admin_app. */
+  async function comoJefa(prueba: (jefa: ClienteDemo) => Promise<void>): Promise<void> {
+    const { id } = (
+      await base.db.query<{ id: string }>(`insert into public.membresias (persona_id, rol) values ($1, 'direccion') returning id`, [ernestoId])
+    ).rows[0]!
+    try {
+      await prueba(ernesto)
+    } finally {
+      await base.db.query('delete from public.membresias where id = $1', [id])
+    }
+  }
+
+  beforeAll(async () => {
+    CDMX = (await base.db.query<{ id: string }>(`select id from public.centros where codigo = 'CDMX'`)).rows[0]!.id
+    campoVer = { rol: 'campo', centro_id: VER }
+    logisticaCdmx = { rol: 'logistica', centro_id: CDMX }
+    ernesto = await entrarComo('ernesto.salinas')
+    ernestoId = (await idDe('ernesto.salinas@ejemplo.test'))!
+    lucia = (await idDe('lucia.ortega@ejemplo.test'))!
+  })
+
+  // Cada prueba empieza con una persona nueva de campo en VER.
+  beforeEach(async () => {
+    altas += 1
+    const r = await invocar(ernesto, alta(`rosa${altas}.prueba@ejemplo.test`, 'campo', VER))
+    expect(r.error).toBeNull()
+    rosa = (r.data as { persona_id: string }).persona_id
+  })
+
+  it('cambiar un rol conserva los demás', async () => {
+    const r = await invocar(ernesto, { accion: 'membresias', persona_id: rosa, mostradas: [campoVer], membresias: [campoVer, logisticaCdmx] })
+    expect(r.error).toBeNull()
+    expect(await vigentes(rosa)).toEqual([`campo|${VER}`, `logistica|${CDMX}`])
+  })
+
+  it('una versión anterior de la app, sin «mostradas», no cambia nada y pide actualizar', async () => {
+    const r = await invocar(ernesto, { accion: 'membresias', persona_id: rosa, membresias: [logisticaCdmx] })
+    expect(estado(r.error)).toBe(409)
+    expect(await mensaje(r.error)).toBe('Actualiza la app para cambiar roles.')
+    expect(await vigentes(rosa)).toEqual([`campo|${VER}`])
+  })
+
+  it('si los roles cambiaron desde que se abrió la pantalla, responde 409 y no cambia nada', async () => {
+    const r = await invocar(ernesto, { accion: 'membresias', persona_id: rosa, mostradas: [logisticaCdmx], membresias: [logisticaCdmx] })
+    expect(estado(r.error)).toBe(409)
+    expect(await mensaje(r.error)).toMatch(/Los roles de esta persona cambiaron/)
+    expect(await vigentes(rosa)).toEqual([`campo|${VER}`])
+  })
+
+  it('admin_app sin Dirección no cambia, desactiva ni restablece una cuenta reservada', async () => {
+    const antes = await clave(lucia)
+    for (const cuerpo of [
+      { accion: 'membresias', mostradas: [direccionRed], membresias: [{ rol: 'mvz', centro_id: null }] },
+      { accion: 'desactivar' },
+      { accion: 'reactivar' },
+      { accion: 'restablecer' },
+    ]) {
+      expect(estado((await invocar(ernesto, { ...cuerpo, persona_id: lucia })).error), cuerpo.accion).toBe(403)
+    }
+    expect(await activa(lucia)).toBe(true)
+    expect(await vigentes(lucia)).toEqual(['direccion|'])
+    expect(await clave(lucia)).toBe(antes)
+  })
+
+  it('todo o nada: si la base rechaza un rol, los anteriores siguen', async () => {
+    const r = await invocar(ernesto, { accion: 'membresias', persona_id: rosa, mostradas: [campoVer], membresias: [{ rol: 'mvz', centro_id: null }, direccionRed] })
+    expect(estado(r.error)).toBe(403)
+    expect(await mensaje(r.error)).toBe('No puedes dar ni quitar uno de esos roles.')
+    expect(await vigentes(rosa)).toEqual([`campo|${VER}`])
+  })
+
+  it('admin_app con centro se rechaza con un mensaje en español', async () => {
+    await comoJefa(async (jefa) => {
+      const r = await invocar(jefa, alta('uno.mas@ejemplo.test', 'admin_app', VER))
+      expect(estado(r.error)).toBe(400)
+      expect(await mensaje(r.error)).not.toMatch(/violates|relation/)
+    })
+    expect(await idDe('uno.mas@ejemplo.test')).toBeUndefined()
+  })
+
+  it('admin_app sin Dirección no crea otra cuenta admin_app', async () => {
+    expect(estado((await invocar(ernesto, alta('otro.prueba@ejemplo.test', 'admin_app'))).error)).toBe(403)
+    expect(await idDe('otro.prueba@ejemplo.test')).toBeUndefined()
+  })
+
+  it('si la base rechaza los roles del alta, la cuenta se deshace completa', async () => {
+    const r = await invocar(ernesto, alta('sin.centro@ejemplo.test', 'campo', '00000000-0000-4000-8000-000000000000'))
+    expect(estado(r.error)).toBe(400)
+    expect(await mensaje(r.error)).toBe('Hay un rol o un centro que no es válido.')
+    expect(await idDe('sin.centro@ejemplo.test')).toBeUndefined()
+    expect((await base.db.query(`select 1 from public.personas where correo = 'sin.centro@ejemplo.test'`)).rows).toHaveLength(0)
+  })
+
+  it('desactivar a una persona que no existe no responde como si se hubiera hecho', async () => {
+    const r = await invocar(ernesto, { accion: 'desactivar', persona_id: '00000000-0000-4000-8000-000000000000' })
+    expect(estado(r.error)).toBe(403)
+  })
+
+  it('Dirección que administra sí puede', async () => {
+    await comoJefa(async (jefa) => {
+      expect((await invocar(jefa, { accion: 'desactivar', persona_id: lucia })).error).toBeNull()
+      expect(await activa(lucia)).toBe(false)
+      expect((await invocar(jefa, { accion: 'reactivar', persona_id: lucia })).error).toBeNull()
+      expect(await activa(lucia)).toBe(true)
+      expect((await invocar(jefa, { accion: 'restablecer', persona_id: lucia })).error).toBeNull()
+      expect((await invocar(jefa, alta('otra.jefa@ejemplo.test', 'direccion'))).error).toBeNull()
+    })
   })
 })
