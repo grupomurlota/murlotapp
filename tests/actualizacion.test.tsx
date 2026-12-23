@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ReactElement } from 'react'
@@ -176,7 +176,7 @@ describe('Caja chica al llegar una versión nueva', () => {
     await screen.findByText('Foto guardada en tu celular')
     await llegaVersionNueva()
     await user.click(screen.getByRole('button', { name: /Guardar movimiento/ }))
-    await screen.findByText(/Guardado en tu celular/)
+    await user.click(await screen.findByRole('button', { name: 'Registrar otro' }))
     await user.type(screen.getByLabelText('Concepto'), 'Jabón (inventado)')
     using reloj = await pasaUnRato()
     await reloj.pasar()
@@ -273,7 +273,7 @@ const PANTALLAS: [string, () => void | Promise<void>, () => Promise<void>][] = [
   ],
   ['Entrar', () => { fijarEnLinea(true); montar(<PantallaEntrar />) }, () => escribir('Correo o usuario', 'ana.prueba')],
   ['Cambiar contraseña', () => void montar(<PantallaCambiarContrasena />), () => escribir('Contraseña nueva', 'inventada')],
-  ['Datos del centro', () => void montar(<DatosCentroFormulario cliente={{} as SupabaseClient} centro={centroAdmin} alGuardar={nada} />), () => escribir('Municipio', 'Prueba')],
+  ['Datos del centro', () => void montar(<DatosCentroFormulario cliente={{} as SupabaseClient} centro={centroAdmin} alGuardar={nada} />), () => escribir(/^Municipio/, 'Prueba')],
   ['Área', () => void montar(<FormularioArea modulos={[]} error={null} guardando={false} alGuardar={nada} alCancelar={nada} />), () => escribir(/Nombre del área/, 'Corral')],
   ['Plan semanal', () => void montar(<PlanSemanal cliente={{} as SupabaseClient} centroId={CENTRO.id} plan={[]} alGuardar={nada} />), () => escribir('Lunes', 'Limpieza')],
   [
@@ -289,40 +289,55 @@ const PANTALLAS: [string, () => void | Promise<void>, () => Promise<void>][] = [
     'Atender una alerta',
     () => void montar(<PaginaAlertas />, { centros: [CENTRO], v_alertas: [alerta] }),
     async () => {
-      await userEvent.setup().click(await screen.findByRole('button', { name: 'Atender' }))
+      await userEvent.setup().click(await screen.findByRole('button', { name: /^Atender/, expanded: false }))
       await escribir('Qué se hizo', 'Se revisó')
     },
   ],
-  ['Nueva cuenta', () => void montarUsuarios(), () => escribir('Nombre completo', 'Beto Prueba')],
+  ['Nueva cuenta', () => void montarUsuarios(), async () => { await abrirAlta(); await escribir('Nombre completo', 'Beto Prueba') }],
   [
     'Nueva cuenta, solo con otro rol',
     () => void montarUsuarios(),
-    async () => userEvent.setup().click(await screen.findByRole('button', { name: 'Agregar rol' })),
+    async () => {
+      await abrirAlta()
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Agregar rol' }))
+    },
   ],
   [
     'Cambiar roles',
     () => void montarUsuarios(),
     async () => {
-      const fila = within((await screen.findByText('Ana Prueba')).closest('li')!)
-      const user = userEvent.setup()
-      await user.click(fila.getByRole('button', { name: 'Cambiar roles' }))
-      await user.click(fila.getByRole('button', { name: 'Agregar rol' }))
+      const user = await administrarAna()
+      await user.click(screen.getByRole('button', { name: /^Cambiar roles\s*de Ana Prueba$/ }))
+      await user.click(screen.getByRole('button', { name: 'Agregar rol' }))
     },
   ],
   [
     'Contraseña temporal sin entregar',
     () => void montarUsuarios({ data: { contrasena_temporal: 'Inventada2026' }, error: null }),
     async () => {
-      await userEvent.setup().click(await screen.findByRole('button', { name: 'Nueva contraseña temporal' }))
+      await darOtraContrasena()
       await screen.findByText('Inventada2026')
     },
   ],
   [
     'Contraseña temporal en camino',
     () => void montarUsuarios(new Promise(() => undefined)),
-    async () => userEvent.setup().click(await screen.findByRole('button', { name: 'Nueva contraseña temporal' })),
+    async () => void (await darOtraContrasena()),
   ],
 ]
+
+const abrirAlta = async () => userEvent.setup().click(await screen.findByRole('button', { name: 'Nueva cuenta' }))
+async function administrarAna() {
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: /^Administrar\s*a Ana Prueba$/ }))
+  return user
+}
+async function darOtraContrasena() {
+  const user = await administrarAna()
+  await user.click(screen.getByRole('button', { name: /^Nueva contraseña temporal\s*para Ana Prueba$/ }))
+  await user.click(screen.getByRole('button', { name: 'Sí, dar otra contraseña' }))
+  return user
+}
 
 function montarUsuarios(respuesta: unknown = null) {
   const { cliente } = crearClienteFalso({ tablas: usuarios })
@@ -346,8 +361,7 @@ describe.each(PANTALLAS)('%s', (_nombre, abrir, usar) => {
 
 it('una contraseña temporal ya entregada no detiene la versión nueva', async () => {
   montarUsuarios({ data: { contrasena_temporal: 'Inventada2026' }, error: null })
-  const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Nueva contraseña temporal' }))
+  const user = await darOtraContrasena()
   await user.click(await screen.findByRole('button', { name: 'Ya la entregué' }))
   await llegaVersionNueva()
   expect(recargar).toHaveBeenCalledTimes(1)
