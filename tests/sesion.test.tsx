@@ -249,6 +249,35 @@ async function montarSonda(opciones: OpcionesMontar = {}) {
   return sonda
 }
 
+type Responder = (ruta: string, llave: string, metodo: string) => Response | Promise<Response> | undefined
+
+/** supabase-js de verdad, con una red inventada: así se prueba lo que hace la biblioteca con la sesión guardada. */
+function conSupabaseReal(guardada: Session) {
+  localStorage.setItem(CLAVE_SESION, JSON.stringify(guardada))
+  const red = { alEntrar: null as Session | null, cierre: null as Promise<Response> | null, responder: null as Responder | null }
+  const pedidos: { ruta: string; llave: string | null }[] = []
+  const cliente = createClient('https://supabase.ejemplo.test', 'llave-inventada', {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: CLAVE_SESION },
+    global: {
+      fetch: async (entrada, opciones) => {
+        const ruta = String(entrada).replace('https://supabase.ejemplo.test', '')
+        const llave = new Headers(opciones?.headers).get('Authorization')
+        pedidos.push({ ruta, llave })
+        if (ruta.includes('grant_type=password') && red.alEntrar) return Response.json(red.alEntrar)
+        if (ruta.includes('/logout') && red.cierre) return red.cierre
+        const respuesta = red.responder?.(ruta, llave ?? '', opciones?.method ?? 'GET')
+        if (respuesta) return respuesta
+        throw new TypeError('Failed to fetch')
+      },
+    },
+  })
+  const entrar = async (uid: string, vuelta = '') => {
+    red.alEntrar = { ...crearSesionFalsa({ uid }), access_token: `token-${uid}${vuelta}`, refresh_token: `refresco-${uid}${vuelta}` }
+    await act(async () => void (await cliente.auth.signInWithPassword({ email: 'beto.prueba@ejemplo.test', password: 'inventada' })))
+  }
+  return { cliente, red, pedidos, entrar }
+}
+
 /** Abre la pantalla Salir y termina en Entrar. Si pide confirmar, el segundo toque va aquí. */
 async function salirDeLaApp(router: ReturnType<typeof montar>['router']) {
   await act(() => router.navigate('/salir'))
@@ -634,6 +663,38 @@ describe('Salir y entrar', () => {
     await reposo()
     expect(sonda.ultimo()).toMatchObject({ estadoAcceso: null, destinoAcceso: null, cargando: false, errorPerfil: true })
   })
+
+  it('tampoco si entra mientras el cierre sigue pendiente', async () => {
+    const sonda = await montarSonda({ estadoAcceso: 'desactivada' })
+    const cierre = pendiente()
+    sonda.control.despuesDeCerrar = cierre.promesa
+    const terminar = await sonda.empezarASalir()
+    sonda.control.errorConsultas = ERROR_SIN_SENAL
+    await entra(sonda, UID_PRUEBA)
+    await reposo()
+    expect(sonda.ultimo()).toMatchObject({ estadoAcceso: null, destinoAcceso: null, cargando: false, errorPerfil: true })
+    await cierre.resolver()
+    await terminar()
+  })
+
+  it.each([
+    ['nadie más entró', null],
+    ['ya entró otra persona', UID_B],
+  ])('un token renovado de quien ya salió no abre la app (%s)', async (_caso, uid) => {
+    const sonda = await montarSonda()
+    await sonda.salir()
+    if (uid) {
+      sonda.control.tablas = deB
+      await entra(sonda, uid)
+      await reposo()
+    }
+    const deAna = { ...crearSesionFalsa(), refresh_token: 'refresco-renovado' }
+    const antes = localStorage.getItem(CLAVE_SESION)
+    localStorage.setItem(CLAVE_SESION, JSON.stringify(deAna))
+    await act(async () => sonda.emitir('TOKEN_REFRESHED', deAna))
+    expect(sonda.ultimo().sesion?.user.id ?? null).toBe(uid)
+    expect(JSON.parse(localStorage.getItem(CLAVE_SESION) ?? 'null')).toEqual(JSON.parse(antes ?? 'null'))
+  })
 })
 
 describe('Salir sin esperar a la red', () => {
@@ -680,30 +741,6 @@ describe('Salir sin esperar a la red', () => {
     expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!).user.id).toBe(UID_B)
   })
 
-  /** supabase-js de verdad, con una red inventada: así se prueba lo que hace la biblioteca al cerrar. */
-  function conSupabaseReal(guardada: Session) {
-    localStorage.setItem(CLAVE_SESION, JSON.stringify(guardada))
-    const red = { alEntrar: null as Session | null, cierre: null as Promise<Response> | null }
-    const pedidos: { ruta: string; llave: string | null }[] = []
-    const cliente = createClient('https://supabase.ejemplo.test', 'llave-inventada', {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: CLAVE_SESION },
-      global: {
-        fetch: async (entrada, opciones) => {
-          const ruta = String(entrada).replace('https://supabase.ejemplo.test', '')
-          pedidos.push({ ruta, llave: new Headers(opciones?.headers).get('Authorization') })
-          if (ruta.includes('grant_type=password') && red.alEntrar) return Response.json(red.alEntrar)
-          if (ruta.includes('/logout') && red.cierre) return red.cierre
-          throw new TypeError('Failed to fetch')
-        },
-      },
-    })
-    const entrar = async (uid: string) => {
-      red.alEntrar = { ...crearSesionFalsa({ uid }), access_token: `token-${uid}`, refresh_token: `refresco-${uid}` }
-      await act(async () => void (await cliente.auth.signInWithPassword({ email: 'beto.prueba@ejemplo.test', password: 'inventada' })))
-    }
-    return { cliente, red, pedidos, entrar }
-  }
-
   it('con el token vencido y sin red sale en menos de 5 s, y si después entra otra persona nadie la saca', async () => {
     localStorage.setItem(PREFIJO_PERFIL + UID_PRUEBA, JSON.stringify(perfilBueno))
     const vencida = { ...crearSesionFalsa(), expires_at: Math.floor(Date.now() / 1000) - 7200 }
@@ -747,6 +784,194 @@ describe('Salir sin esperar a la red', () => {
     expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!).user.id).toBe(UID_B)
     expect(pedidos.filter((p) => p.ruta.includes('/logout')).map((p) => p.llave)).toEqual(['Bearer token-de-ana'])
     await cliente.auth.dispose()
+  })
+})
+
+describe('Cambio de contraseña con la señal lenta', () => {
+  /** La app con supabase-js real. El servidor inventado reconoce a la persona por su token. */
+  function conServidor(guardada: Partial<Session> = {}) {
+    const real = conSupabaseReal({ ...crearSesionFalsa(), access_token: `token-${UID_PRUEBA}`, refresh_token: `refresco-${UID_PRUEBA}`, ...guardada })
+    const servidor = {
+      temporal: true,
+      cambio: pendiente<Response>(),
+      renovacion: null as Promise<Response> | null,
+      renovaciones: 0,
+    }
+    const respuestaPut = () => Response.json(crearSesionFalsa().user)
+    const renovada = () => {
+      servidor.renovaciones += 1
+      const n = servidor.renovaciones
+      return Response.json({ ...crearSesionFalsa(), access_token: `token-${UID_PRUEBA}-${n}`, refresh_token: `refresco-${UID_PRUEBA}-${n}` })
+    }
+    real.red.responder = (ruta, llave, metodo) => {
+      const tablas: Record<string, unknown[]> = llave.includes(UID_B) ? deB : conRoles
+      if (ruta.includes('/auth/v1/user') && metodo === 'PUT') return servidor.cambio.promesa
+      if (ruta.includes('grant_type=refresh_token')) return servidor.renovacion ?? renovada()
+      if (ruta.includes('/logout')) return new Response(null, { status: 204 })
+      if (ruta.includes('/rpc/marcar_contrasena_cambiada')) {
+        servidor.temporal = false
+        return new Response(null, { status: 204 })
+      }
+      if (ruta.includes('/rpc/mi_estado_de_acceso')) {
+        const enPausa = servidor.temporal && !llave.includes(UID_B)
+        return Response.json(respuestaEstado(enPausa ? 'contrasena_temporal' : 'activa').data)
+      }
+      const tabla = /\/rest\/v1\/(\w+)/.exec(ruta)?.[1]
+      return tabla ? Response.json(tablas[tabla] ?? []) : undefined
+    }
+    const { router } = montarApp(real.cliente)
+    const guardadaAhora = () => JSON.parse(localStorage.getItem(CLAVE_SESION) ?? 'null') as Session | null
+    const llavesDe = (parte: string) => real.pedidos.filter((x) => x.ruta.includes(parte)).map((x) => x.llave)
+    /** Toca «Guardar contraseña» y espera a que la petición salga. */
+    const guardar = async () => {
+      await cambiarContrasena()
+      await waitFor(() => expect(llavesDe('/auth/v1/user')).toHaveLength(1))
+    }
+    return { ...real, router, servidor, respuestaPut, renovada, guardadaAhora, llavesDe, guardar }
+  }
+  type App = ReturnType<typeof conServidor>
+
+  async function sigueEnEntrar({ router, guardadaAhora, llavesDe, cliente }: App) {
+    await reposo()
+    expect(router.state.location.pathname).toBe('/entrar')
+    expect(screen.getByRole('heading', { name: 'Entrar' })).toBeVisible()
+    expect(guardadaAhora()).toBeNull()
+    expect((await cliente.auth.getSession()).data.session).toBeNull()
+    expect(llavesDe('marcar_contrasena_cambiada')).toEqual([])
+    await cliente.auth.dispose()
+  }
+
+  it('si la respuesta llega con el cierre todavía pendiente, la app no se vuelve a abrir', async () => {
+    const app = conServidor()
+    await app.guardar()
+    const cierre = pendiente<Response>()
+    app.red.cierre = cierre.promesa
+    await salirDeLaApp(app.router)
+    await app.servidor.cambio.resolver(app.respuestaPut())
+    await reposo()
+    expect(app.guardadaAhora()).toBeNull()
+    await cierre.resolver(new Response(null, { status: 204 }))
+    await sigueEnEntrar(app)
+  })
+
+  it('tampoco si llega cuando ya terminó de salir', async () => {
+    const app = conServidor()
+    await app.guardar()
+    await salirDeLaApp(app.router)
+    await reposo()
+    await app.servidor.cambio.resolver(app.respuestaPut())
+    await sigueEnEntrar(app)
+  })
+
+  it('con otra persona dentro, su sesión y su pantalla siguen y nada se pide con su cuenta', async () => {
+    const app = conServidor()
+    await app.guardar()
+    await salirDeLaApp(app.router)
+    await app.entrar(UID_B)
+    await enHoy()
+    await app.servidor.cambio.resolver(app.respuestaPut())
+    await reposo()
+    await enHoy()
+    expect(app.guardadaAhora()).toMatchObject({ refresh_token: `refresco-${UID_B}`, user: { id: UID_B } })
+    // Lo que supabase-js usa de aquí en adelante también es de ella.
+    expect((await app.cliente.auth.getSession()).data.session?.access_token).toBe(`token-${UID_B}`)
+    expect(app.llavesDe('marcar_contrasena_cambiada')).toEqual([])
+    expect(app.llavesDe('grant_type=refresh_token')).toEqual([])
+    await app.cliente.auth.dispose()
+  })
+
+  it('si la misma persona ya entró otra vez, se queda su sesión nueva', async () => {
+    const app = conServidor()
+    await app.guardar()
+    await salirDeLaApp(app.router)
+    // Que no se renueve sola: se compara la sesión con la que volvió a entrar.
+    app.servidor.renovacion = new Promise(() => undefined)
+    await app.entrar(UID_PRUEBA, '-otra')
+    await reposo()
+    await app.servidor.cambio.resolver(app.respuestaPut())
+    await reposo()
+    expect(app.guardadaAhora()?.refresh_token).toBe(`refresco-${UID_PRUEBA}-otra`)
+    // La marca, si se pide, va con su sesión de ahora y no con la que cerró.
+    expect(app.llavesDe('marcar_contrasena_cambiada').filter((l) => l !== `Bearer token-${UID_PRUEBA}-otra`)).toEqual([])
+    await app.cliente.auth.dispose()
+  })
+
+  it('si sale mientras se marca el cambio, no se renueva la sesión de quien entra', async () => {
+    const app = conServidor()
+    const marca = pendiente<Response>()
+    const responder = app.red.responder!
+    app.red.responder = (ruta, llave, metodo) => (ruta.includes('marcar_contrasena_cambiada') ? marca.promesa : responder(ruta, llave, metodo))
+    await app.guardar()
+    await app.servidor.cambio.resolver(app.respuestaPut())
+    await waitFor(() => expect(app.llavesDe('marcar_contrasena_cambiada')).toHaveLength(1))
+    await salirDeLaApp(app.router)
+    await app.entrar(UID_B)
+    await enHoy()
+    await marca.resolver(new Response(null, { status: 204 }))
+    await reposo()
+    expect(app.llavesDe('grant_type=refresh_token')).toEqual([])
+    expect(app.guardadaAhora()?.refresh_token).toBe(`refresco-${UID_B}`)
+    await app.cliente.auth.dispose()
+  })
+
+  it('si el token se renovó mientras se guardaba, el cambio termina con el token nuevo', async () => {
+    const app = conServidor()
+    await app.guardar()
+    await act(async () => void (await app.cliente.auth.refreshSession()))
+    expect(app.guardadaAhora()?.refresh_token).toBe(`refresco-${UID_PRUEBA}-1`)
+    await app.servidor.cambio.resolver(app.respuestaPut())
+    await enHoy()
+    expect(app.llavesDe('marcar_contrasena_cambiada')).toEqual([`Bearer token-${UID_PRUEBA}-1`])
+    expect(app.guardadaAhora()?.refresh_token).toBe(`refresco-${UID_PRUEBA}-2`)
+    await app.cliente.auth.dispose()
+  })
+
+  it('si sale mientras el token se renueva para guardar, la contraseña de quien entra no se toca', async () => {
+    const app = conServidor()
+    await screen.findByLabelText('Contraseña nueva')
+    // Al token le queda un minuto: supabase-js lo renueva antes de guardar.
+    localStorage.setItem(CLAVE_SESION, JSON.stringify({ ...app.guardadaAhora(), expires_at: Math.floor(Date.now() / 1000) + 60 }))
+    const renovacion = pendiente<Response>()
+    app.servidor.renovacion = renovacion.promesa
+    await cambiarContrasena()
+    await waitFor(() => expect(app.llavesDe('grant_type=refresh_token')).toHaveLength(1))
+    await salirDeLaApp(app.router)
+    await app.entrar(UID_B)
+    await enHoy()
+    await renovacion.resolver(app.renovada())
+    await reposo()
+    expect(app.llavesDe('/auth/v1/user')).toEqual([])
+    expect(app.llavesDe('marcar_contrasena_cambiada')).toEqual([])
+    expect(app.guardadaAhora()?.user.id).toBe(UID_B)
+    await app.cliente.auth.dispose()
+  })
+
+  it.each([
+    ['Salir', 'contrasena_temporal', '/salir'],
+    ['Volver', 'activa', '/centros/hoy'],
+  ])('«%s» no responde mientras se guarda, y vuelve a responder si tarda', async (nombre, estadoAcceso, destino) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { cliente, router } = montar({ estadoAcceso })
+      await act(() => router.navigate('/cambiar-contrasena'))
+      cliente.auth.updateUser.mockReturnValueOnce(new Promise(() => undefined))
+      const enlace = await screen.findByRole('link', { name: nombre })
+      expect(enlace).not.toHaveAttribute('aria-disabled')
+      const usuario = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
+      await usuario.type(screen.getByLabelText('Contraseña nueva'), 'una-clave-nueva-larga')
+      await usuario.type(screen.getByLabelText('Escríbela otra vez'), 'una-clave-nueva-larga')
+      await usuario.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+      expect(enlace).toHaveAttribute('aria-disabled', 'true')
+      await usuario.click(enlace)
+      expect(router.state.location.pathname).toBe('/cambiar-contrasena')
+      await act(async () => void (await vi.advanceTimersByTimeAsync(8000)))
+      expect(screen.getByText(/^Está tardando/).closest('[role="status"]')).not.toBeNull()
+      expect(enlace).not.toHaveAttribute('aria-disabled')
+      await usuario.click(enlace)
+      await waitFor(() => expect(router.state.location.pathname).toBe(destino))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

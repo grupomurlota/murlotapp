@@ -144,7 +144,10 @@ export function crearClienteFalso({ sesion = null, tablas = {}, sesionRefrescada
     avisar('SIGNED_IN')
   }
 
-  return { cliente, comoSupabase: cliente as unknown as SupabaseClient, control, entrarComo }
+  /** Un aviso suelto de supabase-js con esa sesión. */
+  const emitir = (evento: string, s: Session | null) => oyentes.forEach((o) => o(evento, s))
+
+  return { cliente, comoSupabase: cliente as unknown as SupabaseClient, control, entrarComo, emitir }
 }
 
 /** Membresía vigente inventada. */

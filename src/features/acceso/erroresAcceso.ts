@@ -58,6 +58,9 @@ export const MENSAJES_CONTRASENA = {
   sigueTemporal: 'Tu contraseña sigue siendo la temporal. Escribe una nueva y guárdala otra vez.',
   temporalVencida: 'Tu contraseña temporal ya venció. Pide otra temporal a quien administra la app.',
   sinRevisar: 'No pudimos revisar tu acceso. Revisa tu señal y toca «Guardar contraseña» otra vez.',
+  tarda: 'Está tardando. Puedes esperar o volver. Si vuelves, quizá tu contraseña nueva no quede guardada.',
+  tardaTemporal:
+    'Está tardando. Puedes esperar o salir. Si sales, entra con tu contraseña nueva; si no funciona, usa la temporal.',
   otro: 'No pudimos guardar tu contraseña. Intenta de nuevo en un momento.',
 } as const
 

@@ -103,7 +103,7 @@ describe('Guardas de ruta', () => {
     const usuario = userEvent.setup()
     const selector = await screen.findByLabelText('Centro')
     await usuario.selectOptions(selector, 'Centro Prueba Dos')
-    expect(localStorage.getItem('murlotapp.centroActivo')).toBe(CENTRO_B)
+    expect(localStorage.getItem(`murlotapp.centroActivo.${UID_PRUEBA}`)).toBe(CENTRO_B)
   })
 
   it('Salir cierra la sesión y regresa a Entrar', async () => {
@@ -298,6 +298,17 @@ describe('Pausa con Centros abierto', () => {
     expect(screen.getByRole('button', { name: 'Cambiar contraseña' }).closest('.sticky')).not.toBeNull()
   })
 
+  it('el aviso llena contenedores que ya estaban (así se anuncia) y su botón mide 56 px', async () => {
+    const { control } = await abrirCajaChica()
+    const antes = screen.getAllByRole('status')
+    control.estadoAcceso = 'contrasena_temporal'
+    await volverALaApp()
+    const boton = await screen.findByRole('button', { name: 'Cambiar contraseña' })
+    expect(antes).toContain(screen.getByText('Contraseña temporal').closest('[role="status"]'))
+    expect(antes).toContain(screen.getByText(/guarda o anota/).closest('[role="status"]'))
+    expect(boton).toHaveClass('min-h-14')
+  })
+
   it('también cuando la pausa la detecta otra parte de la app', async () => {
     const { control } = await abrirCajaChica()
     control.estadoAcceso = 'desactivada'
@@ -362,6 +373,21 @@ describe('Centro en uso', () => {
     return selector ? selector.selectedOptions[0]?.textContent : screen.getByText(/^Centro Prueba/).textContent
   }
 
+  /** Termina el movimiento de Caja chica (el concepto ya está escrito) y devuelve el centro con el que quedó. */
+  async function guardarMovimiento(user: ReturnType<typeof userEvent.setup>) {
+    // Sin señal, para que el movimiento se quede en el celular y se pueda ver.
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    await act(async () => void window.dispatchEvent(new Event('offline')))
+    await user.click(screen.getByRole('radio', { name: 'Limpieza' }))
+    await user.type(screen.getByLabelText('Monto'), '85.50')
+    await user.upload(screen.getByLabelText(/Tomar foto/), new File(['imagen'], 'ticket.jpg', { type: 'image/jpeg' }))
+    await screen.findByText('Foto guardada en tu celular')
+    await user.click(screen.getByRole('button', { name: /Guardar movimiento/ }))
+    await waitFor(async () => expect(await db.cola.count()).toBe(1))
+    const [envio] = await db.cola.toArray()
+    return (envio!.payload as PayloadCajaLocal).movimiento.centro_id
+  }
+
   async function abrirFormularioDeParvada() {
     const app = montar({ ruta: '/centros/parvadas/nueva', tablas: soloDos('responsable_centro') })
     await app.user.type(await screen.findByLabelText('Código'), 'CRE-2027-03')
@@ -384,17 +410,7 @@ describe('Centro en uso', () => {
     await volverALaApp()
     expect(await screen.findByLabelText('Centro')).toBeVisible()
 
-    // Sin señal, para que el movimiento se quede en el celular y se pueda ver.
-    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
-    await act(async () => void window.dispatchEvent(new Event('offline')))
-    await user.click(screen.getByRole('radio', { name: 'Limpieza' }))
-    await user.type(screen.getByLabelText('Monto'), '85.50')
-    await user.upload(screen.getByLabelText(/Tomar foto/), new File(['imagen'], 'ticket.jpg', { type: 'image/jpeg' }))
-    await screen.findByText('Foto guardada en tu celular')
-    await user.click(screen.getByRole('button', { name: /Guardar movimiento/ }))
-    await waitFor(async () => expect(await db.cola.count()).toBe(1))
-    const [envio] = await db.cola.toArray()
-    expect((envio!.payload as PayloadCajaLocal).movimiento.centro_id).toBe(CENTRO_B)
+    expect(await guardarMovimiento(user)).toBe(CENTRO_B)
     expect(centroEnPantalla()).toBe('Centro Prueba Dos')
 
     await act(() => router.navigate('/centros/mas'))
@@ -469,5 +485,112 @@ describe('Centro en uso', () => {
     rerender({ sesion: de(UID_PRUEBA, [dos]) })
     rerender({ sesion: de(UID_B, [uno]) })
     expect(result.current.centroActivo).toBe(uno)
+  })
+
+  it('al llegar a Caja chica desde Hoy, un centro retirado conserva lo escrito y el movimiento queda en él', async () => {
+    const { control, router, user } = montar({ ruta: '/centros/hoy', tablas: soloDos('campo') })
+    await enHoy()
+    await act(() => router.navigate('/centros/caja'))
+    await user.type(await screen.findByLabelText('Concepto'), 'Escobas (inventado)')
+    control.tablas = con([uno], membresia('campo', CENTRO_A))
+    await volverALaApp()
+    await reposo()
+    expect(screen.getByLabelText('Concepto')).toHaveValue('Escobas (inventado)')
+    expect(centroEnPantalla()).toBe('Centro Prueba Dos')
+    expect(await guardarMovimiento(user)).toBe(CENTRO_B)
+  })
+
+  it('elegir otra vez el centro retirado no cambia nada', async () => {
+    const { user, refrescar, sigueElFormulario } = await abrirFormularioDeParvada()
+    await refrescar(con([uno], membresia('responsable_centro', CENTRO_A)))
+    await user.selectOptions(screen.getByLabelText('Centro'), 'Centro Prueba Dos')
+    await reposo()
+    sigueElFormulario()
+    expect(localStorage.getItem(`murlotapp.centroActivo.${UID_PRUEBA}`)).toBeNull()
+  })
+
+  describe('centro retirado', () => {
+    const de = (lista: (typeof uno)[], ...membresias: ReturnType<typeof membresia>[]) =>
+      ({ sesion: SESION, centrosDeTrabajo: lista, centroActivo: lista[0] ?? null, membresias, roles: membresias.map((m) => m.rol) }) as unknown as EstadoSesion
+    const SESION = crearSesionFalsa()
+    const usar = (sesion: EstadoSesion, ruta: string | null) =>
+      renderHook((p: { sesion: EstadoSesion; ruta: string | null }) => useSesionDePantalla(p.sesion, p.ruta), { initialProps: { sesion, ruta } })
+
+    it('solo conserva los roles de ese centro', () => {
+      const { result, rerender } = usar(
+        de([dos], membresia('campo', CENTRO_B), membresia('responsable_centro', CENTRO_A), membresia('direccion')),
+        '/centros/caja',
+      )
+      rerender({ sesion: de([], membresia('administracion')), ruta: '/centros/caja' })
+      expect(result.current.centroActivo).toBe(dos)
+      expect(result.current.roles).toEqual(['administracion', 'campo'])
+      expect(result.current.membresias.map((m) => m.rol)).toEqual(['administracion', 'campo'])
+    })
+
+    it('se suelta al pasar a Mando, y ahí no se conserva', () => {
+      const { result, rerender } = usar(de([dos], membresia('campo', CENTRO_B)), '/centros/caja')
+      const sinDos = de([uno], membresia('campo', CENTRO_A))
+      rerender({ sesion: sinDos, ruta: '/centros/caja' })
+      expect(result.current.centroActivo).toBe(dos)
+      rerender({ sesion: sinDos, ruta: null })
+      expect(result.current.centroActivo).toBe(uno)
+
+      const enMando = usar(de([dos], membresia('campo', CENTRO_B)), null)
+      enMando.rerender({ sesion: sinDos, ruta: null })
+      expect(enMando.result.current.centroActivo).toBe(uno)
+    })
+  })
+
+  describe('elegido por cada persona', () => {
+    const deBeto = {
+      personas: [{ id: UID_B, nombre: 'Beto Prueba', activa: true }],
+      centros: [uno, dos],
+      membresias: [membresia('campo', CENTRO_A, UID_B), membresia('campo', CENTRO_B, UID_B)],
+    }
+
+    it('lo que elige una persona no cambia el centro de la siguiente ni el de su movimiento', async () => {
+      const { control, router, user, entrarComo } = montar({ sesion: crearSesionFalsa({ uid: UID_B }), tablas: deBeto })
+      const cambiarA = async (uid: string, tablas: Record<string, unknown[]>) => {
+        await act(() => router.navigate('/salir'))
+        await user.click(await screen.findByRole('button', { name: 'Salir' }))
+        await screen.findByRole('heading', { name: 'Entrar' })
+        control.tablas = tablas
+        await act(async () => entrarComo(crearSesionFalsa({ uid })))
+        await enHoy()
+      }
+      await enHoy()
+      expect(centroEnPantalla()).toBe('Centro Prueba Uno')
+
+      await cambiarA(UID_PRUEBA, losDos('campo'))
+      await user.selectOptions(screen.getByLabelText('Centro'), 'Centro Prueba Dos')
+      expect(centroEnPantalla()).toBe('Centro Prueba Dos')
+
+      await cambiarA(UID_B, deBeto)
+      expect(centroEnPantalla()).toBe('Centro Prueba Uno')
+
+      // A cada quien se le recuerda el suyo.
+      await cambiarA(UID_PRUEBA, losDos('campo'))
+      expect(centroEnPantalla()).toBe('Centro Prueba Dos')
+
+      await cambiarA(UID_B, deBeto)
+      await act(() => router.navigate('/centros/caja'))
+      await user.type(await screen.findByLabelText('Concepto'), 'Escobas (inventado)')
+      expect(await guardarMovimiento(user)).toBe(CENTRO_A)
+    })
+
+    it('al abrir la app usa el que esa persona eligió', async () => {
+      localStorage.setItem(`murlotapp.centroActivo.${UID_PRUEBA}`, CENTRO_B)
+      montar({ tablas: losDos('campo') })
+      await enHoy()
+      expect(centroEnPantalla()).toBe('Centro Prueba Dos')
+    })
+
+    it('la llave anterior, sin persona, no se usa y se borra', async () => {
+      localStorage.setItem('murlotapp.centroActivo', CENTRO_B)
+      montar({ tablas: losDos('campo') })
+      await enHoy()
+      expect(centroEnPantalla()).toBe('Centro Prueba Uno')
+      expect(localStorage.getItem('murlotapp.centroActivo')).toBeNull()
+    })
   })
 })

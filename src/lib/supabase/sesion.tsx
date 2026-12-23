@@ -8,7 +8,9 @@ import { SesionContexto, type EstadoSesion } from './sesionContexto'
 import { esMembresiaVigente, fechaHoyMexico, type CentroResumen, type Membresia, type Persona } from './tipos'
 
 /** Llaves de localStorage de la sesión (también las borra «Reiniciar datos de demostración»). */
-export const CLAVE_CENTRO_ACTIVO = 'murlotapp.centroActivo'
+export const PREFIJO_CENTRO_ACTIVO = 'murlotapp.centroActivo.'
+/** Llave de versiones anteriores, sin persona: no se usa y se borra al abrir. */
+export const CLAVE_CENTRO_ANTERIOR = 'murlotapp.centroActivo'
 export const PREFIJO_PERFIL = 'murlotapp.perfil.'
 
 interface Perfil {
@@ -126,6 +128,15 @@ function leerSesionGuardada(): Session | null {
   return null
 }
 
+/**
+ * supabase-js guarda la sesión antes de avisar. Si el aviso es de una sesión que ya no está en uso,
+ * se vuelve a dejar guardada la que sí (o ninguna). Si lo guardado ya es otra cosa, no se toca.
+ */
+function quitarDeGuardada(ajena: Session, enUso: Session | null): void {
+  if (leerSesionGuardada()?.refresh_token !== ajena.refresh_token) return
+  escribirLocal(CLAVE_SESION, enUso && JSON.stringify(enUso))
+}
+
 /** Cuánto espera «Salir» a supabase-js antes de limpiar el celular por su cuenta. */
 const LIMITE_SALIR_MS = 5_000
 const LIMITE_SALIR_SIN_SENAL_MS = 1_000
@@ -170,18 +181,20 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   const uidActual = useRef<string | null>(null)
   const ultimaPedida = useRef(0)
   const ultimaRespondida = useRef(0)
-  // Cuántas veces ha entrado alguien, y quién: así `salir()` sabe si alguien entró mientras terminaba.
-  const uidVisto = useRef<string | null>(null)
+  // La sesión en uso, para compararla con lo que avisa supabase-js, y cuántas veces ha entrado alguien:
+  // así `salir()` sabe si alguien entró mientras terminaba.
+  const sesionEnUso = useRef<Session | null>(null)
   const entradas = useRef(0)
-  const [centroElegido, setCentroElegido] = useState<string | null>(() => leerLocal(CLAVE_CENTRO_ACTIVO))
+  const [centroElegido, setCentroElegido] = useState<{ uid: string; centroId: string } | null>(null)
 
   const usarSesion = useCallback((nueva: Session | null, sinConexion = false) => {
-    const uidNuevo = nueva?.user?.id ?? null
-    if (uidNuevo && uidNuevo !== uidVisto.current) entradas.current += 1
-    uidVisto.current = uidNuevo
+    if (nueva && nueva.user.id !== sesionEnUso.current?.user.id) entradas.current += 1
+    sesionEnUso.current = nueva
     setSesion(nueva)
     setSesionSinConexion(sinConexion && nueva !== null)
   }, [])
+
+  useEffect(() => escribirLocal(CLAVE_CENTRO_ANTERIOR, null), [])
 
   // 1. Sesión guardada y cambios de sesión.
   useEffect(() => {
@@ -209,8 +222,21 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       if (!activo) return
       // INITIAL_SESSION vacío lo decide getSession() (que sabe si fue por falta de señal).
       if (evento === 'INITIAL_SESSION' && nueva === null) return
+      const enUso = sesionEnUso.current
       // Un cierre anterior que termina tarde: la sesión de quien está ahora sigue guardada.
-      if (evento === 'SIGNED_OUT' && uidVisto.current && leerSesionGuardada()?.user.id === uidVisto.current) return
+      if (evento === 'SIGNED_OUT' && enUso && leerSesionGuardada()?.user.id === enUso.user.id) return
+      // Una petición que empezó con otra sesión y contesta tarde. Al cambiar la contraseña, supabase-js
+      // guarda y avisa la sesión con la que empezó, aunque ya se haya cerrado, sea de otra persona o su
+      // token se haya renovado: manda la que está en uso. Un token renovado sí es nuevo, así que ahí se
+      // compara la persona; sin nadie dentro solo vale antes de la primera entrada (al abrir la app).
+      const ajena =
+        evento === 'USER_UPDATED'
+          ? nueva?.refresh_token !== enUso?.refresh_token
+          : evento === 'TOKEN_REFRESHED' && (enUso ? nueva?.user.id !== enUso.user.id : entradas.current > 0)
+      if (nueva && ajena) {
+        quitarDeGuardada(nueva, enUso)
+        return
+      }
       usarSesion(nueva)
       setRevisandoSesion(false)
     })
@@ -329,7 +355,10 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       ),
     [centros, membresias],
   )
-  const centroActivo = centrosDeTrabajo.find((c) => c.id === centroElegido) ?? centrosDeTrabajo[0] ?? null
+  // Lo que eligió esta persona, ahora o la última vez que usó este celular.
+  const centroGuardado = useMemo(() => (uid ? leerLocal(PREFIJO_CENTRO_ACTIVO + uid) : null), [uid])
+  const idElegido = centroElegido && centroElegido.uid === uid ? centroElegido.centroId : centroGuardado
+  const centroActivo = centrosDeTrabajo.find((c) => c.id === idElegido) ?? centrosDeTrabajo[0] ?? null
 
   const destinoAcceso = destinoDeAcceso({
     estado: estadoAcceso?.estado ?? null,
@@ -338,10 +367,14 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
     usandoCopiaConRoles: cargaActual?.origen === 'copia' && roles.length > 0,
   })
 
-  const elegirCentro = useCallback((centroId: string) => {
-    escribirLocal(CLAVE_CENTRO_ACTIVO, centroId)
-    setCentroElegido(centroId)
-  }, [])
+  const elegirCentro = useCallback(
+    (centroId: string) => {
+      if (!uid) return
+      escribirLocal(PREFIJO_CENTRO_ACTIVO + uid, centroId)
+      setCentroElegido({ uid, centroId })
+    },
+    [uid],
+  )
 
   const reintentarPerfil = useCallback(() => {
     // Solo se descarta lo que falló: un perfil o una pausa ya conocidos siguen mientras se revisa.
@@ -351,10 +384,9 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
 
   const refrescarSesion = useCallback(async () => {
     if (!cliente) return
-    const { data, error } = await cliente.auth.refreshSession()
+    // La sesión nueva llega por el aviso TOKEN_REFRESHED, que revisa si todavía es de quien está dentro.
+    const { error } = await cliente.auth.refreshSession()
     if (error) throw error
-    setSesion(data.session)
-    setSesionSinConexion(false)
   }, [cliente])
 
   const salir = useCallback(async () => {
