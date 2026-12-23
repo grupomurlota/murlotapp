@@ -34,8 +34,10 @@ import {
   CAMPO_LUGAR_PARVADA,
   aPlantillaMotor,
   calcularPasos,
+  capturaPorTerminar,
   conPasoLugar,
   datosParaGuardar,
+  eligeLugar,
   fotosDe,
   idControl,
   mensajeFaltaFoto,
@@ -72,6 +74,13 @@ export interface PropsFormularioCaptura {
    * desde el calendario). No se usan si se retoma un borrador.
    */
   valoresIniciales?: ValoresCaptura
+  /**
+   * Otra área de la misma rutina: retoma lo que quedó a medias o con error y, si no hay nada, empieza una
+   * captura nueva. Nunca muestra «Ya se envió». Para la siguiente área, la página cambia la `key`.
+   */
+  otraArea?: boolean
+  /** Botón secundario al terminar («Registrar otra área»). */
+  otra?: { a: string; texto: string }
 }
 
 /** Lo que va en la barra de arriba. Va suelto para que cada momento de la captura ponga el suyo. */
@@ -114,7 +123,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
 
   useEffect(() => {
     let activo = true
-    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales } = entrada.current
+    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales, otraArea } = entrada.current
     const cargar = async (): Promise<Carga> => {
       let previa: CapturaLocal | null = null
       try {
@@ -123,10 +132,10 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
           previa = guardada && guardada.plantillaCodigo === f.codigo && guardada.centroId === c.id ? guardada : null
         } else if (t) {
           // La captura de la tarea: con el id de la tarea o, si la rutina pide elegir área o parvada,
-          // con su propio id (se retoma la que siga en borrador o con error; si no, la más nueva).
+          // con su propio id (se retoma la que siga con error o en borrador; si no, la más nueva).
           const propia = await leerCapturaLocal(t)
           const deLaTarea = propia ? [propia] : await listarCapturasDeTarea(t)
-          previa = deLaTarea.find((x) => x.estado === 'borrador' || x.estado === 'error') ?? deLaTarea[0] ?? null
+          previa = capturaPorTerminar(deLaTarea) ?? (otraArea ? null : (deLaTarea[0] ?? null))
         } else {
           // SUPUESTO: una rutina por evento retoma su último borrador sin enviar, si lo hay.
           const lista = await listarBorradores(c.id)
@@ -147,7 +156,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
       // Un borrador se retoma; una captura que el servidor rechazó (error) también se abre para corregirla.
       if (previa && previa.estado !== 'borrador' && previa.estado !== 'error') return { estado: 'guardada', fila: suFila, captura: previa }
       // SUPUESTO: una rutina que el servidor ya tiene enviada o revisada no se vuelve a capturar aquí.
-      if (!previa && (estadoServidor === 'enviada' || estadoServidor === 'revisada')) return { estado: 'yaEnviada' }
+      if (!previa && !otraArea && (estadoServidor === 'enviada' || estadoServidor === 'revisada')) return { estado: 'yaEnviada' }
       let ayer: ValoresCaptura | null = null
       try {
         const anterior = await capturaAnterior({
@@ -191,6 +200,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
             nombre={actual.estado === 'guardada' ? actual.fila.nombre : fila.nombre}
             volverA={props.volverA}
             volverTexto={props.volverTexto}
+            otra={props.otra}
           />
         </>
       )
@@ -218,7 +228,7 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar, volverA, volverTexto, previa, ayer, valoresIniciales }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar, volverA, volverTexto, previa, ayer, valoresIniciales, otra }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Aves presentes, último kilometraje y existencias guardados en el celular (RF-CEN-07, sin señal).
   const { operacion } = useOperacionCentro(centro.id, fecha)
@@ -233,8 +243,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
   // tarea con `tarea_id`: dos celulares en áreas distintas no chocan.
   const [capturaId] = useState(() => {
     if (previa) return previa.id
-    const eligeLugar = !lugar.areaId && !lugar.parvadaId && plantilla.campos.some((c) => c.tipo === 'area' || c.tipo === 'parvada')
-    return tareaId && !eligeLugar ? tareaId : nuevoId()
+    return tareaId && !eligeLugar(plantilla, lugar) ? tareaId : nuevoId()
   })
   const [creadaEn] = useState(() => previa?.capturadoEn ?? new Date().toISOString())
   // Quién captura: el motor solo la envía con la sesión de esta persona (celular compartido).
@@ -495,7 +504,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
     return (
       <>
         <EnLaBarra titulo={titulo} />
-        <ConfirmacionEnvio capturaId={capturaId} nombre={fila.nombre} volverA={volverA} volverTexto={volverTexto} />
+        <ConfirmacionEnvio capturaId={capturaId} nombre={fila.nombre} volverA={volverA} volverTexto={volverTexto} otra={otra} />
       </>
     )
   }

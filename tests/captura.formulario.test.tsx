@@ -851,3 +851,135 @@ describe('Indicación de la primera foto', () => {
     expect(cola.encolarCaptura).not.toHaveBeenCalled()
   })
 })
+
+describe('Otra área de limpieza el mismo día', () => {
+  const CORRALES = ['Corral Ejemplo A', 'Corral Ejemplo B', 'Corral Ejemplo C']
+  const ID_CORRAL = CORRALES.map((_, i) => `a0000000-0000-4000-8000-00000000001${i}`)
+  // El 18 de diciembre de 2026 es viernes: toca limpieza.
+  const ID_TAREA_R10 = idTarea(CENTRO.id, 'R-10', HOY)
+  const RUTA_TAREA = `/centros/capturar/${ID_TAREA_R10}`
+  const RUTA_NUEVA = '/centros/capturar/nueva/R-10'
+
+  async function guardarLimpieza() {
+    await guardarCatalogo()
+    await db.areas.bulkPut(
+      CORRALES.map((nombre, i) => ({ id: ID_CORRAL[i], centro_id: CENTRO.id, modulo_id: null, nombre, tipo_area: 'corral', capacidad: 100, activa: true })),
+    )
+    await db.plantillas.bulkPut([aFila(plantilla('R-10')), aFila(plantilla('R-19'))])
+  }
+
+  function limpieza(id: string, estado: CapturaLocal['estado'], cambios: Partial<CapturaLocal> = {}): CapturaLocal {
+    return {
+      id,
+      tareaId: ID_TAREA_R10,
+      centroId: CENTRO.id,
+      plantillaId: 't-R-10',
+      plantillaVersion: 1,
+      plantillaCodigo: 'R-10',
+      fecha: HOY,
+      areaId: ID_CORRAL[0],
+      parvadaId: null,
+      datos: { area: ID_CORRAL[0], producto: 'Producto de ejemplo' },
+      camposActualizadosEn: {},
+      fotoIds: [],
+      capturadoEn: '2026-12-18T16:00:00.000Z',
+      estado,
+      intentos: 0,
+      ...cambios,
+    }
+  }
+
+  const amarillos = () => [...document.querySelectorAll('a, button')].filter((e) => /(^|\s)bg-yema(\s|$)/.test(e.className))
+
+  async function llenarLimpieza(user: ReturnType<typeof userEvent.setup>, corral: string) {
+    await waitFor(() => expect(pasoActual()).toHaveTextContent('¿Qué limpiaste?'))
+    // Empieza vacío: ningún área elegida.
+    for (const c of CORRALES) expect(screen.getByRole('radio', { name: c })).not.toBeChecked()
+    await user.click(screen.getByRole('radio', { name: corral }))
+    await user.click(screen.getByRole('radio', { name: 'Equipo' }))
+    await user.type(screen.getByLabelText('Producto usado'), 'Jabón')
+    await siguiente(user)
+    for (const n of [0, 1]) {
+      await user.upload(screen.getAllByLabelText(/(Tomar|Repetir) foto/)[n], new File(['imagen'], `foto-${n}.jpg`, { type: 'image/jpeg' }))
+      await waitFor(() => expect(screen.getAllByText('Foto guardada en tu celular')).toHaveLength(n + 1))
+    }
+    await siguiente(user)
+    await user.click(screen.getByRole('button', { name: 'Enviar limpieza' }))
+    expect(await screen.findByRole('heading', { name: 'Guardada en tu celular' })).toBeInTheDocument()
+  }
+
+  it('la limpieza de hoy ya enviada ofrece registrar otra área, y al tocarlo el formulario sale vacío', async () => {
+    await guardarLimpieza()
+    cola.guardadas.set('limpieza-1', limpieza('limpieza-1', 'enviada'))
+    const user = userEvent.setup()
+    montar(RUTA_TAREA)
+    expect(await screen.findByRole('heading', { name: 'Ya se envió' })).toBeInTheDocument()
+    // El amarillo sigue siendo «Volver a Hoy».
+    expect(amarillos().map((e) => e.textContent)).toEqual(['Volver a Hoy'])
+
+    await user.click(screen.getByRole('link', { name: 'Registrar otra área' }))
+    await waitFor(() => expect(pasoActual()).toHaveTextContent('¿Qué limpiaste?'))
+    for (const c of CORRALES) expect(screen.getByRole('radio', { name: c })).not.toBeChecked()
+    expect(screen.getByLabelText('Producto usado')).toHaveValue('')
+    expect(screen.queryByText('Ya se envió')).not.toBeInTheDocument()
+    expect(amarillos()).toHaveLength(1)
+  })
+
+  it('si la envió otro celular, también deja registrar otra área', async () => {
+    await guardarLimpieza()
+    await db.tareas.put({ id: ID_TAREA_R10, centro_id: CENTRO.id, plantilla_id: 't-R-10', fecha: HOY, estado: 'enviada' } as never)
+    const user = userEvent.setup()
+    montar(RUTA_TAREA)
+    expect(await screen.findByRole('heading', { name: 'Ya se envió' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Registrar otra área' }))
+    await waitFor(() => expect(pasoActual()).toHaveTextContent('¿Qué limpiaste?'))
+  })
+
+  it.each([
+    ['desde su tarea', RUTA_TAREA, ID_TAREA_R10],
+    ['sin tarea', RUTA_NUEVA, null],
+  ])('tres áreas seguidas dejan tres capturas distintas (%s)', async (_, ruta, tareaId) => {
+    await guardarLimpieza()
+    const user = userEvent.setup()
+    montar(ruta)
+    for (const [i, corral] of CORRALES.entries()) {
+      if (i > 0) {
+        expect(amarillos().map((e) => e.textContent)).toEqual(['Volver a Hoy'])
+        await user.click(screen.getByRole('link', { name: 'Registrar otra área' }))
+      }
+      await llenarLimpieza(user, corral)
+    }
+    const enviadas = cola.encolarCaptura.mock.calls.map(([c]) => c)
+    expect(enviadas.map((c) => c.areaId)).toEqual(ID_CORRAL)
+    expect(new Set(enviadas.map((c) => c.id)).size).toBe(3)
+    expect(enviadas.map((c) => c.tareaId)).toEqual([tareaId, tareaId, tareaId])
+    expect(cola.guardadas.size).toBe(3)
+  }, 20_000)
+
+  it('retoma el área que quedó a medias en lugar de empezar otra', async () => {
+    await guardarLimpieza()
+    cola.guardadas.set('limpieza-1', limpieza('limpieza-1', 'enviada'))
+    cola.guardadas.set('limpieza-2', limpieza('limpieza-2', 'borrador', { areaId: ID_CORRAL[1], datos: { area: ID_CORRAL[1] } }))
+    montar(`${RUTA_TAREA}?otra=1`)
+    expect(await screen.findByText('Seguiste donde te quedaste.')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Corral Ejemplo B' })).toBeChecked()
+  })
+
+  it('si una no se pudo enviar y otra quedó a medias, abre primero la del error, como dice Hoy', async () => {
+    await guardarLimpieza()
+    cola.guardadas.set('limpieza-1', limpieza('limpieza-1', 'borrador'))
+    cola.guardadas.set('limpieza-2', limpieza('limpieza-2', 'error', { ultimoError: 'El servidor no aceptó un dato de esta captura.' }))
+    montar(RUTA_TAREA)
+    expect(await screen.findByText('El servidor no aceptó un dato de esta captura.')).toBeInTheDocument()
+  })
+
+  it('una rutina sin área que elegir no ofrece otra, y «otra» en la dirección no hace nada', async () => {
+    await guardarLimpieza()
+    const id = idTarea(CENTRO.id, 'R-19', HOY)
+    cola.guardadas.set(id, limpieza(id, 'enviada', { tareaId: id, plantillaId: 't-R-19', plantillaCodigo: 'R-19', areaId: null, datos: {} }))
+    montar(`/centros/capturar/${id}?otra=1`)
+    expect(await screen.findByRole('heading', { name: 'Ya se envió' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Registrar otra área' })).not.toBeInTheDocument()
+    expect(amarillos()).toHaveLength(1)
+  })
+})

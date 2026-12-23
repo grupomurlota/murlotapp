@@ -5,6 +5,7 @@
  *   motor de plantillas (`generarTareasDelDia`, mismo UUID v5 que el servidor); el estado sale de la
  *   caché de `tareas_rutina` o es «pendiente» si la tarea aún no existe en el servidor.
  * - `rutinasPorEvento`: lo que se captura cuando pasa algo (pantalla Capturar), agrupado por módulo.
+ * - `rutinasSiempreALaMano`: las programadas que además están todos los días en Capturar (limpieza).
  *
  * SUPUESTO: las plantillas salen solo de la caché de `plantillas_rutina` (la base manda). No se usa
  * `PLANTILLAS_FASE_1` como respaldo: sin un id real de la base, la tarea no se podría enviar después.
@@ -173,6 +174,37 @@ export function rutinasPorEvento(
     grupos.set(k, grupo)
   }
   return [...grupos.values()]
+}
+
+/**
+ * Rutinas programadas que también están siempre en Capturar, toque o no toque hoy.
+ * SUPUESTO: solo la limpieza; se limpia cualquier día, no nada más los del plan.
+ */
+const CODIGOS_SIEMPRE = ['R-10']
+
+/**
+ * Las de `CODIGOS_SIEMPRE` que la persona captura y a dónde llevan. Si hoy toca, a su tarea (o a otra área
+ * de esa tarea si ya hay una capturada); si no, a una captura sin tarea, que se guarda pero no cuenta en
+ * el cumplimiento.
+ */
+export function rutinasSiempreALaMano(
+  catalogo: CatalogoCentro,
+  centro: CentroResumen,
+  fecha: string,
+  roles?: readonly string[],
+  /** Tareas con algo ya capturado en este celular (enviado o por enviar): el servidor aún no lo sabe. */
+  capturadas: ReadonlySet<string> = new Set(),
+): { plantilla: PlantillaVista; a: string }[] {
+  const deHoy = rutinasDeHoy(catalogo, centro, fecha, roles)
+  return plantillasDelCentro(catalogo, centro)
+    .filter((p) => CODIGOS_SIEMPRE.includes(p.codigo) && p.frecuencia?.tipo !== 'por_evento' && moduloActivo(catalogo, p) && puedeCapturar(p, roles))
+    .map((plantilla) => {
+      // Una tarea que ya fija el área se abre desde Hoy: aquí se elige cuál.
+      const tarea = deHoy.find((r) => r.codigo === plantilla.codigo && !r.areaId && !r.parvadaId)
+      if (!tarea) return { plantilla, a: `/centros/capturar/nueva/${encodeURIComponent(plantilla.codigo)}` }
+      const yaHay = tarea.estado === 'enviada' || tarea.estado === 'revisada' || capturadas.has(tarea.id)
+      return { plantilla, a: `/centros/capturar/${tarea.id}${yaHay ? '?otra=1' : ''}` }
+    })
 }
 
 /** Una plantilla vigente del centro por su código (R-14). */

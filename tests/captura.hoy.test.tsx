@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
+import { PaginaCapturar } from '../src/features/centros/PaginaCapturar'
 import { PaginaHoy } from '../src/features/centros/PaginaHoy'
-import { momentoCorto, ordenarRutinas, type EstadoTarjeta } from '../src/features/centros/estadoHoy'
+import { elegirCapturaDeTarea, momentoCorto, ordenarRutinas, type EstadoTarjeta } from '../src/features/centros/estadoHoy'
 import type { CapturaLocal } from '../src/lib/offline/db'
 import { db } from '../src/lib/offline/db'
 import { idTarea } from '../src/lib/routines/tareas'
@@ -108,9 +109,15 @@ async function guardarCatalogo(validaciones: unknown[] = []) {
   await db.sincronizaciones.put({ centroId: CENTRO.id, sincronizadoEn: '2026-12-18T12:00:00.000Z', fechaTareas: HOY })
 }
 
-function montar() {
-  const router = createMemoryRouter([{ path: '/centros/hoy', element: <PaginaHoy /> }], { initialEntries: ['/centros/hoy'] })
-  render(
+function montar(ruta = '/centros/hoy') {
+  const router = createMemoryRouter(
+    [
+      { path: '/centros/hoy', element: <PaginaHoy /> },
+      { path: '/centros/capturar', element: <PaginaCapturar /> },
+    ],
+    { initialEntries: [ruta] },
+  )
+  return render(
     <SesionContexto.Provider value={sesion()}>
       <RouterProvider router={router} />
     </SesionContexto.Provider>,
@@ -245,5 +252,98 @@ describe('Hoy con lo capturado en el celular', () => {
     expect(await screen.findByText('¡Trentera llena!')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Todo lo de hoy ya se envió' })).toBeInTheDocument()
     expect(tarjeta('Corral Prueba 1')).toHaveTextContent('Enviada a las 08:10')
+  })
+})
+
+describe('Varias áreas de limpieza el mismo día', () => {
+  const LIMPIEZA: PlantillaRutinaFila = {
+    ...plantilla('R-10', 'Limpieza y desinfección', [{ id: 'area', etiqueta: 'Área', tipo: 'area', obligatorio: true }]),
+    por: 'centro',
+    frecuencia: { tipo: 'semanal', dias: [1, 5], momento: 'Lunes equipo; viernes corrales' },
+  }
+
+  function limpieza(id: string, fecha: string, estado: CapturaLocal['estado'], capturadoEn = `${fecha}T17:00:00.000Z`): CapturaLocal {
+    return {
+      ...captura(AREAS[0], estado, { area: AREAS[0] }),
+      id,
+      tareaId: idTarea(CENTRO.id, 'R-10', fecha),
+      plantillaId: 't-R-10',
+      plantillaCodigo: 'R-10',
+      fecha,
+      capturadoEn,
+    }
+  }
+
+  async function guardarLimpieza() {
+    await guardarCatalogo()
+    await db.plantillas.clear()
+    await db.plantillas.put(LIMPIEZA)
+  }
+
+  it('manda el error, luego lo que está por enviar, lo enviado y al final el borrador; entre iguales, lo más nuevo', () => {
+    const de = (id: string, estado: CapturaLocal['estado'], hora = '10') => ({ captura: limpieza(id, HOY, estado, `${HOY}T${hora}:00:00.000Z`), ayer: null })
+    const borrador = de('borrador', 'borrador')
+    const enviada = de('enviada', 'enviada')
+    const porEnviar = de('por enviar', 'pendiente')
+    const enviando = de('enviando', 'enviando')
+    const error = de('error', 'error')
+    const elegida = (...lista: Parameters<typeof elegirCapturaDeTarea>[0]) => elegirCapturaDeTarea(lista)?.captura.id
+    expect(elegida(borrador, enviada, porEnviar, error)).toBe('error')
+    expect(elegida(borrador, enviada, porEnviar)).toBe('por enviar')
+    expect(elegida(enviada, enviando)).toBe('enviando')
+    expect(elegida(enviada, borrador)).toBe('enviada')
+    expect(elegida(borrador)).toBe('borrador')
+    expect(elegida(enviada, de('más nueva', 'enviada', '12'))).toBe('más nueva')
+    expect(elegida()).toBeUndefined()
+  })
+
+  it('un borrador de otra área no le quita lo enviado a la rutina ni resta del avance', async () => {
+    await guardarLimpieza()
+    cola.delDia = [limpieza('l-1', HOY, 'enviada'), limpieza('l-2', HOY, 'borrador')]
+    montar()
+    expect(await screen.findByRole('heading', { name: 'Todo lo de hoy ya se envió' })).toBeInTheDocument()
+    expect(within(tarjeta('Limpieza y desinfección')).getByText('Enviada')).toBeInTheDocument()
+    expect(screen.queryByText('A medias')).not.toBeInTheDocument()
+  })
+
+  const enlaceLimpieza = () => screen.findByRole('link', { name: /Limpieza y desinfección/ })
+
+  it('un miércoles, Capturar lleva a una limpieza sin tarea', async () => {
+    vi.setSystemTime(new Date('2026-12-16T18:00:00Z'))
+    await guardarLimpieza()
+    montar('/centros/capturar')
+    const enlace = await enlaceLimpieza()
+    expect(enlace).toHaveAttribute('href', '/centros/capturar/nueva/R-10')
+    // Las notas del catálogo no se muestran.
+    expect(enlace).not.toHaveTextContent('Lunes equipo')
+  })
+
+  it('un lunes, Capturar lleva a la tarea; con una ya capturada, a otra área', async () => {
+    const lunes = '2026-12-14'
+    vi.setSystemTime(new Date(`${lunes}T18:00:00Z`))
+    await guardarLimpieza()
+    const { unmount } = montar('/centros/capturar')
+    const ruta = `/centros/capturar/${idTarea(CENTRO.id, 'R-10', lunes)}`
+    expect(await enlaceLimpieza()).toHaveAttribute('href', ruta)
+    unmount()
+
+    // También sin señal: lo que está por enviar ya está capturado.
+    for (const estado of ['enviada', 'pendiente'] as const) {
+      cola.delDia = [limpieza('l-1', lunes, estado)]
+      const vista = montar('/centros/capturar')
+      await waitFor(async () => expect(await enlaceLimpieza()).toHaveAttribute('href', `${ruta}?otra=1`))
+      vista.unmount()
+    }
+  })
+
+  it('un borrador solo no cuenta como capturado, y a quien no hace limpieza no se le ofrece', async () => {
+    await guardarLimpieza()
+    cola.delDia = [limpieza('l-1', HOY, 'borrador')]
+    const { unmount } = montar('/centros/capturar')
+    expect(await enlaceLimpieza()).toHaveAttribute('href', `/centros/capturar/${idTarea(CENTRO.id, 'R-10', HOY)}`)
+    unmount()
+    await db.plantillas.put({ ...LIMPIEZA, roles_captura: ['logistica'] })
+    montar('/centros/capturar')
+    expect(await screen.findByText('Tu centro no tiene rutinas por evento')).toBeInTheDocument()
   })
 })

@@ -5,6 +5,7 @@
 import type { EstadoHuevoDia } from '../../components/trenteraConteo'
 import type { EstadoCaptura } from '../../lib/offline/db'
 import type { EstadoTareaRutina } from '../../lib/supabase/tipos'
+import type { CapturaDelDia } from './useCapturasDelDia'
 
 /**
  * Lo que muestra la tarjeta: los estados de la tarea más «Por enviar» (guardada en el celular, se envía
@@ -31,6 +32,20 @@ export function combinarEstado(servidor: EstadoTareaRutina, local: EstadoCaptura
     default:
       return servidor
   }
+}
+
+const ORDEN_CAPTURA: Record<EstadoCaptura, number> = { error: 0, pendiente: 1, enviando: 1, enviada: 2, borrador: 3 }
+
+/**
+ * La captura que dice cómo va una rutina con varias en el día (una por área): la que no se pudo enviar,
+ * luego lo que está por enviar, lo enviado y al final un borrador, porque empezar otra área no deshace lo
+ * ya enviado. Entre iguales, la más nueva.
+ */
+export function elegirCapturaDeTarea(lista: readonly CapturaDelDia[]): CapturaDelDia | undefined {
+  return [...lista].sort(
+    (a, b) =>
+      ORDEN_CAPTURA[a.captura.estado] - ORDEN_CAPTURA[b.captura.estado] || b.captura.capturadoEn.localeCompare(a.captura.capturadoEn),
+  )[0]
 }
 
 /**

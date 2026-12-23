@@ -6,16 +6,36 @@ import { plantillaPorId } from '../../lib/offline/cache'
 import { leerCapturaLocal, listarCapturasDeTarea } from '../../lib/offline/cola'
 import type { CapturaLocal } from '../../lib/offline/db'
 import { nombreCentro } from '../../lib/nombreCentro'
-import { fechaHoyMexico } from '../../lib/supabase/tipos'
+import { fechaHoyMexico, type PlantillaRutinaFila } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { Cargando } from '../../components/Cargando'
 import { DescartarCaptura } from './captura/DescartarCaptura'
 import { FormularioCaptura } from './captura/FormularioCaptura'
-import { vaAFinanzas, valoresDeBusqueda, type Lugar } from './captura/logica'
+import { aPlantillaMotor, capturaPorTerminar, eligeLugar, vaAFinanzas, valoresDeBusqueda, type Lugar } from './captura/logica'
 import { buscarPlantilla, buscarRutinaDeHoy } from './rutinasCentro'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 const SIN_LUGAR: Lugar = { areaId: null, parvadaId: null }
+
+/**
+ * `?otra=1`, `?otra=2`…: cuántas veces se ha tocado «Registrar otra área». Solo vale si la persona elige el
+ * área o la parvada; en las demás rutinas es 0. El número cambia la dirección en cada área: si fuera fijo,
+ * de la segunda en adelante quedaría en pantalla el formulario ya enviado.
+ */
+function numeroDeOtra(busqueda: URLSearchParams, fila: PlantillaRutinaFila, lugar: Lugar): number {
+  const texto = busqueda.get('otra') ?? ''
+  return /^[1-9]\d{0,5}$/.test(texto) && eligeLugar(aPlantillaMotor(fila), lugar) ? Number(texto) : 0
+}
+
+/**
+ * Botón «Registrar otra área» al terminar. SUPUESTO: solo en rutinas programadas en las que se elige el
+ * área (hoy, la limpieza). Las que pasan por evento se vuelven a abrir desde Capturar.
+ */
+function botonOtraArea(fila: PlantillaRutinaFila, lugar: Lugar, ruta: string, numero: number): { a: string; texto: string } | undefined {
+  const motor = aPlantillaMotor(fila)
+  if (fila.frecuencia?.tipo === 'por_evento' || !eligeLugar(motor, lugar) || !motor.campos.some((c) => c.tipo === 'area')) return undefined
+  return { a: `${ruta}?otra=${numero + 1}`, texto: 'Registrar otra área' }
+}
 
 /**
  * Captura del celular de una tarea que ya no está en la lista de hoy (borrador o con error).
@@ -29,7 +49,7 @@ function useCapturaDeTarea(tareaId: string | null): CapturaLocal | null | undefi
     const leer = async () => {
       const propia = await leerCapturaLocal(tareaId)
       const lista = propia ? [propia] : await listarCapturasDeTarea(tareaId)
-      return lista.find((c) => c.estado === 'borrador' || c.estado === 'error') ?? null
+      return capturaPorTerminar(lista)
     }
     leer()
       .catch(() => null)
@@ -44,9 +64,10 @@ function useCapturaDeTarea(tareaId: string | null): CapturaLocal | null | undefi
   return lectura?.de === tareaId ? lectura.captura : undefined
 }
 
-/** /centros/capturar/:tareaId — una rutina de hoy (la tarea que calcula Hoy). */
+/** /centros/capturar/:tareaId — una rutina de hoy (la tarea que calcula Hoy). Con `?otra=N`, otra área. */
 export function PaginaCapturaTarea() {
   const { tareaId } = useParams()
+  const [busqueda] = useSearchParams()
   const { centro, catalogo, aviso } = useCatalogoActivo()
   const { roles } = useSesion()
   // El día se fija al abrir: a las 00:00 el formulario no se cierra a la mitad de la captura.
@@ -77,8 +98,12 @@ export function PaginaCapturaTarea() {
     )
   }
   if (vaAFinanzas(rutina.plantilla)) return <Navigate to="/centros/caja" replace />
+  const otra = numeroDeOtra(busqueda, rutina.plantilla, lugar)
   return (
     <FormularioCaptura
+      key={otra}
+      otraArea={otra > 0}
+      otra={botonOtraArea(rutina.plantilla, lugar, `/centros/capturar/${rutina.id}`, otra)}
       fila={rutina.plantilla}
       centro={centro}
       catalogo={catalogo}
@@ -114,9 +139,12 @@ export function PaginaCapturaNueva() {
     )
   }
   if (vaAFinanzas(plantilla)) return <Navigate to="/centros/caja" replace />
+  const otra = numeroDeOtra(busqueda, plantilla, SIN_LUGAR)
   return (
     <FormularioCaptura
       key={busqueda.toString()}
+      otraArea={otra > 0}
+      otra={botonOtraArea(plantilla, SIN_LUGAR, `/centros/capturar/nueva/${plantilla.codigo}`, otra)}
       fila={plantilla}
       centro={centro}
       catalogo={catalogo}

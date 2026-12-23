@@ -2,7 +2,9 @@ import { EstadoVacio } from '../../components/EstadoVacio'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import type { NombreIcono } from '../../components/Icono'
 import { useSesion } from '../../lib/supabase/sesionContexto'
-import { rutinasPorEvento } from './rutinasCentro'
+import { fechaHoyMexico } from '../../lib/supabase/tipos'
+import { rutinasPorEvento, rutinasSiempreALaMano } from './rutinasCentro'
+import { useCapturasDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 /** Dibujo de cada rutina por evento; las que no estén aquí llevan el de capturar. */
@@ -21,15 +23,19 @@ const ICONOS: Record<string, NombreIcono> = {
 /**
  * Capturar: rutinas por evento del centro (incubación, movimientos, vehículos, entregas, acopio,
  * caja chica, pedidos…), un renglón para cada una, en el orden de sus módulos. Debajo del nombre, cuándo
- * se captura; si la rutina no lo dice, su módulo.
+ * se captura; si la rutina no lo dice, su módulo. Al final, la limpieza, que está a la mano todos los días.
  */
 export function PaginaCapturar() {
   const { centro, catalogo, aviso } = useCatalogoActivo()
   const { roles } = useSesion()
+  const hoy = fechaHoyMexico()
+  const locales = useCapturasDelDia(centro?.id ?? null, hoy)
   if (aviso || !catalogo || !centro) return <>{aviso}</>
 
   const grupos = rutinasPorEvento(catalogo, centro, roles)
-  if (grupos.length === 0) {
+  const capturadas = new Set((locales ?? []).flatMap(({ captura: c }) => (c.tareaId && c.estado !== 'borrador' && c.estado !== 'error' ? [c.tareaId] : [])))
+  const siempre = rutinasSiempreALaMano(catalogo, centro, hoy, roles, capturadas)
+  if (grupos.length === 0 && siempre.length === 0) {
     return (
       <EstadoVacio
         nota="Tu centro no tiene rutinas por evento"
@@ -53,6 +59,15 @@ export function PaginaCapturar() {
             />
           )),
         )}
+        {siempre.map(({ plantilla, a }) => (
+          <FilaLista
+            key={plantilla.codigo}
+            a={a}
+            icono={ICONOS[plantilla.codigo] ?? 'capturar'}
+            titulo={plantilla.nombre}
+            detalle="Cualquier día, una por cada área"
+          />
+        ))}
       </ListaFilas>
     </div>
   )

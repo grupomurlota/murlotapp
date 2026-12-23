@@ -6,6 +6,7 @@ import { aNumero, calcularCampos } from '../../../lib/routines/calcular'
 import type { Campo, OpcionCampo, Plantilla, ValorCampo, ValoresCaptura, Validacion } from '../../../lib/routines/tipos'
 import { campoVisible } from '../../../lib/routines/validar'
 import type { CodigoCentro } from '../../../lib/routines/tipos'
+import type { CapturaLocal } from '../../../lib/offline/db'
 import type { RolApp } from '../../../lib/supabase/roles'
 import type { CampoPlantillaFila, PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 
@@ -95,6 +96,22 @@ export function conPasoLugar(plantilla: Plantilla, lugar: Lugar): Plantilla {
     paso: 'Lugar',
   }
   return { ...plantilla, campos: [campo, ...plantilla.campos] }
+}
+
+/**
+ * ¿La persona elige el área o la parvada? (La tarea no la fija.) Entonces la rutina puede llevar varias
+ * capturas el mismo día, cada una con su propio id.
+ */
+export function eligeLugar(plantilla: Plantilla, lugar: Lugar): boolean {
+  return !lugar.areaId && !lugar.parvadaId && conPasoLugar(plantilla, lugar).campos.some((c) => c.tipo === 'area' || c.tipo === 'parvada')
+}
+
+/**
+ * Lo que se abre al volver a una rutina con varias capturas: primero la que no se pudo enviar (es la que
+ * anuncia Hoy) y luego la que quedó a medias.
+ */
+export function capturaPorTerminar(lista: readonly CapturaLocal[]): CapturaLocal | null {
+  return lista.find((c) => c.estado === 'error') ?? lista.find((c) => c.estado === 'borrador') ?? null
 }
 
 export interface PasoFormulario {

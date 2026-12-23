@@ -14,7 +14,7 @@ import { validarCaptura } from '../../lib/routines/validar'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { aPlantillaMotor, valoresDesdeDatos } from './captura/logica'
-import { combinarEstado, faltaCapturar, huevoDe, momentoCorto, ordenarRutinas, type EstadoTarjeta } from './estadoHoy'
+import { combinarEstado, elegirCapturaDeTarea, faltaCapturar, huevoDe, momentoCorto, ordenarRutinas, type EstadoTarjeta } from './estadoHoy'
 import { horaDe } from './formatoHora'
 import { rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
 import { useCapturasDelDia, type CapturaDelDia } from './useCapturasDelDia'
@@ -71,16 +71,16 @@ export function PaginaHoy() {
     )
   }
 
-  const porTarea = new Map<string, CapturaDelDia>()
+  // Una rutina puede tener varias capturas (una por área).
+  const porTarea = new Map<string, CapturaDelDia[]>()
   for (const l of locales) {
     const id = l.captura.tareaId
-    // Una rutina puede tener varias capturas (una por área): la que tiene error no se tapa con otra.
-    if (id && porTarea.get(id)?.captura.estado !== 'error') porTarea.set(id, l)
+    if (id) porTarea.set(id, [...(porTarea.get(id) ?? []), l])
   }
   // Solo las rutinas que tu rol captura (roles_captura), igual que revisa la base al guardar.
   const rutinas = ordenarRutinas(
     rutinasDeHoy(catalogo, centro, hoy, roles).map((r): RutinaVista => {
-      const local = porTarea.get(r.id)
+      const local = elegirCapturaDeTarea(porTarea.get(r.id) ?? [])
       // Avisos de validación (por ejemplo, «igual que ayer») de lo ya capturado, con la versión con la que se hizo.
       // SUPUESTO: las alertas por umbral del MVZ llegan con el bloque 4.
       const conAviso =

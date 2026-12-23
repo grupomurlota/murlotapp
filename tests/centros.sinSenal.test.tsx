@@ -360,7 +360,7 @@ describe('Hoy sin señal', () => {
 })
 
 describe('Capturar sin señal', () => {
-  it('lista por módulo las rutinas por evento que tu rol puede capturar', async () => {
+  it('lista por módulo las rutinas por evento que tu rol puede capturar, y al final la limpieza', async () => {
     await guardarCatalogo()
     montar('/centros/capturar', ['campo'])
 
@@ -369,6 +369,8 @@ describe('Capturar sin señal', () => {
     expect(within(lista).getAllByRole('link').map((e) => e.textContent)).toEqual([
       'Lote de incubaciónIncubación',
       'Movimiento de parvadaCrecedora y reproductora',
+      // Siempre a la mano, también los días sin limpieza programada.
+      'Limpieza y desinfecciónCualquier día, una por cada área',
     ])
     expect(screen.getByRole('link', { name: /Lote de incubación/ })).toHaveAttribute('href', '/centros/capturar/nueva/R-04')
     // La clave interna no se muestra.

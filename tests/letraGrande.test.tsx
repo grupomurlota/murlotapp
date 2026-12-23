@@ -6,6 +6,7 @@ import { CampoNumero } from '../src/components/CampoNumero'
 import { FilaLista, ListaFilas } from '../src/components/FilaLista'
 import { PasoCaptura } from '../src/components/PasoCaptura'
 import { BarraInferior } from '../src/features/centros/BarraInferior'
+import { EstadoCapturaGuardada } from '../src/features/centros/captura/ConfirmacionEnvio'
 import { crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
 import { montarApp } from './apoyo/montar'
 
@@ -75,6 +76,34 @@ describe('Pie de la captura con letra grande', () => {
     // Atrás va primero y no se encoge.
     expect(atras.compareDocumentPosition(principal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(clases(atras)).toContain('shrink-0')
+  })
+})
+
+describe('Botones al terminar una captura con letra grande', () => {
+  it('«Volver» y «Registrar otra área» van uno sobre otro, a todo el ancho y con alto que puede crecer', () => {
+    render(
+      <MemoryRouter>
+        <EstadoCapturaGuardada
+          captura={null}
+          nombre="Limpieza y desinfección"
+          volverA="/centros/hoy"
+          volverTexto="Volver a Hoy"
+          otra={{ a: '/centros/capturar/x?otra=1', texto: 'Registrar otra área' }}
+        />
+      </MemoryRouter>,
+    )
+    const volver = screen.getByRole('link', { name: 'Volver a Hoy' })
+    const otra = screen.getByRole('link', { name: 'Registrar otra área' })
+    expect(otra.parentElement).toBe(volver.parentElement)
+    expect(clases(volver.parentElement)).toEqual(expect.arrayContaining(['flex', 'flex-col']))
+    expect(volver.compareDocumentPosition(otra) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    for (const boton of [volver, otra]) {
+      expect(clases(boton)).toEqual(expect.arrayContaining(['w-full', 'min-h-14']))
+      expect(clases(boton).some((c) => /^(h-\d|truncate|whitespace-nowrap)/.test(c))).toBe(false)
+    }
+    // Un solo botón amarillo: el de volver.
+    expect(clases(volver)).toContain('bg-yema')
+    expect(clases(otra)).not.toContain('bg-yema')
   })
 })
 
