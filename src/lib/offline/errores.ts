@@ -52,6 +52,22 @@ export class ErrorSesionCambio extends Error {
   }
 }
 
+/** No se pudo preguntar el estado de la cuenta. No dice nada de la cuenta ni de sus permisos: cuenta como sin señal. */
+export class ErrorEstadoSinConsultar extends ErrorTransporte {
+  constructor() {
+    super('No se pudo consultar el estado de la cuenta.', { status: 0 })
+    this.name = 'ErrorEstadoSinConsultar'
+  }
+}
+
+/** Otra pestaña tomó el candado de envío: esta deja la fila «pendiente» y ya no envía. */
+export class ErrorOtraPestana extends Error {
+  constructor() {
+    super('Otra pestaña está enviando.')
+    this.name = 'ErrorOtraPestana'
+  }
+}
+
 export interface Clasificacion {
   /** true: se reintenta sola con espera exponencial. false: queda en «error» hasta que la persona reintente. */
   reintentar: boolean
@@ -89,15 +105,23 @@ function numero(valor: unknown): number | null {
   return null
 }
 
+const CODIGOS_DE_SESION = new Set(['42501', '55P03', 'PT401', 'PGRST301', 'PGRST303'])
+
 function codigoYStatus(e: ErrorConDatos): { code: string; status: number | null } {
   return { code: typeof e.code === 'string' ? e.code : '', status: numero(e.status) ?? numero(e.statusCode) }
 }
 
-/** ¿El servidor respondió «sin permiso»? Antes de creerlo, el motor revisa que la sesión no haya cambiado. */
-export function esSinPermiso(error: unknown): boolean {
+/**
+ * ¿El error habla de la sesión o de la cuenta con la que se envió? Es así con una pausa, un estado que no
+ * se pudo consultar, un «sin permiso» (42501, 403), una sesión vencida (401) y un «espera» de la base
+ * (PT401; 55P03 o 423 en Storage). Antes de cargarlo a la fila, el motor revisa que la sesión siga siendo
+ * de quien capturó.
+ */
+export function dependeDeLaSesion(error: unknown): boolean {
+  if (error instanceof ErrorAccesoPausado || error instanceof ErrorEstadoSinConsultar) return true
   if (typeof error !== 'object' || error === null) return false
   const { code, status } = codigoYStatus(error)
-  return code === '42501' || status === 403
+  return CODIGOS_DE_SESION.has(code) || status === 401 || status === 403 || status === 423
 }
 
 /** Decide si un error del envío se reintenta solo y qué se le dice a la persona. */
