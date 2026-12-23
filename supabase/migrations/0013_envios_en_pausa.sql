@@ -6,7 +6,8 @@
 -- 3. Captura, caja chica y foto revisan la cuenta y al autor antes de guardar. Si algo no coincide
 --    responden un error que la app reintenta: PT401 (HTTP 401) o 55P03 (HTTP 423 en Storage).
 --
--- Si hay que quitar la pausa por contraseña temporal: supabase/emergencia/regresar_0013.sql.
+-- Si hay que quitar la pausa por contraseña temporal: supabase/emergencia/regresar_0013.sql; para
+-- volver a ponerla: volver_a_0013.sql.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -171,8 +172,8 @@ begin
 end;
 $$;
 
--- Quita la marca de la cuenta de quien llama (0003). No se acepta si la temporal ya venció, con el
--- mismo límite que mi_estado_de_acceso(), ni si hay marca sin huella con qué comparar.
+-- Quita la marca de la cuenta de quien llama (0003), en el mismo turno. No se acepta si la temporal ya
+-- venció, con el mismo límite que mi_estado_de_acceso(), ni si hay marca sin huella con qué comparar.
 create or replace function public.marcar_contrasena_cambiada()
 returns void
 language plpgsql
@@ -190,6 +191,8 @@ begin
     raise exception 'Necesitas iniciar sesión para cambiar tu contraseña.'
       using errcode = '42501';
   end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('murlotapp.cuentas', 0));
 
   select t.huella, t.creado_en into v_huella, v_creado_en
   from public.contrasenas_temporales t
@@ -221,7 +224,7 @@ $$;
 -- 3. Quién puede enviar
 -- -----------------------------------------------------------------------------
 
--- ¿La cuenta de quien llama está activa? Uso interno de exigir_envio().
+-- ¿La cuenta de quien llama está activa? Uso interno de exigir_envio(), que tampoco se da a nadie.
 create function public.cuenta_habilitada()
 returns boolean
 language sql
@@ -256,6 +259,26 @@ begin
 end;
 $$;
 
+-- exigir_envio() con el autor de un objeto JSON ({"autor_id": …}): la captura y los metadatos de la foto.
+-- Sin autor es que no venga, o que venga nulo o vacío. Uno que no se entiende espera, igual que el de
+-- otra persona.
+create function public.exigir_envio_de(datos jsonb, codigo text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_autor uuid := public.uuid_o_nulo(datos ->> 'autor_id');
+begin
+  if v_autor is null and datos ->> 'autor_id' <> '' then
+    raise exception 'No se entiende quién capturó este envío.' using errcode = codigo;
+  end if;
+  return public.exigir_envio(v_autor, codigo);
+end;
+$$;
+
 -- Captura: la función de 0006 queda como interna y la de siempre revisa antes de llamarla.
 alter function public.enviar_captura(jsonb) rename to enviar_captura_interna;
 comment on function public.enviar_captura_interna(jsonb) is
@@ -268,7 +291,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  perform public.exigir_envio(public.uuid_o_nulo(p ->> 'autor_id'), 'PT401');
+  perform public.exigir_envio_de(p, 'PT401');
   return public.enviar_captura_interna(p);
 end;
 $$;
@@ -276,7 +299,7 @@ $$;
 comment on function public.enviar_captura(jsonb) is
   'Envío idempotente de una captura (RF-CEN-04, RF-CEN-05). Reenviar lo mismo no duplica: responde sin_cambios.';
 
--- Caja chica. security definer: así la llave de servicio no necesita permiso sobre exigir_envio().
+-- Caja chica. security definer: así nadie necesita permiso sobre exigir_envio().
 create function finanzas.revisar_autor_de_caja()
 returns trigger
 language plpgsql
@@ -301,13 +324,14 @@ create policy evidencias_subir on storage.objects
   with check (
     case
       when bucket_id = 'evidencias' then
-        public.exigir_envio(public.uuid_o_nulo(user_metadata ->> 'autor_id'), '55P03')
+        public.exigir_envio_de(user_metadata, '55P03')
         and public.puedo_capturar_en_centro(public.centro_de_evidencia(name))
       else false
     end
   );
 
--- Igual que en 0006, y las fotos propias se ven solo con la cuenta activa.
+-- Igual que en 0006, y las fotos propias se ven solo con la cuenta activa. mi_persona_id() va en un
+-- select para que se pregunte una vez por consulta, no por cada foto.
 drop policy evidencias_ver on storage.objects;
 create policy evidencias_ver on storage.objects
   for select to authenticated
@@ -318,7 +342,7 @@ create policy evidencias_ver on storage.objects
       when (storage.foldername(name))[2] = 'finanzas' then
         public.tengo_rol_en_centro(public.centro_de_evidencia(name), array['direccion', 'administracion']::public.rol_app[])
       else
-        (owner = auth.uid() and public.mi_persona_id() is not null) or public.puedo_ver_evidencia(name)
+        (owner = auth.uid() and (select public.mi_persona_id()) is not null) or public.puedo_ver_evidencia(name)
     end
   );
 
@@ -328,10 +352,11 @@ create policy evidencias_ver on storage.objects
 
 revoke all on function public.cuenta_habilitada() from public, anon, authenticated;
 revoke all on function public.exigir_envio(uuid, text) from public, anon, authenticated;
+revoke all on function public.exigir_envio_de(jsonb, text) from public, anon, authenticated;
 revoke all on function public.enviar_captura_interna(jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.enviar_captura(jsonb) from public, anon, authenticated;
 revoke all on function finanzas.revisar_autor_de_caja() from public, anon, authenticated;
 
 -- La usa la política evidencias_subir.
-grant execute on function public.exigir_envio(uuid, text) to authenticated;
+grant execute on function public.exigir_envio_de(jsonb, text) to authenticated;
 grant execute on function public.enviar_captura(jsonb) to authenticated, service_role;

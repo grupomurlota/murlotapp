@@ -3,7 +3,8 @@
  * Cuenta en pausa (0013): con contraseña temporal pendiente o desactivada no se reconoce ningún rol, y
  * los envíos (captura, caja chica y foto) responden un error que la app reintenta.
  *
- * Una sola base para el archivo, salvo el regreso de emergencia, que cambia funciones y usa la suya.
+ * Una sola base para el archivo, salvo dos grupos que usan la suya: el que recorre todas las tablas y el
+ * del regreso de emergencia, que cambia funciones.
  * Cada prueba recibe personas recién creadas.
  */
 import { randomUUID } from 'node:crypto'
@@ -15,6 +16,8 @@ import { crearBaseDePrueba, type BaseDePrueba, type CodigoCentro, type RolApp } 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
 // Parvada reproductora de Veranda (supabase/seed/demo.sql, inventada).
 const PARVADA_VER = 'de000000-0000-4000-8000-000000000301'
+/** Turno para cambiar cuentas, con su modo: dos compartidos no se esperarían. */
+const TURNOS = `select classid::text, objid::text, objsubid, mode from pg_locks where locktype = 'advisory' order by 1, 2`
 const LAS_TRES_OK = ['ok', 'ok', 'ok']
 const LAS_TRES_EN_PAUSA = ['PT401', 'PT401', '55P03']
 
@@ -41,6 +44,19 @@ async function crearPersonas(): Promise<void> {
   ana = await crear('ana', 'campo', 'VER')
   beto = await crear('beto', 'campo', 'VER')
   comercial = await crear('comercial', 'comercial', null)
+}
+
+/** El grupo trabaja en su propia base; al terminar vuelve la del archivo. */
+function enSuPropiaBase(): void {
+  let anterior: BaseDePrueba
+  beforeAll(async () => {
+    anterior = base
+    base = await abrir()
+  })
+  afterAll(async () => {
+    await base.cerrar()
+    base = anterior
+  })
 }
 
 const aplicarArchivo = async (ruta: string) => base.db.exec(readFileSync(`${RAIZ}${ruta}`, 'utf8'))
@@ -96,6 +112,27 @@ const habilitada = (yo: string) =>
     await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: yo, role: 'authenticated' })])
     return (await tx.query<{ r: boolean }>('select public.cuenta_habilitada() as r')).rows[0]!.r
   })
+
+/** Las seis funciones de roles con la sesión de quien es de campo en Veranda, MVZ de red y de una organización. */
+const lasSeis = async (yo: string, organizacion: string) =>
+  Object.values(
+    (
+      await consultar<Record<string, boolean>>(
+        yo,
+        `select public.mi_persona_id() is not null as a, public.tengo_rol(array['campo']::public.rol_app[]) as b,
+                public.tengo_rol_de_red(array['mvz']::public.rol_app[]) as c, public.puedo_ver_centro($1) as d,
+                public.tengo_rol_en_centro($1, array['campo']::public.rol_app[]) as e, public.pertenezco_a_organizacion($2) as f`,
+        [VER, organizacion],
+      )
+    )[0]!,
+  )
+/** Le da a una persona de campo los otros dos roles que revisa lasSeis(). Regresa la organización. */
+async function darLosOtrosRoles(persona: string): Promise<string> {
+  const organizacion = (await base.db.query<{ id: string }>('select id from public.organizaciones limit 1')).rows[0]!.id
+  await base.agregarMembresia(persona, 'mvz', null)
+  await base.agregarMembresia(persona, 'cliente_usuario', null, { organizacionId: organizacion })
+  return organizacion
+}
 
 const datosDeCaptura = (autor?: string) => ({
   id: randomUUID(),
@@ -170,6 +207,27 @@ describe('contraseña temporal pendiente', () => {
     expect(await estado(ana)).toMatchObject({ estado: 'activa', contrasena_vencida: false })
   })
 
+  it('otra temporal sin haber cambiado la primera reemplaza su huella y su fecha', async () => {
+    await temporal(ana, 8)
+    await ponerHuellaDeAuth(ana, 'hash-temporal-2')
+    await base.db.query('select public.exigir_cambio_de_contrasena($1)', [ana])
+    expect((await estado(ana)).contrasena_vencida).toBe(false)
+    expect(await codigo(marcar(ana))).toBe('MU001')
+    await cambiarContrasena(ana)
+    expect((await estado(ana)).estado).toBe('activa')
+  })
+
+  it('con dos personas en pausa, el cambio de una no toca a la otra', async () => {
+    await temporal(ana)
+    await temporal(beto)
+    await cambiarContrasena(ana)
+    expect([(await estado(ana)).estado, (await estado(beto)).estado]).toEqual(['activa', 'contrasena_temporal'])
+    // Beto conserva su marca y su huella: con la misma contraseña sigue sin aceptarse.
+    const { rows } = await base.db.query(`select raw_app_meta_data ->> 'must_change_password' as marca from auth.users where id = $1`, [beto])
+    expect(rows).toEqual([{ marca: 'true' }])
+    expect(await codigo(marcar(beto))).toBe('MU001')
+  })
+
   it('sin contraseña temporal, marcar_contrasena_cambiada() no cambia nada', async () => {
     expect(await codigo(marcar(ana))).toBe('ok')
     expect(await contar(ana, 'membresias')).toBeGreaterThan(0)
@@ -184,17 +242,18 @@ describe('contraseña temporal pendiente', () => {
     expect(await tengoRol(admin, 'admin_app')).toBe(true)
   })
 
-  it('exigir_cambio_de_contrasena() toma el mismo turno que guardar_membresias(), antes de escribir', async () => {
+  it('poner y cambiar una contraseña temporal toman el mismo turno que guardar_membresias(), antes de escribir', async () => {
     const jefa = await crear('jefa', 'direccion', null)
     await base.agregarMembresia(jefa, 'admin_app', null)
-    const TURNOS = `select classid::text, objid::text, objsubid from pg_locks where locktype = 'advisory' order by 1, 2`
     const deAna = JSON.stringify([{ rol: 'campo', centro_id: VER }])
     const esperado = await base.comoUsuario(jefa, async (tx) => {
       await tx.query('select public.guardar_membresias($1, $2::text::jsonb, $2::text::jsonb)', [ana, deAna])
       return (await tx.query(TURNOS)).rows
     })
-    expect(esperado).toHaveLength(1)
+    expect(esperado).toEqual([expect.objectContaining({ mode: 'ExclusiveLock' })])
 
+    await temporal(beto)
+    await ponerHuellaDeAuth(beto, 'hash-nuevo')
     await base.db.transaction(async (tx) => {
       // Si al escribir en auth.users todavía no hay turno, falla.
       await tx.exec(`
@@ -208,31 +267,33 @@ describe('contraseña temporal pendiente', () => {
       expect((await tx.query(TURNOS)).rows).toEqual(esperado)
       await tx.rollback()
     })
+    expect(
+      await base.comoUsuario(beto, async (tx) => {
+        await tx.query('select public.marcar_contrasena_cambiada()')
+        return (await tx.query(TURNOS)).rows
+      }),
+    ).toEqual(esperado)
   })
 })
 
 describe('las funciones de roles y cuenta_habilitada()', () => {
   it('siempre dicen lo mismo', async () => {
-    const org = (await base.db.query<{ id: string }>('select id from public.organizaciones limit 1')).rows[0]!.id
-    await base.agregarMembresia(ana, 'mvz', null)
-    await base.agregarMembresia(ana, 'cliente_usuario', null, { organizacionId: org })
-    const lasSeis = async () =>
-      Object.values(
-        (
-          await consultar<Record<string, boolean>>(
-            ana,
-            `select public.mi_persona_id() is not null as a, public.tengo_rol(array['campo']::public.rol_app[]) as b,
-                    public.tengo_rol_de_red(array['mvz']::public.rol_app[]) as c, public.puedo_ver_centro($1) as d,
-                    public.tengo_rol_en_centro($1, array['campo']::public.rol_app[]) as e, public.pertenezco_a_organizacion($2) as f`,
-            [VER, org],
-          )
-        )[0]!,
-      )
+    const org = await darLosOtrosRoles(ana)
     for (const causa of ['activa', 'temporal', 'marca sin huella', 'huella sin marca', 'desactivada', 'activa']) {
       await poner(ana, causa)
       const puede = await habilitada(ana)
       expect(puede, causa).toBe(causa === 'activa')
-      expect(await lasSeis(), causa).toEqual(Array(6).fill(puede))
+      expect(await lasSeis(ana, org), causa).toEqual(Array(6).fill(puede))
+    }
+  })
+
+  it('un rol que terminó ayer o que empieza mañana no cuenta', async () => {
+    const org = await darLosOtrosRoles(ana)
+    expect(await lasSeis(ana, org)).toEqual(Array(6).fill(true))
+    for (const [caso, desde, hasta] of [['terminó ayer', -9, -1], ['empieza mañana', 1, null]] as const) {
+      await base.db.query('update public.membresias set desde = public.hoy_mx() + $2::int, hasta = public.hoy_mx() + $3::int where persona_id = $1', [ana, desde, hasta])
+      // La cuenta sigue activa: solo mi_persona_id(), que no lee membresías, responde.
+      expect(await lasSeis(ana, org), caso).toEqual([true, false, false, false, false, false])
     }
   })
 
@@ -244,7 +305,7 @@ describe('las funciones de roles y cuenta_habilitada()', () => {
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname in ('public', 'finanzas')
           and p.proname in ('mi_persona_id', 'tengo_rol', 'tengo_rol_de_red', 'puedo_ver_centro', 'tengo_rol_en_centro', 'pertenezco_a_organizacion',
-                            'cuenta_habilitada', 'exigir_envio', 'enviar_captura', 'enviar_captura_interna', 'revisar_autor_de_caja',
+                            'cuenta_habilitada', 'exigir_envio', 'exigir_envio_de', 'enviar_captura', 'enviar_captura_interna', 'revisar_autor_de_caja',
                             'marcar_contrasena_cambiada', 'exigir_cambio_de_contrasena')
         order by p.proname`,
     )
@@ -254,7 +315,8 @@ describe('las funciones de roles y cuenta_habilitada()', () => {
       fila('enviar_captura(jsonb)', 'v', true),
       fila('enviar_captura_interna(jsonb)', 'v', false),
       fila('exigir_cambio_de_contrasena(uuid)', 'v', false),
-      fila('exigir_envio(uuid,text)', 's', true),
+      fila('exigir_envio(uuid,text)', 's', false),
+      fila('exigir_envio_de(jsonb,text)', 's', true),
       fila('marcar_contrasena_cambiada()', 'v', true),
       fila('mi_persona_id()', 's', true),
       fila('pertenezco_a_organizacion(uuid)', 's', true),
@@ -289,6 +351,22 @@ describe('envíos según el estado de la cuenta', () => {
     expect(await enviarLasTres(ana, ana)).toEqual(LAS_TRES_OK)
   })
 
+  it('un autor que viene pero no se entiende espera, no cuenta como «sin autor»; vacío o nulo sí', async () => {
+    const enviar = async (autor_id: unknown) => [
+      await codigo(consultar(ana, 'select public.enviar_captura($1::text::jsonb)', [JSON.stringify({ ...datosDeCaptura(), autor_id })])),
+      await codigo(
+        consultar(ana, `insert into storage.objects (bucket_id, name, user_metadata) values ('evidencias', $1, $2::text::jsonb)`, [
+          `${VER}/2026-12/${randomUUID()}.jpg`,
+          JSON.stringify({ autor_id }),
+        ]),
+      ),
+    ]
+    for (const autor of [ana.replaceAll('-', ''), `${ana} `, `${ana}\n`, ' ', 'null', 7, true, { id: ana }, [ana], []]) {
+      expect(await enviar(autor), JSON.stringify(autor)).toEqual(['PT401', '55P03'])
+    }
+    for (const autor of [null, '', undefined, ana, ana.toUpperCase()]) expect(await enviar(autor), JSON.stringify(autor)).toEqual(['ok', 'ok'])
+  })
+
   it('una cuenta activa sin permiso de captura sigue recibiendo 42501', async () => {
     expect(await enviarLasTres(comercial)).toEqual(['42501', '42501', '42501'])
   })
@@ -307,6 +385,15 @@ describe('envíos según el estado de la cuenta', () => {
     expect(await fotosPropias(ana)).toBe(1)
     await pausar(ana, 'desactivada')
     expect(await fotosPropias(ana)).toBe(0)
+  })
+
+  it('la política de lectura de fotos pregunta por la persona una vez por consulta, no por fila', async () => {
+    const plan = (await consultar<Record<string, string>>(ana, 'explain (verbose, costs off) select name from storage.objects')).map((f) => Object.values(f)[0]!.trim())
+    expect(plan.some((l) => l.startsWith('Output:') && l.includes('mi_persona_id()'))).toBe(true)
+    const filtro = plan.filter((l) => l.startsWith('Filter:'))
+    expect(filtro).toHaveLength(1)
+    expect(filtro[0]).toContain('owner')
+    expect(filtro[0]).not.toContain('mi_persona_id')
   })
 
   it('nadie llama directo a enviar_captura_interna', async () => {
@@ -362,46 +449,230 @@ describe('cuentas desde el SQL Editor (supabase/APLICAR.md, sección 6)', () => 
   })
 })
 
-describe('regresar_0013.sql', () => {
-  let anterior: BaseDePrueba
+describe('una cuenta en pausa no lee ni escribe nada', () => {
+  enSuPropiaBase()
+  /** Dirección, MVZ y administración de red, y responsable en Veranda: activa, ve y escribe en todas las tablas. */
+  let toda = ''
+
   beforeAll(async () => {
-    anterior = base
-    base = await abrir()
-  })
-  afterAll(async () => {
-    await base.cerrar()
-    base = anterior
+    toda = await crear('toda', 'direccion', null)
+    await base.agregarMembresia(toda, 'mvz', null)
+    await base.agregarMembresia(toda, 'admin_app', null)
+    await base.agregarMembresia(toda, 'responsable_centro', 'VER')
+
+    // Datos inventados para que ninguna tabla ni vista quede vacía.
+    const capturaDe = (codigoRutina: string, datos: Record<string, unknown>) =>
+      base.db.query(
+        `insert into public.capturas (id, centro_id, plantilla_id, plantilla_version, parvada_id, fecha, datos, capturado_en)
+         select gen_random_uuid(), $1, id, version, case when codigo = 'R-01' then $4::uuid end, public.hoy_mx(), $3::text::jsonb, now()
+           from public.plantillas_rutina where vigente and codigo = $2`,
+        [VER, codigoRutina, JSON.stringify(datos), PARVADA_VER],
+      )
+    await capturaDe('R-08', { producto: 'Alimento postura', tipo_movimiento: 'conteo', cantidad: 100, unidad: 'kg', cantidad_kg: 100 })
+    await capturaDe('R-01', { hembras_presentes: 400, machos_presentes: 40, mortalidad_hembras: 40, mortalidad_machos: 0, alimento_kg: 40 })
+    await capturaDe('R-04', { huevos_ingresados: 100, nacidos_vivos: 90, porcentaje_nacimiento: 90 })
+    await capturaDe('R-05', { parvada: PARVADA_VER, vacuna: 'marek', aves_vacunadas: 10 })
+    await capturaDe('R-07', { parvada: PARVADA_VER, tipo: 'descarte', aves: 1 })
+    await capturaDe('R-14', { vehiculo: 'Camioneta inventada', km_inicial: 10, km_final: 20 })
+    await capturaDe('R-15', { destino: 'Destino inventado' })
+    await capturaDe('R-16', { productor: 'Productor inventado', total_piezas: 30 })
+    await base.db.query(
+      `insert into public.conflictos_sincronizacion (captura_id, centro_id, campo) select id, centro_id, 'alimento_kg' from public.capturas limit 1`,
+    )
+    await base.db.query(`insert into public.vehiculos (centro_id, nombre) values ($1, 'Camioneta inventada')`, [VER])
+    await base.db.query(
+      `insert into public.tareas_rutina (id, centro_id, plantilla_id, plantilla_version, fecha, parvada_id)
+       values (public.id_tarea($1, 'R-01', public.hoy_mx(), $4), $1, $2, $3, public.hoy_mx(), $4)`,
+      [VER, plantilla.id, plantilla.version, PARVADA_VER],
+    )
+    // Lo propio: también se reconoce por persona, no solo por rol.
+    await consultar(toda, `insert into public.dispositivos (persona_id, nombre) values ($1, 'Celular inventado')`, [toda])
+    await consultar(
+      toda,
+      `insert into public.alertas_atencion (clave, centro_id, indicador, estado, accion)
+       values ('mortalidad_diaria:' || $1::text || ':2026-12-01', $1::uuid, 'mortalidad_diaria', 'atendida', 'Acción inventada')`,
+      [VER],
+    )
+    await caja(toda)
+    await foto(toda)
   })
 
-  it('quita la pausa por contraseña temporal, conserva la de cuentas desactivadas y se puede aplicar dos veces', async () => {
-    const conservadas = async () =>
+  /** Tablas y vistas (para escribir, las que se pueden) de public y finanzas sobre las que la sesión tiene ese permiso en alguna columna. */
+  const relaciones = async (permiso: string) =>
+    (
+      await base.db.query<{ r: string }>(
+        `select format('%I.%I', n.nspname, c.relname) as r from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname in ('public', 'finanzas') and c.relkind in ('r', 'p', 'v', 'm', 'f')
+            and ($1 = 'select' or pg_relation_is_updatable(c.oid, false) <> 0)
+            and case when $1 = 'delete' then has_table_privilege('authenticated', c.oid, $1) else has_any_column_privilege('authenticated', c.oid, $1) end
+          order by 1`,
+        [permiso],
+      )
+    ).rows.map((f) => f.r)
+  /** Cuántas filas ve en cada una, en una sola consulta. */
+  const leidas = async (yo: string, tablas: string[]) =>
+    Object.fromEntries(
+      (await consultar<{ r: string; n: number }>(yo, tablas.map((t) => `select '${t}' as r, count(*)::int as n from ${t}`).join(' union all '))).map((f) => [f.r, f.n]),
+    )
+  const CAUSAS = ['temporal', 'desactivada']
+
+  it('de todas las tablas y vistas solo lee su propia fila de personas', async () => {
+    const tablas = [...(await relaciones('select')), 'storage.objects']
+    expect(tablas.length).toBeGreaterThan(35)
+    await poner(toda, 'activa')
+    const activa = await leidas(toda, tablas)
+    // Si falla con una tabla o vista nueva: agrega arriba un dato que esta cuenta vea.
+    expect(tablas.filter((t) => !activa[t])).toEqual([])
+
+    for (const causa of CAUSAS) {
+      await poner(toda, causa)
+      expect(await leidas(toda, tablas), causa).toEqual({ ...Object.fromEntries(tablas.map((t) => [t, 0])), 'public.personas': 1 })
+      expect(await consultar(toda, 'select id from public.personas'), causa).toEqual([{ id: toda }])
+    }
+  })
+
+  it('no cambia ni borra ninguna fila directo en las tablas', async () => {
+    const cambios: Record<string, string> = {}
+    for (const t of await relaciones('update')) {
+      const { rows } = await base.db.query<{ c: string }>(
+        `select quote_ident(attname) as c from pg_attribute
+          where attrelid = $1::regclass and attnum > 0 and not attisdropped and attgenerated = '' and has_column_privilege('authenticated', attrelid, attnum, 'update')
+          order by attnum desc limit 1`,
+        [t],
+      )
+      cambios[`update ${t}`] = `update ${t} set ${rows[0]!.c} = ${rows[0]!.c}`
+    }
+    for (const t of await relaciones('delete')) cambios[`delete ${t}`] = `delete from ${t}`
+    expect(Object.keys(cambios).length).toBeGreaterThan(18)
+    /** Filas que cambiaría; nada se queda guardado. */
+    const afectadas = async () => {
+      const cuantas: Record<string, number> = {}
+      for (const [nombre, sql] of Object.entries(cambios)) {
+        await base.comoUsuario(toda, async (tx) => {
+          cuantas[nombre] = (await tx.query(sql)).affectedRows ?? 0
+          await tx.rollback()
+        })
+      }
+      return cuantas
+    }
+    await poner(toda, 'activa')
+    expect(Object.entries(await afectadas()).filter(([, n]) => n === 0)).toEqual([])
+    for (const causa of CAUSAS) {
+      await poner(toda, causa)
+      expect(Object.entries(await afectadas()).filter(([, n]) => n > 0), causa).toEqual([])
+    }
+  })
+
+  it('no agrega ninguna fila directo en las tablas', async () => {
+    // Se intenta repetir una fila que ya existe. Los permisos se revisan antes que la llave: 23505 quiere
+    // decir que sí tenía permiso.
+    const cual: Record<string, string> = {
+      'public.membresias': `where persona_id <> '${toda}' and rol = 'campo'`,
+      'public.dispositivos': `where persona_id = '${toda}'`,
+      'public.alertas_atencion': `where atendida_por = '${toda}'`,
+      'public.tareas_rutina': `where centro_id = '${VER}'`,
+    }
+    const tablas = await relaciones('insert')
+    expect(tablas.length).toBeGreaterThan(15)
+    const filas: Record<string, string> = {}
+    for (const t of tablas) filas[t] = (await base.db.query<{ f: string }>(`select to_jsonb(x)::text as f from ${t} x ${cual[t] ?? ''} limit 1`)).rows[0]!.f
+    const respuestas = async () => {
+      const r: Record<string, string> = {}
+      for (const t of tablas) r[t] = await codigo(consultar(toda, `insert into ${t} select * from jsonb_populate_record(null::${t}, $1::text::jsonb)`, [filas[t]]))
+      return r
+    }
+    // En estas dos, un disparador responde antes que la política: caja chica se reintenta, y la tarea no
+    // encuentra su rutina, que en pausa tampoco se ve.
+    const antes = { 'finanzas.movimientos_caja': 'PT401', 'public.tareas_rutina': '23503' }
+    await poner(toda, 'activa')
+    expect(await respuestas()).toEqual(Object.fromEntries(tablas.map((t) => [t, '23505'])))
+    for (const causa of CAUSAS) {
+      await poner(toda, causa)
+      expect(await respuestas(), causa).toEqual({ ...Object.fromEntries(tablas.map((t) => [t, '42501'])), ...antes })
+    }
+  })
+})
+
+describe('regresar_0013.sql y volver_a_0013.sql', () => {
+  enSuPropiaBase()
+  const REGRESAR = 'supabase/emergencia/regresar_0013.sql'
+  const VOLVER = 'supabase/emergencia/volver_a_0013.sql'
+  const DE_ROLES = ['mi_persona_id()', 'tengo_rol(rol_app[])', 'tengo_rol_de_red(rol_app[])', 'puedo_ver_centro(uuid)', 'tengo_rol_en_centro(uuid,rol_app[])', 'pertenezco_a_organizacion(uuid)']
+
+  /** Texto y permisos de cada función de public y finanzas. */
+  const funciones = async () =>
+    Object.fromEntries(
       (
-        await base.db.query(
-          `select pg_get_functiondef(p.oid) as def, p.proacl::text from pg_proc p
-            where p.pronamespace = 'public'::regnamespace and p.proname in ('exigir_cambio_de_contrasena', 'marcar_contrasena_cambiada', 'exigir_envio')
-            order by p.proname`,
+        await base.db.query<{ f: string; def: string; permisos: string }>(
+          `select p.oid::regprocedure::text as f, pg_get_functiondef(p.oid) as def, p.proacl::text as permisos
+             from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'finanzas')`,
         )
-      ).rows
-    const antes = await conservadas()
-    expect(antes).toHaveLength(3)
-    await temporal(ana)
-    expect(await enviarLasTres(ana, ana)).toEqual(LAS_TRES_EN_PAUSA)
+      ).rows.map(({ f, def, permisos }) => [f, { def, permisos }]),
+    )
 
-    for (const vez of [1, 2]) {
-      await aplicarArchivo('supabase/emergencia/regresar_0013.sql')
-      expect(await enviarLasTres(ana, ana), `vez ${vez}`).toEqual(LAS_TRES_OK)
-      expect(await enviarLasTres(ana, beto), `vez ${vez}`).toEqual(LAS_TRES_EN_PAUSA)
-      expect(await contar(ana, 'membresias')).toBeGreaterThan(0)
-      expect(await conservadas()).toEqual(antes)
+  it('0013 → regresar → volver, cada uno dos veces: solo cambian las funciones de la pausa y todo vuelve a quedar igual', async () => {
+    const org = await darLosOtrosRoles(ana)
+    const originales = await funciones()
+    // Sin la pausa, las de roles son las mismas menos las dos condiciones de la contraseña temporal.
+    const sinPausa = Object.fromEntries(
+      DE_ROLES.map((f) => {
+        const { def, permisos } = originales[f]!
+        const quedan = def.split('\n').filter((l) => !l.includes('and not exists (select 1 from'))
+        expect(def.split('\n').length - quedan.length, f).toBe(2)
+        return [f, { def: quedan.join('\n'), permisos }]
+      }),
+    )
+    // mi_persona_id() termina justo en esas condiciones: el punto y coma queda en otra línea.
+    const deRoles = (todas: Awaited<ReturnType<typeof funciones>>) =>
+      Object.fromEntries(DE_ROLES.map((f) => [f, { ...todas[f]!, def: todas[f]!.def.replace('p.activa;\n', 'p.activa\n') }]))
+    const revisar = async (vez: string, conPausa: boolean) => {
+      for (const causa of ['activa', 'temporal', 'desactivada']) {
+        await poner(ana, causa)
+        const puede = causa === 'activa' || (causa === 'temporal' && !conPausa)
+        expect([...(await lasSeis(ana, org)), await habilitada(ana)], `${vez}, ${causa}`).toEqual(Array(7).fill(puede))
+        expect(await enviarLasTres(ana, ana), `${vez}, ${causa}`).toEqual(puede ? LAS_TRES_OK : LAS_TRES_EN_PAUSA)
+        expect(await enviarLasTres(ana, beto), `${vez}, ${causa}`).toEqual(LAS_TRES_EN_PAUSA)
+      }
     }
 
-    // La app sigue pidiendo cambiarla, y cambiarla funciona.
+    await revisar('0013', true)
+    for (const vez of ['regresar 1', 'regresar 2']) {
+      await aplicarArchivo(REGRESAR)
+      const ahora = await funciones()
+      expect(deRoles(ahora), vez).toEqual(sinPausa)
+      expect(ahora['cuenta_habilitada()']!.permisos).toBe(originales['cuenta_habilitada()']!.permisos)
+      // Las demás no cambian.
+      expect({ ...ahora, ...Object.fromEntries([...DE_ROLES, 'cuenta_habilitada()'].map((f) => [f, originales[f]])) }, vez).toEqual(originales)
+      await revisar(vez, false)
+    }
+    for (const vez of ['volver 1', 'volver 2']) {
+      await aplicarArchivo(VOLVER)
+      expect(await funciones(), vez).toEqual(originales)
+      await revisar(vez, true)
+    }
+  })
+
+  it('después de regresar, la contraseña temporal se cambia igual', async () => {
+    await temporal(ana)
+    await aplicarArchivo(REGRESAR)
     expect((await estado(ana)).estado).toBe('contrasena_temporal')
     await cambiarContrasena(ana)
     expect((await estado(ana)).estado).toBe('activa')
-
+    await foto(ana)
     await pausar(ana, 'desactivada')
-    expect(await enviarLasTres(ana, ana)).toEqual(LAS_TRES_EN_PAUSA)
-    expect([await tengoRol(ana, 'campo'), await habilitada(ana), await fotosPropias(ana)]).toEqual([false, false, 0])
+    expect(await fotosPropias(ana)).toBe(0)
+    await aplicarArchivo(VOLVER)
+  })
+
+  it.each([REGRESAR, VOLVER])('%s se detiene sin cambiar nada si falta 0013', async (archivo) => {
+    const antes = await funciones()
+    await base.db.exec('alter function public.exigir_envio(uuid, text) rename to exigir_envio_oculta')
+    try {
+      await expect(aplicarArchivo(archivo)).rejects.toThrow('Falta aplicar 0013_envios_en_pausa.sql. No se cambió nada.')
+      await base.db.exec('rollback')
+    } finally {
+      await base.db.exec('alter function public.exigir_envio_oculta(uuid, text) rename to exigir_envio')
+    }
+    expect(await funciones()).toEqual(antes)
   })
 })

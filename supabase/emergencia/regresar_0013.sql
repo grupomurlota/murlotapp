@@ -11,11 +11,19 @@
 -- Ojo: la app que pregunta mi_estado_de_acceso() (0011) sigue pidiendo cambiar la contraseña temporal y
 -- guarda los envíos hasta entonces. Este archivo solo quita la pausa de la base.
 --
--- Se puede aplicar más de una vez. Para volver a la pausa hace falta una migración nueva con las
--- secciones 1 y 3 (cuenta_habilitada) de 0013; ese archivo no se puede aplicar dos veces.
+-- Se puede aplicar más de una vez. Para volver a la pausa: volver_a_0013.sql.
 -- =============================================================================
 
 begin;
+
+-- Si falta 0013 se detiene aquí, sin cambiar nada.
+do $$
+begin
+  if to_regprocedure('public.exigir_envio(uuid, text)') is null then
+    raise exception 'Falta aplicar 0013_envios_en_pausa.sql. No se cambió nada.';
+  end if;
+end;
+$$;
 
 -- Primero las funciones de roles; al final, los envíos.
 

@@ -103,7 +103,7 @@ const cambiarCorreo = (yo: string, persona: string, correo: string) =>
 const turnos = (yo: string, accion: (tx: Parameters<Parameters<BaseDePrueba['comoUsuario']>[1]>[0]) => Promise<unknown>) =>
   base.comoUsuario(yo, async (tx) => {
     await accion(tx)
-    return (await tx.query(`select classid::text, objid::text from pg_locks where locktype = 'advisory' order by 1, 2`)).rows
+    return (await tx.query(`select classid::text, objid::text, mode from pg_locks where locktype = 'advisory' order by 1, 2`)).rows
   })
 /** Cuántas filas cambió. */
 const filas = async (accion: Promise<{ rows: unknown[] }>) => (await accion).rows.length
@@ -469,7 +469,7 @@ describe('cuentas protegidas: cambios directos en las tablas', () => {
     const deLaApp = await turnos(admin, (tx) =>
       tx.query('select public.guardar_membresias($1, $2::text::jsonb, $2::text::jsonb)', [ana, JSON.stringify(deAna)]),
     )
-    expect(deLaApp).toHaveLength(1)
+    expect(deLaApp).toEqual([expect.objectContaining({ mode: 'ExclusiveLock' })])
     const directos: [string, string, string, string][] = [
       ['alta de rol', admin, `insert into public.membresias (persona_id, rol) values ($1, 'mvz')`, ana],
       ['cambio de rol', admin, `update public.membresias set hasta = public.hoy_mx() where persona_id = $1 and rol = 'campo'`, ana],
