@@ -41,6 +41,7 @@ const DIBUJO: Record<EstadoHuevoDia | EstadoDiaMes, EstadoDibujo> = {
   vacio: 'vacio',
   borrador: 'a_medias',
   por_enviar: 'por_enviar',
+  con_error: 'con_error',
   enviado: 'enviado',
   alerta: 'alerta',
   completo: 'enviado',

@@ -5,12 +5,13 @@
  * - `vacio`: hueco con borde punteado (falta hacerlo)
  * - `a_medias`: lleno hasta la mitad (borrador)
  * - `por_enviar`: lleno, con flecha hacia arriba (guardado en el celular, espera señal)
+ * - `con_error`: lleno, con tache (guardado en el celular, no se pudo enviar)
  * - `enviado`: con palomita
  * - `alerta`: café con signo de admiración (enviado con aviso)
  * - `faltante`: hueco con tache (día que se quedó sin capturar)
  * - `sin_dato`: hueco con una raya
  */
-export type EstadoDibujo = 'enviado' | 'a_medias' | 'por_enviar' | 'vacio' | 'alerta' | 'faltante' | 'sin_dato'
+export type EstadoDibujo = 'enviado' | 'a_medias' | 'por_enviar' | 'con_error' | 'vacio' | 'alerta' | 'faltante' | 'sin_dato'
 
 // Dibujo de 100 × 100: el huevo ocupa 70 × 90 y su parte más ancha queda a 58 % de la altura.
 const HUEVO = 'M15 57A35 52 0 0 1 85 57A35 38 0 0 1 15 57Z'
@@ -65,6 +66,12 @@ export function DibujoHuevo({ estado, sobre = 'costal', marcado = false }: Props
           <path d={HUEVO} className="fill-huevo-azul" />
           <Brillo />
           <path d="M50 70V40M37 52l13-13 13 13" {...trazo} strokeWidth={7} className="stroke-noche" />
+        </>
+      ) : estado === 'con_error' ? (
+        <>
+          <path d={HUEVO} className="fill-huevo-crema" />
+          <Brillo />
+          <path d="M38 45l24 24M62 45L38 69" {...trazo} strokeWidth={8} className="stroke-noche" />
         </>
       ) : estado === 'alerta' ? (
         <>

@@ -1,8 +1,11 @@
 /** Conteos y resúmenes en palabras de la trentera (lógica pura, sin React). */
 
 export type EstadoHuevo = 'vacio' | 'borrador' | 'enviado' | 'alerta'
-/** `por_enviar`: guardada en el celular, espera señal. Se cuenta aparte de lo enviado. */
-export type EstadoHuevoDia = EstadoHuevo | 'por_enviar'
+/**
+ * `por_enviar`: guardada en el celular, espera señal. `con_error`: guardada, pero no se pudo enviar y no
+ * se reintenta sola. Las dos se cuentan aparte de lo enviado.
+ */
+export type EstadoHuevoDia = EstadoHuevo | 'por_enviar' | 'con_error'
 export type EstadoDiaMes = 'completo' | 'parcial' | 'faltante' | 'sin_dato'
 
 export const HUEVOS_POR_TRENTERA = 30
@@ -25,6 +28,8 @@ export interface ConteoDia {
   borradores: number
   /** Guardadas en el celular que esperan señal. */
   porEnviar: number
+  /** Guardadas en el celular que alguien tiene que revisar para que se envíen. */
+  conError: number
   pendientes: number
 }
 
@@ -37,6 +42,7 @@ export function contarDia(huevos: EstadoHuevoDia[]): ConteoDia {
     alertas,
     borradores: cuenta('borrador'),
     porEnviar: cuenta('por_enviar'),
+    conError: cuenta('con_error'),
     pendientes: cuenta('vacio'),
   }
 }
@@ -47,6 +53,7 @@ export function resumenDia(huevos: EstadoHuevoDia[]): string {
   if (c.total === 0) return 'Sin rutinas para hoy'
   const partes = [`${c.enviadas} de ${c.total} ${c.total === 1 ? 'rutina enviada' : 'rutinas enviadas'}`]
   if (c.alertas > 0) partes.push(`${c.alertas} con aviso`)
+  if (c.conError > 0) partes.push(`${c.conError} con error`)
   if (c.porEnviar > 0) partes.push(`${c.porEnviar} por enviar`)
   if (c.borradores > 0) partes.push(`${c.borradores} a medias`)
   return partes.join(', ')
@@ -59,6 +66,7 @@ export function resumenDiaCorto(huevos: EstadoHuevoDia[]): string {
   return enLista(
     [
       c.enviadas > 0 ? plural(c.enviadas, 'enviada', 'enviadas') : '',
+      c.conError > 0 ? `${c.conError} con error` : '',
       c.porEnviar > 0 ? `${c.porEnviar} por enviar` : '',
       c.borradores > 0 ? `${c.borradores} a medias` : '',
       c.pendientes > 0 ? `${c.pendientes} por hacer` : '',

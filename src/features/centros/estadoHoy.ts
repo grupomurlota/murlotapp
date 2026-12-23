@@ -6,12 +6,15 @@ import type { EstadoHuevoDia } from '../../components/trenteraConteo'
 import type { EstadoCaptura } from '../../lib/offline/db'
 import type { EstadoTareaRutina } from '../../lib/supabase/tipos'
 
-/** Lo que muestra la tarjeta: los estados de la tarea más «Por enviar» (guardada en el celular, sin llegar). */
-export type EstadoTarjeta = EstadoTareaRutina | 'por_enviar'
+/**
+ * Lo que muestra la tarjeta: los estados de la tarea más «Por enviar» (guardada en el celular, se envía
+ * sola) y «Con error» (guardada, pero no se envía hasta que alguien la revise).
+ */
+export type EstadoTarjeta = EstadoTareaRutina | 'por_enviar' | 'con_error'
 
 /**
  * Gana lo más avanzado: si el servidor ya la tiene enviada o revisada, eso; si no, lo del celular
- * (borrador → «A medias»; pendiente, enviando o con error → «Por enviar»; enviada → «Enviada»).
+ * (borrador → «A medias»; pendiente o enviando → «Por enviar»; error → «Con error»; enviada → «Enviada»).
  */
 export function combinarEstado(servidor: EstadoTareaRutina, local: EstadoCaptura | undefined): EstadoTarjeta {
   if (servidor === 'enviada' || servidor === 'revisada') return servidor
@@ -20,8 +23,9 @@ export function combinarEstado(servidor: EstadoTareaRutina, local: EstadoCaptura
       return 'enviada'
     case 'pendiente':
     case 'enviando':
-    case 'error':
       return 'por_enviar'
+    case 'error':
+      return 'con_error'
     case 'borrador':
       return servidor === 'omitida' ? servidor : 'borrador'
     default:
@@ -42,7 +46,8 @@ export function huevoDe(estado: EstadoTarjeta, conAvisos: boolean): EstadoHuevoD
     case 'borrador':
       return 'borrador'
     case 'por_enviar':
-      return 'por_enviar'
+    case 'con_error':
+      return estado
     case 'enviada':
     case 'revisada':
       return conAvisos ? 'alerta' : 'enviado'
@@ -72,11 +77,19 @@ function minutosSugeridos(hora: string | null): number {
   return /^cierre/i.test(hora ?? '') ? 25 * 60 : 24 * 60
 }
 
-const TURNO: Record<EstadoTarjeta, number> = { borrador: 0, pendiente: 1, omitida: 2, por_enviar: 3, enviada: 4, revisada: 4 }
+const TURNO: Record<EstadoTarjeta, number> = {
+  con_error: 0,
+  borrador: 1,
+  pendiente: 2,
+  omitida: 3,
+  por_enviar: 4,
+  enviada: 5,
+  revisada: 5,
+}
 
 /**
- * Orden de la lista de Hoy: lo que quedó a medias, lo que falta (por hora sugerida) y al final lo ya
- * hecho. La primera es la que sigue. Con la misma hora se respeta el orden en que venían.
+ * Orden de la lista de Hoy: lo que no se pudo enviar, lo que quedó a medias, lo que falta (por hora
+ * sugerida) y al final lo ya hecho. Con la misma hora se respeta el orden en que venían.
  */
 export function ordenarRutinas<T extends { estadoTarjeta: EstadoTarjeta; horaSugerida: string | null }>(rutinas: readonly T[]): T[] {
   return [...rutinas].sort(

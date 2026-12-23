@@ -3,7 +3,7 @@ import { FilaLista } from './FilaLista'
 import type { EstadoDibujo } from './Huevo'
 import { Icono } from './Icono'
 
-type EstadoFila = EstadoTareaRutina | 'por_enviar'
+type EstadoFila = EstadoTareaRutina | 'por_enviar' | 'con_error'
 
 interface Props {
   /** Código de la plantilla (R-02). Es interno: no se muestra. */
@@ -15,7 +15,10 @@ interface Props {
   horaSugerida?: string | null
   /** "8:10", si ya se envió y se sabe a qué hora. */
   horaEnvio?: string | null
-  /** Estado de la tarea, o «por_enviar» si quedó guardada en el celular y falta que llegue. */
+  /**
+   * Estado de la tarea; «por_enviar» si quedó guardada en el celular y falta que llegue; «con_error» si no
+   * se pudo enviar y hay que revisarla.
+   */
   estado: EstadoFila
   /** La captura tiene avisos de validación (por ejemplo, «igual que ayer»). */
   conAviso?: boolean
@@ -30,6 +33,7 @@ const ESTADO: Record<EstadoFila, { huevo: EstadoDibujo; palabra: string; verbo: 
   pendiente: { huevo: 'vacio', palabra: 'Pendiente', verbo: 'Capturar' },
   borrador: { huevo: 'a_medias', palabra: 'A medias', verbo: 'Seguir capturando' },
   por_enviar: { huevo: 'por_enviar', palabra: 'Por enviar', verbo: 'Ver' },
+  con_error: { huevo: 'con_error', palabra: 'Con error, revísala', verbo: 'Revisar' },
   enviada: { huevo: 'enviado', palabra: 'Enviada', verbo: 'Ver' },
   revisada: { huevo: 'enviado', palabra: 'Revisada', verbo: 'Ver' },
   // SUPUESTO: una rutina omitida (con motivo) deja su hueco vacío y se puede capturar.
@@ -47,13 +51,14 @@ function cuandoToca(hora: string): string {
 /** Renglón de rutina de la pantalla Hoy (docs/05 §9): primero el lugar, luego qué rutina, estado y hora. */
 export function TarjetaRutina({ nombre, lugar, horaSugerida, horaEnvio, estado, conAviso = false, a, sinLinea }: Props) {
   const e = ESTADO[estado]
-  const hecha = estado === 'enviada' || estado === 'revisada' || estado === 'por_enviar'
+  const hecha = estado === 'enviada' || estado === 'revisada' || estado === 'por_enviar' || estado === 'con_error'
   const cuando = estado === 'enviada' && horaEnvio ? ` a las ${horaEnvio}` : !hecha && horaSugerida ? `, ${cuandoToca(horaSugerida)}` : ''
   return (
     <FilaLista
       como="article"
       sinLinea={sinLinea}
       a={a}
+      tono={estado === 'con_error' ? 'error' : 'normal'}
       verbo={e.verbo}
       huevo={conAviso && (estado === 'enviada' || estado === 'revisada') ? 'alerta' : e.huevo}
       titulo={lugar ?? nombre}
@@ -61,9 +66,9 @@ export function TarjetaRutina({ nombre, lugar, horaSugerida, horaEnvio, estado, 
       detalle={lugar ? nombre : undefined}
       masDetalle={
         <>
-          <span className={hecha ? '' : 'text-tinta'}>{e.palabra}</span>
+          <span className={estado === 'con_error' ? 'font-bold text-error' : hecha ? '' : 'text-tinta'}>{e.palabra}</span>
           {cuando}
-          {conAviso ? (
+          {conAviso && estado !== 'con_error' ? (
             <span className="flex items-center gap-1.5 text-tinta">
               <Icono nombre="alertas" className="size-5 shrink-0" />
               Con aviso

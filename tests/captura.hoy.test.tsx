@@ -155,8 +155,9 @@ describe('Momento y orden de las rutinas de Hoy', () => {
       r('tarde', 'pendiente', '16:15'),
       r('mañana', 'pendiente', '6:45'),
       r('a medias', 'borrador', 'Cierre del día'),
+      r('con error', 'con_error'),
     ])
-    expect(orden.map((x) => x.id)).toEqual(['a medias', 'mañana', 'tarde', 'sin hora', 'cierre', 'omitida', 'por enviar', 'enviada'])
+    expect(orden.map((x) => x.id)).toEqual(['con error', 'a medias', 'mañana', 'tarde', 'sin hora', 'cierre', 'omitida', 'por enviar', 'enviada'])
   })
 })
 
@@ -186,13 +187,41 @@ describe('Hoy con lo capturado en el celular', () => {
 
   it('con todo capturado pero sin llegar, no ofrece otra rutina ni celebra', async () => {
     await guardarCatalogo()
-    cola.delDia = [captura(AREAS[0], 'enviada'), captura(AREAS[1], 'pendiente'), captura(AREAS[2], 'error')]
+    cola.delDia = [captura(AREAS[0], 'enviada'), captura(AREAS[1], 'pendiente'), captura(AREAS[2], 'enviando')]
     montar()
 
     expect(await screen.findByRole('heading', { name: 'Todo lo de hoy ya está capturado' })).toBeInTheDocument()
     expect(screen.getByText('2 guardadas en tu celular, se envían solas.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /^(Capturar|Seguir con)/ })).not.toBeInTheDocument()
     expect(screen.queryByText('¡Trentera llena!')).not.toBeInTheDocument()
+  })
+
+  it('lo que no se pudo enviar va primero, dice que hay que revisarlo y no promete enviarse solo', async () => {
+    await guardarCatalogo()
+    cola.delDia = [captura(AREAS[0], 'enviada'), captura(AREAS[1], 'pendiente'), captura(AREAS[2], 'error')]
+    montar()
+
+    expect(await screen.findByRole('heading', { name: 'Te falta revisar 1 rutina' })).toBeInTheDocument()
+    expect(screen.queryByText('Todo lo de hoy ya está capturado')).not.toBeInTheDocument()
+    expect(screen.getByText('1 no se pudo enviar. Revísala en la lista.')).toBeInTheDocument()
+    expect(screen.getByText('1 guardada en tu celular, se envía sola.')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '1 de 3 rutinas enviadas, 1 con error, 1 por enviar' })).toBeInTheDocument()
+    expect(screen.getAllByRole('article')[0]).toBe(tarjeta('Corral Prueba 3'))
+    expect(within(tarjeta('Corral Prueba 3')).getByText('Con error, revísala')).toBeInTheDocument()
+    // El botón de arriba y el renglón llevan a la misma captura, para corregirla.
+    const enlaces = screen.getAllByRole('link', { name: /^Revisar corral prueba 3/i }).map((e) => e.getAttribute('href'))
+    expect(enlaces).toHaveLength(2)
+    expect(new Set(enlaces).size).toBe(1)
+  })
+
+  it('con algo por capturar, el botón sigue con eso aunque otra no se haya podido enviar', async () => {
+    await guardarCatalogo()
+    cola.delDia = [captura(AREAS[0], 'error'), captura(AREAS[1], 'enviada')]
+    montar()
+
+    expect(await screen.findByRole('heading', { name: 'Te falta 1 de 3 rutinas' })).toBeInTheDocument()
+    expect(screen.getByText('1 no se pudo enviar. Revísala en la lista.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Capturar corral prueba 3, revisión de bebederos/i })).toBeInTheDocument()
   })
 
   it('lo enviado desde este celular dice a qué hora, y con todo enviado celebra', async () => {

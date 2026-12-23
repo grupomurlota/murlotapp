@@ -22,8 +22,8 @@ import { useOperacionCentro } from '../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { ROLES_VACUNA } from './permisosCentros'
 
-/** La charola se va llenando de izquierda a derecha: lo enviado, lo que espera señal, lo empezado y lo que falta. */
-const ORDEN_HUEVO: Record<EstadoHuevoDia, number> = { alerta: 0, enviado: 1, por_enviar: 2, borrador: 3, vacio: 4 }
+/** La charola se va llenando de izquierda a derecha: lo enviado, lo que sigue en el celular, lo empezado y lo que falta. */
+const ORDEN_HUEVO: Record<EstadoHuevoDia, number> = { alerta: 0, enviado: 1, por_enviar: 2, con_error: 3, borrador: 4, vacio: 5 }
 
 interface RutinaVista extends RutinaDeHoy {
   estadoTarjeta: EstadoTarjeta
@@ -71,7 +71,11 @@ export function PaginaHoy() {
   }
 
   const porTarea = new Map<string, CapturaDelDia>()
-  for (const l of locales) if (l.captura.tareaId) porTarea.set(l.captura.tareaId, l)
+  for (const l of locales) {
+    const id = l.captura.tareaId
+    // Una rutina puede tener varias capturas (una por área): la que tiene error no se tapa con otra.
+    if (id && porTarea.get(id)?.captura.estado !== 'error') porTarea.set(id, l)
+  }
   // Solo las rutinas que tu rol captura (roles_captura), igual que revisa la base al guardar.
   const rutinas = ordenarRutinas(
     rutinasDeHoy(catalogo, centro, hoy, roles).map((r): RutinaVista => {
@@ -97,7 +101,9 @@ export function PaginaHoy() {
   const huevos = rutinas.map((r) => huevoDe(r.estadoTarjeta, r.conAviso)).sort((a, b) => ORDEN_HUEVO[a] - ORDEN_HUEVO[b])
   const faltan = rutinas.filter((r) => faltaCapturar(r.estadoTarjeta)).length
   const porEnviar = rutinas.filter((r) => r.estadoTarjeta === 'por_enviar').length
-  const sigue = faltan > 0 ? rutinas[0] : undefined
+  const conError = rutinas.filter((r) => r.estadoTarjeta === 'con_error').length
+  // El botón lleva a lo que sigue por capturar; sin nada pendiente, a lo que no se pudo enviar.
+  const sigue = rutinas.find((r) => faltaCapturar(r.estadoTarjeta)) ?? rutinas.find((r) => r.estadoTarjeta === 'con_error')
 
   const vacunas = (
     <AvisoVacunas
@@ -136,8 +142,14 @@ export function PaginaHoy() {
         <Trentera variante="dia" huevos={huevos} charola={false} resumen={false} />
         <div className="flex flex-col gap-1">
           <h2 id="titulo-trentera" className="text-xl">
-            {tituloAvance(faltan, rutinas.length, porEnviar)}
+            {tituloAvance(faltan, rutinas.length, porEnviar, conError)}
           </h2>
+          {conError > 0 ? (
+            <p className="flex items-start gap-1.5 text-base leading-snug font-bold text-tinta">
+              <Icono nombre="alertas" className="size-5 shrink-0" />
+              {conError === 1 ? '1 no se pudo enviar. Revísala en la lista.' : `${conError} no se pudieron enviar. Revísalas en la lista.`}
+            </p>
+          ) : null}
           {porEnviar > 0 ? (
             <p className="text-base leading-snug text-tinta">
               {porEnviar === 1
@@ -149,7 +161,7 @@ export function PaginaHoy() {
         {sigue ? (
           <EnlaceBoton to={`/centros/capturar/${sigue.id}`} tamano="captura" ancho sobre="pulpa">
             <span className="min-w-0">
-              {sigue.estadoTarjeta === 'borrador' ? 'Seguir con ' : 'Capturar '}
+              {VERBO_BOTON[sigue.estadoTarjeta] ?? 'Capturar '}
               <SinCortar>{nombreCorto(sigue)}</SinCortar>
               {sigue.lugar ? <span className="sr-only">{`, ${sigue.nombre}`}</span> : null}
             </span>
@@ -185,12 +197,15 @@ export function PaginaHoy() {
   )
 }
 
+const VERBO_BOTON: Partial<Record<EstadoTarjeta, string>> = { borrador: 'Seguir con ', con_error: 'Revisar ' }
+
 /** «Te faltan 4 de 5 rutinas»; sin nada por capturar, lo dice sin confundirlo con que ya llegó todo. */
-function tituloAvance(faltan: number, total: number, porEnviar: number): string {
+function tituloAvance(faltan: number, total: number, porEnviar: number, conError: number): string {
   if (faltan > 0) {
     if (total === 1) return 'Te falta 1 rutina'
     return faltan === 1 ? `Te falta 1 de ${total} rutinas` : `Te faltan ${faltan} de ${total} rutinas`
   }
+  if (conError > 0) return conError === 1 ? 'Te falta revisar 1 rutina' : `Te falta revisar ${conError} rutinas`
   return porEnviar > 0 ? 'Todo lo de hoy ya está capturado' : 'Todo lo de hoy ya se envió'
 }
 

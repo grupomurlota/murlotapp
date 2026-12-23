@@ -45,7 +45,7 @@ describe('Trentera del día', () => {
   })
 
   it('cuenta los estados', () => {
-    expect(contarDia(huevos)).toEqual({ total: 9, enviadas: 4, alertas: 1, borradores: 1, porEnviar: 0, pendientes: 4 })
+    expect(contarDia(huevos)).toEqual({ total: 9, enviadas: 4, alertas: 1, borradores: 1, porEnviar: 0, conError: 0, pendientes: 4 })
     expect(resumenDia(['vacio'])).toBe('0 de 1 rutina enviada')
     expect(resumenDia([])).toBe('Sin rutinas para hoy')
   })
@@ -56,7 +56,7 @@ describe('Trentera del día', () => {
   })
 
   it('cada estado tiene un dibujo distinto, no solo otro color', () => {
-    const estados: EstadoHuevoDia[] = ['vacio', 'borrador', 'por_enviar', 'enviado', 'alerta']
+    const estados: EstadoHuevoDia[] = ['vacio', 'borrador', 'por_enviar', 'con_error', 'enviado', 'alerta']
     const { container } = render(<Trentera variante="dia" huevos={estados} />)
     const formas = [...container.querySelectorAll('g[data-estado]')].map((g) =>
       [...g.querySelectorAll('path')].map((p) => p.getAttribute('d')).join('|'),
