@@ -252,6 +252,7 @@ async function montarSonda(opciones: OpcionesMontar = {}) {
 /** Abre la pantalla Salir y termina en Entrar. Si pide confirmar, el segundo toque va aquí. */
 async function salirDeLaApp(router: ReturnType<typeof montar>['router']) {
   await act(() => router.navigate('/salir'))
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Salir' }))
   expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
 }
 

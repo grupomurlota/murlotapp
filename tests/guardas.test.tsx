@@ -114,6 +114,7 @@ describe('Guardas de ruta', () => {
     const { router } = montarApp(comoSupabase, '/centros/mas')
     const usuario = userEvent.setup()
     await usuario.click(await screen.findByRole('link', { name: 'Salir' }))
+    await usuario.click(await screen.findByRole('button', { name: 'Salir' }))
     expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
     expect(cliente.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(router.state.location.pathname).toBe('/entrar')
@@ -228,7 +229,7 @@ describe('Cuenta en pausa', () => {
   it.each(['desactivada', 'contrasena_temporal'])('en pausa se puede salir (%s)', async (estadoAcceso) => {
     const { cliente, user, ruta } = montar({ estadoAcceso })
     await user.click(await screen.findByRole('link', { name: 'Salir' }))
-    // Si la pantalla Salir pide confirmar, el segundo toque va aquí.
+    await user.click(await screen.findByRole('button', { name: 'Salir' }))
     expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
     expect(ruta()).toBe('/entrar')
     expect(cliente.auth.signOut).toHaveBeenCalled()
