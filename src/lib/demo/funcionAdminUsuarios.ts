@@ -5,6 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
+  CAMBIO_EN_DUDA,
   ErrorSolicitud,
   exigirMarcaTemporal,
   exigirPoderAdministrar,
@@ -41,6 +42,11 @@ async function atender(
 
   const ponerContrasena = (db: EjecutorSql, id: string, contrasena: string) =>
     db.query(`update auth.users set encrypted_password = md5(id::text || ':' || $2::text) where id = $1`, [id, contrasena])
+  /** Aquí la «cuenta de acceso» es la base local: si falla al cambiarla, se responde como la función ante la duda. */
+  const enDuda = (accion: keyof typeof CAMBIO_EN_DUDA) => (e: unknown): never => {
+    if (e instanceof ErrorSolicitud) throw e
+    throw new ErrorSolicitud(CAMBIO_EN_DUDA[accion], 500, { cause: e })
+  }
   const marcarTemporal = (id: string) => async () => {
     await comoServicio((db) => db.query('select public.exigir_cambio_de_contrasena($1::uuid)', [id]))
   }
@@ -64,7 +70,7 @@ async function atender(
            values ($1::uuid, $2, md5($1::text || ':' || $3::text), $4::jsonb, $5::jsonb)`,
           [id, s.usuario, contrasena, JSON.stringify({ provider: 'email', providers: ['email'] }), JSON.stringify({ nombre: s.nombre })],
         )
-      })
+      }).catch(enDuda('crear'))
       try {
         await guardarPersona(comoPersona, { id, nombre: s.nombre, correo: s.usuario, activa: true }, true)
         await guardarMembresias(comoPersona, id, s.membresias, [])
@@ -93,7 +99,7 @@ async function atender(
     case 'restablecer': {
       await exigirPoderAdministrar(comoPersona, s.persona_id)
       const contrasena = temporal()
-      await comoServicio((db) => ponerContrasena(db, s.persona_id, contrasena))
+      await comoServicio((db) => ponerContrasena(db, s.persona_id, contrasena)).catch(enDuda('restablecer'))
       await exigirMarcaTemporal(s.persona_id, marcarTemporal(s.persona_id), anularContrasena(s.persona_id), 'restablecer')
       await exigirPoderEntregar(comoPersona, s.persona_id, anularContrasena(s.persona_id))
       return { persona_id: s.persona_id, contrasena_temporal: contrasena }

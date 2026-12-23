@@ -23,6 +23,8 @@ const falso = vi.hoisted(() => ({
   /** Qué llamada de cada operación de la llave de servicio falla (1 = la primera). */
   falla: {} as Record<string, number>,
   veces: {} as Record<string, number>,
+  /** El error con que falla; sin él, uno que solo trae mensaje. */
+  error: null as unknown,
 }))
 
 vi.mock('npm:@supabase/supabase-js@2', () => ({
@@ -31,7 +33,7 @@ vi.mock('npm:@supabase/supabase-js@2', () => ({
     const anotar = (texto: string) => void falso.llamadas.push(`${quien} ${texto}`)
     const resultado = (nombre: string) => {
       const vez = (falso.veces[nombre] = (falso.veces[nombre] ?? 0) + 1)
-      return { data: null, error: falso.falla[nombre] === vez ? { message: `falló ${nombre}` } : null }
+      return { data: null, error: falso.falla[nombre] === vez ? (falso.error ?? { message: `falló ${nombre}` }) : null }
     }
     return {
       auth: {
@@ -40,7 +42,8 @@ vi.mock('npm:@supabase/supabase-js@2', () => ({
           createUser: async (datos: { password: string }) => {
             anotar('createUser')
             falso.contrasenas.push(datos.password)
-            return { data: { user: { id: NUEVA } }, error: null }
+            const { error } = resultado('createUser')
+            return { data: { user: error ? null : { id: NUEVA } }, error }
           },
           updateUserById: async (id: string, datos: { password?: string }) => {
             anotar(`updateUserById ${id}`)
@@ -58,7 +61,10 @@ vi.mock('npm:@supabase/supabase-js@2', () => ({
         if (funcion === 'tengo_rol_de_red') return { data: false, error: null }
         return resultado(funcion)
       },
-      from: () => ({ insert: async () => ({ data: null, error: null }) }),
+      from: () => ({
+        insert: async () => ({ data: null, error: null }),
+        update: () => ({ eq: (_c: string, id: string) => ({ select: async () => ({ data: [{ id }], error: null }) }) }),
+      }),
     }
   },
 }))
@@ -76,7 +82,7 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllGlobals())
 
 beforeEach(() => {
-  Object.assign(falso, { llamadas: [], contrasenas: [], puedo: [si], esAdmin: si, falla: {}, veces: {} })
+  Object.assign(falso, { llamadas: [], contrasenas: [], puedo: [si], esAdmin: si, falla: {}, veces: {}, error: null })
   registro.mockClear()
   vi.spyOn(console, 'error').mockImplementation(registro)
 })
@@ -187,4 +193,47 @@ it('si no se puede preguntar quién llama, responde 500, lo registra y no toca n
   expect([r.status, JSON.parse(r.texto)]).toEqual([500, { error: 'No se pudo completar. Inténtalo de nuevo.' }])
   expect(falso.llamadas).toEqual(['persona es_admin_app'])
   expect(registro).toHaveBeenCalledWith('admin-usuarios', { code: '', message: 'TypeError: fetch failed' })
+})
+
+describe('cuando Auth no contesta bien', () => {
+  const DUDOSOS = [
+    ['se puede reintentar', { name: 'AuthRetryableFetchError', status: 0, message: 'fetch failed' }],
+    ['contesta 500', { name: 'AuthApiError', status: 500, message: 'error' }],
+    ['contesta algo que no se entiende', { name: 'AuthUnknownError', message: 'error' }],
+  ] as const
+
+  it.each(DUDOSOS)('al cambiar la contraseña, si %s, admite la duda', async (_caso, error) => {
+    falso.falla = { updateUserById: 1 }
+    falso.error = error
+    const r = await restablecer()
+    expect([r.status, JSON.parse(r.texto)]).toEqual([500, { error: 'No supimos si la contraseña cambió. La anterior puede ya no servir: vuelve a tocar «Nueva contraseña temporal».' }])
+    expect(registro).toHaveBeenCalledWith('admin-usuarios', error)
+    sinContrasenas(r.texto)
+  })
+
+  it.each(DUDOSOS)('al crear la cuenta, si %s, admite la duda', async (_caso, error) => {
+    falso.falla = { createUser: 1 }
+    falso.error = error
+    const r = await crear()
+    expect([r.status, JSON.parse(r.texto)]).toEqual([500, { error: 'Quizá la cuenta sí se creó: búscala en la lista antes de repetir.' }])
+    sinContrasenas(r.texto)
+  })
+
+  it('un rechazo claro sigue como antes', async () => {
+    falso.falla = { updateUserById: 1, createUser: 1 }
+    falso.error = { name: 'AuthApiError', status: 422, message: 'weak password' }
+    expect(JSON.parse((await restablecer()).texto)).toEqual({ error: 'No se pudo completar. Inténtalo de nuevo.' })
+    expect(JSON.parse((await crear()).texto)).toEqual({ error: 'No se pudo crear la cuenta.' })
+  })
+
+  it.each([
+    ['desactivar', 'La cuenta quedó desactivada en la lista, pero falta bloquear su entrada. Toca «Reintentar el bloqueo».'],
+    ['reactivar', 'La cuenta quedó activa en la lista, pero falta desbloquear su entrada: todavía no puede entrar. Toca «Reintentar el desbloqueo».'],
+  ])('%s: si falla el bloqueo después de cambiar la persona, dice qué falta', async (accion, texto) => {
+    falso.falla = { updateUserById: 1 }
+    const r = await pedir({ accion, persona_id: PERSONA })
+    expect([r.status, JSON.parse(r.texto)]).toEqual([500, { error: texto }])
+    expect(registro).toHaveBeenCalledWith('admin-usuarios', { message: 'falló updateUserById' })
+    expect((await pedir({ accion, persona_id: PERSONA })).status).toBe(200)
+  })
 })
