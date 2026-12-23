@@ -7,9 +7,10 @@ import type { Espacio } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { ESTADO_REPETIR } from '../recorrido/contexto'
 import { recorridoDe } from '../recorrido/pasos'
+import { InstalarApp } from './InstalarApp'
 import { temasPara } from './temas'
 
-/** Ayuda (RF-ACC-12, RF-ACC-13): repetir el recorrido y dudas por pantalla, según el rol. Abre sin señal. */
+/** Ayuda (RF-ACC-12, RF-ACC-13): repetir el recorrido, dudas por pantalla según el rol e instalar la app. Abre sin señal. */
 export function PaginaAyuda({ espacio }: { espacio: Espacio }) {
   const { roles } = useSesion()
   const navegar = useNavigate()
@@ -55,6 +56,10 @@ export function PaginaAyuda({ espacio }: { espacio: Espacio }) {
             </div>
           ))}
         </div>
+      </Seccion>
+
+      <Seccion titulo="Instalar la app">
+        <InstalarApp />
       </Seccion>
     </div>
   )

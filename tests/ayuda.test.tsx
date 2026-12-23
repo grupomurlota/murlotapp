@@ -129,6 +129,15 @@ describe('Qué trae', () => {
     expect(amarillos.map((b) => b.textContent)).toEqual(['Repetir recorrido'])
   })
 
+  it.each([
+    ['campo', '/centros/ayuda'],
+    ['direccion', '/mando/ayuda'],
+  ])('Ayuda trae cómo instalar la app (%s)', async (rol, ruta) => {
+    abrir(rol, ruta)
+    const seccion = await screen.findByRole('region', { name: 'Instalar la app' })
+    expect(within(seccion).getAllByRole('listitem')).toHaveLength(3)
+  })
+
   it('la ayuda de Red nombra los estados que Red escribe', () => {
     const respuesta = respuestaDe('red-estados')
     for (const estado of ['críticas', 'aviso', 'Atención', 'Al día', 'Por arrancar', 'Sin acceso a rutinas']) {

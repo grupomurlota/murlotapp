@@ -21,3 +21,41 @@ export function DibujoFoto() {
     </svg>
   )
 }
+
+/** Compartir en iPhone: un cuadro con una flecha hacia arriba. Decorativo. */
+export function DibujoCompartir() {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      fill="none"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className="size-12 shrink-0 stroke-noche"
+    >
+      <path d="M17 18h-6v26h26V18h-6" />
+      <path d="M24 31V4M16 12l8-8 8 8" />
+    </svg>
+  )
+}
+
+/** Agregar a Inicio en iPhone: un cuadro con un signo de más. Decorativo. */
+export function DibujoAgregarInicio() {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      fill="none"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className="size-12 shrink-0 stroke-noche"
+    >
+      <rect x="7" y="7" width="34" height="34" rx="7" />
+      <path d="M24 16v16M16 24h16" />
+    </svg>
+  )
+}
