@@ -404,7 +404,16 @@ Toda la app cambia de aspecto y de textos, según `docs/05-Diseno-UX-UI.md`, sec
 - **Barras fijas:** lo que recibe el foco ya no queda tapado por la barra de arriba ni por la de abajo.
 - **Parvadas** le dice a quien no puede verlas que su rol no las incluye; antes decía que no había.
 - **Limpieza:** se quitaron los colores anteriores (`boton`, `granate`, `verde-*`) y las piezas sin uso.
-- **Pruebas:** 1222 en verde. Pantallas revisadas en fotos a 360 y 1280 px con datos inventados, y sin desbordes a 320 px.
+- **Pruebas:** 1240 en verde. Pantallas revisadas en fotos a 360 y 1280 px con datos inventados, y sin desbordes a 320 px.
+
+### Correcciones tras la revisión
+
+- **Doble toque:** el segundo toque de un doble toque no envía la captura sin pasar por «Revisa y envía», ni responde «Sí, desactivar» en una confirmación. Durante medio segundo, el botón que aparece donde estaba otro no hace caso.
+- **Hoy** distingue lo que no se pudo enviar de lo que está por enviar: tiene su propio huevo, va primero y dice qué hacer.
+- **Letra grande (hasta el doble):** el número capturado se ve entero, el pie de la captura se apila, la barra de abajo y el botón «Menú» siempre caben, y las pantallas ya no se deslizan de lado. Medido en un navegador con letra de 100 a 200 % y pantallas de 240, 320 y 360 px.
+- **Alertas:** si se abre otra alerta mientras una se guarda, no se cierra lo que se escribe; si el guardado falla, el renglón dice «No se guardó» y el texto sigue ahí. Lo cancelado y vuelto a abrir cuenta otra vez como sin guardar.
+- **Textos:** la confirmación de envío y el aviso de conexión ya no hablan del «servidor», y Vehículos ya no pide algo que nadie puede hacer en la app.
+- Un renglón en rojo responde al toque con fondo blanco y subrayado; sobre el tinte pulpa no alcanzaba el contraste.
 
 ### Cómo probarlo
 
@@ -420,6 +429,7 @@ Toda la app cambia de aspecto y de textos, según `docs/05-Diseno-UX-UI.md`, sec
 
 - Probar en un celular de gama de entrada, con la app instalada y sin señal, y con lector de pantalla.
 - Probar con el Supabase real antes de publicar.
-- Actualizar la sección «Diseño» de `CLAUDE.md`, que todavía describe el botón azul, la yema como «pendiente» y el granate.
 - Copiar al Brain los cambios de docs/05.
 - Indicadores todavía no tiene tendencias ni compara centros.
+- Los motivos de envío que guarda la cola (`src/lib/offline/errores.ts`) todavía dicen «servidor»; se ven en Por enviar y al abrir una captura con error. No se tocaron porque están en la parte sin conexión.
+- Con pantalla de 320 px y letra al doble, Inventario todavía se desliza 7 px de lado por el ancho de sus botones; la tabla de Indicadores, 53 px a 1280 px con letra al doble.

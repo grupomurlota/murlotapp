@@ -454,7 +454,7 @@ select distinct on (p.id) p.nombre, o.created_at as ultima_foto,
 
 1. Con señal, cierra la app por completo y vuelve a abrirla. Espera un minuto: se actualiza sola. Si sigue igual, ciérrala y ábrela otra vez.
 2. Si pide cambiar la contraseña, cámbiala. Si no la acepta, puede estar vencida: pide otra temporal.
-3. Abre **Más → Pendientes por enviar**. Lo que está pendiente sale solo. Si algo quedó con error, toca «Reintentar».
+3. Abre **Más → Por enviar**. Lo que está pendiente sale solo. Si algo quedó con error, toca «Reintentar».
 
 **No borres la app ni los datos del navegador:** ahí están las capturas que faltan por enviar.
 
@@ -585,10 +585,10 @@ Si dice `0`, detente y pide ayuda: `0013` no se podría aplicar.
 
 **Prueba con una cuenta inventada.** Quien solo administra no puede capturar, así que hace falta otra cuenta. La contraseña temporal la maneja una persona: no va en un chat ni en un documento.
 
-1. En **Mando → Administración → Catálogos → Datos del centro**, revisa que el centro de la prueba tenga su **fecha de arranque**. Si está vacía, pon la fecha en que el centro empezará de verdad, posterior a hoy; si aún no se sabe, pon una fecha futura y corrígela después. Con la fecha de hoy, o vacía, el Mando avisaría rutinas faltantes desde mañana.
+1. En **Mando → Administración → Centros**, al abrir el centro, en **Datos del centro**, revisa que el centro de la prueba tenga su **fecha de arranque**. Si está vacía, pon la fecha en que el centro empezará de verdad, posterior a hoy; si aún no se sabe, pon una fecha futura y corrígela después. Con la fecha de hoy, o vacía, el Mando avisaría rutinas faltantes desde mañana.
 2. En **Mando → Administración → Usuarios**, crea una cuenta con un usuario y un nombre inventados, y el rol Responsable de centro en ese centro.
 3. Entra con esa cuenta en otro celular, o en una ventana privada del navegador, y cambia la contraseña temporal.
-4. En **Hoy**, abre «Apertura y cierre del centro», elige Momento y Hora, escribe `PRUEBA` en Observaciones, toma una foto que no muestre personas y envía. Espera a que no quede nada en **Más → Pendientes por enviar**. La captura, su foto y la cuenta desactivada se quedan para siempre; no cambian aves, inventario ni indicadores. Si activas el exporte nocturno en los 35 días siguientes, la prueba saldrá en la hoja.
+4. En **Hoy**, abre «Apertura y cierre del centro», elige Momento y Hora, escribe `PRUEBA` en Observaciones, toma una foto que no muestre personas y envía. Espera a que no quede nada en **Más → Por enviar**. La captura, su foto y la cuenta desactivada se quedan para siempre; no cambian aves, inventario ni indicadores. Si activas el exporte nocturno en los 35 días siguientes, la prueba saldrá en la hoja.
 5. Revisa que la foto guardó a su autor:
 
    ```sql
@@ -601,7 +601,7 @@ Si dice `0`, detente y pide ayuda: `0013` no se podría aplicar.
 
    - `true`: está bien.
    - `false`: revisa que ese equipo tenga la app nueva (11.2). Si ya la tiene, detente y avisa a quien da soporte a la app. No lo escribas en el repositorio, que es público.
-   - **Ninguna fila:** todavía no ha llegado ninguna foto, así que no se ha comprobado nada. Revisa «Pendientes por enviar» y repite.
+   - **Ninguna fila:** todavía no ha llegado ninguna foto, así que no se ha comprobado nada. Revisa «Por enviar» y repite.
 
 6. En Usuarios, toca «Nueva contraseña temporal» en esa cuenta para comprobar que funciona. Después toca **Desactivar**.
 
@@ -616,7 +616,7 @@ select p.nombre, p.correo, public.estado_de_cuenta(p.id) as estado
 ```
 
 - **`contrasena_temporal`:** la pausa funciona como debe. La persona tiene que cambiar su contraseña. Si venció o no la recuerda, dale otra desde Usuarios. Si la app no te deja, o si es la única cuenta que administra, usa [«Poner otra contraseña temporal desde Supabase»](#poner-otra-contraseña-temporal-desde-supabase) (sección 6). **No uses `regresar_0013.sql`:** la app le seguiría pidiendo cambiarla.
-- **`activa`, y aun así la base la trata como si estuviera en pausa** (no ve datos, o sus envíos siempre esperan): primero revisa en Usuarios que tenga un rol vigente en su centro, y en **Más → Pendientes por enviar** que lo pendiente no sea de otra persona; en esos casos `regresar_0013.sql` no ayuda. Si las dos cosas están bien, es una falla de `0013`. Este es el único caso para `regresar_0013.sql`. Con el sí de Murlota, pega completo `supabase/emergencia/regresar_0013.sql` en el SQL Editor y presiona **Run**.
+- **`activa`, y aun así la base la trata como si estuviera en pausa** (no ve datos, o sus envíos siempre esperan): primero revisa en Usuarios que tenga un rol vigente en su centro, y en **Más → Por enviar** que lo pendiente no sea de otra persona; en esos casos `regresar_0013.sql` no ayuda. Si las dos cosas están bien, es una falla de `0013`. Este es el único caso para `regresar_0013.sql`. Con el sí de Murlota, pega completo `supabase/emergencia/regresar_0013.sql` en el SQL Editor y presiona **Run**.
 - **`desactivada`:** no puede entrar a propósito. Si debe volver, toca **Reactivar** en Usuarios. La cuenta inventada de 11.4 sale así.
 - **Cualquier otro estado:** detente y pide ayuda.
 

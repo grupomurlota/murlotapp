@@ -42,7 +42,7 @@ La fuente de verdad de estos documentos es el Brain de Murlota en Google Drive (
 
 ## Diseño (Trentera, aspecto Costal; detalle en docs/05 §3)
 
-- Fondo costal `#FBFBF8`, texto tinta `#14202A`, secundario `#4A555E`; pulpa `#D8D3C9` solo para la charola y su sección
+- Fondo costal `#FBFBF8`, texto tinta `#14202A`, secundario `#4A555E`; pulpa `#D8D3C9` solo para la charola y su sección, los botones − y + del número, el fondo de una foto y el tinte al tocar un renglón, opción o botón secundario
 - Títulos y cifras en Bricolage Grotesque 800, color noche `#0B3A5B`; interfaz en Libre Franklin (mínimo 16 px; 18 px en captura)
 - Botón principal yema `#F2B32A` con texto y borde de 2 px `#2A1D00`, **uno por pantalla**; secundario con borde noche. "Pendiente" es neutro, no amarillo
 - Enlaces `#00679E` sobre costal y noche sobre pulpa; error `#C8382A` y éxito `#22783F` solo sobre costal o blanco
