@@ -880,7 +880,7 @@ describe('Otra área de limpieza el mismo día', () => {
       areaId: ID_CORRAL[0],
       parvadaId: null,
       datos: { area: ID_CORRAL[0], producto: 'Producto de ejemplo' },
-      camposActualizadosEn: {},
+      camposActualizadosEn: { area: '2026-12-18T15:55:00.000Z' },
       fotoIds: [],
       capturadoEn: '2026-12-18T16:00:00.000Z',
       estado,

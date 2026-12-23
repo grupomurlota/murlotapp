@@ -10,6 +10,7 @@ import { SinCortar } from '../../../components/SinCortar'
 import { retenerActualizacion } from '../../../lib/actualizacion'
 import { esDobleToque } from '../../../lib/dobleToque'
 import { fechaLarga } from '../../../lib/dominio/fechas'
+import { pasoPedido, type PasoPedido } from '../../../lib/dominio/incubacion'
 import { plantillaPorId, type CatalogoCentro } from '../../../lib/offline/cache'
 import {
   capturaAnterior,
@@ -23,7 +24,7 @@ import type { CapturaLocal } from '../../../lib/offline/db'
 import type { Plantilla, Problema, ValorCampo, ValoresCaptura } from '../../../lib/routines/tipos'
 import { modulosDePlantilla } from '../../../lib/routines/catalogo'
 import { validarCaptura } from '../../../lib/routines/validar'
-import { referenciasDeCaptura, useOperacionCentro } from '../../../lib/offline/operacion'
+import { leerOperacion, referenciasDeCaptura, useOperacionCentro } from '../../../lib/offline/operacion'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen, type EstadoTareaRutina, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { usePantalla, type DatosPantalla } from '../../../lib/usePantalla'
@@ -35,14 +36,17 @@ import {
   CAMPO_LUGAR_PARVADA,
   aPlantillaMotor,
   calcularPasos,
+  cambiosSinEnviar,
   capturaPorTerminar,
   conPasoLugar,
+  conPasoPedido,
   datosParaGuardar,
   eligeLugar,
   fotosDe,
   idControl,
   mensajeFaltaFoto,
   nuevoId,
+  pasoPorTerminar,
   preguntaPaso,
   textoNumero,
   valoresDesdeDatos,
@@ -105,7 +109,7 @@ function partesLugar(textoLugar: string | null, lugar: Lugar): [string, string] 
 type Carga =
   | { estado: 'cargando' }
   /** `fila` se fija al abrir: aunque llegue una versión nueva, la captura se termina con la que empezó. */
-  | { estado: 'listo'; fila: PlantillaRutinaFila; previa: CapturaLocal | null; ayer: ValoresCaptura | null }
+  | { estado: 'listo'; fila: PlantillaRutinaFila; previa: CapturaLocal | null; ayer: ValoresCaptura | null; pedido: PasoPedido | null }
   | { estado: 'guardada'; fila: PlantillaRutinaFila; captura: CapturaLocal }
   | { estado: 'yaEnviada' }
 
@@ -128,6 +132,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
     const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales, otraArea } = entrada.current
     const cargar = async (): Promise<Carga> => {
       let previa: CapturaLocal | null = null
+      const operacion = f.codigo === 'R-04' ? await leerOperacion(c.id).catch(() => null) : null
       try {
         if (capturaExistenteId) {
           const guardada = await leerCapturaLocal(capturaExistenteId)
@@ -149,6 +154,8 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
           previa =
             lista.find((x) => {
               if (x.tareaId !== null || x.plantillaCodigo !== f.codigo) return false
+              // Un lote que ya existe y quedó a medias no es una carga nueva: se sigue desde Incubación o Por enviar.
+              if (x.enviadaEn || operacion?.lotes.some((l) => l.id === x.id)) return false
               const datos = valoresDesdeDatos(x.datos)
               return fijos.every(([k, v]) => String(datos[k] ?? '') === String(v ?? ''))
             }) ?? null
@@ -174,7 +181,9 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
       } catch {
         ayer = null
       }
-      return { estado: 'listo', fila: suFila, previa, ayer }
+      // Lo que rechazó el servidor se abre como estaba: primero hay que corregir lo que dice el motivo.
+      const pedido = operacion && previa?.estado === 'borrador' ? pasoPedido(operacion, previa, fechaHoyMexico()) : null
+      return { estado: 'listo', fila: suFila, previa, ayer, pedido }
     }
     cargar().then((valor) => {
       if (activo) setCarga({ de: clave, valor })
@@ -209,13 +218,15 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
         </>
       )
     case 'listo':
-      return <Formulario key={clave} {...props} fila={actual.fila} previa={actual.previa} ayer={actual.ayer} />
+      return <Formulario key={clave} {...props} fila={actual.fila} previa={actual.previa} ayer={actual.ayer} pedido={actual.pedido} />
   }
 }
 
 interface PropsFormulario extends PropsFormularioCaptura {
   previa: CapturaLocal | null
   ayer: ValoresCaptura | null
+  /** En un lote que ya existe, el paso que toca registrar. */
+  pedido: PasoPedido | null
 }
 
 function agrupar(problemas: Problema[]): Map<string, string[]> {
@@ -232,14 +243,14 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, valoresIniciales, otraArea, otra }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, valoresIniciales, otraArea, otra }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
   const fecha = previa?.fecha ?? fechaNueva
   // Aves presentes, último kilometraje y existencias guardados en el celular (RF-CEN-07, sin señal).
   const { operacion } = useOperacionCentro(centro.id, fecha)
-  const plantilla: Plantilla = useMemo(() => conPasoLugar(aPlantillaMotor(fila), lugar), [fila, lugar])
-  const fijos = useMemo(() => valoresFijos(plantilla, lugar), [plantilla, lugar])
+  const plantillaBase: Plantilla = useMemo(() => conPasoLugar(aPlantillaMotor(fila), lugar), [fila, lugar])
+  const fijos = useMemo(() => valoresFijos(plantillaBase, lugar), [plantillaBase, lugar])
   const idsFijos = useMemo(() => new Set(Object.keys(fijos)), [fijos])
 
   // SUPUESTO: la captura de una rutina de hoy usa el mismo UUID que su tarea cuando la tarea fija el
@@ -249,7 +260,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   // tarea con `tarea_id`: dos celulares en áreas distintas no chocan.
   const [capturaId] = useState(() => {
     if (previa) return previa.id
-    return tareaId && !eligeLugar(plantilla, lugar) ? tareaId : nuevoId()
+    return tareaId && !eligeLugar(plantillaBase, lugar) ? tareaId : nuevoId()
   })
   const [creadaEn] = useState(() => previa?.capturadoEn ?? new Date().toISOString())
   // Quién captura: el motor solo la envía con la sesión de esta persona (celular compartido).
@@ -258,8 +269,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     const deInicio = previa ? {} : (valoresIniciales ?? {})
     const inicial: ValoresCaptura = { ...deInicio, ...valoresDesdeDatos(previa?.datos), ...fijos }
     // El lugar elegido en el paso «Lugar» viaja en areaId/parvadaId (no en datos): se recupera al retomar.
-    if (previa?.areaId && plantilla.campos.some((c) => c.id === CAMPO_LUGAR_AREA)) inicial[CAMPO_LUGAR_AREA] = previa.areaId
-    if (previa?.parvadaId && plantilla.campos.some((c) => c.id === CAMPO_LUGAR_PARVADA)) inicial[CAMPO_LUGAR_PARVADA] = previa.parvadaId
+    if (previa?.areaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_AREA)) inicial[CAMPO_LUGAR_AREA] = previa.areaId
+    if (previa?.parvadaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_PARVADA)) inicial[CAMPO_LUGAR_PARVADA] = previa.parvadaId
     return inicial
   })
   const [actualizados, setActualizados] = useState<Record<string, string>>(() => {
@@ -277,6 +288,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const relojTarda = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
   const retomado = previa !== null
+  const plantilla = useMemo(
+    () => conPasoPedido(plantillaBase, pedido, valores, cambiosSinEnviar({ camposActualizadosEn: actualizados, enviadaEn: previa?.enviadaEn })),
+    [plantillaBase, pedido, valores, actualizados, previa?.enviadaEn],
+  )
 
   const referencias = useMemo(
     () => referenciasDeCaptura(operacion, fila.codigo, valores, lugar.parvadaId),
@@ -310,11 +325,14 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
 
   const pasoDeCampo = (campoId: string): number => pasos.findIndex((p) => p.campos.some((c) => c.id === campoId))
 
-  // Al retomar un borrador se abre en el primer paso que falta (o en el resumen).
+  // Al retomar un borrador se abre en el primer paso con algo por corregir; si no hay, en el paso del lote que
+  // falta registrar y, si tampoco, en el resumen.
   const [paso, setPaso] = useState(() => {
     if (!retomado) return 0
     const primero = pasos.findIndex((p) => p.campos.some((c) => errores.has(c.id)))
-    return primero === -1 ? pasos.length : primero
+    if (primero !== -1) return primero
+    const porTerminar = pasoPorTerminar(pasos, pedido, valores)
+    return porTerminar === -1 ? pasos.length : porTerminar
   })
   const total = pasos.length + 1
   const pasoActual = Math.min(paso, pasos.length)
@@ -322,6 +340,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
 
   // El aviso de «seguiste donde te quedaste» solo hace falta al abrir: al cambiar de paso se quita.
   const [pasoInicial, setPasoInicial] = useState<number | null>(pasoActual)
+  // Un lote abierto para completarlo es un borrador, pero si nadie le ha cambiado nada no quedó a medias.
+  const [quedoAMedias] = useState(() => previa !== null && cambiosSinEnviar(previa).length > 0)
 
   const refTitulo = useRef<HTMLHeadingElement>(null)
   const refErrores = useRef<HTMLHeadingElement>(null)
@@ -551,7 +571,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
             {previa.ultimoError ? 'Tus datos siguen guardados aquí.' : 'Corrígela y vuelve a enviarla.'}
           </Aviso>
         ) : null
-      ) : retomado && pasoActual === pasoInicial ? (
+      ) : quedoAMedias && pasoActual === pasoInicial ? (
         <Aviso tipo="info" anunciar tamano="captura" titulo="Seguiste donde te quedaste.">
           Lo que habías capturado sigue aquí.
         </Aviso>

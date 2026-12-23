@@ -3,7 +3,7 @@
  */
 import { plantillaPorId, type CatalogoCentro } from '../offline/cache'
 import type { CapturaLocal, PlantillaGuardada } from '../offline/db'
-import type { LoteIncubacion } from '../offline/operacion'
+import type { LoteIncubacion, Operacion } from '../offline/operacion'
 import { diasEntreFechas, sumarDiasFecha } from './fechas'
 
 /**
@@ -100,6 +100,31 @@ export function loteEnElCelular(
   const actual = loteAlEnviar(lote, datosSinDescargar(captura, sincronizadoEn))
   const espera = captura?.estado === 'pendiente' || captura?.estado === 'enviando'
   return { actual, alEnviar: loteAlEnviar(actual, espera ? captura.datos : undefined) }
+}
+
+/** Lo que se le pide a un lote al abrirlo. */
+export interface PasoPedido {
+  /** Los campos sin los que ese paso no queda registrado. En la rutina son opcionales: la carga se envía sin ellos. */
+  campos: readonly string[]
+  /** Ya es el día, o ya pasó. */
+  toca: boolean
+}
+
+/** Con los primeros de cada lista la base cambia el lote de paso (`v_lotes_incubacion`); la fecha dice cuándo fue. */
+const CAMPOS_DEL_PASO: Record<PasoLote['paso'], readonly string[]> = {
+  nacedora: ['nacedora', 'fecha_nacedora'],
+  nacimiento: ['nacidos_vivos', 'fecha_eclosion'],
+}
+
+/**
+ * El paso que hay que registrar en el borrador de un lote: el mismo que dice su botón en Incubación. Sale de lo
+ * guardado en el celular y no del botón, para que sea igual desde Por enviar o al recargar. Nulo si el servidor
+ * todavía no tiene el lote (una carga nueva se envía sola) o si ya nació.
+ */
+export function pasoPedido(operacion: Operacion, borrador: CapturaLocal, hoy: string): PasoPedido | null {
+  const lote = operacion.lotes.find((l) => l.id === borrador.id)
+  const siguiente = lote ? pasoSiguiente(loteEnElCelular(lote, borrador, operacion.sincronizadoEn).actual, hoy) : null
+  return siguiente && { campos: CAMPOS_DEL_PASO[siguiente.paso], toca: siguiente.faltan <= 0 }
 }
 
 export interface LotesPorAtender {

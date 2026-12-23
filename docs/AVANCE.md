@@ -513,10 +513,11 @@ Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre
 - **Limpieza:** se registran varias áreas el mismo día con «Registrar otra área», y está todos los días en Capturar. Lo que se retoma se queda en su día; si la pantalla se quedó abierta y ya es otro día, la otra área cuenta para el día nuevo. Un área con error no se abre como «otra área»: se revisa desde Hoy o Por enviar.
 - **Hoy:** los avisos van juntos debajo de la trentera, uno por tema y máximo tres a la vista. Si un área ya se envió y otra sigue en el celular, dice «Por enviar»; al abrir la rutina se ve lo mismo. Si otra área quedó a medias, Hoy lo dice y lleva a ella, porque no se envía sola.
 - **Incubación:** cada lote dice su línea y cuándo pasa a nacedora o nace, y Hoy lo avisa. Lo que ya se capturó en ese celular no se vuelve a pedir, ni cuando falta enviarlo ni cuando ya se envió y falta descargarlo de vuelta.
+- **Pasar a nacedora y registrar eclosión:** el botón abre ese paso y pide lo principal (cuál nacedora y su fecha; nacidos vivos y su fecha) antes de seguir o enviar. Al retomarlo desde Incubación, Por enviar o al recargar se vuelve al paso que falta. En la rutina esos campos siguen siendo opcionales. «Nueva carga» ya no abre un lote existente que quedó a medias.
 - **Vacunas:** las que pasaron su fecha sin captura salen en «Sin registro», aparte de las vencidas. Solo las ve quien registra vacunas.
 - **Versiones de rutinas:** el celular guarda todas; un borrador, una captura con error o un lote se termina con la versión con la que empezó.
 - **Preparación:** una rutina puede decir desde qué día se espera, y Mando y Administración dejan fuera un indicador que la app no conoce.
-- **Pruebas:** 1689 en verde.
+- **Pruebas:** 1712 en verde.
 
 ### Cómo probarlo
 
@@ -526,6 +527,7 @@ Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre
 ### Supuestos
 
 - **Incubación, por confirmar con Veranda y el MVZ:** el lote pasa a nacedora el día 19 (se carga en jueves y se pasa en martes), nace el día 21 y después del día 30 ya no avisa.
+- **Corregir la carga de un lote:** antes del día de la nacedora (o del nacimiento) se puede enviar solo la corrección; desde ese día también hay que registrar el paso.
 - **Limpieza:** siempre se ofrece en Capturar. En los días sin tarea se guarda, pero no cuenta en el cumplimiento.
 - Las vacunas «Sin registro» solo se leen: registrarlas hoy guardaría la fecha de hoy, no la de la aplicación.
 - Un lote que no dice con qué versión se creó es de la primera.
@@ -534,5 +536,6 @@ Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre
 
 - Publicar, y probar antes en un celular de gama de entrada, sin señal.
 - Con el paso a nacedora todavía por enviar, la eclosión de ese lote no se puede capturar hasta que se envíe.
+- La salida de vehículo tiene un caso parecido: si se guarda a medias al salir, al volver se abre en el resumen y no en el regreso, que es opcional. No se cambió.
 - Lo que queda a medias solo se avisa en Hoy el mismo día; después está en Por enviar.
 - Copiar al Brain los cambios de docs/05.

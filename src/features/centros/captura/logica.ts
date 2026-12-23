@@ -3,6 +3,7 @@
  * guía de fotos y datos listos para guardar.
  */
 import { aNumero, calcularCampos } from '../../../lib/routines/calcular'
+import type { PasoPedido } from '../../../lib/dominio/incubacion'
 import type { Campo, OpcionCampo, Plantilla, ValorCampo, ValoresCaptura, Validacion } from '../../../lib/routines/tipos'
 import { campoVisible } from '../../../lib/routines/validar'
 import type { CodigoCentro } from '../../../lib/routines/tipos'
@@ -253,6 +254,32 @@ export function unidadVisible(plantilla: Plantilla, campo: Campo, valores: Valor
 
 function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
+}
+
+/** Campos que la persona cambió y el servidor no tiene. Un lote recién abierto para completarlo no trae ninguno. */
+export function cambiosSinEnviar(captura: Pick<CapturaLocal, 'camposActualizadosEn' | 'enviadaEn'>): string[] {
+  const enviadaEn = captura.enviadaEn ?? ''
+  return Object.entries(captura.camposActualizadosEn).flatMap(([campo, hora]) => (hora > enviadaEn ? [campo] : []))
+}
+
+/** El primer paso donde falta algo de lo pedido; -1 si ya está todo o si la versión de la rutina no lo tiene. */
+export function pasoPorTerminar(pasos: readonly PasoFormulario[], pedido: PasoPedido | null, valores: ValoresCaptura): number {
+  return pasos.findIndex((p) => p.campos.some((c) => pedido?.campos.includes(c.id) && vacio(valores[c.id])))
+}
+
+/**
+ * La rutina con los campos del paso pedido como obligatorios. Solo para la pantalla: la plantilla guardada no cambia.
+ *
+ * SUPUESTO: si todavía no es el día y la persona corrigió otro paso (por ejemplo, los huevos de la carga), puede
+ * enviar solo eso. Si ya es el día, o si empezó el paso pedido, hay que terminarlo.
+ */
+export function conPasoPedido(plantilla: Plantilla, pedido: PasoPedido | null, valores: ValoresCaptura, cambios: readonly string[]): Plantilla {
+  if (!pedido) return plantilla
+  const pedidos = plantilla.campos.filter((c) => pedido.campos.includes(c.id))
+  const suPaso = new Set(pedidos.map((c) => c.paso))
+  const corrigioOtro = plantilla.campos.some((c) => cambios.includes(c.id) && !suPaso.has(c.paso))
+  if (!pedido.toca && corrigioOtro && pedidos.every((c) => vacio(valores[c.id]))) return plantilla
+  return { ...plantilla, campos: plantilla.campos.map((c) => (pedidos.includes(c) ? { ...c, obligatorio: true } : c)) }
 }
 
 /**
