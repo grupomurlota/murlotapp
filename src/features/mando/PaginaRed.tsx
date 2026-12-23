@@ -6,9 +6,9 @@ import { Icono } from '../../components/Icono'
 import { Insignia } from '../../components/Insignia'
 import { Tarjeta } from '../../components/Tarjeta'
 import { Trentera } from '../../components/Trentera'
-import { fechaCorta, fechaLarga } from '../../lib/dominio/fechas'
+import { fechaConAnio, fechaCorta, fechaLarga } from '../../lib/dominio/fechas'
 import { NOMBRE_INDICADOR, textoMedicion } from './formatoAlertas'
-import { semaforoCentro } from './semaforo'
+import { porArrancar, semaforoCentro } from './semaforo'
 import { useDatosMando, type Alerta, type ResumenCentro } from './useDatosMando'
 
 function Porcentaje({ valor }: { valor: number | null }) {
@@ -17,7 +17,6 @@ function Porcentaje({ valor }: { valor: number | null }) {
 
 function TarjetaCentro({ r }: { r: ResumenCentro }) {
   const s = semaforoCentro(r)
-  const criticas = r.alertasAbiertas.filter((a) => a.severidad === 'critica').length
   return (
     <Tarjeta className="flex flex-col gap-4" aria-labelledby={`centro-${r.centro.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -29,13 +28,28 @@ function TarjetaCentro({ r }: { r: ResumenCentro }) {
           {s.texto}
         </span>
       </div>
+      {r.veRutinas ? (
+        <RutinasCentro r={r} />
+      ) : (
+        <p className="text-base text-tinta-2">Tu rol no incluye ver el cumplimiento de rutinas de este centro.</p>
+      )}
+    </Tarjeta>
+  )
+}
+
+/** Cumplimiento del centro: solo para quien puede ver sus rutinas. */
+function RutinasCentro({ r }: { r: ResumenCentro }) {
+  const sinArrancar = porArrancar(r)
+  const criticas = r.alertasAbiertas.filter((a) => a.severidad === 'critica').length
+  return (
+    <>
       <dl className="grid grid-cols-3 gap-3">
         <div>
           <dt className="text-base text-tinta-2">Hoy</dt>
           <dd className="font-titulo text-2xl font-extrabold">
-            {r.hoy.hechas} de {r.hoy.esperadas}
+            {r.hoy.esperadas === 0 ? 'Sin rutinas' : `${r.hoy.hechas} de ${r.hoy.esperadas}`}
           </dd>
-          <dd className="text-base text-tinta-2">rutinas</dd>
+          {r.hoy.esperadas === 0 ? null : <dd className="text-base text-tinta-2">rutinas</dd>}
         </div>
         <div>
           <dt className="text-base text-tinta-2">Esta semana</dt>
@@ -56,8 +70,15 @@ function TarjetaCentro({ r }: { r: ResumenCentro }) {
         <p className="self-start text-base text-tinta-2">
           Del {fechaCorta(r.dias[0]?.fecha)} al {fechaCorta(r.hoy.fecha)}. Un huevo por día: completo, parcial o faltante según las rutinas capturadas.
         </p>
+        {sinArrancar ? (
+          <p className="self-start text-base font-semibold text-tinta">
+            {r.arranque
+              ? `Este centro arranca con la app el ${fechaConAnio(r.arranque)}. Desde ese día se cuentan sus rutinas.`
+              : 'Este centro todavía no captura rutinas. Se empiezan a contar con la primera, o desde la fecha de arranque que pongas en Administración.'}
+          </p>
+        ) : null}
       </div>
-    </Tarjeta>
+    </>
   )
 }
 

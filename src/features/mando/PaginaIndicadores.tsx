@@ -92,6 +92,8 @@ export function PaginaIndicadores() {
   const centroId = centroElegido ?? datos.centros[0]!.centro.id
   const resumen = datos.centros.find((c) => c.centro.id === centroId) ?? datos.centros[0]!
   const dias = resumen.dias.slice(-DIAS).reverse()
+  // Quien captura en un centro ve sus bitácoras aunque su rol no incluya el cumplimiento.
+  const hayTabla = resumen.veRutinas || filas.some((f) => f.centro_id === centroId)
 
   return (
     <div className="flex flex-col gap-6">
@@ -116,7 +118,10 @@ export function PaginaIndicadores() {
           ))}
         </fieldset>
       ) : null}
-      <div className="overflow-x-auto rounded-2xl bg-pulpa p-4">
+      {resumen.veRutinas ? null : (
+        <p className="rounded-xl bg-pulpa p-4 text-base">Tu rol no incluye ver el cumplimiento de rutinas de {resumen.centro.nombre}.</p>
+      )}
+      <div className="overflow-x-auto rounded-2xl bg-pulpa p-4" hidden={!hayTabla}>
         <table className="w-full min-w-[40rem] border-collapse text-left text-base">
           <caption className="mb-3 text-left font-titulo text-xl font-semibold">
             {resumen.centro.nombre}: últimos {DIAS} días
@@ -124,7 +129,7 @@ export function PaginaIndicadores() {
           <thead>
             <tr className="border-b-2 border-tinta-2">
               <th scope="col" className="py-2 pr-3">Día</th>
-              <th scope="col" className="py-2 pr-3">Rutinas</th>
+              {resumen.veRutinas ? <th scope="col" className="py-2 pr-3">Rutinas</th> : null}
               <th scope="col" className="py-2 pr-3">Aves</th>
               <th scope="col" className="py-2 pr-3">Mortalidad</th>
               <th scope="col" className="py-2 pr-3">Postura</th>
@@ -137,10 +142,12 @@ export function PaginaIndicadores() {
               return (
                 <tr key={d.fecha} className="border-b border-costal">
                   <th scope="row" className="py-2 pr-3 font-semibold">{fechaCorta(d.fecha)}</th>
-                  <td className="py-2 pr-3">
-                    {d.esperadas === 0 ? 'Sin rutinas' : `${d.hechas} de ${d.esperadas}`}
-                    {d.faltantes > 0 && d.fecha < datos.hoy ? <span className="text-granate"> · faltan {d.faltantes}</span> : null}
-                  </td>
+                  {resumen.veRutinas ? (
+                    <td className="py-2 pr-3">
+                      {resumen.arranque === null || d.fecha < resumen.arranque ? 'Antes del arranque' : d.esperadas === 0 ? 'Sin rutinas' : `${d.hechas} de ${d.esperadas}`}
+                      {d.faltantes > 0 && d.fecha < datos.hoy ? <span className="text-granate"> · faltan {d.faltantes}</span> : null}
+                    </td>
+                  ) : null}
                   <td className="py-2 pr-3">{r.aves ? n.format(r.aves) : '—'}</td>
                   <td className="py-2 pr-3">{r.mortalidad === null ? '—' : `${n.format(r.mortalidad)} %`}</td>
                   <td className="py-2 pr-3">{r.postura === null ? '—' : `${n.format(r.postura)} %`}</td>

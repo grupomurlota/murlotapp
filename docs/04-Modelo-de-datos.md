@@ -17,7 +17,7 @@ Este documento describe las tablas principales en lenguaje sencillo. Quien const
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `centros` | Los CIIDENNA | código (CDMX, VER, VCZ, TET, COL), nombre, estado, municipio, socio (organización), responsable, zona horaria |
+| `centros` | Los CIIDENNA | código (CDMX, VER, VCZ, TET, COL), nombre, estado, municipio, socio (organización), responsable, zona horaria, fecha de arranque (desde cuándo se esperan sus rutinas) |
 | `modulos_centro` | Qué hace cada centro | centro, `tipo` (planta_alimentos, reproductora, incubacion, crecedora, ponedora, empaque, capacitacion, acopio), activo |
 | `areas` | Casetas, corrales, cuartos de incubación, bodegas | centro, módulo, nombre (Caseta 1, Corral 5A, Incubadora INC3), capacidad |
 | `lineas_geneticas` | Estirpes | nombre (por ejemplo Domi, Tetra, Coral), color de huevo, origen, notas |
