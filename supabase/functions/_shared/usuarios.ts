@@ -166,6 +166,7 @@ export interface ClientePersonas {
 }
 
 const SIN_PERMISO = 'No puedes hacer ese cambio en esta cuenta.'
+const NO_SE_PUDO = 'No se pudo completar. Inténtalo de nuevo.'
 
 /**
  * Convierte un error de la base en la respuesta para la persona. Los mensajes propios (en español)
@@ -180,8 +181,9 @@ export function errorDeBase(error: ErrorBase): ErrorSolicitud {
       return new ErrorSolicitud(mensaje === '' || /row-level security|permission denied/i.test(mensaje) ? SIN_PERMISO : mensaje, 403, opciones)
     case 'MU010': // versión anterior de la app
     case 'MU011': // los roles cambiaron desde que se abrió la pantalla
-    case 'MU012': // la persona aún tiene contraseña temporal
       return new ErrorSolicitud(mensaje, 409, opciones)
+    case 'MU012': // la persona aún tiene contraseña temporal; 422 para que la pantalla conserve lo escrito
+      return new ErrorSolicitud(mensaje, 422, opciones)
     case '22023':
       return new ErrorSolicitud(mensaje, 400, opciones)
     case '22P02':
@@ -189,21 +191,102 @@ export function errorDeBase(error: ErrorBase): ErrorSolicitud {
     case '23514':
       return new ErrorSolicitud('Hay un rol o un centro que no es válido.', 400, opciones)
     default:
-      return new ErrorSolicitud('No se pudo completar. Inténtalo de nuevo.', 500, opciones)
+      return new ErrorSolicitud(NO_SE_PUDO, 500, opciones)
   }
 }
 
 /**
- * Pregunta de sí o no a la base, con el cliente DE QUIEN LLAMA. Un error cuenta como «no».
+ * Pregunta de sí o no a la base, con el cliente DE QUIEN LLAMA. Sin error, solo `true` es «sí»; sin
+ * permiso para preguntar (42501) es «no». Cualquier otro error, o una llamada que se corta, es que no
+ * se pudo preguntar: error 500 con la causa para el registro.
  */
 export async function preguntarALaBase(cliente: ClienteRpc, funcion: string, args?: Record<string, unknown>): Promise<boolean> {
-  const r = await cliente.rpc(funcion, args)
-  return !r.error && r.data === true
+  let causa: unknown
+  try {
+    const { data, error } = await cliente.rpc(funcion, args)
+    if (!error) return data === true
+    if (error.code === '42501') return false
+    causa = { code: error.code, message: error.message }
+  } catch (e) {
+    causa = e
+  }
+  throw new ErrorSolicitud(NO_SE_PUDO, 500, { cause: causa })
 }
 
 /** Antes de tocar la cuenta de alguien con la llave de servicio. */
 export async function exigirPoderAdministrar(cliente: ClienteRpc, personaId: string): Promise<void> {
   if (!(await preguntarALaBase(cliente, 'puedo_administrar_cuenta', { persona: personaId }))) throw new ErrorSolicitud(SIN_PERMISO, 403)
+}
+
+/** Lo que se responde cuando la contraseña ya cambió y no se entrega. */
+const SIN_ENTREGA = {
+  restablecer: {
+    no: 'La contraseña de esta cuenta cambió, pero ya no puedes administrarla. Pide a Dirección que le dé una contraseña temporal nueva.',
+    sinRespuesta: 'La contraseña cambió, pero no se pudo confirmar tu permiso. Vuelve a tocar «Nueva contraseña temporal».',
+    sinMarca: 'La contraseña cambió, pero no se pudo marcar como temporal y no se entregó. Vuelve a tocar «Nueva contraseña temporal».',
+  },
+  crear: {
+    no: 'La cuenta se creó, pero no se pudo entregar su contraseña. Pide a Dirección que le dé una contraseña temporal nueva.',
+    sinRespuesta: 'La cuenta se creó, pero no se pudo entregar su contraseña. Búscala en la lista y toca «Nueva contraseña temporal».',
+    sinMarca: 'La cuenta se creó, pero no se pudo entregar su contraseña. Búscala en la lista y toca «Nueva contraseña temporal».',
+  },
+}
+
+async function intentarAnular(personaId: string, anular: () => Promise<void>): Promise<void> {
+  try {
+    await anular()
+  } catch (causa) {
+    console.error('admin-usuarios: no se pudo anular la contraseña temporal', personaId, causa)
+  }
+}
+
+/**
+ * Marca como temporal la contraseña recién puesta. Si falla, la cuenta ya existe o ya cambió: `anular`
+ * intenta poner otra, que no se devuelve, y la respuesta (500) dice qué pasó.
+ */
+export async function exigirMarcaTemporal(
+  personaId: string,
+  marcar: () => Promise<void>,
+  anular: () => Promise<void>,
+  accion: keyof typeof SIN_ENTREGA,
+): Promise<void> {
+  try {
+    await marcar()
+  } catch (causa) {
+    await intentarAnular(personaId, anular)
+    throw new ErrorSolicitud(SIN_ENTREGA[accion].sinMarca, 500, { cause: causa })
+  }
+}
+
+/**
+ * Se llama después de marcar la contraseña como temporal y antes de entregarla: se vuelve a preguntar,
+ * y si no se pudo preguntar, una vez más. Con «no» (403) o sin respuesta (500), `anular` pone otra
+ * contraseña, que no se devuelve, y sale el error. `alta` son los roles de una cuenta recién creada:
+ * si hay uno reservado se repite la pregunta que permitió crearla, porque `puedo_administrar_cuenta`
+ * pide además que Dirección no tenga fecha de fin.
+ */
+export async function exigirPoderEntregar(
+  cliente: ClienteRpc,
+  personaId: string,
+  anular: () => Promise<void>,
+  alta?: readonly MembresiaPedida[],
+): Promise<void> {
+  const preguntar = alta?.some((m) => ROLES_RESERVADOS.includes(m.rol))
+    ? async () =>
+        (await preguntarALaBase(cliente, 'es_admin_app')) && (await preguntarALaBase(cliente, 'tengo_rol_de_red', { roles: ['direccion'] }))
+    : () => preguntarALaBase(cliente, 'puedo_administrar_cuenta', { persona: personaId })
+  let puede = false
+  let sinRespuesta: ErrorSolicitud | null = null
+  try {
+    puede = await preguntar().catch(preguntar)
+  } catch (e) {
+    sinRespuesta = e as ErrorSolicitud
+  }
+  if (puede) return
+  await intentarAnular(personaId, anular)
+  const texto = SIN_ENTREGA[alta ? 'crear' : 'restablecer']
+  if (sinRespuesta) throw new ErrorSolicitud(texto.sinRespuesta, 500, { cause: sinRespuesta.cause })
+  throw new ErrorSolicitud(texto.no, 403)
 }
 
 /**

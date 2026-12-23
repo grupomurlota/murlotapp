@@ -4,6 +4,7 @@
  * solo admin_app, contraseña temporal con cambio obligatorio, roles sin borrar y baja sin borrar.
  * Todo inventado (correos @ejemplo.test).
  */
+import { vi } from 'vitest'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo, type ClienteDemo } from '../src/lib/demo/clienteDemo'
 import { PERSONAS_DEMO } from '../src/lib/demo/personas'
@@ -278,6 +279,155 @@ describe('la base decide quién administra cada cuenta', () => {
   it('desactivar a una persona que no existe no responde como si se hubiera hecho', async () => {
     const r = await invocar(ernesto, { accion: 'desactivar', persona_id: '00000000-0000-4000-8000-000000000000' })
     expect(estado(r.error)).toBe(403)
+  })
+
+  describe('la contraseña temporal se entrega solo si quien la pide todavía puede', () => {
+    /** La primera contraseña que se genere será esta, para poder probarla después. */
+    const conocida = () => generarContrasenaTemporal((b) => b.forEach((_, i) => (b[i] = [0, 23, 46][i % 3]! + i)))
+    const fijarPrimera = () =>
+      vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementationOnce((b) => {
+        const bytes = b as Uint8Array
+        bytes.forEach((_, i) => (bytes[i] = [0, 23, 46][i % 3]! + i))
+        return b
+      })
+
+    /** Corre `sql` la primera vez que la base marca una contraseña como temporal y apunta cada marca. */
+    async function alMarcar(sql: string, prueba: () => Promise<void>): Promise<void> {
+      await base.db.exec(`
+        create table public.prueba_marcas (n serial, huella text);
+        create function public.prueba_al_marcar() returns trigger language plpgsql security definer as $f$
+        begin
+          insert into public.prueba_marcas (huella) values (new.huella);
+          if (select count(*) from public.prueba_marcas) = 1 then ${sql}; end if;
+          return new;
+        end $f$;
+        create trigger prueba_al_marcar after insert or update on public.contrasenas_temporales
+          for each row execute function public.prueba_al_marcar();`)
+      try {
+        await prueba()
+      } finally {
+        await base.db.exec('drop trigger prueba_al_marcar on public.contrasenas_temporales; drop function public.prueba_al_marcar();')
+      }
+    }
+
+    /** La primera marca fue la conocida; la cuenta ya tiene otra, marcada también, y con la conocida no abre. */
+    async function comprobarQueNoAbre(correo: string): Promise<void> {
+      const id = (await idDe(correo))!
+      const marcas = await base.db.query<{ conocida: boolean }>(
+        `select huella = md5(md5($1::text || ':' || $2::text)) as conocida from public.prueba_marcas order by n`,
+        [id, conocida()],
+      )
+      await base.db.exec('drop table public.prueba_marcas')
+      expect(marcas.rows).toEqual([{ conocida: true }, { conocida: false }])
+      const r = await base.db.query<{ marcada: boolean }>(
+        `select t.huella = md5(u.encrypted_password) as marcada
+           from auth.users u join public.contrasenas_temporales t on t.persona_id = u.id where u.id = $1::uuid`,
+        [id],
+      )
+      expect(r.rows).toEqual([{ marcada: true }])
+      await expect(entrarComo(correo, conocida())).rejects.toThrow()
+    }
+
+    afterEach(() => vi.restoreAllMocks())
+
+    it('restablecer con permiso entrega la contraseña y la cuenta abre con ella', async () => {
+      fijarPrimera()
+      const r = await invocar(ernesto, { accion: 'restablecer', persona_id: rosa })
+      expect(r.error).toBeNull()
+      expect((r.data as { contrasena_temporal: string }).contrasena_temporal).toBe(conocida())
+      await expect(entrarComo(`rosa${altas}.prueba@ejemplo.test`, conocida())).resolves.toBeDefined()
+    })
+
+    it('si la cuenta ya no se puede administrar al restablecer, responde 403 sin contraseña', async () => {
+      await alMarcar(`insert into public.membresias (persona_id, rol) values (new.persona_id, 'administracion')`, async () => {
+        fijarPrimera()
+        const r = await invocar(ernesto, { accion: 'restablecer', persona_id: rosa })
+        expect(r.data).toBeNull()
+        expect(estado(r.error)).toBe(403)
+        expect(await (r.error as { context: Response }).context.text()).not.toContain(conocida())
+      })
+      await comprobarQueNoAbre(`rosa${altas}.prueba@ejemplo.test`)
+    })
+
+    /** La primera marca de contraseña temporal falla; las siguientes no. */
+    async function conLaMarcaFallando(prueba: () => Promise<void>): Promise<void> {
+      await base.db.exec(`
+        create sequence public.prueba_fallos;
+        create function public.prueba_falla_marca() returns trigger language plpgsql security definer as $f$
+        begin
+          if nextval('public.prueba_fallos') = 1 then raise exception 'falla de prueba'; end if;
+          return new;
+        end $f$;
+        create trigger prueba_falla_marca before insert or update on public.contrasenas_temporales
+          for each row execute function public.prueba_falla_marca();`)
+      try {
+        await prueba()
+      } finally {
+        await base.db.exec(
+          'drop trigger prueba_falla_marca on public.contrasenas_temporales; drop function public.prueba_falla_marca(); drop sequence public.prueba_fallos;',
+        )
+      }
+    }
+
+    it.each([
+      ['restablecer', 'La contraseña cambió, pero no se pudo marcar como temporal y no se entregó. Vuelve a tocar «Nueva contraseña temporal».'],
+      ['crear', 'La cuenta se creó, pero no se pudo entregar su contraseña. Búscala en la lista y toca «Nueva contraseña temporal».'],
+    ])('si falla la marca al %s, responde 500 y queda otra contraseña, marcada', async (accion, texto) => {
+      const correo = accion === 'crear' ? 'sin.marca@ejemplo.test' : `rosa${altas}.prueba@ejemplo.test`
+      await conLaMarcaFallando(async () => {
+        fijarPrimera()
+        const r = await invocar(ernesto, accion === 'crear' ? alta(correo, 'campo', VER) : { accion, persona_id: rosa })
+        expect(r.data).toBeNull()
+        expect(estado(r.error)).toBe(500)
+        expect(await mensaje(r.error)).toBe(texto)
+      })
+      const r = await base.db.query<{ marcada: boolean; conocida: boolean }>(
+        `select t.huella = md5(u.encrypted_password) as marcada, u.encrypted_password = md5(u.id::text || ':' || $2::text) as conocida
+           from auth.users u join public.contrasenas_temporales t on t.persona_id = u.id where u.id = $1::uuid`,
+        [await idDe(correo), conocida()],
+      )
+      expect(r.rows).toEqual([{ marcada: true, conocida: false }])
+      await expect(entrarComo(correo, conocida())).rejects.toThrow()
+    })
+
+    it('si se pierde el permiso durante el alta, responde 403 sin contraseña', async () => {
+      const correo = 'tarde.prueba@ejemplo.test'
+      try {
+        await alMarcar(`update public.membresias set desde = public.hoy_mx() + 1 where persona_id = '${ernestoId}' and rol = 'admin_app'`, async () => {
+          fijarPrimera()
+          const r = await invocar(ernesto, alta(correo, 'campo', VER))
+          expect(r.data).toBeNull()
+          expect(estado(r.error)).toBe(403)
+          expect(await (r.error as { context: Response }).context.text()).not.toContain(conocida())
+        })
+      } finally {
+        await base.db.query(`update public.membresias set desde = public.hoy_mx() where persona_id = $1 and rol = 'admin_app'`, [ernestoId])
+      }
+      await comprobarQueNoAbre(correo)
+    })
+
+    it('Dirección con fecha de fin que crea una cuenta reservada recibe la contraseña, o no queda ninguna cuenta', async () => {
+      const { id } = (
+        await base.db.query<{ id: string }>(
+          `insert into public.membresias (persona_id, rol, hasta) values ($1, 'direccion', public.hoy_mx() + 30) returning id`,
+          [ernestoId],
+        )
+      ).rows[0]!
+      try {
+        const r = await invocar(ernesto, alta('jefa.temporal@ejemplo.test', 'administracion'))
+        // Si la base admite ese alta, la contraseña abre; si no la admite, el alta se deshace completa.
+        if (r.error) {
+          expect(estado(r.error)).toBe(403)
+          expect(await idDe('jefa.temporal@ejemplo.test')).toBeUndefined()
+          expect((await base.db.query(`select 1 from public.personas where correo = 'jefa.temporal@ejemplo.test'`)).rows).toHaveLength(0)
+        } else {
+          const { contrasena_temporal } = r.data as { contrasena_temporal: string }
+          await expect(entrarComo('jefa.temporal@ejemplo.test', contrasena_temporal)).resolves.toBeDefined()
+        }
+      } finally {
+        await base.db.query('delete from public.membresias where id = $1', [id])
+      }
+    })
   })
 
   it('Dirección que administra sí puede', async () => {

@@ -8,7 +8,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { llavePublica, llaveServicio } from '../_shared/llaves.ts'
 import {
   ErrorSolicitud,
+  exigirMarcaTemporal,
   exigirPoderAdministrar,
+  exigirPoderEntregar,
   generarContrasenaTemporal,
   guardarMembresias,
   guardarPersona,
@@ -44,13 +46,37 @@ Deno.serve(async (req) => {
   const { data: quien } = await comoPersona.auth.getUser()
   if (!quien?.user) return respuesta({ error: 'Necesitas entrar a la app.' }, 401)
 
+  const responderError = (e: unknown) => {
+    if (e instanceof ErrorSolicitud) {
+      if (e.status >= 500) console.error('admin-usuarios', e.cause)
+      return respuesta({ error: e.message }, e.status)
+    }
+    console.error('admin-usuarios', e)
+    return respuesta({ error: 'No se pudo completar. Inténtalo de nuevo.' }, 500)
+  }
+
   // 2. Solo admin_app con su persona activa. Lo decide la base, con el cliente de quien llama.
-  if (!(await preguntarALaBase(comoPersona, 'es_admin_app'))) {
-    return respuesta({ error: 'Solo quien administra la app puede dar de alta o cambiar cuentas.' }, 403)
+  try {
+    if (!(await preguntarALaBase(comoPersona, 'es_admin_app'))) {
+      return respuesta({ error: 'Solo quien administra la app puede dar de alta o cambiar cuentas.' }, 403)
+    }
+  } catch (e) {
+    return responderError(e)
   }
 
   // Llave de servicio: solo para las cuentas de Auth y sus marcas, después de que la base dijo que sí.
   const admin = createClient(url, servicio, { auth: { persistSession: false } })
+
+  const marcarTemporal = (id: string) => async () => {
+    const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: id })
+    if (marca.error) throw marca.error
+  }
+  /** Pone otra contraseña, que no se devuelve a nadie, y la marca como temporal. */
+  const anularContrasena = (id: string) => async () => {
+    const r = await admin.auth.admin.updateUserById(id, { password: contrasena() })
+    if (r.error) throw r.error
+    await marcarTemporal(id)()
+  }
 
   try {
     const s = validarSolicitud(await req.json().catch(() => null))
@@ -81,8 +107,8 @@ Deno.serve(async (req) => {
           if (perfil.error || cuenta.error) console.error('admin-usuarios: no se pudo deshacer el alta', id, perfil.error, cuenta.error)
           throw e
         }
-        const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: id })
-        if (marca.error) throw marca.error
+        await exigirMarcaTemporal(id, marcarTemporal(id), anularContrasena(id), 'crear')
+        await exigirPoderEntregar(comoPersona, id, anularContrasena(id), s.membresias)
         return respuesta({ persona_id: id, usuario: s.usuario, contrasena_temporal: temporal })
       }
       case 'membresias':
@@ -104,17 +130,12 @@ Deno.serve(async (req) => {
         const temporal = contrasena()
         const r = await admin.auth.admin.updateUserById(s.persona_id, { password: temporal })
         if (r.error) throw r.error
-        const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: s.persona_id })
-        if (marca.error) throw marca.error
+        await exigirMarcaTemporal(s.persona_id, marcarTemporal(s.persona_id), anularContrasena(s.persona_id), 'restablecer')
+        await exigirPoderEntregar(comoPersona, s.persona_id, anularContrasena(s.persona_id))
         return respuesta({ persona_id: s.persona_id, contrasena_temporal: temporal })
       }
     }
   } catch (e) {
-    if (e instanceof ErrorSolicitud) {
-      if (e.status >= 500) console.error('admin-usuarios', e.cause)
-      return respuesta({ error: e.message }, e.status)
-    }
-    console.error('admin-usuarios', e)
-    return respuesta({ error: 'No se pudo completar. Inténtalo de nuevo.' }, 500)
+    return responderError(e)
   }
 })
