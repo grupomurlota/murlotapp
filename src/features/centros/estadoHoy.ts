@@ -14,24 +14,18 @@ import type { CapturaDelDia } from './useCapturasDelDia'
 export type EstadoTarjeta = EstadoTareaRutina | 'por_enviar' | 'con_error'
 
 /**
- * Gana lo más avanzado: si el servidor ya la tiene enviada o revisada, eso; si no, lo del celular
- * (borrador → «A medias»; pendiente o enviando → «Por enviar»; error → «Con error»; enviada → «Enviada»).
+ * Lo que sigue en el celular sin llegar gana siempre (error → «Con error»; pendiente o enviando → «Por
+ * enviar»): una rutina puede tener varias capturas en el día, y que el servidor ya tenga una no quiere decir
+ * que tenga todas. Después, lo que el servidor tiene enviado o revisado: ni un borrador ni lo enviado desde
+ * este celular se lo bajan. Si no lo tiene, lo del celular (enviada → «Enviada»; borrador → «A medias»).
  */
 export function combinarEstado(servidor: EstadoTareaRutina, local: EstadoCaptura | undefined): EstadoTarjeta {
+  if (local === 'error') return 'con_error'
+  if (local === 'pendiente' || local === 'enviando') return 'por_enviar'
   if (servidor === 'enviada' || servidor === 'revisada') return servidor
-  switch (local) {
-    case 'enviada':
-      return 'enviada'
-    case 'pendiente':
-    case 'enviando':
-      return 'por_enviar'
-    case 'error':
-      return 'con_error'
-    case 'borrador':
-      return servidor === 'omitida' ? servidor : 'borrador'
-    default:
-      return servidor
-  }
+  if (local === 'enviada') return 'enviada'
+  if (local === 'borrador' && servidor !== 'omitida') return 'borrador'
+  return servidor
 }
 
 const ORDEN_CAPTURA: Record<EstadoCaptura, number> = { error: 0, pendiente: 1, enviando: 1, enviada: 2, borrador: 3 }

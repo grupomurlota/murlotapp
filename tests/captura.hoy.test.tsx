@@ -8,7 +8,7 @@ import type { CapturaLocal } from '../src/lib/offline/db'
 import { db } from '../src/lib/offline/db'
 import { idTarea } from '../src/lib/routines/tareas'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
-import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
+import type { CentroResumen, EstadoTareaRutina, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
 import { crearClienteFalso } from './apoyo/clienteFalso'
 
 /* Hoy combina las tareas del servidor con lo capturado en el celular (borrador, por enviar, enviada). */
@@ -306,6 +306,62 @@ describe('Varias áreas de limpieza el mismo día', () => {
     expect(screen.queryByText('A medias')).not.toBeInTheDocument()
   })
 
+  /** Como queda el catálogo al volver la señal: el servidor ya tiene la limpieza del día. */
+  async function guardarTareaDelServidor(fecha: string, estado: EstadoTareaRutina) {
+    await db.tareas.put({
+      id: idTarea(CENTRO.id, 'R-10', fecha),
+      centro_id: CENTRO.id,
+      plantilla_id: 't-R-10',
+      plantilla_version: 1,
+      fecha,
+      area_id: null,
+      parvada_id: null,
+      estado,
+      motivo_omision: null,
+    })
+  }
+
+  it.each(['enviada', 'revisada'] as const)('con la tarea %s en el servidor, otra área que no se pudo enviar se avisa', async (servidor) => {
+    await guardarLimpieza()
+    await guardarTareaDelServidor(HOY, servidor)
+    cola.delDia = [limpieza('l-1', HOY, 'enviada'), limpieza('l-2', HOY, 'error')]
+    montar()
+    expect(await screen.findByRole('heading', { name: 'Te falta revisar 1 rutina' })).toBeInTheDocument()
+    expect(screen.getByText('1 no se pudo enviar. Revísala en la lista.')).toBeInTheDocument()
+    expect(within(tarjeta('Limpieza y desinfección')).getByText('Con error, revísala')).toBeInTheDocument()
+    // El botón de arriba y el renglón.
+    expect(screen.getAllByRole('link', { name: /^Revisar limpieza y desinfección/i })).toHaveLength(2)
+    expect(screen.queryByText('¡Trentera llena!')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['enviada', 'pendiente'],
+    ['enviada', 'enviando'],
+    ['revisada', 'pendiente'],
+  ] as const)('con la tarea %s en el servidor, otra área %s se ve por enviar y no se celebra', async (servidor, local) => {
+    await guardarLimpieza()
+    await guardarTareaDelServidor(HOY, servidor)
+    cola.delDia = [limpieza('l-1', HOY, 'enviada'), limpieza('l-2', HOY, local)]
+    montar()
+    expect(await screen.findByRole('heading', { name: 'Todo lo de hoy ya está capturado' })).toBeInTheDocument()
+    expect(screen.getByText('1 guardada en tu celular, se envía sola.')).toBeInTheDocument()
+    expect(within(tarjeta('Limpieza y desinfección')).getByText('Por enviar')).toBeInTheDocument()
+    expect(screen.queryByText('¡Trentera llena!')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['enviada', 'borrador', 'Enviada'],
+    ['revisada', 'borrador', 'Revisada'],
+    ['revisada', 'enviada', 'Revisada'],
+  ] as const)('con la tarea %s en el servidor, otra área %s en el celular no le baja el estado', async (servidor, local, texto) => {
+    await guardarLimpieza()
+    await guardarTareaDelServidor(HOY, servidor)
+    cola.delDia = [limpieza('l-2', HOY, local)]
+    montar()
+    expect(await screen.findByRole('heading', { name: 'Todo lo de hoy ya se envió' })).toBeInTheDocument()
+    expect(within(tarjeta('Limpieza y desinfección')).getByText(texto)).toBeInTheDocument()
+  })
+
   const enlaceLimpieza = () => screen.findByRole('link', { name: /Limpieza y desinfección/ })
 
   it('un miércoles, Capturar lleva a una limpieza sin tarea', async () => {
@@ -334,6 +390,13 @@ describe('Varias áreas de limpieza el mismo día', () => {
       await waitFor(async () => expect(await enlaceLimpieza()).toHaveAttribute('href', `${ruta}?otra=1`))
       vista.unmount()
     }
+  })
+
+  it.each(['enviada', 'revisada'] as const)('si la limpieza de hoy ya está %s desde otro celular, Capturar lleva a otra área', async (servidor) => {
+    await guardarLimpieza()
+    await guardarTareaDelServidor(HOY, servidor)
+    montar('/centros/capturar')
+    expect(await enlaceLimpieza()).toHaveAttribute('href', `/centros/capturar/${idTarea(CENTRO.id, 'R-10', HOY)}?otra=1`)
   })
 
   it('un borrador solo no cuenta como capturado, y a quien no hace limpieza no se le ofrece', async () => {
