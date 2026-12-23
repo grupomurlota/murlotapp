@@ -613,10 +613,11 @@ describe('permisos de las funciones', () => {
          from pg_proc p
         where p.pronamespace = 'public'::regnamespace
           and p.proname in ('cuenta_reservada', 'estado_de_cuenta', 'puedo_administrar_cuenta', 'mi_estado_de_acceso', 'guardar_membresias',
-                            'proteger_persona', 'tomar_turno_de_cuentas', 'revisar_cuenta_reservada', 'sesion_con_codigo')
+                            'proteger_persona', 'tomar_turno_de_cuentas', 'revisar_cuenta_reservada', 'sesion_con_codigo', 'apartar_correo')
         order by 1`,
     )
     expect(rows).toEqual([
+      { funcion: 'apartar_correo', sesion: false, visitante: false },
       { funcion: 'cuenta_reservada', sesion: false, visitante: false },
       { funcion: 'estado_de_cuenta', sesion: false, visitante: false },
       { funcion: 'guardar_membresias', sesion: true, visitante: false },
