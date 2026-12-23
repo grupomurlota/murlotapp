@@ -90,6 +90,8 @@ tests/                   Pruebas de interfaz y de la cola sin señal
 - Las definiciones de campos viven en `routines/campos/R-XX.json`; `scripts/importar-catalogo.ts` combina el CSV con esos JSON y genera la migración/seed de plantillas.
 - Las tareas del día se calculan con una función pura y determinista (`generarTareasDelDia(centro, fecha, plantillas, planSemanal, areas/parvadas)`) que funciona igual en el celular sin señal. El id de la tarea es un UUID v5 de `(centro, plantilla, fecha, área|parvada)`: así el celular y el servidor coinciden sin hablar.
 - Cada captura guarda la `version` de la plantilla con la que se hizo.
+- **El celular guarda todas las versiones de cada rutina.** Lo nuevo empieza con la vigente (`catalogo.plantillas`). Lo ya capturado (borrador, error o lote) se abre con la suya, con `plantillaPorId(catalogo, id)`: la base no acepta que una captura cambie de plantilla. No busques en `catalogo.plantillas` la plantilla de algo guardado.
+- `esperada_desde` (opcional, `AAAA-MM-DD`): antes de ese día la rutina no genera tareas, así que no sale en Hoy ni cuenta como faltante. Vacía o ausente = siempre. La app ya la entiende; la base todavía no tiene la columna.
 
 ## 7. Diseño
 
@@ -135,6 +137,7 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 - **Reglas duras en la base:** el disparador `capturas_reglas_operacion` rechaza con `22023` y un mensaje en español más aves que las presentes (R-05, R-07) y kilometraje menor al anterior (R-14). Un traslado o sexado de R-07 cambia `parvadas.area_id` (disparador AFTER).
 - **Rutinas por evento con parvada:** la parvada va en `datos.parvada` (`parvada_de_captura()`). Un lote de incubación (R-04) es una sola captura que se completa en tres momentos (carga, nacedora, eclosión) con el mismo id.
 - **Celular:** Dexie versión 3 agrega `operacion` (una fila por centro con lo que devuelven las vistas, para verlo sin señal) y `useOperacionCentro`. `referenciasDeCaptura` pasa al validador `contexto.aves_presentes`, `contexto.km_anterior` y `contexto.existencia_kg`.
+- **Lotes por enviar:** la captura de un lote lleva el mismo id que el lote. `useLotesPorEnviar` lee lo que espera enviarse y `loteAlEnviar` dice en qué paso queda, con las mismas reglas que `v_lotes_incubacion`; si cambian en la vista, cambian ahí.
 - **Ligas con valores:** `/centros/capturar/nueva/R-XX?v.campo=valor` abre la captura con esos valores (`urlCaptura`). Con valores en la liga, una rutina por evento solo retoma un borrador que traiga esos mismos valores.
 - **Caja chica:** formulario propio en `/centros/caja`. Se guarda en la tabla genérica `cola` (tipo `caja_chica`) con la foto en `fotos`; el motor sube el comprobante a `evidencias/{centro}/finanzas/{foto}.jpg` y hace `upsert` con `ignoreDuplicates` en `finanzas.movimientos_caja`. Al confirmarse, el monto se borra del celular. Nunca pasa por `capturas`.
 - **Permisos de pantalla** en `src/features/centros/permisosCentros.ts` (`ROLES_PARVADA`, `ROLES_VACUNA`, `ROLES_MOVIMIENTO`, `ROLES_CAJA`); la base lo vuelve a revisar.
@@ -143,6 +146,7 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 
 - El Mando trabaja solo en línea (`src/features/mando/useDatosMando.ts`): una carga con catálogo, tareas de 30 días, `v_alertas`, umbrales y atenciones. El cumplimiento usa `generarTareasDelDia` (el mismo motor que Hoy) en `src/lib/mando/cumplimiento.ts`. Enviada, revisada y omitida cuentan como hechas.
 - Las alertas por umbral las calcula la vista `v_alertas` (0008). «Rutinas sin capturar» se calcula en el cliente porque las tareas esperadas no existen en la base hasta que alguien captura; su clave (`falta_captura:{centro}:{fecha}`) es la misma que guarda `alertas_atencion`.
+- Un indicador que la app no conoce (`esIndicadorConocido`) se deja fuera de Alertas y Umbrales, sin romper la pantalla: la base puede traer uno nuevo antes de que la app se actualice.
 - Edge Functions: el código compartido vive en `supabase/functions/_shared/*.ts` **sin imports**, para que lo usen Deno, la app (gemelos del modo demostración) y las pruebas. `supabase/functions/*/index.ts` no entra al lint ni a `tsc` (es Deno).
 - `admin-usuarios`: la llave de servicio solo para `auth.admin` y `exigir_cambio_de_contrasena`. Personas y membresías se escriben con el cliente de quien llama (`aplicarMembresias`, `guardarPersona`) para que apliquen RLS y auditoría. Gemelo: `src/lib/demo/funcionAdminUsuarios.ts`, registrado al crear el cliente de demostración.
 - Exporte: `_shared/exporte.ts` tiene la lista cerrada de vistas (`revisarVistas` rechaza finanzas, cuentas y auditoría) y quita columnas de dinero (`aTabla`).

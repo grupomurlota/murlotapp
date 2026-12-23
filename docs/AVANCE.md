@@ -31,6 +31,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Acceso, etapa 1: publicada completa. La base tiene 0012 y 0013 aplicadas el 22 de diciembre de 2026.
 - Acceso, etapa 2: listas la migración 0014 y la función `correos`, que manda por correo el código para entrar (ver «Acceso · Etapa 2» al final). Se ponen en el proyecto con `supabase/APLICAR.md`, sección 12.
 - Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 8).
+- Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): construidas en la rama `mejoras/captura-corta`, **sin publicar** (ver «Centros · Mejoras de captura» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -500,3 +501,37 @@ Una persona nueva aprende la app sobre su propia pantalla. Cubre RF-ACC-12 y RF-
 
 - Probar en un Android sencillo y en un iPhone: recorrido, instalación y lector de pantalla.
 - Copiar al Brain los cambios de docs/05 y docs/08.
+
+---
+
+## Centros · Mejoras de captura (23 de diciembre de 2026)
+
+Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre RF-CEN-02, 04, 09 y 11, RF-MAN-04 y RF-ADM-04. No cambia permisos, base de datos ni plantillas de rutina.
+
+### Qué quedó
+
+- **Limpieza:** se registran varias áreas el mismo día con «Registrar otra área», y está todos los días en Capturar.
+- **Hoy:** los avisos van juntos debajo de la trentera, uno por tema y máximo tres a la vista. Si un área ya se envió y otra sigue en el celular, dice «Por enviar»; al abrir la rutina se ve lo mismo.
+- **Incubación:** cada lote dice su línea y cuándo pasa a nacedora o nace, y Hoy lo avisa. Lo que ya se capturó en ese celular y falta enviar no se vuelve a pedir.
+- **Vacunas:** las que pasaron su fecha sin captura salen en «Sin registro», aparte de las vencidas. Solo las ve quien registra vacunas.
+- **Versiones de rutinas:** el celular guarda todas; un borrador, una captura con error o un lote se termina con la versión con la que empezó.
+- **Preparación:** una rutina puede decir desde qué día se espera, y Mando y Administración dejan fuera un indicador que la app no conoce.
+- **Pruebas:** 1669 en verde.
+
+### Cómo probarlo
+
+- `npm run dev` sin variables de Supabase y «Entrar como…» con Graciela (responsable) o Efraín (campo): Hoy, Capturar → Limpieza, y Más → Incubación.
+- Automáticas: `npx vitest run tests/captura tests/centros src/lib/dominio`.
+
+### Supuestos
+
+- **Incubación, por confirmar con Veranda y el MVZ:** el lote pasa a nacedora el día 19 (se carga en jueves y se pasa en martes), nace el día 21 y después del día 30 ya no avisa.
+- **Limpieza:** siempre se ofrece en Capturar. En los días sin tarea se guarda, pero no cuenta en el cumplimiento.
+- Las vacunas «Sin registro» solo se leen: registrarlas hoy guardaría la fecha de hoy, no la de la aplicación.
+- Un lote que no dice con qué versión se creó es de la primera.
+
+### Pendiente
+
+- Publicar, y probar antes en un celular de gama de entrada, sin señal.
+- Con el paso a nacedora todavía por enviar, la eclosión de ese lote no se puede capturar hasta que se envíe.
+- Copiar al Brain los cambios de docs/05.
