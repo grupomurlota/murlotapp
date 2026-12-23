@@ -41,7 +41,7 @@ export function PaginaVehiculos() {
   const km = new Map(operacion.ultimoKm.map((k) => [k.vehiculo.trim().toLowerCase(), k]))
   const salidas = operacion.salidas.slice(0, 20)
   if (vehiculos.length === 0 && salidas.length === 0) {
-    return <EstadoVacio vacia nota="Aún no hay vehículos" detalle="Pide a quien administra la app que agregue los de tu centro." />
+    return <EstadoVacio vacia nota="Aún no hay vehículos" detalle="Los de tu centro los agrega el equipo de la app." />
   }
 
   return (

@@ -75,7 +75,8 @@ export function CampoEleccion({
   }
 
   return (
-    <fieldset className="flex flex-col gap-2" aria-describedby={describirCon(idAyuda, idError, idAviso)}>
+    // min-w-0: un fieldset no se encoge por debajo de su palabra más larga y, con letra grande, se salía.
+    <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby={describirCon(idAyuda, idError, idAviso)}>
       <legend className="mb-2 text-lg font-bold leading-snug">
         {etiqueta}
         {obligatorio ? null : <span className="font-normal text-tinta-2"> (opcional)</span>}
@@ -116,7 +117,8 @@ export function CampoEleccion({
               >
                 {marcada ? <Icono nombre="palomita" className="size-5" /> : null}
               </span>
-              <span className="flex min-w-0 flex-col">
+              {/* Una palabra más ancha que la opción («Mantenimiento» con letra grande) se parte, no se sale. */}
+              <span className="flex min-w-0 flex-col wrap-anywhere hyphens-auto">
                 <span>
                   <SinCortar>{o.etiqueta}</SinCortar>
                 </span>

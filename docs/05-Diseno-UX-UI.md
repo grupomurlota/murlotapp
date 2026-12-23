@@ -24,7 +24,7 @@ La app usa la misma marca que la web y las presentaciones, pero más contenida: 
 
 | Elemento | En la app |
 |---|---|
-| Fondo | Costal #FBFBF8 en todas las pantallas. Pulpa #D8D3C9 solo para la charola y su sección. Los campos llevan fondo blanco. |
+| Fondo | Costal #FBFBF8 en todas las pantallas. Pulpa #D8D3C9 solo para la charola y su sección (también la franja de avance de la captura), los botones − y + del número, el fondo detrás de una foto y, como tinte suave, el renglón, la opción o el botón secundario que se toca o se señala. Nunca debajo de texto rojo, verde o azul de enlace. Los campos llevan fondo blanco. |
 | Texto | Tinta #14202A para el texto principal; #4A555E para el secundario |
 | Títulos y cifras | Bricolage Grotesque 800 en noche #0B3A5B |
 | Interfaz y texto | Libre Franklin, 16 px como mínimo (18 px en captura) |
@@ -86,7 +86,7 @@ El Inicio cambia según el tipo de cliente:
 | Hoy | Centros | Qué me toca y qué falta | Trentera del día arriba; lista de rutinas con hora sugerida; indicador de conexión y "3 por enviar" |
 | Bitácora de parvada | Centros | Capturar en menos de 2 minutos | Un paso por bloque (aves, mortalidad, alimento, huevo); botones +/− grandes; costales convertidos a kg; total y postura calculados; aviso si repite los números de ayer |
 | Foto obligatoria | Centros | Evidencia sin fricción | Cámara a pantalla completa, guía de encuadre (por ejemplo, el frasco con su lote), compresión automática |
-| Pendientes por enviar | Centros | Confianza sin señal | Lista de lo guardado en el celular, último intento y botón "Reintentar" |
+| Por enviar | Centros | Confianza sin señal | Lista de lo guardado en el celular, último intento y botón "Reintentar" |
 | Reporte semanal | Centros | Revisar y firmar | Indicadores de la semana, alertas, rutinas faltantes, comentario del responsable y botón "Firmar" |
 | Red | Mando | Ver todo de un vistazo | Mapa de México con los cinco centros, semáforo y trentera del mes de cada uno; alertas abiertas a la derecha |
 | Centro | Mando | Entender un centro | Parvadas, indicadores con su tendencia, capturas recientes con fotos, reporte semanal |

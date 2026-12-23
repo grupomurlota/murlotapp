@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { esDobleToque } from '../lib/dobleToque'
 import { Boton } from './Boton'
 import { Icono } from './Icono'
 import { MensajeCampo } from './MensajeCampo'
@@ -35,6 +36,9 @@ const leer = (ref?: RefObject<HTMLElement | null>) => ref?.current ?? null
 /**
  * Confirmación en la misma pantalla antes de algo importante. Al aparecer recibe el foco (la pregunta,
  * no el botón: un Enter de más no confirma); Escape cancela; al cerrarse, el foco regresa a donde estaba.
+ *
+ * Puede quedar justo donde estaba el botón que la abrió: el segundo toque de un doble toque no confirma
+ * (src/lib/dobleToque.ts). Cancelar sí responde de inmediato: no cambia nada.
  */
 export function Confirmar({
   pregunta,
@@ -53,6 +57,10 @@ export function Confirmar({
   const id = useId()
   const caja = useRef<HTMLDivElement>(null)
   const antes = useRef<HTMLElement | null>(null)
+  const desde = useRef(-Infinity)
+  useLayoutEffect(() => {
+    desde.current = performance.now()
+  }, [])
 
   useEffect(() => {
     const elemento = caja.current
@@ -94,7 +102,13 @@ export function Confirmar({
       {/* Lado a lado solo si caben en la caja, no en la pantalla: el menú del Mando mide 240 px. */}
       <div className="@container">
         <div className="flex flex-col gap-2 @sm:flex-row @sm:flex-wrap">
-          <Boton variante={peligro ? 'peligroSolido' : 'primario'} tamano={tamano} ocupado={ocupado} textoOcupado={textoOcupado} onClick={alConfirmar}>
+          <Boton variante={peligro ? 'peligroSolido' : 'primario'} tamano={tamano} ocupado={ocupado}
+            textoOcupado={textoOcupado}
+            onClick={() => {
+              // Ese toque era para el botón que había antes aquí, no una respuesta a la pregunta.
+              if (!esDobleToque(desde.current)) alConfirmar()
+            }}
+          >
             {textoConfirmar}
           </Boton>
           <Boton variante="secundario" tamano={tamano} disabled={ocupado} onClick={alCancelar}>

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { aNumero } from '../lib/routines/calcular'
 import { Boton } from './Boton'
 import { Icono } from './Icono'
@@ -39,14 +39,20 @@ function redondear(n: number): number {
 /** Unidad corta («aves», «kg»): cabe junto al número. Las largas van arriba del cuadro. */
 const UNIDAD_CORTA = 6
 
+// 60 px fijos, no 4rem: con letra grande los botones no crecen y el espacio es para el número.
 const CLASE_BOTON =
-  'inline-flex min-h-15 w-16 shrink-0 items-center justify-center bg-pulpa text-noche hover:bg-pulpa-oscura ' +
+  'inline-flex min-h-15 items-center justify-center bg-pulpa text-noche hover:bg-pulpa-oscura ' +
   'focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-tinta disabled:cursor-not-allowed'
+const CLASE_SIGNO = 'size-[min(1.75rem,36px)]'
 
 /**
  * Campo numérico de captura (docs/05 §9): − cuadro + en una sola pieza de 60 px, teclado numérico,
  * unidad visible y número grande. El cuadro empieza vacío de verdad: el dato de ayer va aparte, para
  * que nadie crea que ya lo capturó. Si está vacío, los botones parten del valor de ayer (o de cero).
+ *
+ * El número siempre se ve completo, también con letra grande o pantalla angosta: el cuadro guarda
+ * lugar para todas sus cifras, la unidad baja de renglón cuando no caben los dos y, si ni así
+ * alcanza, la letra del número se encoge (nunca a menos de 16 px).
  * SUPUESTO: los botones suman o restan 1 también en los campos con decimales.
  */
 export function CampoNumero({
@@ -89,6 +95,8 @@ export function CampoNumero({
   const ofrece = ofrecerIgual && ayer !== null && valor.trim() === ''
   const unidadCorta = unidad !== undefined && unidad.length <= UNIDAD_CORTA
   const conError = errores.length > 0
+  // Lugar que el cuadro guarda para el número: sus cifras, y al menos tres mientras está vacío.
+  const cifras = Math.max(3, valor.length)
   const puedeRestar = !(actual !== null && actual <= (min ?? 0))
   const puedeSumar = !(actual !== null && max !== undefined && actual >= max)
 
@@ -130,31 +138,36 @@ export function CampoNumero({
         </p>
       ) : null}
       <div
-        className={`flex items-stretch overflow-hidden rounded-md border-2 bg-white has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-tinta ${
+        className={`grid grid-cols-[60px_minmax(0,1fr)_60px] items-stretch overflow-hidden rounded-md border-2 bg-white has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-tinta ${
           conError ? 'border-error' : 'border-noche'
         }`}
       >
         <button type="button" onClick={() => mover(-1)} disabled={!puedeRestar} aria-label={`Restar 1 a ${etiqueta}`} className={CLASE_BOTON}>
-          <Icono nombre="restar" className={`size-7 ${puedeRestar ? '' : 'opacity-40'}`} />
+          <Icono nombre="restar" className={`${CLASE_SIGNO} ${puedeRestar ? '' : 'opacity-40'}`} />
         </button>
-        <input
-          id={id}
-          type="text"
-          inputMode={decimal ? 'decimal' : 'numeric'}
-          autoComplete="off"
-          enterKeyHint="next"
-          value={valor}
-          onChange={(e) => onCambio(e.target.value)}
-          aria-required={obligatorio || undefined}
-          aria-invalid={conError || undefined}
-          aria-describedby={describirCampo(id, { ayuda, errores, avisos }, unidad ? `${id}-unidad` : null, ayer !== null ? `${id}-ayer` : null)}
-          className={`w-0 min-w-0 flex-1 scroll-mt-2 scroll-mb-2 bg-transparent px-1 text-center font-titulo font-extrabold text-noche outline-none ${valor.length > 6 ? 'text-xl' : 'text-3xl'}`}
-        />
-        {unidad && unidadCorta ? (
-          <span id={`${id}-unidad`} className="flex shrink-0 items-center pr-3 text-base text-tinta-2">
-            {unidad}
-          </span>
-        ) : null}
+        {/* El número y su unidad: juntos si caben; si no, la unidad baja y el número se queda entero. */}
+        <div className="@container flex min-w-0 flex-wrap items-stretch justify-center">
+          <input
+            id={id}
+            type="text"
+            inputMode={decimal ? 'decimal' : 'numeric'}
+            autoComplete="off"
+            enterKeyHint="next"
+            value={valor}
+            onChange={(e) => onCambio(e.target.value)}
+            aria-required={obligatorio || undefined}
+            aria-invalid={conError || undefined}
+            aria-describedby={describirCampo(id, { ayuda, errores, avisos }, unidad ? `${id}-unidad` : null, ayer !== null ? `${id}-ayer` : null)}
+            // Cada cifra de la letra de títulos mide hasta 0.67 em (el cero): de ahí el 0.68 de la clase.
+            style={{ '--cifras': cifras, '--letra': valor.length > 6 ? '1.25rem' : '1.875rem' } as CSSProperties}
+            className={`w-0 min-w-[min(100%,calc(var(--cifras)_*_1ch_+_0.5rem))] flex-1 scroll-mt-2 scroll-mb-2 bg-transparent px-1 text-center font-titulo text-[length:max(16px,min(var(--letra),calc((100cqw_-_0.5rem)_/_var(--cifras)_/_0.68)))] leading-tight font-extrabold text-noche outline-none`}
+          />
+          {unidad && unidadCorta ? (
+            <span id={`${id}-unidad`} className="flex max-w-full shrink-0 items-center pr-3 pl-1 text-base text-tinta-2">
+              {unidad}
+            </span>
+          ) : null}
+        </div>
         <button
           ref={botonSumar}
           type="button"
@@ -163,7 +176,7 @@ export function CampoNumero({
           aria-label={`Sumar 1 a ${etiqueta}`}
           className={CLASE_BOTON}
         >
-          <Icono nombre="sumar" className={`size-7 ${puedeSumar ? '' : 'opacity-40'}`} />
+          <Icono nombre="sumar" className={`${CLASE_SIGNO} ${puedeSumar ? '' : 'opacity-40'}`} />
         </button>
       </div>
       <span aria-live="polite" className="sr-only">

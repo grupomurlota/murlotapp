@@ -199,7 +199,7 @@ describe('Inventario', () => {
 describe('Un solo estado vacío por pantalla', () => {
   it.each([
     ['Inventario', () => <PaginaInventario />, 'Aún no hay inventario', 'Lo registran el responsable del centro, campo y logística.'],
-    ['Vehículos', () => <PaginaVehiculos />, 'Aún no hay vehículos', 'Pide a quien administra la app que agregue los de tu centro.'],
+    ['Vehículos', () => <PaginaVehiculos />, 'Aún no hay vehículos', 'Los de tu centro los agrega el equipo de la app.'],
     ['Entregas', () => <PaginaEntregas />, 'Aún no hay entregas', 'Las registra logística.'],
     ['Acopio', () => <PaginaAcopio />, 'Aún no hay recepciones', 'Las registra logística.'],
     ['Incubación', () => <PaginaIncubacion />, 'Aún no hay lotes', 'Los registran el responsable del centro y campo.'],

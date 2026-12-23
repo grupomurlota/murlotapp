@@ -96,15 +96,16 @@ function Red({ datos }: { datos: DatosMando }) {
   const conTrentera = datos.centros.findIndex(dibujaTrentera)
   return (
     <>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
-        <div data-recorrido="red-frase" className="flex flex-col gap-1">
+      {/* Con letra grande el botón baja de renglón en lugar de salirse de la pantalla. */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-x-8">
+        <div data-recorrido="red-frase" className="flex min-w-0 flex-col gap-1 lg:flex-[1_1_20rem]">
           <h1 className="text-3xl lg:text-4xl">{sinVista ? 'Red de centros' : fraseRed(abiertas, nombres)}</h1>
           <p className="text-base text-tinta-2 first-letter:uppercase lg:text-lg">
             {fechaLarga(datos.hoy)}. {rutinasDeHoy(datos.centros)}
           </p>
         </div>
         {abiertas.length > 0 ? (
-          <EnlaceBoton to="/mando/alertas" data-recorrido="red-alertas" tamano="captura" className="self-stretch sm:self-start sm:px-10 lg:shrink-0 lg:self-center">
+          <EnlaceBoton to="/mando/alertas" data-recorrido="red-alertas" tamano="captura" className="max-w-full self-stretch sm:self-start sm:px-10 lg:shrink-0 lg:self-center">
             {verbo} alertas
             <Icono nombre="siguiente" className="size-5" />
           </EnlaceBoton>
@@ -203,7 +204,8 @@ function SeccionCentro({ r, datos, senala }: PropsSeccionCentro) {
       <p className="text-base text-pretty text-tinta">{motivo(r, datos.hoy)}</p>
       {dibujaTrentera(r) ? (
         <>
-          <dl className="grid grid-cols-3 gap-x-3 pt-1">
+          {/* Tres columnas mientras quepan sus palabras; con letra grande, dos o una. */}
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.2em),1fr))] gap-x-3 gap-y-2 pt-1">
             <Cifra valor={r.hoy.esperadas === 0 ? 'Ninguna' : `${r.hoy.hechas} de ${r.hoy.esperadas}`} texto={r.hoy.esperadas === 0 ? 'rutina hoy' : 'rutinas hoy'} />
             <Cifra
               valor={r.porcentajeSemana === null ? 'Sin dato' : `${r.porcentajeSemana} %`}

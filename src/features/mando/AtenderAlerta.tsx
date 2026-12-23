@@ -7,22 +7,29 @@ import type { Alerta } from './useDatosMando'
 
 export type EstadoAtencion = 'atendida' | 'cerrada'
 
+/** Cómo va el guardado de una alerta. Lo lleva la página: el formulario puede cerrarse antes de que termine. */
+export interface Envio {
+  guardando: EstadoAtencion | null
+  error: string | null
+}
+
 interface Props {
   /** id del campo «Qué se hizo». */
   id: string
   alerta: Alerta
   texto: string
   onTexto: (texto: string) => void
+  envio: Envio
+  onEnvio: (envio: Envio) => void
   alGuardar: (estado: EstadoAtencion, accion: string) => void
   alCancelar: () => void
 }
 
 /** Qué se hizo con una alerta. Cada alerta se guarda con su propia clave. */
-export function AtenderAlerta({ id, alerta: a, texto, onTexto, alGuardar, alCancelar }: Props) {
+export function AtenderAlerta({ id, alerta: a, texto, onTexto, envio, onEnvio, alGuardar, alCancelar }: Props) {
   const { cliente } = useSesion()
-  const [guardando, setGuardando] = useState<EstadoAtencion | null>(null)
+  const { guardando, error } = envio
   const [falta, setFalta] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const guardar = async (estado: EstadoAtencion) => {
     const accion = texto.trim()
@@ -31,17 +38,16 @@ export function AtenderAlerta({ id, alerta: a, texto, onTexto, alGuardar, alCanc
       document.getElementById(id)?.focus()
       return
     }
-    if (!cliente) return
-    setGuardando(estado)
-    setError(null)
+    if (!cliente || guardando) return
+    onEnvio({ guardando: estado, error: null })
     const { error: e } = await cliente
       .from('alertas_atencion')
       .upsert({ clave: a.clave, centro_id: a.centro_id, indicador: a.indicador, estado, accion }, { onConflict: 'clave' })
-    setGuardando(null)
     if (e) {
-      setError(
-        e.code === '42501' ? 'No tienes permiso para atender alertas de este centro.' : 'Revisa tu conexión e inténtalo de nuevo. Tu texto sigue aquí.',
-      )
+      onEnvio({
+        guardando: null,
+        error: e.code === '42501' ? 'No tienes permiso para atender alertas de este centro.' : 'Revisa tu conexión e inténtalo de nuevo. Tu texto sigue aquí.',
+      })
       return
     }
     alGuardar(estado, accion)

@@ -119,18 +119,19 @@ export function MenuMando() {
     <>
       {/* Celular y tableta vertical */}
       <div ref={barra} className="sticky top-0 z-20 bg-noche text-white lg:hidden">
-        <div className="flex h-14 items-center gap-2.5 pr-1 pl-4">
-          <Marca className="size-9 p-0.5" />
-          <p className="flex-1 font-titulo text-[1.1875rem] font-extrabold">MurlotApp</p>
+        {/* Con letra grande el nombre se recorta; el botón del menú nunca se encoge ni se sale. */}
+        <div className="flex min-h-14 items-center gap-[10px] pr-1 pl-[min(1rem,16px)]">
+          <Marca className="size-[min(2.25rem,48px)] p-0.5" />
+          <p className="min-w-0 flex-1 truncate font-titulo text-[1.1875rem] font-extrabold">MurlotApp</p>
           <button
             type="button"
             data-recorrido="menu-boton"
             onClick={() => setAbiertoEn(abierto ? null : pathname)}
             aria-expanded={abierto}
             aria-controls="menu-mando-celular"
-            className="inline-flex min-h-12 items-center gap-2 px-3 font-semibold focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-white"
+            className="inline-flex min-h-12 shrink-0 items-center gap-2 px-3 font-semibold focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-white"
           >
-            <Icono nombre={abierto ? 'cerrar' : 'menu'} className="size-6" />
+            <Icono nombre={abierto ? 'cerrar' : 'menu'} className="size-6 shrink-0" />
             <span>{abierto ? 'Cerrar' : 'Menú'}</span>
           </button>
         </div>

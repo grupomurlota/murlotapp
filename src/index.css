@@ -52,6 +52,8 @@ body {
     line-height: 1.15;
     color: var(--color-noche);
     text-wrap: balance;
+    /* Con letra grande, una palabra más ancha que la pantalla se parte en lugar de salirse. */
+    overflow-wrap: break-word;
   }
 }
 

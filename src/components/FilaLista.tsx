@@ -89,13 +89,15 @@ export function FilaLista({
   const tocable = a !== undefined || alTocar !== undefined
   const Titulo = nivel ? (`h${nivel}` as 'h2' | 'h3' | 'h4') : 'span'
   const color = tono === 'error' ? 'text-error' : 'text-tinta'
+  const subrayado = tono === 'error' && tocable ? 'underline-offset-4 group-hover:underline group-active:underline' : ''
 
   const contenido = (
     <>
       {huevo ? <Huevo estado={huevo} /> : null}
       {icono ? <Icono nombre={icono} className={`size-6 shrink-0 ${tono === 'error' ? 'text-error' : 'text-noche'}`} /> : null}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Titulo className={`font-sans text-lg font-bold leading-tight wrap-anywhere text-pretty ${color}`}>
+      {/* Si al texto le quedarían menos de unas 8 letras de ancho, la cifra o la acción bajan de renglón. */}
+      <span className="flex min-w-0 flex-[1_1_8ch] flex-col gap-0.5 wrap-anywhere">
+        <Titulo className={`font-sans text-lg font-bold leading-tight text-pretty ${subrayado} ${color}`}>
           {/* El espacio va fuera del texto oculto: adentro se pierde y se oiría «AtenderMortalidad». */}
           {verbo ? <span className="sr-only">{verbo}</span> : null}
           {verbo ? ' ' : null}
@@ -113,21 +115,25 @@ export function FilaLista({
         ) : null}
       </span>
       {valor !== undefined && valor !== null ? (
-        <span className="max-w-[50%] shrink-0 text-right font-titulo text-xl font-extrabold leading-tight tabular-nums text-noche">{valor}</span>
+        <span className="ml-auto max-w-[50%] shrink-0 text-right font-titulo text-xl font-extrabold leading-tight tabular-nums text-noche">{valor}</span>
       ) : null}
       {textoAccion ? (
-        <span className={`shrink-0 text-base font-bold underline underline-offset-4 ${tono === 'error' ? 'text-error' : 'text-enlace'}`}>{textoAccion}</span>
+        <span className={`ml-auto shrink-0 text-base font-bold underline underline-offset-4 ${tono === 'error' ? 'text-error' : 'text-enlace'}`}>{textoAccion}</span>
       ) : null}
-      {accion ? <span className="shrink-0">{accion}</span> : null}
+      {accion ? <span className="ml-auto max-w-full shrink-0">{accion}</span> : null}
       {tocable && !textoAccion ? (
         <Icono nombre="flecha" className={`size-5 shrink-0 text-noche transition-transform ${abierta ? 'rotate-90' : ''}`} />
       ) : null}
     </>
   )
 
-  const base = 'flex min-h-16 w-full items-center gap-3 py-2.5 text-left'
+  const base = 'flex min-h-16 w-full flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-left'
+  // El rojo no llega a 4.5:1 sobre el tinte pulpa (4.3:1 al pasar, 4.0:1 al tocar; docs/05 §3): un
+  // renglón en rojo responde con fondo blanco y el título subrayado.
   const toque =
-    'text-tinta no-underline hover:bg-pulpa/40 active:bg-pulpa/60 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-tinta'
+    `group text-tinta no-underline focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-tinta ${
+      tono === 'error' ? 'hover:bg-white active:bg-white' : 'hover:bg-pulpa/40 active:bg-pulpa/60'
+    }`
 
   return (
     <Marco className={`${sinLinea ? '' : 'border-t-2 border-linea'} ${className}`.trim()}>
