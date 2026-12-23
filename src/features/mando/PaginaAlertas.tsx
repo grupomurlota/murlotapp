@@ -51,7 +51,7 @@ export function PaginaAlertas() {
         titulo="No se pudieron leer las alertas"
         accion={
           <Boton variante="enlace" onClick={recargar} ocupado={actualizando} textoOcupado="Leyendo…">
-            Volver a intentar
+            Reintentar
           </Boton>
         }
       >
@@ -304,7 +304,7 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
       </div>
 
       {guardada ? (
-        <div id={idAviso} tabIndex={-1} className="scroll-mt-24 focus:outline-none">
+        <div id={idAviso} tabIndex={-1} className="scroll-mt-2 focus:outline-none">
           <Aviso tipo="exito" titulo={guardada} onCerrar={() => setGuardada(null)} />
         </div>
       ) : null}

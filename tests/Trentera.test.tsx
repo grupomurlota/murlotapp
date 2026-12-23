@@ -110,7 +110,7 @@ describe('Trentera del mes', () => {
     expect(container.querySelectorAll('g[data-hoy]')).toHaveLength(1)
     expect(container.querySelector('g[data-hoy]')).toHaveAttribute('data-estado', 'parcial')
     expect(screen.getByRole('img', { name: /1 a medias.*El último es hoy$/ })).toBeInTheDocument()
-    expect(screen.getByText('Últimos 30 días: 29 completos y 1 a medias. El del aro es hoy')).toBeInTheDocument()
+    expect(screen.getByText('Últimos 30 días: 29 completos y 1 a medias. El del aro es hoy.')).toBeInTheDocument()
     rerender(<Trentera variante="mes" dias={dias} />)
     expect(container.querySelector('g[data-hoy]')).toBeNull()
   })

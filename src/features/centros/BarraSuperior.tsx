@@ -45,7 +45,7 @@ export function BarraSuperior({ titulo, regreso, cola, estado, tono = 'neutro' }
           />
         </div>
         {regreso ? (
-          <p role="status" className={`shrink-0 text-base font-semibold ${COLOR[tono]}`}>
+          <p role="status" className={`flex shrink-0 items-center text-base font-semibold ${COLOR[tono]}`}>
             {estado ? (
               <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 {tono === 'neutro' ? null : <Icono nombre={tono === 'exito' ? 'completo' : 'error'} className="size-5 shrink-0" />}

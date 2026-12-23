@@ -73,7 +73,8 @@ export function PantallaCambiarContrasena() {
     return () => clearTimeout(reloj)
   }, [enviando])
 
-  if (listo && !mustChangePassword) return <Navigate to={rutaDeOrigen(location.state) ?? '/'} replace />
+  // El marco de la pantalla de donde venía lo confirma (`AvisoContrasenaCambiada`).
+  if (listo && !mustChangePassword) return <Navigate to={rutaDeOrigen(location.state) ?? '/'} replace state={{ contrasenaCambiada: true }} />
 
   async function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()

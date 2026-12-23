@@ -91,7 +91,7 @@ export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, on
       })
       onCambio(nuevoId)
     } catch {
-      setFallo('No pudimos guardar la foto. Inténtalo otra vez.')
+      setFallo('No pudimos guardar la foto. Inténtalo de nuevo.')
     } finally {
       setProcesando(false)
     }

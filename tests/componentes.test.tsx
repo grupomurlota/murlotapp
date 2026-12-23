@@ -95,6 +95,13 @@ describe('CampoNumero', () => {
     expect(screen.queryByText(/^Ayer/)).not.toBeInTheDocument()
   })
 
+  it('el error queda pegado al campo, antes de «Usar 388, como ayer»', () => {
+    render(<CampoNumero id="aves" etiqueta="Hembras" valor="" onCambio={() => undefined} sugerido={388} ofrecerIgual errores={['Escribe cuántas hay.']} />)
+    const error = screen.getByRole('alert')
+    const usar = screen.getByRole('button', { name: /^Usar 388, como ayer/ })
+    expect(error.compareDocumentPosition(usar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('una unidad larga se lee arriba del cuadro', () => {
     render(<Numero unidad="costales de 25 kg" />)
     expect(screen.getByText('costales de 25 kg').parentElement).toHaveTextContent('En costales de 25 kg')
@@ -284,6 +291,28 @@ describe('Renglones de rutina y de parvada', () => {
     expect(within(enviada!).getByRole('link', { name: /^Ver Corral 2/ })).toBeInTheDocument()
     expect(enviada).toHaveTextContent('Enviada a las 8:10')
     expect(within(enviada!).getByText('Con aviso')).toBeInTheDocument()
+  })
+
+  it('lo que falta por enviar se ve por enviar, aunque tenga un aviso: igual que en la charola', () => {
+    const fila = (estado: 'por_enviar' | 'enviada') => (
+      <MemoryRouter>
+        <TarjetaRutina nombre="Bitácora" lugar="REP-DEMO-01" estado={estado} conAviso a="/x" />
+      </MemoryRouter>
+    )
+    const { rerender, container } = render(fila('por_enviar'))
+    expect(container.querySelector('[data-huevo]')).toHaveAttribute('data-huevo', 'por_enviar')
+    expect(screen.getByRole('link')).toHaveTextContent('Por enviarCon aviso')
+    rerender(fila('enviada'))
+    expect(container.querySelector('[data-huevo]')).toHaveAttribute('data-huevo', 'alerta')
+  })
+
+  it('una vacuna de hoy se recuerda sin rojo', () => {
+    render(
+      <MemoryRouter>
+        <TarjetaParvada codigo="REP-DEMO-01" linea={null} area={null} etapa="Postura" edad="30 semanas" hembras={10} machos={0} recordatorio="Vacuna hoy: Triple" a="/x" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Vacuna hoy: Triple').parentElement).not.toHaveClass('text-error')
   })
 
   it('la parvada muestra las aves de hoy (o las iniciales) y lo que hay que atender', () => {

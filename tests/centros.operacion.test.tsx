@@ -108,6 +108,13 @@ describe('Parvadas', () => {
     expect(screen.queryByRole('link', { name: 'Nueva parvada' })).not.toBeInTheDocument()
   })
 
+  it('a quien no puede ver parvadas se lo dice, en lugar de decir que no hay', async () => {
+    await guardar({}, [])
+    montar(<PaginaParvadas />, ['logistica'])
+    expect(await screen.findByText('Tu rol no incluye ver las parvadas')).toBeVisible()
+    expect(screen.queryByText('Aún no hay parvadas')).not.toBeInTheDocument()
+  })
+
   it('el detalle ofrece como lo primero la vacuna vencida, ya elegida', async () => {
     await guardar({ calendario: [vacuna({})] })
     montar(<PaginaDetalleParvada />, ['responsable_centro'], `/parvadas/${P1}`)

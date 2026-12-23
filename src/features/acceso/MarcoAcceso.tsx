@@ -43,7 +43,8 @@ export function MarcoAcceso({ titulo, foto = false, children }: Props) {
               alt="Grupo Murlota"
               width={72}
               height={72}
-              className="absolute -bottom-7 left-4 size-18 rounded-full bg-white p-1 sm:left-[max(1rem,calc(50%-13rem))] lg:bottom-10 lg:left-10 lg:size-24"
+              // En demostración, el aviso de arriba (50 px) empuja la foto: el sello sube lo mismo para verse completo.
+              className={`absolute -bottom-7 left-4 size-18 rounded-full bg-white p-1 sm:left-[max(1rem,calc(50%-13rem))] lg:left-10 lg:size-24 ${modoDemo ? 'lg:bottom-23' : 'lg:bottom-10'}`}
             />
           </div>
         ) : null}

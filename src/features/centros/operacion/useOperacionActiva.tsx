@@ -33,7 +33,7 @@ export function useOperacionActiva(): OperacionActiva {
           detalle="Revisa tu señal e inténtalo de nuevo."
           accion={
             <Boton variante="secundario" tamano="captura" onClick={reintentar}>
-              Volver a intentar
+              Reintentar
             </Boton>
           }
         />

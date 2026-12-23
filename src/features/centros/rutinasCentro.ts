@@ -43,22 +43,6 @@ export interface GrupoPorEvento {
   plantillas: PlantillaVista[]
 }
 
-/** Cómo se describe cada tipo de campo en la vista previa. */
-export const ETIQUETA_TIPO_CAMPO: Record<string, string> = {
-  entero: 'Número entero',
-  decimal: 'Número con decimales',
-  texto: 'Texto',
-  opcion: 'Elige una opción',
-  opciones: 'Elige una o varias opciones',
-  fecha: 'Fecha',
-  hora: 'Hora',
-  booleano: 'Sí o no',
-  foto: 'Foto',
-  parvada: 'Parvada',
-  area: 'Área',
-  calculado: 'Se calcula solo',
-}
-
 function clave(texto: string): string {
   return (
     texto
@@ -140,7 +124,7 @@ export function rutinasDeHoy(
   return tareas.map((t) => {
     const parvada = t.parvadaId ? parvadas.get(t.parvadaId) : undefined
     const area = t.areaId ? areas.get(t.areaId) : parvada?.area_id ? areas.get(parvada.area_id) : undefined
-    const lugar = parvada ? [parvada.codigo, area?.nombre].filter(Boolean).join(' · ') : (area?.nombre ?? null)
+    const lugar = parvada ? [parvada.codigo, area?.nombre].filter(Boolean).join(', ') : (area?.nombre ?? null)
     return {
       id: t.id,
       codigo: t.plantilla.codigo,

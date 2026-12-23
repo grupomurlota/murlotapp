@@ -164,8 +164,8 @@ export function PaginaHoy() {
         <h2 id="titulo-rutinas" className="sr-only">
           Tus rutinas de hoy
         </h2>
-        <ListaFilas fuerte className="[&>li:first-child>article]:border-t-0">
-          {rutinas.map((r) => (
+        <ListaFilas fuerte>
+          {rutinas.map((r, i) => (
             <li key={r.id}>
               <TarjetaRutina
                 nombre={r.nombre}
@@ -175,6 +175,7 @@ export function PaginaHoy() {
                 estado={r.estadoTarjeta}
                 conAviso={r.conAviso}
                 a={`/centros/capturar/${r.id}`}
+                sinLinea={i === 0}
               />
             </li>
           ))}
@@ -196,7 +197,7 @@ function tituloAvance(faltan: number, total: number, porEnviar: number): string 
 /** Cómo se llama en el botón: la parvada o el área; si es de todo el centro, la rutina. */
 function nombreCorto(r: RutinaDeHoy): string {
   if (!r.lugar) return enMinuscula(r.nombre)
-  return r.parvadaId ? (r.lugar.split(' · ')[0] ?? r.lugar) : r.lugar
+  return r.parvadaId ? (r.lugar.split(', ')[0] ?? r.lugar) : r.lugar
 }
 
 /** «Limpieza de corrales» → «limpieza de corrales», para seguir una frase. Las siglas se quedan igual. */
@@ -213,7 +214,7 @@ function AvisoVacunas({ vencidas, hoy, registra }: { vencidas: number; hoy: numb
     <section aria-label="Vacunas">
       <FilaLista
         como="div"
-        className="border-t-0!"
+        sinLinea
         a="/centros/vacunas"
         icono={vencidas > 0 ? 'alertas' : 'jeringa'}
         tono={vencidas > 0 ? 'error' : 'normal'}

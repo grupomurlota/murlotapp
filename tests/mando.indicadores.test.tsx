@@ -155,7 +155,7 @@ describe('Indicadores: lo que se sale de su límite y la hora de los datos', () 
     abrir()
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron leer los indicadores')
     estado.falla = false
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Volver a intentar' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByText('500')).toBeInTheDocument()
   })
 

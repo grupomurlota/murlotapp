@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { Boton } from './Boton'
 import { Icono } from './Icono'
 import { MensajeCampo } from './MensajeCampo'
+import { SinCortar } from './SinCortar'
 import type { TamanoBoton } from './estilosBoton'
 
 interface Props {
@@ -79,22 +80,27 @@ export function Confirmar({
         e.stopPropagation()
         alCancelar()
       }}
-      className={`flex scroll-mt-36 scroll-mb-24 flex-col gap-3 border-2 bg-costal p-4 leading-snug text-tinta focus:outline-3 focus:outline-offset-2 focus:outline-tinta ${
+      className={`flex scroll-mt-2 scroll-mb-2 flex-col gap-3 border-2 bg-costal p-4 leading-snug text-tinta focus:outline-3 focus:outline-offset-2 focus:outline-tinta ${
         tamano === 'captura' ? 'text-lg' : 'text-base'
       } ${peligro ? 'border-error' : 'border-noche'}`}
     >
       <p id={`${id}-pregunta`} className="flex items-start gap-2 text-lg font-bold leading-tight">
         <Icono nombre={peligro ? 'alertas' : 'informacion'} className={`size-6 shrink-0 ${peligro ? 'text-error' : 'text-noche'}`} />
-        <span className="min-w-0">{pregunta}</span>
+        <span className="min-w-0">
+          <SinCortar>{pregunta}</SinCortar>
+        </span>
       </p>
       {children ? <div id={`${id}-consecuencia`}>{children}</div> : null}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Boton variante={peligro ? 'peligroSolido' : 'primario'} tamano={tamano} ocupado={ocupado} textoOcupado={textoOcupado} onClick={alConfirmar}>
-          {textoConfirmar}
-        </Boton>
-        <Boton variante="secundario" tamano={tamano} disabled={ocupado} onClick={alCancelar}>
-          {textoCancelar}
-        </Boton>
+      {/* Lado a lado solo si caben en la caja, no en la pantalla: el menú del Mando mide 240 px. */}
+      <div className="@container">
+        <div className="flex flex-col gap-2 @sm:flex-row @sm:flex-wrap">
+          <Boton variante={peligro ? 'peligroSolido' : 'primario'} tamano={tamano} ocupado={ocupado} textoOcupado={textoOcupado} onClick={alConfirmar}>
+            {textoConfirmar}
+          </Boton>
+          <Boton variante="secundario" tamano={tamano} disabled={ocupado} onClick={alCancelar}>
+            {textoCancelar}
+          </Boton>
+        </div>
       </div>
       <MensajeCampo id={`${id}-error`} tipo="error" mensajes={error ? [error] : []} tamano={tamano} />
     </div>

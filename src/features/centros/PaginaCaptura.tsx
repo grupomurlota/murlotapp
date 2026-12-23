@@ -136,7 +136,7 @@ function textoLugarDe(c: CapturaLocal, catalogo: { parvadas: { id: string; codig
   const parvada = c.parvadaId ? catalogo.parvadas.find((p) => p.id === c.parvadaId) : undefined
   const idArea = c.areaId ?? parvada?.area_id ?? null
   const area = idArea ? catalogo.areas.find((a) => a.id === idArea) : undefined
-  return [parvada?.codigo, area?.nombre].filter(Boolean).join(' · ') || null
+  return [parvada?.codigo, area?.nombre].filter(Boolean).join(', ') || null
 }
 
 /**

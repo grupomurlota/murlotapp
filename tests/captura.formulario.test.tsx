@@ -263,7 +263,7 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     montar(`/centros/capturar/${ID_TAREA_R01}`)
 
     // La parvada la fija la tarea: se ve arriba, no se pregunta.
-    expect(await screen.findByText('Bitácora diaria de reproductoras · Caseta Prueba 1')).toBeInTheDocument()
+    expect(await screen.findByText('Bitácora diaria de reproductoras, Caseta Prueba 1')).toBeInTheDocument()
     expect(screen.queryByText(/R-01/)).not.toBeInTheDocument()
     // El valor de ayer se sugiere.
     expect(await screen.findByText('Ayer 400')).toBeInTheDocument()

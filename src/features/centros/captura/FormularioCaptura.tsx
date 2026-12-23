@@ -59,7 +59,7 @@ export interface PropsFormularioCaptura {
   fecha: string
   /** Área o parvada que fija la tarea. */
   lugar: Lugar
-  /** El lugar en palabras («REP-01 · Caseta 1»). */
+  /** El lugar en palabras («REP-01, Caseta 1»). */
   textoLugar: string | null
   volverA: string
   volverTexto: string
@@ -79,8 +79,14 @@ function EnLaBarra(datos: DatosPantalla) {
 }
 
 /** La barra dice de qué parvada o área es («REP-01»); si es de todo el centro, qué rutina. */
-function tituloBarra(textoLugar: string | null, nombre: string): string {
-  return textoLugar?.split(' · ')[0] || nombre
+function tituloBarra(textoLugar: string | null, lugar: Lugar, nombre: string): string {
+  return partesLugar(textoLugar, lugar)[0] || nombre
+}
+
+/** Parvada y área por separado. El nombre de un área puede llevar coma: solo se parte si hay parvada. */
+function partesLugar(textoLugar: string | null, lugar: Lugar): [string, string] {
+  const corte = lugar.parvadaId && textoLugar ? textoLugar.indexOf(', ') : -1
+  return textoLugar && corte > 0 ? [textoLugar.slice(0, corte), textoLugar.slice(corte + 2)] : [textoLugar ?? '', '']
 }
 
 type Carga =
@@ -162,7 +168,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
   }, [clave])
 
   const actual = carga?.de === clave ? carga.valor : { estado: 'cargando' as const }
-  const barra = <EnLaBarra titulo={tituloBarra(props.textoLugar, fila.nombre)} />
+  const barra = <EnLaBarra titulo={tituloBarra(props.textoLugar, props.lugar, fila.nombre)} />
   switch (actual.estado) {
     case 'cargando':
       return (
@@ -468,11 +474,11 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
       cerrado.current = false
       enviandoRef.current = false
       setFase('llenando')
-      setErrorEnvio('No pudimos guardar tu captura en el celular. Inténtalo otra vez.')
+      setErrorEnvio('No pudimos guardar tu captura en el celular. Inténtalo de nuevo.')
     }
   }
 
-  const titulo = tituloBarra(textoLugar, fila.nombre)
+  const titulo = tituloBarra(textoLugar, lugar, fila.nombre)
   if (fase === 'enviada') {
     return (
       <>
@@ -494,7 +500,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
   )
 
   // Qué rutina es, si la barra dice el lugar; y de qué día, si no es de hoy.
-  const area = textoLugar?.split(' · ').slice(1).join(' · ')
+  const area = partesLugar(textoLugar, lugar)[1]
   const deOtroDia = fecha !== fechaHoyMexico()
   const contexto = [textoLugar ? fila.nombre : null, area || null, deOtroDia ? `del ${fechaLarga(fecha)}` : null].filter(Boolean)
 
@@ -502,11 +508,11 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
     <>
       {contexto.length > 0 && (enResumen || pasoActual === 0 || pasoActual === pasoInicial || deOtroDia) ? (
         <p className="-mt-3 text-base leading-snug text-tinta-2">
-          <SinCortar>{contexto.join(' · ')}</SinCortar>
+          <SinCortar>{contexto.join(', ')}</SinCortar>
         </p>
       ) : null}
       {errorBorrador ? (
-        <Aviso id="error-borrador" tipo="error" tamano="captura" titulo="No pudimos guardar el borrador en tu celular.">
+        <Aviso id="error-borrador" tipo="error" tamano="captura" titulo="No pudimos guardar lo que llevas en tu celular.">
           Revisa que tengas espacio libre.
         </Aviso>
       ) : null}
@@ -601,7 +607,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
               id="titulo-errores"
               ref={refErrores}
               tabIndex={-1}
-              className="scroll-mt-36 text-xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
+              className="scroll-mt-2 text-xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
             >
               Falta corregir
             </h3>

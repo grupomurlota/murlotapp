@@ -136,6 +136,23 @@ describe('Cambio voluntario de contraseña', () => {
     expect(screen.queryByRole('link', { name: 'Salir' })).not.toBeInTheDocument()
     await usuario.click(screen.getByRole('link', { name: 'Volver' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/centros/mas'))
+    expect(screen.queryByText('Tu contraseña cambió')).not.toBeInTheDocument()
+  })
+
+  it('al guardarla regresa a donde estaba y lo confirma; el aviso se puede cerrar', async () => {
+    const { comoSupabase } = crearClienteFalso({
+      sesion: crearSesionFalsa(),
+      tablas: { membresias: [membresia('campo', VERANDA)], centros: [centros[2]] },
+    })
+    const { router } = montarApp(comoSupabase, '/centros/mas')
+    const usuario = userEvent.setup()
+    await usuario.click(await screen.findByRole('link', { name: 'Cambiar contraseña' }))
+    await cambiarContrasena()
+    expect(await screen.findByText('Tu contraseña cambió')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/centros/mas')
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar aviso' }))
+    expect(screen.queryByText('Tu contraseña cambió')).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/centros/mas')
   })
 
   it('si la sesión venció lo dice sin hablar de una temporal y ofrece «Salir»', async () => {

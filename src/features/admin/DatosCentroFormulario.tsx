@@ -20,7 +20,7 @@ interface Props {
 }
 
 /** El nombre técnico de la zona, en palabras. */
-const ZONAS: Record<string, string> = { 'America/Mexico_City': 'Hora del centro de México' }
+const ZONAS: Record<string, string> = { 'America/Mexico_City': 'hora del centro de México' }
 
 /**
  * Edición de los datos del centro (RF-ADM-01).
@@ -94,7 +94,7 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar, principal = 
   }
 
   return (
-    <Seccion titulo="Datos del centro" detalle={`Código ${centro.codigo} · ${ZONAS[centro.zona_horaria] ?? `Zona horaria ${centro.zona_horaria}`}`}>
+    <Seccion titulo="Datos del centro" detalle={`Código ${centro.codigo}, ${ZONAS[centro.zona_horaria] ?? `zona horaria ${centro.zona_horaria}`}`}>
       <form onSubmit={guardar} onChange={alCambiar} noValidate className="flex flex-col gap-4" aria-label="Datos del centro">
         <div className="grid gap-4 md:grid-cols-3">
           <CampoTexto

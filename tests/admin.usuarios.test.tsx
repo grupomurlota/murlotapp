@@ -199,7 +199,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
   it('el texto de la persona muestra todos sus roles sin terminar, también el de cliente', async () => {
     await montar()
     const roles = within(enAna().getByRole('list', { name: 'Roles de Ana Prueba' })).getAllByRole('listitem')
-    expect(roles.map((r) => r.textContent)).toEqual(['Personal de campo · Veranda', 'Acopio y logística · Centro Viejo (inactivo)', 'Cliente'])
+    expect(roles.map((r) => r.textContent)).toEqual(['Personal de campo, Veranda', 'Acopio y logística, Centro Viejo (inactivo)', 'Cliente'])
   })
 
   it('quitar un rol conserva los demás', async () => {

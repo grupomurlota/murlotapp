@@ -220,7 +220,7 @@ describe('Rutinas al llegar una versión nueva', () => {
   it('si el borrador no se pudo guardar en el celular, espera', async () => {
     vi.mocked(cola.guardarBorrador).mockRejectedValueOnce(new Error('Sin espacio'))
     await abrirVacuna()
-    await screen.findByText(/No pudimos guardar el borrador/)
+    await screen.findByText(/No pudimos guardar lo que llevas/)
     await llegaVersionNueva()
     expect(recargar).not.toHaveBeenCalled()
   })

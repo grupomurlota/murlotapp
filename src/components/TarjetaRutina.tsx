@@ -21,6 +21,8 @@ interface Props {
   conAviso?: boolean
   /** A dónde lleva. */
   a: string
+  /** Sin línea arriba: el primer renglón de una lista que ya trae la suya. */
+  sinLinea?: boolean
 }
 
 /** El color nunca va solo: cada estado tiene su huevo y su palabra. */
@@ -43,16 +45,17 @@ function cuandoToca(hora: string): string {
 }
 
 /** Renglón de rutina de la pantalla Hoy (docs/05 §9): primero el lugar, luego qué rutina, estado y hora. */
-export function TarjetaRutina({ nombre, lugar, horaSugerida, horaEnvio, estado, conAviso = false, a }: Props) {
+export function TarjetaRutina({ nombre, lugar, horaSugerida, horaEnvio, estado, conAviso = false, a, sinLinea }: Props) {
   const e = ESTADO[estado]
   const hecha = estado === 'enviada' || estado === 'revisada' || estado === 'por_enviar'
   const cuando = estado === 'enviada' && horaEnvio ? ` a las ${horaEnvio}` : !hecha && horaSugerida ? `, ${cuandoToca(horaSugerida)}` : ''
   return (
     <FilaLista
       como="article"
+      sinLinea={sinLinea}
       a={a}
       verbo={e.verbo}
-      huevo={conAviso && hecha ? 'alerta' : e.huevo}
+      huevo={conAviso && (estado === 'enviada' || estado === 'revisada') ? 'alerta' : e.huevo}
       titulo={lugar ?? nombre}
       nivel={3}
       detalle={lugar ? nombre : undefined}

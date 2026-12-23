@@ -72,7 +72,7 @@ export function PasoCaptura({ numero, total, titulo, refTitulo, avisos, children
             id="titulo-paso"
             ref={refTitulo}
             tabIndex={-1}
-            className="scroll-mt-36 text-[1.75rem] leading-[1.1] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
+            className="scroll-mt-2 text-[1.75rem] leading-[1.1] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
           >
             <span className="sr-only">
               Paso {numero} de {total}:

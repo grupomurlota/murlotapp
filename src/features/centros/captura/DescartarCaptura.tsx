@@ -55,7 +55,7 @@ export function DescartarCaptura({ captura, nombre, alDescartar }: Props) {
       tamano="captura"
       ocupado={descartando}
       textoOcupado="Descartando…"
-      error={fallo ? 'No pudimos descartarla. Inténtalo otra vez.' : null}
+      error={fallo ? 'No pudimos descartarla. Inténtalo de nuevo.' : null}
       disparador={boton}
       alConfirmar={descartar}
       alCancelar={() => setConfirmando(false)}

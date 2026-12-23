@@ -4,6 +4,7 @@ import { SaltarAlContenido } from '../../components/SaltarAlContenido'
 import { useFocoAlNavegar } from '../../lib/useFocoAlNavegar'
 import { ContextoPantalla, type DatosPantalla } from '../../lib/usePantalla'
 import { useManejoRuta } from '../../lib/useTituloRuta'
+import { AvisoContrasenaCambiada } from '../acceso/AvisoContrasenaCambiada'
 import { AvisoDemo } from '../demo/AvisoDemo'
 import { useModoDemo } from '../demo/contextoDemo'
 import { MenuMando } from './MenuMando'
@@ -30,6 +31,7 @@ export function LayoutMando() {
           tabIndex={-1}
           className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-5 pb-10 focus:outline-none lg:px-10 lg:pt-8"
         >
+          <AvisoContrasenaCambiada />
           {tituloPropio ? null : <h1 className="mb-5 text-3xl lg:text-4xl">{titulo}</h1>}
           <ContextoPantalla value={setPantalla}>
             <Outlet />

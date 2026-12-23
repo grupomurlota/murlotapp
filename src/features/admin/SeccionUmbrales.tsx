@@ -3,9 +3,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { Boton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
+import { Icono } from '../../components/Icono'
 import { MensajeCampo } from '../../components/MensajeCampo'
 import { clasesCampo } from '../../components/estilosCampo'
 import { nombreCentro } from '../../lib/nombreCentro'
+import { useMargenBarra } from '../../lib/useMargenBarra'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { DESCRIPCION_INDICADOR, NOMBRE_INDICADOR, conUnidad } from '../mando/formatoAlertas'
 import type { Umbral } from '../mando/useDatosMando'
@@ -60,6 +62,7 @@ export function SeccionUmbrales({ cliente, puedeEditar }: { cliente: SupabaseCli
   const titulo = useRef<HTMLHeadingElement>(null)
   /** La barra desaparece al guardar o descartar: su foco pasa al título. */
   const soltarBarra = useRef(false)
+  const barra = useRef<HTMLDivElement>(null)
 
   const aplicar = useCallback((r: Datos | string) => {
     if (typeof r === 'string') return setErrorCarga(r)
@@ -76,7 +79,9 @@ export function SeccionUmbrales({ cliente, puedeEditar }: { cliente: SupabaseCli
   }, [cliente, aplicar])
 
   const cambiados = datos?.umbrales.filter((u) => estaCambiado(u, ediciones.get(u.id))) ?? []
-  useSinGuardar(puedeEditar && cambiados.length > 0)
+  const conBarra = puedeEditar && cambiados.length > 0
+  useSinGuardar(conBarra)
+  useMargenBarra(barra, 'abajo', conBarra)
 
   useEffect(() => {
     if (!soltarBarra.current || cambiados.length > 0) return
@@ -114,7 +119,13 @@ export function SeccionUmbrales({ cliente, puedeEditar }: { cliente: SupabaseCli
     setError(null)
     setExito(null)
     const primero = grupos.flatMap((g) => g.limites).find((u) => faltan.has(u.id))
-    if (primero) return document.getElementById(`${id}-${primero.id}`)?.focus()
+    if (primero) {
+      const campo = document.getElementById(`${id}-${primero.id}`)
+      campo?.focus()
+      // El mensaje sale debajo del campo y la barra crece: se acomoda el renglón completo cuando ya están.
+      requestAnimationFrame(() => campo?.closest('li')?.scrollIntoView?.({ block: 'nearest' }))
+      return
+    }
 
     setGuardando(true)
     let guardados = 0
@@ -213,13 +224,14 @@ export function SeccionUmbrales({ cliente, puedeEditar }: { cliente: SupabaseCli
 
       {/* La región existe desde antes para que el lector de pantalla diga que hay algo sin guardar. */}
       <p role="status" className="sr-only">
-        {puedeEditar && cambiados.length > 0 ? `${cuantos} sin guardar` : ''}
+        {conBarra ? `${cuantos} sin guardar` : ''}
       </p>
-      {puedeEditar && cambiados.length > 0 ? (
-        <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t-2 border-noche bg-costal px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:mx-0 lg:px-0">
+      {conBarra ? (
+        <div ref={barra} className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t-2 border-noche bg-costal px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:mx-0 lg:px-0">
           {error ? <MensajeCampo id={`${id}-error`} tipo="error" tamano="normal" mensajes={[error]} /> : null}
           {errores.size > 0 ? (
-            <p className="text-base font-bold text-error">
+            <p className="flex items-center gap-2 text-base font-bold text-error">
+              <Icono nombre="error" className="size-5 shrink-0" />
               {errores.size === 1 ? 'Hay 1 límite por corregir.' : `Hay ${errores.size} límites por corregir.`}
             </p>
           ) : null}
@@ -247,7 +259,8 @@ function FilaIndicador({ id, grupo: g, centro, puedeEditar, ediciones, errores, 
   editar: (u: Umbral, cambio: Partial<Edicion>) => void
 }) {
   // «Toda la red» es lo normal: solo se dice cuando el límite es de una etapa o de un centro.
-  const alcance = [g.etapa ? `Solo ${g.etapa}` : null, g.centro_id ? `Solo ${centro ? nombreCentro(centro) : 'un centro'}` : null].filter(Boolean).join(' · ')
+  const partes = [g.etapa, g.centro_id ? (centro ? nombreCentro(centro) : 'un centro') : null].filter(Boolean)
+  const alcance = partes.length > 0 ? `Solo ${partes.join(' en ')}` : undefined
   const mensajes = g.limites.filter((u) => errores.has(u.id))
   return (
     <li className="grid gap-x-10 gap-y-2 border-t-2 border-linea py-4 lg:grid-cols-[minmax(0,1fr)_25rem]">

@@ -58,7 +58,7 @@ export function FilaAlerta({ id, a, alTocar, abierta, verbo, titulo, detalle, ma
     </>
   )
   const clases =
-    'grid min-h-16 w-full scroll-mt-24 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 py-3 text-left text-tinta no-underline ' +
+    'grid min-h-16 w-full scroll-mt-2 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 py-3 text-left text-tinta no-underline ' +
     'hover:bg-pulpa/40 active:bg-pulpa/60 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-tinta ' +
     'lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)_minmax(0,1.15fr)_12rem_4rem] lg:gap-x-6'
   return (

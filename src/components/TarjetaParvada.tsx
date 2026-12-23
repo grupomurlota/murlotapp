@@ -18,6 +18,8 @@ interface Props {
   machosActuales?: number | null
   /** Lo que hay que atender («Vacuna vencida»): va en rojo con ícono. */
   alerta?: string | null
+  /** Algo que toca, pero no es un problema («Vacuna hoy»): neutro, con ícono. */
+  recordatorio?: string | null
   /** A dónde lleva al tocarla (detalle de la parvada). */
   a: string
 }
@@ -25,7 +27,7 @@ interface Props {
 const numero = new Intl.NumberFormat('es-MX')
 
 /** Renglón de parvada (docs/05 §9): clave, dónde está y su edad, cuántas aves y lo que hay que atender. */
-export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, machos, hembrasActuales, machosActuales, alerta, a }: Props) {
+export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, machos, hembrasActuales, machosActuales, alerta, recordatorio, a }: Props) {
   const conActuales = hembrasActuales !== undefined && hembrasActuales !== null
   const h = conActuales ? hembrasActuales : hembras
   const m = conActuales ? (machosActuales ?? machos) : machos
@@ -38,7 +40,7 @@ export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, mach
       a={a}
       titulo={codigo}
       nivel={3}
-      detalle={[linea, area ?? 'Sin área'].filter(Boolean).join(' · ')}
+      detalle={[linea, area ?? 'Sin área'].filter(Boolean).join(', ')}
       masDetalle={
         <>
           <span className="block">{`${etapa}, ${edad}`}</span>
@@ -46,6 +48,11 @@ export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, mach
           {alerta ? (
             <span className="mt-1 block">
               <Insignia estado="alerta" texto={alerta} />
+            </span>
+          ) : null}
+          {recordatorio ? (
+            <span className="mt-1 block">
+              <Insignia estado="aviso" icono="jeringa" texto={recordatorio} />
             </span>
           ) : null}
         </>

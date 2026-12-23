@@ -97,7 +97,7 @@ function CajaContrasena({ temporal: t, alEntregar }: { temporal: Temporal; alEnt
   }, [t.inicio])
 
   return (
-    <div ref={caja} tabIndex={-1} role="status" className="flex scroll-mt-20 flex-col gap-2 border-4 border-noche bg-white p-4 focus:outline-3 focus:outline-offset-2 focus:outline-tinta"
+    <div ref={caja} tabIndex={-1} role="status" className="flex scroll-mt-2 flex-col gap-2 border-4 border-noche bg-white p-4 focus:outline-3 focus:outline-offset-2 focus:outline-tinta"
     >
       <p id={id} className="text-lg font-bold leading-tight wrap-anywhere">
         Contraseña temporal de {t.usuario}
@@ -275,7 +275,7 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
     <div className="flex flex-col gap-6">
       {errorDeCarga}
       {sinRenglon ? (
-        <div ref={avisoSinRenglon} tabIndex={-1} className="scroll-mt-20 focus:outline-3 focus:outline-offset-2 focus:outline-tinta">
+        <div ref={avisoSinRenglon} tabIndex={-1} className="scroll-mt-2 focus:outline-3 focus:outline-offset-2 focus:outline-tinta">
           <Aviso
             tipo="error"
             titulo={`Cuenta de ${sinRenglon.nombre}:`}
@@ -666,8 +666,8 @@ function FilaPersona({
   const textoRoles = [
     ...new Set(
       membresias.map((m) => {
-        const lugar = m.centro_id ? (centros.get(m.centro_id) ?? 'Centro') : m.organizacion_id ? null : 'Toda la red'
-        return [ETIQUETAS_ROL[m.rol] ?? m.rol, lugar].filter(Boolean).join(' · ')
+        const lugar = m.centro_id ? (centros.get(m.centro_id) ?? 'Centro') : m.organizacion_id ? null : 'toda la red'
+        return [ETIQUETAS_ROL[m.rol] ?? m.rol, lugar].filter(Boolean).join(', ')
       }),
     ),
   ]
@@ -833,7 +833,7 @@ function FilaPersona({
           ) : null}
         </div>
       ) : null}
-      <div ref={aviso} tabIndex={-1} className="scroll-mt-20 focus:outline-3 focus:outline-offset-2 focus:outline-tinta">
+      <div ref={aviso} tabIndex={-1} className="scroll-mt-2 focus:outline-3 focus:outline-offset-2 focus:outline-tinta">
         <MensajeCampo id={`${id}-error`} tipo="error" tamano="normal" mensajes={error ? [error] : []} />
       </div>
     </li>

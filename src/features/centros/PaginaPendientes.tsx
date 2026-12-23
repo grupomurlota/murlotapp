@@ -71,7 +71,7 @@ function describir(c: CapturaLocal, catalogo: CatalogoCentro | null): Descripcio
   const parvada = c.parvadaId ? catalogo?.parvadas.find((p) => p.id === c.parvadaId) : undefined
   const idArea = c.areaId ?? parvada?.area_id ?? null
   const area = idArea ? catalogo?.areas.find((a) => a.id === idArea) : undefined
-  const lugar = [parvada?.codigo, area?.nombre].filter(Boolean).join(' · ')
+  const lugar = [parvada?.codigo, area?.nombre].filter(Boolean).join(', ')
   const rutina = plantilla?.nombre ?? 'Rutina guardada'
   if (!lugar) return { titulo: rutina, detalle: null, completo: rutina }
   return { titulo: lugar, detalle: rutina, completo: `${rutina} de ${parvada?.codigo ?? lugar}` }
@@ -115,7 +115,7 @@ export function PaginaPendientes() {
   }
   /** La rutina y, si es de otro centro, cuál. */
   const detalleDe = (c: CapturaLocal, detalle: string | null) =>
-    [detalle, c.centroId === centroActivo?.id ? null : centroEnPalabras(c.centroId)].filter(Boolean).join(' · ') || undefined
+    [detalle, c.centroId === centroActivo?.id ? null : centroEnPalabras(c.centroId)].filter(Boolean).join(', ') || undefined
   const conError = pendientes.filter((c) => c.estado === 'error')
   const enEspera = pendientes.filter((c) => c.estado !== 'error')
   const nadaEnEspera = pendientes.length + caja.length === 0

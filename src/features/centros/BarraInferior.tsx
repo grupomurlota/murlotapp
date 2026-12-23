@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Icono, type NombreIcono } from '../../components/Icono'
+import { useMargenBarra } from '../../lib/useMargenBarra'
 import { useManejoRuta } from '../../lib/useTituloRuta'
 
 const SECCIONES: { a: string; etiqueta: string; icono: NombreIcono }[] = [
@@ -23,8 +25,11 @@ const dentroDe = (ruta: string | undefined, seccion: string) => ruta === seccion
 export function BarraInferior() {
   const { pathname } = useLocation()
   const { volver } = useManejoRuta()
+  const barra = useRef<HTMLElement>(null)
+  useMargenBarra(barra, 'abajo')
   return (
     <nav
+      ref={barra}
       aria-label="Secciones de Centros"
       className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-noche bg-costal pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
     >

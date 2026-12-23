@@ -82,10 +82,14 @@ function texto(valor: unknown, campo: CampoVista | undefined, catalogo: Catalogo
   return '(otro valor)'
 }
 
-/** El valor con su unidad («4 aves»), si es un número. Con 1 va solo: la unidad está en plural. */
+/** Las plantillas traen la unidad en plural; con 1 se dice en singular. Las demás (kg, L, %) no cambian. */
+const UNA: Record<string, string> = { aves: 'ave', huevos: 'huevo', piezas: 'pieza', frascos: 'frasco' }
+
+/** El valor con su unidad («4 aves», «1 ave»), si es un número. */
 function conUnidad(valor: unknown, campo: CampoVista | undefined, catalogo: CatalogoCentro | null): string {
   const t = texto(valor, campo, catalogo)
-  return typeof valor === 'number' && valor !== 1 && campo?.unidad ? `${t} ${campo.unidad}` : t
+  if (typeof valor !== 'number' || !campo?.unidad) return t
+  return `${t} ${valor === 1 ? (UNA[campo.unidad] ?? campo.unidad) : campo.unidad}`
 }
 
 /**
@@ -176,7 +180,7 @@ export function PaginaConflictos() {
     // Sin filas de vuelta: la base no dejó cambiarlo (permisos por fila).
     if (error || !Array.isArray(data) || data.length === 0) {
       if (import.meta.env.DEV && error) console.warn('No se pudo marcar el choque como revisado', error)
-      setErrorMarcar(enLinea ? 'No se pudo marcar como revisado. Inténtalo otra vez.' : 'Necesitas señal para marcarlo como revisado.')
+      setErrorMarcar(enLinea ? 'No se pudo marcar como revisado. Inténtalo de nuevo.' : 'Necesitas señal para marcarlo como revisado.')
       return
     }
     setEstado((prev) =>
@@ -227,7 +231,7 @@ export function PaginaConflictos() {
     if (!c) return null
     const parvada = c.parvada_id ? catalogo?.parvadas.find((p) => p.id === c.parvada_id)?.codigo : null
     const area = c.area_id ? catalogo?.areas.find((a) => a.id === c.area_id)?.nombre : null
-    return [parvada, area].filter(Boolean).join(' · ') || null
+    return [parvada, area].filter(Boolean).join(', ') || null
   }
   const campoDe = (capturaId: string, campo: string): CampoVista | undefined => {
     const c = capturas.get(capturaId)
@@ -263,12 +267,12 @@ export function PaginaConflictos() {
                       else titulos.current.delete(c.id)
                     }}
                     tabIndex={-1}
-                    className="scroll-mt-36 text-xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
+                    className="scroll-mt-2 text-xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
                   >
                     {etiqueta}
                   </h2>
                   <p className="text-base text-tinta-2">
-                    <SinCortar>{[lugarDe(c.captura_id), nombreRutina(c.captura_id)].filter(Boolean).join(' · ')}</SinCortar>
+                    <SinCortar>{[nombreRutina(c.captura_id), lugarDe(c.captura_id)].filter(Boolean).join(', ')}</SinCortar>
                   </p>
                 </div>
                 {/* Primero lo que vale hoy, en grande; el otro dato queda como referencia. */}

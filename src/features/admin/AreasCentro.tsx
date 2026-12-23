@@ -97,7 +97,7 @@ export function AreasCentro({ cliente, centroId, areas, modulos, alCambiar, prin
 
   const nombreModulo = (id: string | null) => {
     const modulo = modulos.find((m) => m.id === id)
-    return modulo ? (ETIQUETAS_MODULO[modulo.tipo] ?? modulo.tipo) : 'Sin módulo'
+    return modulo ? (ETIQUETAS_MODULO[modulo.tipo] ?? modulo.tipo) : 'sin módulo'
   }
 
   /** Con un formulario abierto no se abre otro: se perdería lo escrito. */
@@ -144,10 +144,10 @@ export function AreasCentro({ cliente, centroId, areas, modulos, alCambiar, prin
                 detalle={[
                   ETIQUETAS_AREA[area.tipo_area] ?? area.tipo_area,
                   nombreModulo(area.modulo_id),
-                  area.capacidad != null ? `Capacidad ${area.capacidad.toLocaleString('es-MX')}` : null,
+                  area.capacidad != null ? `capacidad ${area.capacidad.toLocaleString('es-MX')}` : null,
                 ]
                   .filter(Boolean)
-                  .join(' · ')}
+                  .join(', ')}
                 // Lo normal es que esté activa: solo se marca la excepción.
                 estado={area.activa ? null : <InsigniaActivo activo={false} textoInactivo="Inactiva" />}
                 sinAcciones={editando || archivando}
@@ -199,7 +199,7 @@ export function AreasCentro({ cliente, centroId, areas, modulos, alCambiar, prin
           <ul role="list" className="flex flex-col gap-1 pb-2 text-base text-tinta-2">
             {archivadas.map((a) => (
               <li key={a.id}>
-                {a.nombre} · {ETIQUETAS_AREA[a.tipo_area] ?? a.tipo_area}
+                {a.nombre}, {ETIQUETAS_AREA[a.tipo_area] ?? a.tipo_area}
               </li>
             ))}
           </ul>

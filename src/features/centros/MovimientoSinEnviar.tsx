@@ -43,7 +43,7 @@ export function MovimientoSinEnviar({ envio, centro }: { envio: EnvioCola; centr
       icono="efectivo"
       titulo={movimiento.concepto}
       nivel={3}
-      detalle={`${centro} · ${fechaConAnio(movimiento.fecha)}`}
+      detalle={`${centro}, ${fechaConAnio(movimiento.fecha)}`}
       masDetalle={
         <>
           {conError ? (

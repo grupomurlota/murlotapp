@@ -53,7 +53,7 @@ export function PaginaIndicadores() {
         titulo="No se pudieron leer los indicadores"
         accion={
           <Boton variante="enlace" onClick={recargar} ocupado={actualizando} textoOcupado="Leyendo…">
-            Volver a intentar
+            Reintentar
           </Boton>
         }
       >

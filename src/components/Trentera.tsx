@@ -116,7 +116,7 @@ export function Trentera(props: PropsTrentera) {
         // El lector de pantalla ya lo oyó completo en la imagen; sin imagen, sí se lee.
         <p aria-hidden={visibles.length > 0 || undefined} className="text-base text-tinta-2">
           {corto}
-          {conHoy ? '. El del aro es hoy' : ''}
+          {conHoy ? '. El del aro es hoy.' : ''}
         </p>
       ) : null}
 

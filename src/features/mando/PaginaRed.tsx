@@ -41,7 +41,7 @@ export function PaginaRed() {
           titulo="No se pudo leer la red"
           accion={
             <Boton variante="enlace" onClick={recargar} ocupado={actualizando} textoOcupado="Leyendo…">
-              Volver a intentar
+              Reintentar
             </Boton>
           }
         >

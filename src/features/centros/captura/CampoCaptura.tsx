@@ -75,7 +75,7 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
       const opciones = campo.tipo === 'parvada' ? parvadas : areas
       if (opciones.length === 0) {
         return (
-          <div id={id} tabIndex={-1} className="flex scroll-mt-36 flex-col gap-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta">
+          <div id={id} tabIndex={-1} className="flex scroll-mt-2 flex-col gap-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta">
             <p className="text-lg font-bold leading-snug">{campo.etiqueta}</p>
             <MensajeCampo
               id={`${id}-error`}

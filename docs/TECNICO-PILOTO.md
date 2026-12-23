@@ -90,7 +90,8 @@ tests/                   Pruebas de interfaz y de la cola sin señal
 
 ## 7. Diseño
 
-- Tokens Trentera en `src/index.css` (`@theme`): `bg-costal`, `bg-pulpa`, `text-tinta`, `text-tinta-2`, `bg-murlota`, `bg-boton`, `bg-noche`, `bg-yema` + `text-yema-texto`, `bg-granate`, `text-verde-texto`, `bg-verde-huevo`; fuentes `font-sans` (Libre Franklin), `font-titulo` (Bricolage Grotesque), `font-marcador` (Permanent Marker, solo estados vacíos y celebraciones).
+- El aspecto es Costal; la referencia de colores, forma y botones es `docs/05-Diseno-UX-UI.md`, sección 3. Colores en `src/index.css` (`@theme`): `costal`, `pulpa`, `pulpa-oscura`, `tinta`, `tinta-2`, `murlota`, `noche`, `yema` + `yema-texto` (solo el botón principal), `enlace`, `error`, `exito`, `linea`; los `huevo-*` y `hueco-borde` solo pintan huevos. Fuentes `font-sans` (Libre Franklin), `font-titulo` (Bricolage Grotesque), `font-marcador` (Permanent Marker, solo estados vacíos y celebraciones).
+- Una barra fija nueva usa `useMargenBarra` (`src/lib/useMargenBarra.ts`), para que lo que recibe el foco no quede tapado.
 - Texto mínimo 16 px (18 px en captura). Zonas táctiles 48 px (56 px en captura). El color nunca va solo: ícono + palabra.
 - Español de México. Centros de "tú". Sin promesas de producción, rentabilidad o sobrevivencia. Nunca "orgánico".
 

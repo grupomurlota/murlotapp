@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router'
 import { FranjaConexion } from '../../components/BarraConexion'
 import { SaltarAlContenido } from '../../components/SaltarAlContenido'
@@ -6,10 +6,12 @@ import { detenerSincronizacion, iniciarSincronizacion, reanudarEnvios } from '..
 import { useEstadoCola } from '../../lib/offline/useEstadoCola'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useFocoAlNavegar } from '../../lib/useFocoAlNavegar'
+import { useMargenBarra } from '../../lib/useMargenBarra'
 import { ContextoPantalla, type DatosPantalla } from '../../lib/usePantalla'
 import { useRegreso } from '../../lib/useRegreso'
 import { useManejoRuta } from '../../lib/useTituloRuta'
 import { AvisoAccesoEnPausa, DetalleAccesoEnPausa } from '../acceso/AvisoAccesoEnPausa'
+import { AvisoContrasenaCambiada } from '../acceso/AvisoContrasenaCambiada'
 import { AvisoDemo, ExplicacionDemo } from '../demo/AvisoDemo'
 import { useExplicacionDemo } from '../demo/explicacionDemo'
 import { useModoDemo } from '../demo/contextoDemo'
@@ -27,6 +29,8 @@ export function LayoutCentros() {
   const titulo = pantalla?.titulo ?? manejo.titulo ?? 'Centros'
   const tituloPropio = pantalla?.tituloPropio ?? manejo.tituloPropio ?? false
   const contenido = useFocoAlNavegar()
+  const barra = useRef<HTMLDivElement>(null)
+  useMargenBarra(barra)
   const modoDemo = useModoDemo()
   const explicacionDemo = useExplicacionDemo()
   const { sesion, estadoAcceso } = useSesion()
@@ -53,7 +57,7 @@ export function LayoutCentros() {
       <SaltarAlContenido />
       {/* Fija arriba: la conexión y los pendientes por enviar se ven aunque se baje en la página (docs/05 §2.4).
           SUPUESTO: con el celular acostado (menos de 416 px de alto) no se fija; no dejaría lugar para capturar. */}
-      <div className="sticky top-0 z-30 [@media(max-height:26rem)]:static">
+      <div ref={barra} className="sticky top-0 z-30 [@media(max-height:26rem)]:static">
         {/* En la franja fija solo va la línea corta del aviso; la explicación va abajo y se desplaza con la página. */}
         {modoDemo ? <AvisoDemo explicacionAparte={explicacionDemo} /> : null}
         <BarraSuperior titulo={titulo} regreso={regreso} cola={cola} estado={pantalla?.estado} tono={pantalla?.tono} />
@@ -68,6 +72,7 @@ export function LayoutCentros() {
         tabIndex={-1}
         className={`mx-auto w-full max-w-xl flex-1 px-4 pt-4 focus:outline-none ${manejo.sinBarra ? 'pb-8' : 'pb-28'}`}
       >
+        <AvisoContrasenaCambiada />
         {regreso || tituloPropio ? null : <h1 className="mb-4 text-[1.75rem]">{titulo}</h1>}
         <ContextoPantalla value={setPantalla}>
           <Outlet />

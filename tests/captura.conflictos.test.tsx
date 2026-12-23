@@ -29,10 +29,10 @@ const CONFLICTO = {
 }
 
 /** Cliente mínimo: responde por tabla y registra los cambios. */
-function clienteDePrueba() {
+function clienteDePrueba(cambiosFila: Partial<Record<keyof typeof CONFLICTO, unknown>> = {}) {
   const cambios: Array<{ tabla: string; valores: unknown; id: unknown }> = []
   const filas: Record<string, unknown[]> = {
-    conflictos_sincronizacion: [CONFLICTO],
+    conflictos_sincronizacion: [{ ...CONFLICTO, ...cambiosFila }],
     capturas: [{ id: CAPTURA, plantilla_id: 't-R-01', fecha: '2026-12-18', area_id: null, parvada_id: null }],
   }
   const cliente = {
@@ -149,5 +149,16 @@ describe('Datos distintos', () => {
       id: CONFLICTO.id,
       valores: { revisado_por: 'r0000000-0000-4000-8000-000000000001' },
     })
+  })
+
+  it('con 1, la unidad va en singular', async () => {
+    const { cliente } = clienteDePrueba({ valor_a: 1 })
+    const router = createMemoryRouter([{ path: '/centros/choques', element: <PaginaConflictos /> }], { initialEntries: ['/centros/choques'] })
+    render(
+      <SesionContexto.Provider value={sesion(cliente)}>
+        <RouterProvider router={router} />
+      </SesionContexto.Provider>,
+    )
+    expect(await screen.findByText('1 ave')).toBeInTheDocument()
   })
 })

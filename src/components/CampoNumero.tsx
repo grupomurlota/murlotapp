@@ -115,6 +115,14 @@ export function CampoNumero({
           </p>
         ) : undefined
       }
+      despues={
+        ofrece ? (
+          <Boton variante="enlace" tamano="captura" onClick={usarAyer} className="self-start">
+            {`Usar ${formato.format(ayer)}, como ayer`}
+            <span className="sr-only">{`, en ${etiqueta}`}</span>
+          </Boton>
+        ) : null
+      }
     >
       {unidad && !unidadCorta ? (
         <p className="text-lg leading-snug text-tinta-2">
@@ -140,7 +148,7 @@ export function CampoNumero({
           aria-required={obligatorio || undefined}
           aria-invalid={conError || undefined}
           aria-describedby={describirCampo(id, { ayuda, errores, avisos }, unidad ? `${id}-unidad` : null, ayer !== null ? `${id}-ayer` : null)}
-          className={`w-0 min-w-0 flex-1 scroll-mt-36 scroll-mb-24 bg-transparent px-1 text-center font-titulo font-extrabold text-noche outline-none ${valor.length > 6 ? 'text-xl' : 'text-3xl'}`}
+          className={`w-0 min-w-0 flex-1 scroll-mt-2 scroll-mb-2 bg-transparent px-1 text-center font-titulo font-extrabold text-noche outline-none ${valor.length > 6 ? 'text-xl' : 'text-3xl'}`}
         />
         {unidad && unidadCorta ? (
           <span id={`${id}-unidad`} className="flex shrink-0 items-center pr-3 text-base text-tinta-2">
@@ -158,12 +166,6 @@ export function CampoNumero({
           <Icono nombre="sumar" className={`size-7 ${puedeSumar ? '' : 'opacity-40'}`} />
         </button>
       </div>
-      {ofrece ? (
-        <Boton variante="enlace" tamano="captura" onClick={usarAyer} className="self-start">
-          {`Usar ${formato.format(ayer)}, como ayer`}
-          <span className="sr-only">{`, en ${etiqueta}`}</span>
-        </Boton>
-      ) : null}
       <span aria-live="polite" className="sr-only">
         {anuncio}
       </span>

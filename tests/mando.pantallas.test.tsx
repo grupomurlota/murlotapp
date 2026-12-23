@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -99,7 +99,7 @@ describe('Red', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo leer la red')
     expect(screen.getByRole('heading', { level: 1, name: 'Red de centros' })).toBeInTheDocument()
     control.errorConsultas = null
-    await user.click(screen.getByRole('button', { name: 'Volver a intentar' }))
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await titulo('Tres alertas críticas en dos centros')).toBeInTheDocument()
   })
 
@@ -109,6 +109,25 @@ describe('Red', () => {
     control.errorConsultas = ERROR_SIN_SENAL
     await user.click(screen.getByRole('button', { name: 'Actualizar' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo actualizar')
+    expect(await titulo('Tres alertas críticas en dos centros')).toBeInTheDocument()
+  })
+})
+
+describe('Datos al día', () => {
+  const volverALaVentana = () => act(() => void document.dispatchEvent(new Event('visibilitychange')))
+
+  it('al volver a la ventana se leen otra vez, solo si ya son viejos', async () => {
+    const { control } = abrir('/mando/red')
+    await titulo('Tres alertas críticas en dos centros')
+    control.errorConsultas = ERROR_SIN_SENAL
+    volverALaVentana()
+    expect(screen.queryByText('Leyendo los datos otra vez…')).not.toBeInTheDocument()
+    const ahora = Date.now()
+    const reloj = vi.spyOn(Date, 'now').mockReturnValue(ahora + 6 * 60_000)
+    volverALaVentana()
+    reloj.mockRestore()
+    // No llegó nada nuevo: lo dice y deja lo que había.
+    expect(await screen.findByText('No se pudo actualizar')).toBeInTheDocument()
     expect(await titulo('Tres alertas críticas en dos centros')).toBeInTheDocument()
   })
 })

@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { Icono, type NombreIcono } from '../../components/Icono'
 import { ROLES_ADMINISTRACION, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { useMargenBarra } from '../../lib/useMargenBarra'
 import { BotonReiniciarDemo } from '../demo/BotonReiniciarDemo'
 import { useModoDemo } from '../demo/contextoDemo'
 
@@ -101,6 +102,8 @@ function ListaMenu({ id }: { id?: string }) {
 
 /** Menú del Mando: lateral color noche en pantallas anchas; desplegable en el celular. */
 export function MenuMando() {
+  const barra = useRef<HTMLDivElement>(null)
+  useMargenBarra(barra)
   const { pathname } = useLocation()
   // El menú del celular queda abierto solo en la página donde se abrió: al navegar se cierra.
   const [abiertoEn, setAbiertoEn] = useState<string | null>(null)
@@ -109,7 +112,7 @@ export function MenuMando() {
   return (
     <>
       {/* Celular y tableta vertical */}
-      <div className="sticky top-0 z-20 bg-noche text-white lg:hidden">
+      <div ref={barra} className="sticky top-0 z-20 bg-noche text-white lg:hidden">
         <div className="flex h-14 items-center gap-2.5 pr-1 pl-4">
           <Marca className="size-9 p-0.5" />
           <p className="flex-1 font-titulo text-[1.1875rem] font-extrabold">MurlotApp</p>

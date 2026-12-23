@@ -17,7 +17,7 @@ export const CLASES_AYUDA: Record<TamanoCampo, string> = {
 /** Clases de un cuadro (input, select o textarea): fondo blanco, 6 px y foco de 3 px. */
 export function clasesCampo({ tamano = 'captura', conError = false }: { tamano?: TamanoCampo; conError?: boolean } = {}): string {
   return [
-    'w-full min-w-0 scroll-mt-36 scroll-mb-24 rounded-md border-2 bg-white px-3 py-2 text-tinta',
+    'w-full min-w-0 scroll-mt-2 scroll-mb-2 rounded-md border-2 bg-white px-3 py-2 text-tinta',
     'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta',
     'disabled:cursor-not-allowed disabled:bg-costal disabled:text-tinta-2',
     tamano === 'captura' ? 'min-h-14 text-lg' : 'min-h-12 text-base',

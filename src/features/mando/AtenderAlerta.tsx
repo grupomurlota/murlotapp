@@ -63,7 +63,7 @@ export function AtenderAlerta({ id, alerta: a, texto, onTexto, alGuardar, alCanc
         readOnly={guardando !== null}
         ayuda="Si la marcas atendida, después puedes agregar más. Si la cierras, ya no se cambia."
         errores={falta && !texto.trim() ? ['Escribe qué se hizo.'] : []}
-        className="scroll-mt-36"
+        className="scroll-mt-2"
       />
       {error ? (
         <Aviso tipo="error" titulo="No se pudo guardar">

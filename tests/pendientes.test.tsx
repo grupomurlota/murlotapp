@@ -193,7 +193,7 @@ describe('Pendientes por enviar', () => {
 
     expect(await screen.findByRole('heading', { name: '2 capturas por enviar' })).toBeInTheDocument()
     // Nombres y lugares salen de lo guardado en el celular.
-    expect(await screen.findAllByRole('heading', { name: 'REP-DEMO-01 · Caseta Prueba 1' })).toHaveLength(3)
+    expect(await screen.findAllByRole('heading', { name: 'REP-DEMO-01, Caseta Prueba 1' })).toHaveLength(3)
     expect(screen.queryByText(/R-01/)).not.toBeInTheDocument()
     expect(screen.getByText(/No hay señal\. Todo está guardado en tu celular/)).toBeInTheDocument()
     const tarjetas = screen.getAllByRole('article')
@@ -207,7 +207,7 @@ describe('Pendientes por enviar', () => {
     expect(within(conError).getByRole('link', { name: /Abrir y revisar/ })).toHaveAttribute('href', '/centros/capturas/k2')
 
     expect(pendiente).toHaveTextContent('Bitácora diaria de reproductoras')
-    expect(pendiente).toHaveTextContent('REP-DEMO-01 · Caseta Prueba 1')
+    expect(pendiente).toHaveTextContent('REP-DEMO-01, Caseta Prueba 1')
     expect(pendiente).toHaveTextContent('Capturada hoy a las 10:05')
     expect(within(pendiente).getByText('Por enviar')).toBeInTheDocument()
     expect(within(pendiente).getByText('Aún no se intenta enviar.')).toBeInTheDocument()
@@ -265,7 +265,7 @@ describe('Pendientes: caja chica', () => {
     montar()
     expect(await screen.findByRole('heading', { name: '2 movimientos de caja chica por enviar' })).toBeInTheDocument()
     const enOtro = await tarjeta('Escobas m1')
-    expect(enOtro).toHaveTextContent('Otro Centro Prueba · 17 de diciembre de 2026')
+    expect(enOtro).toHaveTextContent('Otro Centro Prueba, 17 de diciembre de 2026')
     expect(within(enOtro).getByText('Por enviar')).toBeInTheDocument()
     expect(await tarjeta('Escobas m2')).toHaveTextContent('CIIDENNA Prueba')
     expect(screen.queryByText('¡Todo enviado!')).toBeNull()

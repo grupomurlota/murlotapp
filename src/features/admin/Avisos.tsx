@@ -18,7 +18,7 @@ export function AvisosGuardado({ error, exito }: { error: string | null; exito?:
   )
 }
 
-/** Error al cargar, con botón para volver a intentar. */
+/** Error al cargar. «Volver a cargar» y no «Reintentar»: en Usuarios se confundiría con «Reintentar el bloqueo». */
 export function ErrorCarga({ mensaje, ocupado, alReintentar }: { mensaje: string; ocupado?: boolean; alReintentar: () => void }) {
   return (
     <Aviso

@@ -30,3 +30,10 @@ export function avisoVacunas(vacunas: readonly Pick<VacunaCalendario, 'estado' |
   if (vencidas.length === 0) return null
   return vencidas.length === 1 ? `Vacuna vencida: ${vencidas[0]?.nombre}` : `${vencidas.length} vacunas vencidas`
 }
+
+/** «Vacuna hoy: Triple»: lo que toca hoy en esa parvada. Sin nada, nulo. */
+export function recordatorioVacunas(vacunas: readonly Pick<VacunaCalendario, 'estado' | 'nombre'>[]): string | null {
+  const deHoy = vacunas.filter((v) => v.estado === 'hoy')
+  if (deHoy.length === 0) return null
+  return deHoy.length === 1 ? `Vacuna hoy: ${deHoy[0]?.nombre}` : `${deHoy.length} vacunas tocan hoy`
+}

@@ -55,6 +55,8 @@ interface Props {
 
   /** Por omisión, `li` (dentro de `ListaFilas`). */
   como?: 'li' | 'article' | 'div'
+  /** Sin línea arriba: un renglón suelto o el primero de una lista que ya trae la suya. */
+  sinLinea?: boolean
   className?: string
 }
 
@@ -81,6 +83,7 @@ export function FilaLista({
   accion,
   verbo,
   como: Marco = 'li',
+  sinLinea = false,
   className = '',
 }: Props) {
   const tocable = a !== undefined || alTocar !== undefined
@@ -127,7 +130,7 @@ export function FilaLista({
     'text-tinta no-underline hover:bg-pulpa/40 active:bg-pulpa/60 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-tinta'
 
   return (
-    <Marco className={`border-t-2 border-linea ${className}`.trim()}>
+    <Marco className={`${sinLinea ? '' : 'border-t-2 border-linea'} ${className}`.trim()}>
       {a !== undefined ? (
         <Link to={a} state={estadoEnlace} className={`${base} ${toque}`}>
           {contenido}

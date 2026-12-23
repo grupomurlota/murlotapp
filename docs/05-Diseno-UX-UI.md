@@ -50,6 +50,7 @@ El color nunca va solo: cada estado lleva también ícono y palabra ("Pendiente"
 
 - **Trentera del día (Centros):** cada rutina de hoy es un huevo en una charola. Cuando se envía, el huevo queda verde con palomita; a medias, se llena hasta la mitad; con aviso, se pinta café con un signo de admiración; lo que falta es un hueco vacío. Solo se dibujan los huecos que hacen falta.
 - **Trentera del mes (Mando):** cada centro tiene una charola de 30 huevos, uno por día de los últimos 30. Completo, parcial o faltante se ve de un vistazo, sin gráficas.
+- **La semana en Red** cuenta de lunes a ayer; los lunes muestra la semana pasada completa. El día de hoy va aparte, para que una mañana sin capturas no parezca atraso.
 - **Trentera de la granja (Portal):** para el productor, sus capacitaciones, vacunas y visitas forman una charola que se va llenando durante el primer año.
 
 ## 4. Navegación por espacio
@@ -88,7 +89,8 @@ El Inicio cambia según el tipo de cliente:
 | Reporte semanal | Centros | Revisar y firmar | Indicadores de la semana, alertas, rutinas faltantes, comentario del responsable y botón "Firmar" |
 | Red | Mando | Ver todo de un vistazo | Mapa de México con los cinco centros, semáforo y trentera del mes de cada uno; alertas abiertas a la derecha |
 | Centro | Mando | Entender un centro | Parvadas, indicadores con su tendencia, capturas recientes con fotos, reporte semanal |
-| Alertas | Mando | Actuar | Lista por severidad, con la acción tomada y quién la atendió |
+| Alertas | Mando | Actuar | Lista por severidad: un renglón por parvada e indicador, con sus días adentro, la acción tomada y quién la atendió |
+| Inventario | Centros | Saber qué hay y contar | Existencias con la fecha del último conteo; no restan el alimento servido, por eso se cuenta cada semana. Los lunes, "Hacer conteo" es el botón principal |
 | Bandeja de clientes | Mando | Que nada se quede sin respuesta | Incidencias y solicitudes con folio, tiempo transcurrido y responsable; filtros por categoría |
 | Mi granja | Portal | Saber cómo va mi granja | Trentera de la granja, próximas vacunas, últimas visitas, materiales de mi paquete |
 | Abrir incidencia | Portal | Pedir ayuda | Tres pasos: qué pasa (opciones con dibujo), fotos o video corto, urgencia; folio y tiempo esperado de respuesta |

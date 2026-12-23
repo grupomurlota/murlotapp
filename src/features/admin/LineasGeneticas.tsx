@@ -163,7 +163,7 @@ export function LineasGeneticas({ cliente }: { cliente: SupabaseClient }) {
         <ul role="list" aria-label="Líneas genéticas" className="border-t-4 border-noche [&>:first-child]:border-t-0">
           {lineas.map((l) => {
             const editando = modo?.tipo === 'editar' && modo.linea.id === l.id
-            const datos = [l.color_huevo ? `Huevo ${l.color_huevo.toLowerCase()}` : null, l.origen].filter(Boolean).join(' · ')
+            const datos = [l.color_huevo ? `Huevo ${l.color_huevo.toLowerCase()}` : null, l.origen].filter(Boolean).join(', ')
             return (
               <RenglonAcciones
                 key={l.id}

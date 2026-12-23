@@ -6,9 +6,9 @@ import { TarjetaParvada } from '../../components/TarjetaParvada'
 import { etiquetaEtapa, textoEdadSeguro } from '../../lib/dominio/parvadas'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
-import { avisoVacunas, numerosPegados } from './operacion/textos'
+import { avisoVacunas, numerosPegados, recordatorioVacunas } from './operacion/textos'
 import { useOperacionActiva } from './operacion/useOperacionActiva'
-import { ROLES_PARVADA } from './permisosCentros'
+import { ROLES_PARVADA, ROLES_VEN_PARVADAS } from './permisosCentros'
 
 /**
  * Parvadas activas del centro con edad y aves de hoy (RF-CEN-08). Sirve sin señal con lo guardado
@@ -18,6 +18,10 @@ export function PaginaParvadas() {
   const { catalogo, aviso, operacion, hoy } = useOperacionActiva()
   const { roles } = useSesion()
   if (aviso || !catalogo) return <>{aviso}</>
+  // Sin permiso la lista llega vacía: decir «aún no hay» sería falso.
+  if (!tieneAlgunRol(roles, ROLES_VEN_PARVADAS)) {
+    return <EstadoVacio nota="Tu rol no incluye ver las parvadas" detalle="Las llevan el responsable del centro, campo y el MVZ." />
+  }
   const daDeAlta = tieneAlgunRol(roles, ROLES_PARVADA)
   const aves = new Map((operacion?.aves ?? []).map((a) => [a.parvada_id, a]))
   const calendario = operacion?.calendario ?? []
@@ -62,6 +66,7 @@ export function PaginaParvadas() {
                 hembrasActuales={aves.get(p.id)?.hembras_actuales ?? null}
                 machosActuales={aves.get(p.id)?.machos_actuales ?? null}
                 alerta={avisoVacunas(calendario.filter((v) => v.parvada_id === p.id))}
+                recordatorio={recordatorioVacunas(calendario.filter((v) => v.parvada_id === p.id))}
                 a={`/centros/parvadas/${p.id}`}
               />
             </li>

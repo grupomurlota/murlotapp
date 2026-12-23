@@ -260,7 +260,7 @@ describe('Hoy sin señal', () => {
     expect(within(lista).queryByText('Lote de incubación')).not.toBeInTheDocument()
 
     const repro = tarjetas.find((t) => within(t).queryByText('Bitácora diaria de reproductoras'))!
-    expect(repro).toHaveTextContent('REP-DEMO-01 · Caseta Prueba 1')
+    expect(repro).toHaveTextContent('REP-DEMO-01, Caseta Prueba 1')
     expect(repro).toHaveTextContent('al cierre del día')
     expect(within(repro).getByText('A medias')).toBeInTheDocument()
     expect(within(repro).getByRole('link', { name: /Seguir capturando/ })).toHaveAttribute('href', `/centros/capturar/${ID_TAREA_R01}`)
@@ -395,7 +395,7 @@ describe('Parvadas sin señal', () => {
 
     expect(await screen.findByRole('heading', { name: '2 parvadas activas' })).toBeInTheDocument()
     const crece = screen.getByRole('link', { name: /CRE-DEMO-02/ })
-    expect(crece).toHaveTextContent('Línea Demo · Corral Prueba 2')
+    expect(crece).toHaveTextContent('Línea Demo, Corral Prueba 2')
     expect(crece).toHaveTextContent('Crecimiento')
     expect(crece).toHaveTextContent('12 semanas')
     expect(crece).toHaveTextContent('1,520')
