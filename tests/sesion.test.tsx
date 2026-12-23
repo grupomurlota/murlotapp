@@ -1,7 +1,8 @@
 import { StrictMode } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { Session } from '@supabase/supabase-js'
+import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
+import { CLAVE_SESION } from '../src/lib/supabase/cliente'
 import { PREFIJO_PERFIL, SesionProvider } from '../src/lib/supabase/sesion'
 import { useSesion, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import { esMembresiaVigente, fechaHoyMexico } from '../src/lib/supabase/tipos'
@@ -185,19 +186,73 @@ function preparar({ perfilGuardado, sesion = crearSesionFalsa(), estadoAcceso, t
   const falso = crearClienteFalso({ sesion, tablas, estadoAcceso, errorConsultas: sinSenal ? ERROR_SIN_SENAL : undefined })
   /** La siguiente consulta del estado se queda esperando hasta `responder()`. */
   const detenerSiguienteEstado = (estado: string) => {
-    let responder!: () => void
-    const espera = new Promise<Respuesta>((resolver) => {
-      responder = () => resolver(respuestaEstado(estado))
-    })
-    falso.cliente.rpc.mockReturnValueOnce(espera)
-    return { responder: () => act(async () => responder()) }
+    const espera = pendiente<Respuesta>()
+    falso.cliente.rpc.mockReturnValueOnce(espera.promesa)
+    return { responder: (respuesta = respuestaEstado(estado)) => espera.resolver(respuesta) }
   }
-  return { ...falso, detenerSiguienteEstado }
+  /** La siguiente carga lee «activa», descarga lo que hay en ese momento y se detiene en su segunda lectura. */
+  const detenerAlFinal = () => {
+    falso.cliente.rpc.mockResolvedValueOnce(respuestaEstado('activa'))
+    return detenerSiguienteEstado('activa')
+  }
+  return { ...falso, detenerSiguienteEstado, detenerAlFinal }
 }
 
 function montar(opciones: OpcionesMontar = {}) {
   const listo = preparar(opciones)
   return { ...listo, router: montarApp(listo.comoSupabase).router }
+}
+
+/** Promesa que se resuelve o se rechaza desde la prueba. */
+function pendiente<T = void>() {
+  let resolver!: (valor: T) => void
+  let rechazar!: (error: unknown) => void
+  const promesa = new Promise<T>((si, no) => {
+    resolver = si
+    rechazar = no
+  })
+  return {
+    promesa,
+    resolver: (valor: T) => act(async () => resolver(valor)),
+    rechazar: (error: unknown) => act(async () => rechazar(error)),
+  }
+}
+
+/** Monta solo la sesión y guarda cada valor que recibe la pantalla. `estricto`: con doble efecto de React. */
+function observarSesion(cliente: SupabaseClient, estricto = false) {
+  const valores: EstadoSesion[] = []
+  function Sonda() {
+    valores.push(useSesion())
+    return null
+  }
+  const arbol = (
+    <SesionProvider cliente={cliente}>
+      <Sonda />
+    </SesionProvider>
+  )
+  render(estricto ? <StrictMode>{arbol}</StrictMode> : arbol)
+  const ultimo = () => valores.at(-1)!
+  /** Empieza a salir sin esperar a que termine. */
+  const empezarASalir = async () => {
+    let saliendo!: Promise<void>
+    await act(async () => void (saliendo = ultimo().salir()))
+    return () => act(() => saliendo)
+  }
+  return { valores, ultimo, empezarASalir, revisar: () => act(() => ultimo().revisarAcceso()), salir: () => act(() => ultimo().salir()) }
+}
+
+async function montarSonda(opciones: OpcionesMontar = {}) {
+  const listo = preparar(opciones)
+  const sonda = { ...listo, ...observarSesion(listo.comoSupabase, true) }
+  await waitFor(() => expect(sonda.ultimo().cargando).toBe(false))
+  await reposo()
+  return sonda
+}
+
+/** Abre la pantalla Salir y termina en Entrar. Si pide confirmar, el segundo toque va aquí. */
+async function salirDeLaApp(router: ReturnType<typeof montar>['router']) {
+  await act(() => router.navigate('/salir'))
+  expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
 }
 
 async function enHoy() {
@@ -307,8 +362,7 @@ describe('Orden de las revisiones', () => {
     await reposo()
     const lenta = detenerSiguienteEstado('activa')
     await volverALaApp()
-    await act(() => router.navigate('/salir'))
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
+    await salirDeLaApp(router)
     control.tablas = deB
     await act(async () => entrarComo(crearSesionFalsa({ uid: UID_B })))
     await lenta.responder()
@@ -318,47 +372,384 @@ describe('Orden de las revisiones', () => {
     expect(guardadoDe(UID_PRUEBA)).toBeNull()
   })
 
-  it('una revisión que falla tarde no toca a la persona siguiente', async () => {
-    const { cliente, control, router, entrarComo } = montar()
+  it.each([
+    ['falla por la red', { data: null, error: ERROR_SIN_SENAL }],
+    ['trae una pausa', respuestaEstado('desactivada')],
+  ])('una revisión que %s tarde no toca a la persona siguiente', async (_caso, respuesta) => {
+    const { control, router, entrarComo, detenerSiguienteEstado } = montar()
     await enHoy()
     await reposo()
-    let fallar!: (r: Respuesta) => void
-    cliente.rpc.mockReturnValueOnce(new Promise<Respuesta>((r) => (fallar = r)))
+    const lenta = detenerSiguienteEstado('activa')
     await volverALaApp()
-    await act(() => router.navigate('/salir'))
-    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
+    await salirDeLaApp(router)
     control.tablas = deB
+    // B todavía está cargando cuando llega lo de A.
+    const cargaDeB = detenerSiguienteEstado('activa')
     await act(async () => entrarComo(crearSesionFalsa({ uid: UID_B })))
-    await enHoy()
-    await act(async () => fallar(respuestaEstado('desactivada')))
+    await lenta.responder(respuesta)
     await reposo()
+    expect(screen.getByText('Cargando…')).toBeVisible()
+    await cargaDeB.responder()
     await enHoy()
     expect(guardadoDe(UID_B)).toEqual(comoPerfil(deB))
+  })
+
+  it('la persona que se estaba leyendo en una pausa no aparece si ya entró otra', async () => {
+    const { comoSupabase, control, entrarComo } = preparar({ estadoAcceso: 'desactivada' })
+    const personas = pendiente()
+    control.esperas.personas = personas.promesa
+    const { valores, ultimo } = observarSesion(comoSupabase)
+    await reposo()
+    expect(ultimo().cargando).toBe(true)
+    control.estadoAcceso = 'activa'
+    control.tablas = deB
+    await act(async () => entrarComo(crearSesionFalsa({ uid: UID_B })))
+    await reposo()
+    const antes = valores.length
+    await personas.resolver()
+    await reposo()
+    expect(valores).toHaveLength(antes)
+    expect(ultimo()).toMatchObject({ cargando: false, destinoAcceso: null, persona: { nombre: 'Beto Prueba' } })
+  })
+
+  it('una «activa» que empezó antes no quita una pausa más nueva', async () => {
+    const { control, revisar, ultimo, detenerAlFinal } = await montarSonda()
+    const lenta = detenerAlFinal()
+    await volverALaApp()
+    await reposo()
+    control.estadoAcceso = 'desactivada'
+    await revisar()
+    expect(ultimo().destinoAcceso).toBe('/sin-acceso')
+    await lenta.responder()
+    await reposo()
+    expect(ultimo().destinoAcceso).toBe('/sin-acceso')
+  })
+
+  it('una carga vieja no regresa los roles de antes, ni en memoria ni en el celular', async () => {
+    const { control, revisar, ultimo, detenerAlFinal } = await montarSonda()
+    const lenta = detenerAlFinal()
+    await volverALaApp()
+    await reposo()
+    const nuevas = { ...conRoles, membresias: [membresia('responsable_centro', VERANDA)] }
+    control.tablas = nuevas
+    await revisar()
+    await lenta.responder()
+    await reposo()
+    expect(ultimo().roles).toEqual(['responsable_centro'])
+    expect(guardado()).toEqual(comoPerfil(nuevas))
+  })
+
+  it('si los roles llegan mientras una pausa más nueva lee a la persona, la pausa los conserva', async () => {
+    const { comoSupabase, control, detenerAlFinal } = preparar()
+    const primera = detenerAlFinal()
+    const { ultimo } = observarSesion(comoSupabase)
+    await reposo()
+    const personas = pendiente()
+    control.esperas.personas = personas.promesa
+    control.estadoAcceso = 'contrasena_temporal'
+    await volverALaApp()
+    await reposo()
+    await primera.responder()
+    expect(ultimo().roles).toEqual(['campo'])
+    await personas.resolver()
+    await reposo()
+    expect(ultimo()).toMatchObject({ destinoAcceso: '/cambiar-contrasena', roles: ['campo'] })
+  })
+
+  describe('una falla de red no descarta la respuesta que ya venía', () => {
+    /** Primera carga lenta; la persona cambia de app y vuelve, y esa segunda revisión falla por la red. */
+    async function primeraLentaSegundaFalla(opciones: OpcionesMontar = {}) {
+      const { comoSupabase, control, detenerSiguienteEstado } = preparar(opciones)
+      const lenta = detenerSiguienteEstado('activa')
+      const { ultimo } = observarSesion(comoSupabase)
+      await reposo()
+      control.errorConsultas = ERROR_SIN_SENAL
+      await volverALaApp()
+      await reposo()
+      control.errorConsultas = null
+      return { ultimo, lenta }
+    }
+
+    it('activa: entra con sus roles', async () => {
+      const { ultimo, lenta } = await primeraLentaSegundaFalla()
+      expect(ultimo().errorPerfil).toBe(true)
+      await lenta.responder()
+      await reposo()
+      expect(ultimo()).toMatchObject({ errorPerfil: false, cargando: false, roles: ['campo'] })
+      expect(guardado()).toEqual(perfilBueno)
+    })
+
+    it('desactivada: la pausa se conoce', async () => {
+      const { ultimo, lenta } = await primeraLentaSegundaFalla({ perfilGuardado: perfilBueno })
+      expect(ultimo().destinoAcceso).toBeNull()
+      await lenta.responder(respuestaEstado('desactivada'))
+      await reposo()
+      expect(ultimo().destinoAcceso).toBe('/sin-acceso')
+    })
+
+    it('al cambiar la contraseña e ir y volver de la app, entra', async () => {
+      const { control, detenerSiguienteEstado } = montar({ estadoAcceso: 'contrasena_temporal' })
+      let lenta!: ReturnType<typeof detenerSiguienteEstado>
+      control.alMarcar = () => {
+        control.estadoAcceso = 'activa'
+        lenta = detenerSiguienteEstado('activa')
+      }
+      await cambiarContrasena()
+      await reposo()
+      control.errorConsultas = ERROR_SIN_SENAL
+      await volverALaApp()
+      await reposo()
+      control.errorConsultas = null
+      await lenta.responder()
+      await enHoy()
+    })
+  })
+})
+
+describe('Salir y entrar', () => {
+  /** Lo que hace supabase-js al entrar: guarda la sesión en el celular y avisa. */
+  async function entra({ entrarComo }: ReturnType<typeof preparar>, uid: string) {
+    const sesion = crearSesionFalsa({ uid })
+    localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion))
+    await act(async () => entrarComo(sesion))
+  }
+
+  it.each(['antesDeCerrar', 'despuesDeCerrar'] as const)('una carga que termina con el cierre pendiente no escribe nada (%s)', async (momento) => {
+    const sonda = await montarSonda()
+    const lenta = sonda.detenerAlFinal()
+    await volverALaApp()
+    await reposo()
+    const cierre = pendiente()
+    sonda.control[momento] = cierre.promesa
+    const terminar = await sonda.empezarASalir()
+    await lenta.responder()
+    await reposo()
+    expect(guardado()).toBeNull()
+    await cierre.resolver()
+    await terminar()
+    expect(guardado()).toBeNull()
+    expect(sonda.ultimo()).toMatchObject({ sesion: null, persona: null, roles: [] })
+  })
+
+  it('lo pedido antes de salir no cuenta si la misma persona vuelve a entrar', async () => {
+    const sonda = await montarSonda()
+    const vieja = sonda.detenerAlFinal()
+    await volverALaApp()
+    await reposo()
+    await sonda.salir()
+    sonda.control.tablas = { ...conRoles, membresias: [membresia('responsable_centro', VERANDA)] }
+    const nueva = sonda.detenerAlFinal()
+    await entra(sonda, UID_PRUEBA)
+    await reposo()
+    await vieja.responder()
+    await reposo()
+    expect(sonda.ultimo()).toMatchObject({ cargando: true, roles: [] })
+    expect(guardado()).toBeNull()
+    await nueva.responder()
+    await reposo()
+    expect(sonda.ultimo()).toMatchObject({ cargando: false, roles: ['responsable_centro'] })
+  })
+
+  it('una carga que termina después de salir no escribe nada', async () => {
+    const sonda = await montarSonda()
+    const lenta = sonda.detenerAlFinal()
+    await volverALaApp()
+    await reposo()
+    await sonda.salir()
+    await lenta.responder()
+    await reposo()
+    expect(guardado()).toBeNull()
+    expect(sonda.ultimo()).toMatchObject({ sesion: null, persona: null })
+  })
+
+  it.each([
+    ['responde', 'otra persona', UID_B],
+    ['falla', 'otra persona', UID_B],
+    ['responde', 'la misma persona', UID_PRUEBA],
+    ['falla', 'la misma persona', UID_PRUEBA],
+  ])('si el cierre %s tarde y ya entró %s, su sesión sigue', async (como, _quien, uid) => {
+    const sonda = await montarSonda()
+    const cierre = pendiente()
+    sonda.control.despuesDeCerrar = cierre.promesa
+    const terminar = await sonda.empezarASalir()
+    expect(sonda.ultimo().sesion).toBeNull()
+    sonda.control.tablas = tablasDe(uid, 'Beto Prueba')
+    await entra(sonda, uid)
+    await reposo()
+    await (como === 'falla' ? cierre.rechazar(new Error('sin red')) : cierre.resolver())
+    await terminar()
+    await reposo()
+    expect(sonda.ultimo()).toMatchObject({ cargando: false, sesion: { user: { id: uid } }, persona: { nombre: 'Beto Prueba' } })
+    expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!).user.id).toBe(uid)
+    expect(guardadoDe(uid).persona.nombre).toBe('Beto Prueba')
+  })
+
+  it('si el cierre falla sin quitar la sesión y nadie más entró, el celular queda limpio', async () => {
+    const sonda = await montarSonda()
+    localStorage.setItem(CLAVE_SESION, JSON.stringify(crearSesionFalsa()))
+    const cierre = pendiente()
+    sonda.control.antesDeCerrar = cierre.promesa
+    const terminar = await sonda.empezarASalir()
+    await cierre.rechazar(ERROR_SIN_SENAL)
+    await terminar()
+    expect(sonda.ultimo()).toMatchObject({ sesion: null, cargando: false })
+    expect(localStorage.getItem(CLAVE_SESION)).toBeNull()
+    expect(guardado()).toBeNull()
+  })
+
+  it('si cambia la persona sin pasar por una sesión vacía, no se ve nada de la anterior', async () => {
+    const sonda = await montarSonda()
+    const antes = sonda.valores.length
+    sonda.control.tablas = deB
+    const carga = sonda.detenerSiguienteEstado('activa')
+    await entra(sonda, UID_B)
+    await reposo()
+    expect(sonda.ultimo().cargando).toBe(true)
+    await carga.responder()
+    await reposo()
+    const deBeto = sonda.valores.slice(antes).filter((v) => v.sesion?.user.id === UID_B)
+    expect(deBeto.length).toBeGreaterThan(1)
+    for (const v of deBeto) {
+      if (v.cargando) expect(v).toMatchObject({ persona: null, roles: [], centros: [], centroActivo: null })
+      else expect(v.persona?.nombre).toBe('Beto Prueba')
+    }
+    expect(sonda.ultimo().cargando).toBe(false)
+  })
+
+  it('si la primera carga de la persona siguiente falla por la red, lo dice en lugar de quedarse en «Cargando»', async () => {
+    const sonda = await montarSonda()
+    sonda.control.errorConsultas = ERROR_SIN_SENAL
+    await entra(sonda, UID_B)
+    await reposo()
+    expect(sonda.ultimo()).toMatchObject({ cargando: false, errorPerfil: true, persona: null, roles: [] })
+  })
+
+  it('la pausa de antes de salir no sigue si la misma persona entra otra vez sin red', async () => {
+    const sonda = await montarSonda({ estadoAcceso: 'desactivada' })
+    expect(sonda.ultimo().destinoAcceso).toBe('/sin-acceso')
+    await sonda.salir()
+    sonda.control.errorConsultas = ERROR_SIN_SENAL
+    await entra(sonda, UID_PRUEBA)
+    await reposo()
+    expect(sonda.ultimo()).toMatchObject({ estadoAcceso: null, destinoAcceso: null, cargando: false, errorPerfil: true })
+  })
+})
+
+describe('Salir sin esperar a la red', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+  const pasan = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+  it.each([
+    ['con señal', 5000, false],
+    ['sin señal', 1000, true],
+  ])('si signOut no contesta %s, sale en %i ms y no deja nada en el celular', async (_caso, limite, sinSenal) => {
+    const { comoSupabase, control } = preparar()
+    const { ultimo, empezarASalir } = observarSesion(comoSupabase)
+    await pasan(10)
+    expect(ultimo().persona?.nombre).toBe('Ana Prueba')
+    localStorage.setItem(CLAVE_SESION, JSON.stringify(crearSesionFalsa()))
+    control.antesDeCerrar = new Promise(() => undefined)
+    if (sinSenal) simularSinSenal()
+    const terminar = await empezarASalir()
+    await pasan(limite)
+    await terminar()
+    expect(ultimo()).toMatchObject({ sesion: null, persona: null, cargando: false })
+    expect(localStorage.getItem(CLAVE_SESION)).toBeNull()
+    expect(guardado()).toBeNull()
+  })
+
+  it('si signOut termina cuando ya entró otra persona, esa persona sigue', async () => {
+    const { comoSupabase, control, entrarComo } = preparar()
+    const { ultimo, empezarASalir } = observarSesion(comoSupabase)
+    await pasan(10)
+    const cierre = pendiente()
+    control.antesDeCerrar = cierre.promesa
+    const terminar = await empezarASalir()
+    await pasan(5000)
+    await terminar()
+    control.tablas = deB
+    const sesionB = crearSesionFalsa({ uid: UID_B })
+    localStorage.setItem(CLAVE_SESION, JSON.stringify(sesionB))
+    await act(async () => entrarComo(sesionB))
+    await pasan(10)
+    await cierre.resolver()
+    await pasan(10)
+    expect(ultimo()).toMatchObject({ sesion: { user: { id: UID_B } }, persona: { nombre: 'Beto Prueba' } })
+    expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!).user.id).toBe(UID_B)
+  })
+
+  /** supabase-js de verdad, con una red inventada: así se prueba lo que hace la biblioteca al cerrar. */
+  function conSupabaseReal(guardada: Session) {
+    localStorage.setItem(CLAVE_SESION, JSON.stringify(guardada))
+    const red = { alEntrar: null as Session | null, cierre: null as Promise<Response> | null }
+    const pedidos: { ruta: string; llave: string | null }[] = []
+    const cliente = createClient('https://supabase.ejemplo.test', 'llave-inventada', {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: CLAVE_SESION },
+      global: {
+        fetch: async (entrada, opciones) => {
+          const ruta = String(entrada).replace('https://supabase.ejemplo.test', '')
+          pedidos.push({ ruta, llave: new Headers(opciones?.headers).get('Authorization') })
+          if (ruta.includes('grant_type=password') && red.alEntrar) return Response.json(red.alEntrar)
+          if (ruta.includes('/logout') && red.cierre) return red.cierre
+          throw new TypeError('Failed to fetch')
+        },
+      },
+    })
+    const entrar = async (uid: string) => {
+      red.alEntrar = { ...crearSesionFalsa({ uid }), access_token: `token-${uid}`, refresh_token: `refresco-${uid}` }
+      await act(async () => void (await cliente.auth.signInWithPassword({ email: 'beto.prueba@ejemplo.test', password: 'inventada' })))
+    }
+    return { cliente, red, pedidos, entrar }
+  }
+
+  it('con el token vencido y sin red sale en menos de 5 s, y si después entra otra persona nadie la saca', async () => {
+    localStorage.setItem(PREFIJO_PERFIL + UID_PRUEBA, JSON.stringify(perfilBueno))
+    const vencida = { ...crearSesionFalsa(), expires_at: Math.floor(Date.now() / 1000) - 7200 }
+    const { cliente, pedidos, entrar } = conSupabaseReal(vencida)
+    const { ultimo, empezarASalir } = observarSesion(cliente)
+    // supabase-js intenta renovar unos 25 s antes de rendirse y luego recuerda la falla un minuto.
+    await pasan(125_000)
+    expect(ultimo().persona?.nombre).toBe('Ana Prueba')
+    await cliente.auth.stopAutoRefresh()
+    await pasan(125_000)
+
+    const terminar = await empezarASalir()
+    await pasan(4900)
+    expect(ultimo().sesion).toBeNull()
+    expect(localStorage.getItem(CLAVE_SESION)).toBeNull()
+    expect(guardado()).toBeNull()
+    await entrar(UID_B)
+    await pasan(60_000)
+    await terminar()
+    expect(ultimo().sesion?.user.id).toBe(UID_B)
+    expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!).user.id).toBe(UID_B)
+    expect(pedidos.filter((p) => p.ruta.includes('/logout'))).toEqual([])
+    await cliente.auth.dispose()
+  })
+
+  it('con el token vigente cierra también en el servidor, y su respuesta tardía no saca a quien ya entró', async () => {
+    const { cliente, red, pedidos, entrar } = conSupabaseReal({ ...crearSesionFalsa(), access_token: 'token-de-ana' })
+    const cierre = pendiente<Response>()
+    red.cierre = cierre.promesa
+    const { ultimo, empezarASalir } = observarSesion(cliente)
+    await pasan(40_000)
+    const terminar = await empezarASalir()
+    await pasan(10)
+    expect(ultimo().sesion).toBeNull()
+    await entrar(UID_B)
+    await pasan(6000)
+    await cierre.resolver(new Response(null, { status: 204 }))
+    await pasan(30_000)
+    await terminar()
+    expect(ultimo().sesion?.user.id).toBe(UID_B)
+    expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!).user.id).toBe(UID_B)
+    expect(pedidos.filter((p) => p.ruta.includes('/logout')).map((p) => p.llave)).toEqual(['Bearer token-de-ana'])
+    await cliente.auth.dispose()
   })
 })
 
 describe('revisarAcceso', () => {
-  /** Monta solo la sesión (con doble efecto de React) y guarda cada valor que recibe la pantalla. */
-  async function montarSonda(opciones: OpcionesMontar = {}) {
-    const listo = preparar(opciones)
-    const valores: EstadoSesion[] = []
-    function Sonda() {
-      valores.push(useSesion())
-      return null
-    }
-    render(
-      <StrictMode>
-        <SesionProvider cliente={listo.comoSupabase}>
-          <Sonda />
-        </SesionProvider>
-      </StrictMode>,
-    )
-    await waitFor(() => expect(valores.at(-1)?.cargando).toBe(false))
-    await reposo()
-    const revisar = () => act(() => valores.at(-1)!.revisarAcceso())
-    return { ...listo, valores, revisar, ultimo: () => valores.at(-1)! }
-  }
-
   it.each(['activa', 'contrasena_temporal', 'desactivada'])('si nada cambió no vuelve a dibujar (%s)', async (estadoAcceso) => {
     const { valores, revisar } = await montarSonda({ estadoAcceso })
     const antes = valores.length
@@ -396,6 +787,65 @@ describe('revisarAcceso', () => {
     control.tablas = conRoles
     await revisar()
     expect(ultimo()).toMatchObject({ mustChangePassword: false, destinoAcceso: null, roles: ['campo'] })
+  })
+
+  it('en pausa conserva los roles en memoria aunque se haya borrado la copia del celular', async () => {
+    const { control, revisar, ultimo } = await montarSonda()
+    localStorage.clear()
+    control.estadoAcceso = 'contrasena_temporal'
+    control.tablas = {}
+    await revisar()
+    expect(ultimo()).toMatchObject({ destinoAcceso: '/cambiar-contrasena', roles: ['campo'], persona: { nombre: 'Ana Prueba' } })
+  })
+
+  it('en pausa y sin copia se conoce a la persona, sin roles', async () => {
+    const { ultimo } = await montarSonda({ estadoAcceso: 'contrasena_temporal' })
+    expect(ultimo()).toMatchObject({ persona: { nombre: 'Ana Prueba' }, roles: [], centros: [], errorPerfil: false })
+  })
+
+  it('sin señal, una copia sin roles vigentes no abre el paso a quien tiene la marca de temporal', async () => {
+    const vencida = { ...perfilBueno, membresias: [{ ...membresia('campo', VERANDA), hasta: '2020-12-31' }] }
+    const { ultimo } = await montarSonda({ perfilGuardado: vencida, sesion: crearSesionFalsa({ mustChangePassword: true }), sinSenal: true })
+    expect(ultimo()).toMatchObject({ destinoAcceso: '/cambiar-contrasena', roles: [] })
+  })
+
+  it('al volver a la app sin señal no pregunta nada', async () => {
+    const { cliente } = await montarSonda()
+    cliente.rpc.mockClear()
+    cliente.from.mockClear()
+    simularSinSenal()
+    await volverALaApp()
+    await reposo()
+    expect(cliente.rpc).not.toHaveBeenCalled()
+    expect(cliente.from).not.toHaveBeenCalled()
+  })
+
+  it('al cambiar la contraseña primero refresca la sesión y después revisa el acceso', async () => {
+    const { cliente, control } = montar({ estadoAcceso: 'contrasena_temporal' })
+    const pasos: string[] = []
+    control.alMarcar = () => {
+      control.estadoAcceso = 'activa'
+      const refrescar = cliente.auth.refreshSession.getMockImplementation()!
+      cliente.auth.refreshSession.mockImplementationOnce(async () => {
+        const r = await refrescar()
+        pasos.push('sesión refrescada')
+        return r
+      })
+      cliente.rpc.mockImplementationOnce(async (nombre) => {
+        pasos.push(nombre)
+        return respuestaEstado('activa')
+      })
+    }
+    await cambiarContrasena()
+    await enHoy()
+    expect(pasos).toEqual(['sesión refrescada', 'mi_estado_de_acceso'])
+  })
+
+  it.each(['/sin-acceso', '/salir', '/entrar', '/cambiar-contrasena'])('el cambio voluntario no ofrece volver a %s', async (desde) => {
+    const { router } = montar()
+    await enHoy()
+    await act(() => router.navigate('/cambiar-contrasena', { state: { desde } }))
+    expect(await screen.findByRole('link', { name: 'Volver' })).toHaveAttribute('href', '/centros/hoy')
   })
 
   it('si la contraseña temporal vence, la pausa se actualiza', async () => {

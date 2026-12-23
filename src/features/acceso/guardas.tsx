@@ -3,8 +3,9 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import { Cargando } from '../../components/Cargando'
 import { RUTAS_DE_ACCESO } from '../../lib/supabase/destinoAcceso'
 import { espaciosPermitidos, rutaInicio, type Espacio } from '../../lib/supabase/roles'
-import { useSesion } from '../../lib/supabase/sesionContexto'
+import { SesionContexto, useSesion } from '../../lib/supabase/sesionContexto'
 import { PantallaErrorPerfil } from './PantallaErrorPerfil'
+import { useSesionDePantalla } from './useSesionDePantalla'
 
 /** Rutas que no necesitan el perfil para abrirse. */
 const RUTAS_SIN_PERFIL = ['/cambiar-contrasena', '/salir']
@@ -16,7 +17,8 @@ const RUTAS_SIN_PERFIL = ['/cambiar-contrasena', '/salir']
  * La pantalla nunca es la única barrera: la base de datos aplica los permisos por fila.
  */
 export function RequiereSesion() {
-  const { cargando, sesion, destinoAcceso, errorPerfil } = useSesion()
+  const estado = useSesion()
+  const { cargando, sesion, destinoAcceso, errorPerfil } = estado
   const { pathname } = useLocation()
 
   // Pantalla de Centros que ya estaba abierta cuando apareció la pausa. Mientras no se navegue, no se
@@ -25,6 +27,7 @@ export function RequiereSesion() {
   const seVe = !cargando && sesion !== null && !errorPerfil
   const abierta = seVe && pathname.startsWith('/centros/') && (destinoAcceso === null || rutaAbierta === pathname) ? pathname : null
   if (abierta !== rutaAbierta) setRutaAbierta(abierta)
+  const dePantalla = useSesionDePantalla(estado, abierta)
 
   if (cargando) return <Cargando pantallaCompleta />
   if (!sesion) {
@@ -36,7 +39,11 @@ export function RequiereSesion() {
     return <Navigate to={destinoAcceso} replace />
   }
   if (errorPerfil && !RUTAS_SIN_PERFIL.includes(pathname)) return <PantallaErrorPerfil />
-  return <Outlet />
+  return (
+    <SesionContexto value={dePantalla}>
+      <Outlet />
+    </SesionContexto>
+  )
 }
 
 /** Solo deja pasar a quien tiene un rol de ese espacio; a los demás los manda a su inicio. */
