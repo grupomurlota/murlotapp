@@ -373,6 +373,14 @@ describe('Incubación: línea y fechas de cada lote', () => {
       expect(await db.capturas.get('l1')).toMatchObject({ datos: PASO, camposActualizadosEn: MARCAS, plantillaId: 'r04', fecha: '2026-03-05' })
     })
 
+    it('al abrirlo también trae lo que se descargó de otro celular', async () => {
+      await enElCelular('enviada', { incubadora: 'a1', huevos_ingresados: 890 }, { ...ENVIADA, camposActualizadosEn: { huevos_ingresados: '2026-03-24T16:00:00.000Z' } })
+      const fila = within(await abrir('2026-03-24', { estado: 'en_nacedora', datos: PASO }, DESCARGA))
+      await userEvent.setup().click(fila.getByRole('button', { name: /Registrar eclosión/ }))
+      await waitFor(async () => expect((await db.capturas.get('l1'))?.estado).toBe('borrador'))
+      expect((await db.capturas.get('l1'))?.datos).toEqual({ ...PASO, huevos_ingresados: 890 })
+    })
+
     it('si se abrió y se dejó a medias, sigue en su paso; lo cambiado desde entonces no cuenta', async () => {
       await enElCelular('borrador', { ...PASO, nacidos_vivos: 700 }, { ...ENVIADA, camposActualizadosEn: { ...MARCAS, nacidos_vivos: '2026-03-24T17:30:00.000Z' } })
       const fila = within(await abrir('2026-03-24', DEL_SERVIDOR, DESCARGA))

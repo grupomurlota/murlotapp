@@ -57,7 +57,7 @@ export function PaginaIncubacion() {
 
   /**
    * Abre el lote para completarlo: lo pone como borrador en el celular con lo que ya tiene el servidor. Si lo
-   * último se envió desde aquí después de la última descarga, eso es lo de este celular, no lo descargado.
+   * último se envió desde aquí después de la última descarga, eso manda sobre lo descargado, campo por campo.
    */
   const continuar = async (lote: LoteIncubacion) => {
     setAbriendo(lote.id)
@@ -82,7 +82,7 @@ export function PaginaIncubacion() {
           fecha: reciente?.fecha ?? lote.fecha,
           areaId: null,
           parvadaId: null,
-          datos: reciente?.datos ?? lote.datos,
+          datos: { ...lote.datos, ...reciente?.datos },
           // Lo descargado no trae la hora de cada campo; lo de este celular conserva la suya.
           camposActualizadosEn: reciente?.camposActualizadosEn ?? {},
           fotoIds: reciente?.fotoIds ?? [],
