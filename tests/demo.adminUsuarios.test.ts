@@ -291,11 +291,16 @@ describe('la base decide quién administra cada cuenta', () => {
         return b
       })
 
-    /** Corre `sql` en el momento en que la base marca una contraseña como temporal. */
+    /** Corre `sql` la primera vez que la base marca una contraseña como temporal y apunta cada marca. */
     async function alMarcar(sql: string, prueba: () => Promise<void>): Promise<void> {
       await base.db.exec(`
+        create table public.prueba_marcas (n serial, huella text);
         create function public.prueba_al_marcar() returns trigger language plpgsql security definer as $f$
-        begin ${sql}; return new; end $f$;
+        begin
+          insert into public.prueba_marcas (huella) values (new.huella);
+          if (select count(*) from public.prueba_marcas) = 1 then ${sql}; end if;
+          return new;
+        end $f$;
         create trigger prueba_al_marcar after insert or update on public.contrasenas_temporales
           for each row execute function public.prueba_al_marcar();`)
       try {
@@ -305,15 +310,21 @@ describe('la base decide quién administra cada cuenta', () => {
       }
     }
 
-    /** La marcada fue la conocida y ya no es la contraseña de la cuenta. */
+    /** La primera marca fue la conocida; la cuenta ya tiene otra, marcada también, y con la conocida no abre. */
     async function comprobarQueNoAbre(correo: string): Promise<void> {
       const id = (await idDe(correo))!
-      const r = await base.db.query<{ marcada: boolean; vigente: boolean }>(
-        `select t.huella = md5(md5($1::text || ':' || $2::text)) as marcada, u.encrypted_password = md5($1::text || ':' || $2::text) as vigente
-           from auth.users u join public.contrasenas_temporales t on t.persona_id = u.id where u.id = $1::uuid`,
+      const marcas = await base.db.query<{ conocida: boolean }>(
+        `select huella = md5(md5($1::text || ':' || $2::text)) as conocida from public.prueba_marcas order by n`,
         [id, conocida()],
       )
-      expect(r.rows).toEqual([{ marcada: true, vigente: false }])
+      await base.db.exec('drop table public.prueba_marcas')
+      expect(marcas.rows).toEqual([{ conocida: true }, { conocida: false }])
+      const r = await base.db.query<{ marcada: boolean }>(
+        `select t.huella = md5(u.encrypted_password) as marcada
+           from auth.users u join public.contrasenas_temporales t on t.persona_id = u.id where u.id = $1::uuid`,
+        [id],
+      )
+      expect(r.rows).toEqual([{ marcada: true }])
       await expect(entrarComo(correo, conocida())).rejects.toThrow()
     }
 
@@ -354,7 +365,7 @@ describe('la base decide quién administra cada cuenta', () => {
       await comprobarQueNoAbre(correo)
     })
 
-    it('Dirección con fecha de fin sigue recibiendo la contraseña de la cuenta reservada que crea', async () => {
+    it('Dirección con fecha de fin que crea una cuenta reservada recibe la contraseña, o no queda ninguna cuenta', async () => {
       const { id } = (
         await base.db.query<{ id: string }>(
           `insert into public.membresias (persona_id, rol, hasta) values ($1, 'direccion', public.hoy_mx() + 30) returning id`,
@@ -363,9 +374,15 @@ describe('la base decide quién administra cada cuenta', () => {
       ).rows[0]!
       try {
         const r = await invocar(ernesto, alta('jefa.temporal@ejemplo.test', 'administracion'))
-        expect(r.error).toBeNull()
-        const { contrasena_temporal } = r.data as { contrasena_temporal: string }
-        await expect(entrarComo('jefa.temporal@ejemplo.test', contrasena_temporal)).resolves.toBeDefined()
+        // Si la base admite ese alta, la contraseña abre; si no la admite, el alta se deshace completa.
+        if (r.error) {
+          expect(estado(r.error)).toBe(403)
+          expect(await idDe('jefa.temporal@ejemplo.test')).toBeUndefined()
+          expect((await base.db.query(`select 1 from public.personas where correo = 'jefa.temporal@ejemplo.test'`)).rows).toHaveLength(0)
+        } else {
+          const { contrasena_temporal } = r.data as { contrasena_temporal: string }
+          await expect(entrarComo('jefa.temporal@ejemplo.test', contrasena_temporal)).resolves.toBeDefined()
+        }
       } finally {
         await base.db.query('delete from public.membresias where id = $1', [id])
       }

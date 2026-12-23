@@ -45,18 +45,33 @@ Deno.serve(async (req) => {
   const { data: quien } = await comoPersona.auth.getUser()
   if (!quien?.user) return respuesta({ error: 'Necesitas entrar a la app.' }, 401)
 
+  const responderError = (e: unknown) => {
+    if (e instanceof ErrorSolicitud) {
+      if (e.status >= 500) console.error('admin-usuarios', e.cause)
+      return respuesta({ error: e.message }, e.status)
+    }
+    console.error('admin-usuarios', e)
+    return respuesta({ error: 'No se pudo completar. Inténtalo de nuevo.' }, 500)
+  }
+
   // 2. Solo admin_app con su persona activa. Lo decide la base, con el cliente de quien llama.
-  if (!(await preguntarALaBase(comoPersona, 'es_admin_app'))) {
-    return respuesta({ error: 'Solo quien administra la app puede dar de alta o cambiar cuentas.' }, 403)
+  try {
+    if (!(await preguntarALaBase(comoPersona, 'es_admin_app'))) {
+      return respuesta({ error: 'Solo quien administra la app puede dar de alta o cambiar cuentas.' }, 403)
+    }
+  } catch (e) {
+    return responderError(e)
   }
 
   // Llave de servicio: solo para las cuentas de Auth y sus marcas, después de que la base dijo que sí.
   const admin = createClient(url, servicio, { auth: { persistSession: false } })
 
-  /** Pone otra contraseña, que no se devuelve a nadie. */
+  /** Pone otra contraseña, que no se devuelve a nadie, y la marca como temporal. */
   const anularContrasena = (id: string) => async () => {
     const r = await admin.auth.admin.updateUserById(id, { password: contrasena() })
     if (r.error) throw r.error
+    const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: id })
+    if (marca.error) throw marca.error
   }
 
   try {
@@ -119,11 +134,6 @@ Deno.serve(async (req) => {
       }
     }
   } catch (e) {
-    if (e instanceof ErrorSolicitud) {
-      if (e.status >= 500) console.error('admin-usuarios', e.cause)
-      return respuesta({ error: e.message }, e.status)
-    }
-    console.error('admin-usuarios', e)
-    return respuesta({ error: 'No se pudo completar. Inténtalo de nuevo.' }, 500)
+    return responderError(e)
   }
 })

@@ -89,10 +89,13 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
   const invocar: Invocar = async (cuerpo) => {
     const { data, error: e } = await cliente.functions.invoke('admin-usuarios', { body: cuerpo })
     if (e) {
-      const conflicto = (e as { context?: { status?: number } }).context?.status === 409
+      const status = (e as { context?: { status?: number } }).context?.status ?? 0
+      const conflicto = status === 409
       const mensaje = await mensajeDeError(e)
+      // En el alta y en la contraseña, un 403 o un 500 puede llegar con la cuenta ya creada o cambiada.
+      const pudoCambiar = (cuerpo.accion === 'crear' || cuerpo.accion === 'restablecer') && (status === 403 || status >= 500)
       // 409: lo que se ve en pantalla ya no es lo que hay.
-      if (conflicto) await cargar()
+      if (conflicto || pudoCambiar) await cargar()
       return { ok: false, mensaje, conflicto }
     }
     await cargar()

@@ -131,19 +131,31 @@ describe('lo que se le pide a la base', () => {
     }
   }
 
+  const sinRespuesta = { data: null, error: { code: '', message: 'TypeError: fetch failed' } }
+
   it('solo un «sí» sin error cuenta como permiso', async () => {
     expect(await preguntarALaBase(clienteRpc({ data: true, error: null }), 'es_admin_app')).toBe(true)
     for (const r of [
       { data: false, error: null },
       { data: null, error: null },
       { data: 'true', error: null },
-      { data: true, error: { message: 'sin conexión' } },
+      { data: null, error: { code: '42501', message: 'permission denied for function es_admin_app' } },
     ]) {
       expect(await preguntarALaBase(clienteRpc(r), 'es_admin_app')).toBe(false)
     }
     const cliente = clienteRpc({ data: false, error: null })
     expect((await falla(() => exigirPoderAdministrar(cliente, PERSONA))).status).toBe(403)
     expect(cliente.llamadas).toEqual([['puedo_administrar_cuenta', { persona: PERSONA }]])
+  })
+
+  it('no poder preguntar no es un «no»: es un error 500 que guarda la causa', async () => {
+    for (const r of [sinRespuesta, { data: true, error: { code: 'PGRST202', message: 'Could not find the function' } }]) {
+      const e = await falla(() => preguntarALaBase(clienteRpc(r), 'es_admin_app'))
+      expect([e.status, e.message, e.cause]).toEqual([500, 'No se pudo completar. Inténtalo de nuevo.', r.error])
+    }
+    const cortado = new Error('sin conexión')
+    const e = await falla(() => preguntarALaBase({ rpc: async () => Promise.reject(cortado) }, 'es_admin_app'))
+    expect([e.status, e.cause]).toEqual([500, cortado])
   })
 
   it('guardar roles es una sola llamada, con «mostradas» aunque sea nulo', async () => {
@@ -191,10 +203,16 @@ describe('lo que se le pide a la base', () => {
     expect(anular).toHaveBeenCalledTimes(1)
   })
 
-  it('si no se puede preguntar, también se cambia la contraseña', async () => {
+  it.each([
+    ['la base no responde', async () => sinRespuesta],
+    ['la llamada se corta', async () => Promise.reject(new Error('sin conexión'))],
+  ])('si %s, pregunta dos veces, cambia la contraseña y responde 500', async (_caso, contestar) => {
     const anular = vi.fn(async () => {})
-    const cortado = { rpc: async () => Promise.reject(new Error('sin conexión')) }
-    await expect(exigirPoderEntregar(cortado, PERSONA, anular)).rejects.toThrow('sin conexión')
+    const rpc = vi.fn(contestar)
+    const e = await falla(() => exigirPoderEntregar({ rpc }, PERSONA, anular))
+    expect(e.status).toBe(500)
+    expect(e.message).toBe('La contraseña cambió, pero no se pudo confirmar tu permiso. Vuelve a tocar «Nueva contraseña temporal».')
+    expect(rpc).toHaveBeenCalledTimes(2)
     expect(anular).toHaveBeenCalledTimes(1)
   })
 

@@ -40,9 +40,13 @@ async function atender(
 
   const ponerContrasena = (db: EjecutorSql, id: string, contrasena: string) =>
     db.query(`update auth.users set encrypted_password = md5(id::text || ':' || $2::text) where id = $1`, [id, contrasena])
-  /** Pone otra contraseña, que no se devuelve a nadie. */
+  const marcarTemporal = (db: EjecutorSql, id: string) => db.query('select public.exigir_cambio_de_contrasena($1::uuid)', [id])
+  /** Pone otra contraseña, que no se devuelve a nadie, y la marca como temporal. */
   const anularContrasena = (id: string) => async () => {
-    await comoServicio((db) => ponerContrasena(db, id, temporal()))
+    await comoServicio(async (db) => {
+      await ponerContrasena(db, id, temporal())
+      await marcarTemporal(db, id)
+    })
   }
 
   switch (s.accion) {
@@ -70,7 +74,7 @@ async function atender(
         })
         throw e
       }
-      await comoServicio((db) => db.query('select public.exigir_cambio_de_contrasena($1::uuid)', [id]))
+      await comoServicio((db) => marcarTemporal(db, id))
       await exigirPoderEntregar(comoPersona, id, anularContrasena(id), s.membresias)
       return { persona_id: id, usuario: s.usuario, contrasena_temporal: contrasena }
     }
@@ -90,7 +94,7 @@ async function atender(
       const contrasena = temporal()
       await comoServicio(async (db) => {
         await ponerContrasena(db, s.persona_id, contrasena)
-        await db.query('select public.exigir_cambio_de_contrasena($1::uuid)', [s.persona_id])
+        await marcarTemporal(db, s.persona_id)
       })
       await exigirPoderEntregar(comoPersona, s.persona_id, anularContrasena(s.persona_id))
       return { persona_id: s.persona_id, contrasena_temporal: contrasena }

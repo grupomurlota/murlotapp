@@ -229,6 +229,15 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       },
     )
 
+    it('aparece al cambiar un renglón a Dirección y se quita al volverlo a Personal de campo', async () => {
+      const { user } = await abrirCambiarRoles({ puedeReservados: true })
+      const rol = enAna().getAllByLabelText('Rol')[0]!
+      await user.selectOptions(rol, ETIQUETAS_ROL.direccion)
+      expect(screen.getByText(AVISO)).toBeVisible()
+      await user.selectOptions(rol, ETIQUETAS_ROL.campo)
+      expect(screen.queryByText(AVISO)).toBeNull()
+    })
+
     it('se quita con el renglón reservado', async () => {
       const { user } = await abrirCambiarRoles({ puedeReservados: true })
       await agregarRol(user, ETIQUETAS_ROL.direccion)
@@ -423,6 +432,40 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     expect(alta().getByLabelText('Rol')).toHaveDisplayValue(ETIQUETAS_ROL.campo)
     expect(alta().getByLabelText('Centro')).toHaveDisplayValue('Elige un centro')
     expect(alta().getByLabelText('Correo o usuario')).toHaveValue('')
+  })
+
+  describe('cuando el alta o la contraseña fallan y la cuenta pudo cambiar', () => {
+    const SIN_ENTREGA = 'La cuenta se creó, pero no se pudo entregar su contraseña.'
+
+    it.each([403, 500])('el alta con %i recarga la lista y conserva lo escrito', async (status) => {
+      const { user, responderCon, cargasDeMembresias } = await montar()
+      await llenarAlta(user)
+      responderCon(status, SIN_ENTREGA)
+      await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(SIN_ENTREGA)
+      expect(cargasDeMembresias()).toBe(2)
+      expect(alta().getByLabelText('Correo o usuario')).toHaveValue('nueva@ejemplo.test')
+      expect(alta().getByLabelText('Nombre completo')).toHaveValue('Nueva Prueba')
+      expect(alta().getAllByLabelText('Rol')).toHaveLength(2)
+    })
+
+    it.each([403, 500])('«Nueva contraseña temporal» con %i recarga la lista y deja el aviso', async (status) => {
+      const { user, responderCon, cargasDeMembresias } = await montar()
+      responderCon(status, 'La contraseña cambió.')
+      await user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))
+      const aviso = await enAna().findByRole('alert')
+      expect(aviso).toHaveTextContent('La contraseña cambió.')
+      expect(aviso.parentElement).toHaveFocus()
+      expect(cargasDeMembresias()).toBe(2)
+    })
+
+    it('sin conexión no vuelve a cargar', async () => {
+      const { user, fallarCon, cargasDeMembresias } = await montar()
+      fallarCon(new FunctionsFetchError({}))
+      await user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))
+      expect(await enAna().findByRole('alert')).toHaveTextContent(SIN_CONEXION)
+      expect(cargasDeMembresias()).toBe(1)
+    })
   })
 
   describe('cuando no se puede cargar la lista', () => {
