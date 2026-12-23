@@ -20,28 +20,35 @@
 
 ## 3. La dirección Trentera aplicada a una app
 
-La app usa la misma marca que la web y las presentaciones, pero más contenida: es una herramienta de trabajo.
+La app usa la misma marca que la web y las presentaciones, pero más contenida: es una herramienta de trabajo. El 23 de diciembre de 2026 se eligió el aspecto **Costal** (maqueta "Hoy A"): fondo claro, esquinas rectas, el sello arriba y un solo botón amarillo con lo que sigue. Esta sección manda sobre las versiones anteriores de los colores.
 
 | Elemento | En la app |
 |---|---|
-| Fondo | Costal #FBFBF8 en casi todas las pantallas; pulpa #D8D3C9 para agrupar y tarjetas |
-| Texto | Tinta #14202A para el texto principal; #4A555E para texto secundario |
-| Azul Murlota #0090D8 | Encabezados grandes, mapa, gráficas y la barra superior de cada espacio. No se usa para texto pequeño sobre blanco. |
-| Botón principal | Azul profundo #00679E con texto blanco (contraste 6.1:1) |
-| Noche #0B3A5B | Barra de navegación del mando y fondos de tablero |
-| Yema #F2B32A | Pendiente o atención, siempre con texto #2A1D00 |
-| Granate #8A2E24 | Alerta crítica, con texto blanco |
-| Verde de texto #5E5E14 y verde huevo #B8CC9E | Completo o al día |
-| Títulos y cifras | Bricolage Grotesque |
+| Fondo | Costal #FBFBF8 en todas las pantallas. Pulpa #D8D3C9 solo para la charola y su sección. Los campos llevan fondo blanco. |
+| Texto | Tinta #14202A para el texto principal; #4A555E para el secundario |
+| Títulos y cifras | Bricolage Grotesque 800 en noche #0B3A5B |
 | Interfaz y texto | Libre Franklin, 16 px como mínimo (18 px en captura) |
-| Notas a mano | Permanent Marker solo en estados vacíos y celebraciones ("¡trentera llena!"); nunca en datos |
-| Fotos | Reales, de los centros y las granjas; nunca bancos de imágenes |
+| Botón principal | Yema #F2B32A con texto y borde de 2 px #2A1D00 (contraste 8.8:1). **Uno por pantalla**: lo que toca hacer ahora. |
+| Botón secundario | Fondo costal, texto y borde de 2 px noche |
+| Enlaces | #00679E subrayado sobre costal; noche subrayado sobre pulpa (el azul no llega a 4.5:1 ahí) |
+| Noche #0B3A5B | Menú del mando, franja de "Sin señal", líneas que separan secciones (4 px) y barras (2 px) |
+| Azul Murlota #0090D8 | Sello, mapa, gráficas y fondos grandes; encima solo texto blanco de 24 px en negrita o más |
+| Error y crítico | #C8382A sobre costal o blanco, nunca sobre pulpa; siempre con ícono y palabra |
+| Éxito | #22783F sobre costal o blanco, nunca sobre pulpa; siempre con ícono y palabra |
+| Pendiente, borrador, por enviar | Neutro: texto secundario con ícono. El amarillo ya no significa "pendiente". |
+| Granate #8A2E24 | Reservado para la Asociación Civil; no se usa en la app |
+| Colores de huevo | #B8CC9E, #9CCFD3, #EDE6DA y #7A4B32 solo pintan huevos, nunca fondos ni textos |
+| Notas a mano | Permanent Marker solo en listas de verdad vacías y celebraciones ("¡Trentera llena!"), una por pantalla, girada 3 grados; nunca en datos |
+| Fotos | Reales, de los centros y las granjas; nunca bancos de imágenes. En el repositorio, solo sin personas. |
+| Forma | Esquinas rectas en secciones, botones y fotos; 6 px en campos; 12 px en charolas. Sin sombras ni degradados. |
+| Listas | Renglones separados por líneas, no tarjetas iguales una tras otra |
+| Marca | Sello de 36 px en la barra de Centros y dentro de un círculo blanco sobre noche en el Mando. Los centros se escriben "CIIDENNA Veranda". |
 
-El color nunca va solo: cada estado lleva también ícono y palabra ("Pendiente", "Enviado", "Alerta").
+El color nunca va solo: cada estado lleva también ícono y palabra ("Pendiente", "Enviada", "Crítica").
 
 ### Recurso propio: la trentera
 
-- **Trentera del día (Centros):** cada rutina de hoy es un huevo en una charola. Cuando se envía, el huevo se llena; si tiene una alerta, se pinta yema.
+- **Trentera del día (Centros):** cada rutina de hoy es un huevo en una charola. Cuando se envía, el huevo queda verde con palomita; a medias, se llena hasta la mitad; con aviso, se pinta café con un signo de admiración; lo que falta es un hueco vacío. Solo se dibujan los huecos que hacen falta.
 - **Trentera del mes (Mando):** cada centro tiene una charola de 30 huevos, uno por día de los últimos 30. Completo, parcial o faltante se ve de un vistazo, sin gráficas.
 - **Trentera de la granja (Portal):** para el productor, sus capacitaciones, vacunas y visitas forman una charola que se va llenando durante el primer año.
 
@@ -50,6 +57,8 @@ El color nunca va solo: cada estado lleva también ícono y palabra ("Pendiente"
 ### Centros (celular, barra inferior)
 
 **Hoy** · **Capturar** · **Parvadas** · **Inventario** · **Más** (vehículos, acopio, caja chica, incidencias, reporte semanal, ayuda)
+
+Arriba hay una sola barra de 56 px: sello, centro y estado de conexión. En las pantallas interiores, el sello cambia por una flecha para volver y el título. Durante una captura no se muestra la barra inferior: los botones Atrás y Siguiente quedan fijos abajo.
 
 ### Mando (computadora, menú lateral color noche)
 

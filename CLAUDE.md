@@ -40,12 +40,16 @@ La fuente de verdad de estos documentos es el Brain de Murlota en Google Drive (
 - Variables: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. La llave secreta de Supabase solo en Edge Functions
 - Después del piloto: avisos por WhatsApp Cloud API y correo; exporte nocturno al Brain con cuenta de servicio de Google (bloque 4 lo deja preparado)
 
-## Diseño (Trentera)
+## Diseño (Trentera, aspecto Costal; detalle en docs/05 §3)
 
-- Fondo costal `#FBFBF8`, tarjetas pulpa `#D8D3C9`, texto tinta `#14202A`, texto secundario `#4A555E`
-- Azul Murlota `#0090D8` solo para encabezados grandes, mapa y gráficas; botón principal `#00679E` con texto blanco
-- Noche `#0B3A5B` (navegación del mando), yema `#F2B32A` con texto `#2A1D00` (pendiente), granate `#8A2E24` (alerta crítica), verde texto `#5E5E14` y verde huevo `#B8CC9E` (completo)
-- Fuentes: Bricolage Grotesque (títulos y cifras), Libre Franklin (interfaz, mínimo 16 px; 18 px en captura), Permanent Marker solo en estados vacíos
+- Fondo costal `#FBFBF8`, texto tinta `#14202A`, secundario `#4A555E`; pulpa `#D8D3C9` solo para la charola y su sección
+- Títulos y cifras en Bricolage Grotesque 800, color noche `#0B3A5B`; interfaz en Libre Franklin (mínimo 16 px; 18 px en captura)
+- Botón principal yema `#F2B32A` con texto y borde de 2 px `#2A1D00`, **uno por pantalla**; secundario con borde noche. "Pendiente" es neutro, no amarillo
+- Enlaces `#00679E` sobre costal y noche sobre pulpa; error `#C8382A` y éxito `#22783F` solo sobre costal o blanco
+- Azul Murlota `#0090D8` para sello, mapa, gráficas y fondos grandes; granate reservado para la Asociación Civil (no se usa en la app)
+- Colores de huevo `#B8CC9E` `#9CCFD3` `#EDE6DA` `#7A4B32` solo pintan huevos
+- Esquinas rectas (6 px en campos, 12 px en charolas), sin sombras ni degradados; renglones con líneas en lugar de tarjetas repetidas
+- Permanent Marker solo en listas vacías y celebraciones, una por pantalla
 - Zonas táctiles de 48 px (56 px en captura); WCAG 2.2 AA; el color nunca va solo
 - Recurso propio: la trentera (charola de 30 huevos) como indicador de cumplimiento
 
