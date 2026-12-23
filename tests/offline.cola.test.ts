@@ -6,7 +6,7 @@
  */
 import { act, renderHook } from '@testing-library/react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { db, type CapturaLocal } from '../src/lib/offline/db'
+import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EnvioCola, type EstadoCola } from '../src/lib/offline/db'
 import {
   encolarCaptura,
   descartarBorrador,
@@ -663,6 +663,22 @@ describe('limpieza y «ayer»', () => {
     expect(await leerFoto(fotoVieja)).toBeUndefined()
     expect(await leerFoto(huerfana)).toBeUndefined()
     expect(await leerFoto(reciente)).toBeDefined()
+  })
+
+  it('conserva el comprobante de caja chica mientras el movimiento no se ha enviado', async () => {
+    const foto = () => guardarFoto(fotoFalsa(), { centroId: CENTRO, tomadaEn: dias(9), tomadaPor: PERSONA, campoId: 'comprobante' })
+    const envio = (id: string, estado: EstadoCola, fotoId: string): EnvioCola => ({
+      id, tipo: TIPO_CAJA_CHICA, estado, intentos: 0, ultimoError: null, siguienteIntento: null, creadoEn: dias(9),
+      payload: { movimiento: { id, centro_id: CENTRO }, fotoId, autorId: PERSONA },
+    })
+    const [pendiente, enviando, conError, enviado] = [await foto(), await foto(), await foto(), await foto()]
+    await db.cola.bulkPut([
+      envio('c1', 'pendiente', pendiente), envio('c2', 'enviando', enviando),
+      envio('c3', 'error', conError), envio('c4', 'enviado', enviado),
+    ])
+    await limpiarCapturasViejas(db, ahora)
+    for (const id of [pendiente, enviando, conError]) expect(await leerFoto(id)).toBeDefined()
+    expect(await leerFoto(enviado)).toBeUndefined()
   })
 
   it('capturaAnterior busca sin señal en el celular: misma rutina y área, fecha anterior, sin borradores', async () => {

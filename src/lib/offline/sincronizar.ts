@@ -601,11 +601,11 @@ export class MotorSincronizacion {
 /**
  * Limpieza: capturas «enviada» con más de 7 días (y sus fotos, ya sin blob) y fotos que nadie usa
  * con más de 7 días (se tomaron y se descartó el formulario). Borradores, pendientes y errores nunca
- * se borran solos.
+ * se borran solos, ni los comprobantes de envíos de la `cola` que todavía no se han enviado.
  */
 export async function limpiarCapturasViejas(base: BaseMurlotApp = baseLocal, ahora: number = Date.now()): Promise<number> {
   const corte = new Date(ahora - DIAS_CONSERVAR_ENVIADAS * DIA_MS).toISOString()
-  return base.transaction('rw', [base.capturas, base.fotos], async () => {
+  return base.transaction('rw', [base.capturas, base.fotos, base.cola], async () => {
     const viejas = await base.capturas.where('enviadaEn').below(corte).filter((c) => c.estado === 'enviada').toArray()
     const fotosViejas = viejas.flatMap((c) => c.fotoIds)
     await base.capturas.bulkDelete(viejas.map((c) => c.id))
@@ -613,7 +613,18 @@ export async function limpiarCapturasViejas(base: BaseMurlotApp = baseLocal, aho
 
     const usadas = new Set<string>()
     await base.capturas.each((c) => c.fotoIds.forEach((id) => usadas.add(id)))
-    const huerfanas = await base.fotos.filter((f) => !usadas.has(f.id) && f.tomadaEn < corte).primaryKeys()
+    // Envíos sin terminar de la cola genérica (caja chica): su foto va en el payload o ligada por `colaId`.
+    const sinEnviar = new Set<string>()
+    await base.cola
+      .filter((e) => e.estado !== 'enviado')
+      .each((e) => {
+        sinEnviar.add(e.id)
+        const fotoId = (e.payload as { fotoId?: string } | null)?.fotoId
+        if (fotoId) usadas.add(fotoId)
+      })
+    const huerfanas = await base.fotos
+      .filter((f) => !usadas.has(f.id) && !(f.colaId && sinEnviar.has(f.colaId)) && f.tomadaEn < corte)
+      .primaryKeys()
     await base.fotos.bulkDelete(huerfanas)
     return viejas.length
   })
