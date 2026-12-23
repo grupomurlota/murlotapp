@@ -47,7 +47,7 @@ Reglas que quedaron:
 |---|---|---|
 | A | Conservar el comprobante de caja chica | Publicada el 22 de diciembre de 2026 |
 | B | Migración 0011, función `admin-usuarios` y la app que las usa | Publicada el 22 de diciembre de 2026 |
-| C | Migraciones 0012 y 0013: las mismas reglas dentro de la base | Aplicadas el FECHA_DE_C |
+| C | Migraciones 0012 y 0013: las mismas reglas dentro de la base | Aplicadas el 22 de diciembre de 2026 |
 
 Las funciones están en [docs/04, sección 1.1](04-Modelo-de-datos.md#11-reglas-de-cuentas-y-envíos) y los pasos para aplicarlas en [supabase/APLICAR.md, sección 11](../supabase/APLICAR.md#11-acceso-y-cuentas-0011-a-0013).
 

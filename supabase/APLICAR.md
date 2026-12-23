@@ -19,8 +19,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 9. `supabase/migrations/0009_permisos_explicitos.sql`: permisos que los proyectos nuevos de Supabase ya no dan solos. Al crear el proyecto, deja **apagado** «Grant API access to new tables automatically». Necesita 0008.
 10. `supabase/migrations/0010_arranque_centros.sql`: fecha de arranque por centro y función `arranque_centros()`. Aplícala **antes** de publicar la versión de la app que la usa. Necesita 0004.
 11. `supabase/migrations/0011_acceso_funciones.sql`: estado de cada cuenta (`mi_estado_de_acceso()`), quién puede cambiar a quién y el guardado completo de roles. Solo agrega funciones. Necesita 0003. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
-12. `supabase/migrations/0012_cuentas_protegidas.sql`: `admin_app` siempre es de toda la red, y Dirección, Administración y Administrador de la app solo los da o quita Dirección. Necesita 0011. Aplicada en `murlotapp-piloto` el FECHA_DE_C.
-13. `supabase/migrations/0013_envios_en_pausa.sql`: con contraseña temporal no se ven datos ni se envía hasta cambiarla, y cada envío debe ser de la persona que tiene la sesión. Necesita 0011 y va después de 0012. Aplicada en `murlotapp-piloto` el FECHA_DE_C.
+12. `supabase/migrations/0012_cuentas_protegidas.sql`: `admin_app` siempre es de toda la red, y Dirección, Administración y Administrador de la app solo los da o quita Dirección. Necesita 0011. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
+13. `supabase/migrations/0013_envios_en_pausa.sql`: con contraseña temporal no se ven datos ni se envía hasta cambiarla, y cada envío debe ser de la persona que tiene la sesión. Necesita 0011 y va después de 0012. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
 14. Las migraciones que vengan después (`0014_...`), siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
@@ -390,7 +390,7 @@ Quita los `--` para activarlo. Para apagarlo: `select cron.unschedule('exporte-n
 > **Estado de `murlotapp-piloto`:**
 >
 > - **Entrega B:** publicada el 22 de diciembre de 2026.
-> - **Entrega C:** aplicada el FECHA_DE_C.
+> - **Entrega C:** aplicada el 22 de diciembre de 2026.
 >
 > Los pasos 11.1 a 11.4 quedan para otro proyecto que ya esté en uso. 11.5 sirve en cualquier momento.
 
@@ -582,7 +582,6 @@ Si dice `0`, detente y pide ayuda: `0013` no se podría aplicar.
 3. Repite la consulta del inicio de esta sección: los cinco renglones deben decir `true`.
 4. Entra a la app con tu cuenta. Comprueba que Mando abre con datos y que Usuarios muestra la lista.
 5. Haz la prueba completa que sigue.
-6. Al final, si todo salió bien y **antes de subir los documentos** a GitHub: cambia `FECHA_DE_C` por la fecha en que aplicaste C en todos los archivos y borra este paso. `grep -rn FECHA_DE_C . --exclude-dir=node_modules --exclude-dir=.git` debe salir vacío.
 
 **Prueba con una cuenta inventada.** Quien solo administra no puede capturar, así que hace falta otra cuenta. La contraseña temporal la maneja una persona: no va en un chat ni en un documento.
 

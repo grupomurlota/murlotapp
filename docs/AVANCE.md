@@ -8,7 +8,7 @@ Los bloques 0 a 4 están terminados y **la app ya está publicada: https://murlo
 
 Lo que ya quedó:
 
-1. **Base de datos (Supabase, `murlotapp-piloto`, región Oregon, plan gratuito).** Migraciones 0001 a 0013 y seed aplicados (0012 y 0013, aplicadas el FECHA_DE_C), `finanzas` expuesto, registro público apagado, mínimo 10 caracteres, bucket `evidencias` privado. Sin datos de demostración. Permisos de 0001 a 0009 comparados con los de las pruebas: iguales.
+1. **Base de datos (Supabase, `murlotapp-piloto`, región Oregon, plan gratuito).** Migraciones 0001 a 0013 y seed aplicados (0012 y 0013, aplicadas el 22 de diciembre de 2026), `finanzas` expuesto, registro público apagado, mínimo 10 caracteres, bucket `evidencias` privado. Sin datos de demostración. Permisos de 0001 a 0009 comparados con los de las pruebas: iguales.
 2. **Primer usuario**, con `admin_app` y `direccion` de toda la red. Entró y cambió su contraseña temporal en la app publicada.
 3. **Función `admin-usuarios`** desplegada desde el panel de Supabase (un solo archivo con `_shared` incluido). Comprobado en vivo: rechaza a quien no tiene sesión y reconoce a quien administra (rechazó un alta con correo repetido). Actualizada el 22 de diciembre de 2026 con la entrega B de acceso. Esta versión también se comprobó ese día con la sesión de quien administra: un alta con un usuario que ya existe se rechaza (409) y no cambia nada. La prueba de APLICAR §11.4 cubre un alta completa, una contraseña temporal nueva y una baja. El exporte nocturno sigue **apagado** (APLICAR §10).
 4. **Vercel** conectado a `main`, con las dos variables solo en Production; *Site URL* de Supabase con la dirección publicada.
@@ -28,7 +28,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 ## Estado
 
 - `main` publicada en Vercel y conectada a Supabase real (con las entregas A, B y C de acceso).
-- Acceso, etapa 1: publicada completa. La base tiene 0012 y 0013 aplicadas el FECHA_DE_C.
+- Acceso, etapa 1: publicada completa. La base tiene 0012 y 0013 aplicadas el 22 de diciembre de 2026.
 - Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 8).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
@@ -366,7 +366,7 @@ Corrige los diez defectos de `docs/08-Diseno-acceso-y-recorrido.md`, sección 3.
   - `npm run funcion:unir` prepara `admin-usuarios` en un solo archivo, para desplegarla desde el panel (APLICAR §9).
   - La app pregunta el estado de la cuenta antes de reemplazar lo guardado y antes de cada envío. En pausa no borra nada y las capturas quedan pendientes.
   - «Salir» avisa qué falta por enviar. En un celular compartido, cada envío sale solo con la sesión de quien capturó.
-- **Entrega C, aplicada el FECHA_DE_C** (`0012_cuentas_protegidas.sql` y `0013_envios_en_pausa.sql`): la base exige las mismas reglas aunque se escriba directo en las tablas. Con contraseña temporal no se ven datos ni se envía hasta cambiarla, y la temporal vence a los 7 días.
+- **Entrega C, aplicada el 22 de diciembre de 2026** (`0012_cuentas_protegidas.sql` y `0013_envios_en_pausa.sql`): la base exige las mismas reglas aunque se escriba directo en las tablas. Con contraseña temporal no se ven datos ni se envía hasta cambiarla, y la temporal vence a los 7 días.
 - **Emergencia:** `supabase/emergencia/regresar_0013.sql` quita la pausa de la base por contraseña temporal; `volver_a_0013.sql` la vuelve a poner.
 - **Pruebas:** 1022 en verde, incluidas las que recorren todas las tablas y vistas con una cuenta en pausa. Corren en PGlite, no en el proyecto real.
 
@@ -377,6 +377,7 @@ Corrige los diez defectos de `docs/08-Diseno-acceso-y-recorrido.md`, sección 3.
 
 ### Pendiente
 
+- Hacer la prueba completa con una cuenta inventada (APLICAR §11.4) antes de dar de alta al personal.
 - Etapas 2 a 5 del diseño de acceso (docs/08, sección 8).
 - Al abrir la app sin señal y con la sesión vencida, «Cargando…» tarda unos 25 segundos.
 - Cuando la app se actualiza, se recarga y puede borrar un formulario de caja chica a medio llenar.

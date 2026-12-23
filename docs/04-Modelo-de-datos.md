@@ -16,7 +16,7 @@ Este documento describe las tablas principales en lenguaje sencillo. Quien const
 
 ### 1.1 Reglas de cuentas y envíos
 
-Están en las migraciones 0011 a 0013. El proyecto real tiene 0011 desde el 22 de diciembre de 2026, y 0012 y 0013 aplicadas el FECHA_DE_C. Los pasos están en [supabase/APLICAR.md, sección 11](../supabase/APLICAR.md#11-acceso-y-cuentas-0011-a-0013).
+Están en las migraciones 0011 a 0013. El proyecto real tiene 0011 desde el 22 de diciembre de 2026, y 0012 y 0013 aplicadas el 22 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 11](../supabase/APLICAR.md#11-acceso-y-cuentas-0011-a-0013).
 
 - **Roles reservados:** `direccion`, `administracion` y `admin_app`. Solo los da o los quita quien tiene `direccion` y `admin_app` de toda la red, sin fecha de fin. Solo esa persona cambia, desactiva o da una contraseña temporal a una cuenta que tenga alguno.
 - **`admin_app` siempre es de toda la red:** restricción `membresias_admin_app_red` en `membresias` (0012).
