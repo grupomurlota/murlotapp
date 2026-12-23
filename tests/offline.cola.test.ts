@@ -4,8 +4,15 @@
  * Usa fake-indexeddb (tests/setup.ts) y un transporte falso que imita un servidor idempotente.
  * Todos los datos son INVENTADOS.
  */
-import { act, renderHook } from '@testing-library/react'
+import { createElement } from 'react'
+import { act, render, renderHook } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { LayoutCentros } from '../src/features/centros/LayoutCentros'
+import type { BaseDemo } from '../src/lib/demo/baseLocal'
+import { statusDeError, textoStatus } from '../src/lib/demo/errores'
+import { BucketDemo } from '../src/lib/demo/storageDemo'
+import { encolarMovimientoCaja, type MovimientoCajaNuevo } from '../src/lib/offline/cajaChica'
 import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EnvioCola, type EstadoCola } from '../src/lib/offline/db'
 import {
   encolarCaptura,
@@ -20,12 +27,15 @@ import {
   capturaAnterior,
   clasificarError,
   configurarSincronizacion,
+  construirPayload,
   crearTransporteSupabase,
   detenerSincronizacion,
   esperaReintento,
   limpiarCapturasViejas,
   MotorSincronizacion,
+  reanudarEnvios,
   rutaFoto,
+  type MovimientoCajaEnvio,
   type OpcionesMotor,
   type PayloadCaptura,
   type Transporte,
@@ -33,6 +43,9 @@ import {
 import { ErrorTransporte, MENSAJES_ENVIO } from '../src/lib/offline/errores'
 import { comprimirFoto, fotoAceptable, guardarFoto, leerFoto, urlLocalFoto } from '../src/lib/offline/fotos'
 import { leerEstadoCola, useEstadoCola } from '../src/lib/offline/useEstadoCola'
+import { alPausarAcceso } from '../src/lib/supabase/estadoAcceso'
+import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
+import { crearClienteFalso } from './apoyo/clienteFalso'
 
 const CENTRO = 'c0000000-0000-4000-8000-0000000000aa'
 const PLANTILLA = 'p0000000-0000-4000-8000-000000000002'
@@ -546,6 +559,304 @@ describe('Celular compartido: cada quien envía lo suyo', () => {
     )
     expect(await sinSesion.usuarioActual?.()).toBeNull()
     expect(await crearTransporteSupabase(() => null).usuarioActual?.()).toBeNull()
+  })
+})
+
+describe('Celular compartido: la persona y su cuenta se revisan antes de cada foto y envío', () => {
+  const PERSONA_A = 'd0000000-0000-4000-8000-00000000000a'
+  const PERSONA_B = 'd0000000-0000-4000-8000-00000000000b'
+  const meta = { centroId: CENTRO, tomadaEn: '2026-12-18T14:00:00.000Z', campoId: 'foto' }
+
+  /** Quién tiene la sesión y qué dice la base de su cuenta. */
+  let sesion: { uid: string | null; estado: string | null; errorEstado: unknown }
+  /** Ganchos para cambiar de persona a la mitad, y lo que llegó en cada envío. */
+  let ganchos: { alSubirFoto?: () => void; alLeerEstado?: () => void; alEnviar?: () => void }
+  let recibido: { fotos: (string | null | undefined)[]; caja: MovimientoCajaEnvio[]; por: Map<string, string | null>; lecturas: number }
+
+  beforeEach(() => {
+    sesion = { uid: PERSONA_A, estado: 'activa', errorEstado: null }
+    ganchos = {}
+    recibido = { fotos: [], caja: [], por: new Map(), lecturas: 0 }
+    nuevoMotor({ transporte: transporteConSesion() })
+  })
+
+  function transporteConSesion(): Transporte {
+    return {
+      async subirFoto(ruta, blob, autorId) {
+        recibido.fotos.push(autorId)
+        const r = await servidor.transporte.subirFoto(ruta, blob)
+        ganchos.alSubirFoto?.()
+        return r
+      },
+      async enviarCaptura(payload) {
+        recibido.por.set(payload.id, sesion.uid)
+        const r = await servidor.transporte.enviarCaptura(payload)
+        ganchos.alEnviar?.()
+        return r
+      },
+      async registrarCaja(movimiento) {
+        servidor.llamadas.push(`caja:${movimiento.id}`)
+        ganchos.alEnviar?.()
+        recibido.caja.push(movimiento)
+      },
+      usuarioActual: async () => sesion.uid,
+      async estadoAcceso() {
+        recibido.lecturas += 1
+        ganchos.alLeerEstado?.()
+        if (sesion.errorEstado) throw sesion.errorEstado
+        if (sesion.estado === null) return null
+        return { estado: sesion.estado, contrasena_vence_en: null, contrasena_vencida: false, segundo_paso: 'no_requerido' }
+      },
+    }
+  }
+
+  const sinFoto = (id: string, autorId: string | null) => nuevaCaptura({ id, autorId })
+  const conFoto = async (id: string, autorId: string) =>
+    nuevaCaptura({ id, autorId, capturadoEn: '2026-12-18T13:00:00.000Z', fotoIds: [await guardarFoto(fotoFalsa(), { ...meta, tomadaPor: autorId })] })
+  const caja = async (id: string, autorId: string): Promise<MovimientoCajaNuevo> => ({
+    id, centroId: CENTRO, fecha: '2026-12-18', concepto: 'Escobas (inventado)', categoria: 'limpieza', tipo: 'gasto', monto: 1, autorId,
+    fotoId: await guardarFoto(fotoFalsa(), { ...meta, tomadaPor: autorId }),
+  })
+  /** Encola sin que salga todavía: la vuelta empieza cuando la prueba la pide. */
+  async function encolar(...cosas: (CapturaNueva | MovimientoCajaNuevo)[]) {
+    senal = false
+    for (const c of cosas) await ('monto' in c ? encolarMovimientoCaja(c) : encolarCaptura(c))
+    await motor.esperarInactivo()
+    senal = true
+  }
+
+  it('si la persona cambia entre la foto y el envío, la captura queda pendiente y no sale a nombre de otra', async () => {
+    ganchos.alSubirFoto = () => { sesion.uid = PERSONA_B }
+    await encolar(await conFoto('de-a', PERSONA_A), sinFoto('de-b', PERSONA_B))
+    await motor.intentar()
+    expect(servidor.llamadas.filter((l) => l.startsWith('rpc:'))).toEqual(['rpc:de-b'])
+    const deA = await leerCapturaLocal('de-a')
+    expect(deA).toMatchObject({ estado: 'pendiente', intentos: 0 })
+    expect(deA?.siguienteIntento).toBeUndefined()
+
+    // A vuelve a entrar: sale con la foto que ya había subido.
+    ganchos = {}
+    sesion.uid = PERSONA_A
+    await motor.intentar()
+    expect(await estado('de-a')).toBe('enviada')
+    expect(servidor.fotos.size).toBe(1)
+  })
+
+  it('si la persona cambia entre el comprobante y el movimiento de caja, el movimiento queda pendiente', async () => {
+    ganchos.alSubirFoto = () => { sesion.uid = PERSONA_B }
+    await encolar(await caja('caja-a', PERSONA_A))
+    await motor.intentar()
+    expect(recibido.caja).toEqual([])
+    expect(await db.cola.get('caja-a')).toMatchObject({ estado: 'pendiente', intentos: 0, siguienteIntento: null })
+  })
+
+  it.each([PERSONA_B, null])('si la sesión cambia a %s mientras se consulta el estado, tampoco sale', async (uid) => {
+    ganchos.alLeerEstado = () => { sesion.uid = uid }
+    await encolar(sinFoto('de-a', PERSONA_A), await caja('caja-a', PERSONA_A))
+    await motor.intentar()
+    expect(servidor.llamadas).toEqual([])
+    expect(await leerCapturaLocal('de-a')).toMatchObject({ estado: 'pendiente', intentos: 0 })
+    expect(await db.cola.get('caja-a')).toMatchObject({ estado: 'pendiente', intentos: 0 })
+  })
+
+  it.each(['captura', 'caja'])('si sale de la sesión con el envío en camino (%s) y la base responde sin permiso, queda pendiente', async (tipo) => {
+    ganchos.alEnviar = () => {
+      sesion.uid = null
+      throw new ErrorTransporte('permission denied', { code: '42501', status: 401 })
+    }
+    await encolar(tipo === 'captura' ? sinFoto('x', PERSONA_A) : await caja('x', PERSONA_A))
+    await motor.intentar()
+    expect(servidor.llamadas.at(-1)).toBe(tipo === 'captura' ? 'rpc:x' : 'caja:x')
+    expect(await (tipo === 'captura' ? db.capturas : db.cola).get('x')).toMatchObject({ estado: 'pendiente', intentos: 0 })
+  })
+
+  it('una captura sin autor sale solo si la sesión es la misma con la que empezó la vuelta', async () => {
+    ganchos.alLeerEstado = () => { sesion.uid = PERSONA_B }
+    await encolar(sinFoto('vieja', null))
+    await motor.intentar()
+    // En la vuelta siguiente, ya completa con B.
+    expect(servidor.llamadas).toEqual(['rpc:vieja'])
+    expect(recibido.por.get('vieja')).toBe(PERSONA_B)
+    expect(recibido.lecturas).toBe(2)
+  })
+
+  it('un rechazo real queda en error con una sola llamada, con autor o sin él', async () => {
+    ganchos.alEnviar = () => { throw new ErrorTransporte('sin permiso', { code: '42501', status: 403 }) }
+    await encolar(sinFoto('vieja', null), sinFoto('de-a', PERSONA_A), await caja('caja-a', PERSONA_A))
+    await motor.intentar()
+    expect([await estado('vieja'), await estado('de-a'), (await db.cola.get('caja-a'))?.estado]).toEqual(['error', 'error', 'error'])
+    for (const llamada of ['rpc:vieja', 'rpc:de-a', 'caja:caja-a']) expect(servidor.llamadas.filter((l) => l === llamada)).toHaveLength(1)
+  })
+
+  it.each(['desactivada', 'contrasena_temporal', 'invitada'])('con la cuenta %s no se envía nada, todo queda pendiente y se avisa', async (valor) => {
+    const aviso = vi.fn()
+    const dejar = alPausarAcceso(aviso)
+    sesion.estado = valor
+    await encolar(await conFoto('de-a', PERSONA_A), await caja('caja-a', PERSONA_A))
+    await motor.intentar()
+    dejar()
+    expect(servidor.llamadas).toEqual([])
+    expect(await leerCapturaLocal('de-a')).toMatchObject({ estado: 'pendiente', ultimoError: MENSAJES_ENVIO.accesoPausado })
+    expect((await db.cola.get('caja-a'))?.estado).toBe('pendiente')
+    expect(aviso).toHaveBeenCalledTimes(1)
+  })
+
+  it('la caja chica sola también espera con la cuenta en pausa', async () => {
+    sesion.estado = 'desactivada'
+    await encolar(await caja('caja-a', PERSONA_A))
+    await motor.intentar()
+    expect(servidor.llamadas).toEqual([])
+    expect(await db.cola.get('caja-a')).toMatchObject({ estado: 'pendiente', ultimoError: MENSAJES_ENVIO.accesoPausado })
+  })
+
+  it('al reactivarse, reanudarEnvios lo manda una sola vez sin esperar', async () => {
+    sesion.estado = 'desactivada'
+    await encolar(await conFoto('de-a', PERSONA_A), await caja('caja-a', PERSONA_A))
+    await motor.intentar()
+    sesion.estado = 'activa'
+    await motor.intentar()
+    expect(servidor.rpcs()).toBe(0) // todavía en espera
+    await Promise.all([reanudarEnvios(), reanudarEnvios()])
+    expect(await estado('de-a')).toBe('enviada')
+    expect(servidor.rpcs()).toBe(1)
+    expect(recibido.caja).toHaveLength(1)
+  })
+
+  it('reanudarEnvios a media vuelta no se pierde: al terminar, lo que quedó esperando se intenta ya', async () => {
+    sesion.estado = 'desactivada'
+    ganchos.alLeerEstado = () => {
+      if (recibido.lecturas > 1) return
+      // La base ya contestó «desactivada» a esta consulta; la cuenta se activa antes de que termine la vuelta.
+      queueMicrotask(() => { sesion.estado = 'activa' })
+      void reanudarEnvios()
+    }
+    await encolar(sinFoto('de-a', PERSONA_A))
+    await motor.intentar()
+    expect(await estado('de-a')).toBe('enviada')
+    expect(servidor.rpcs()).toBe(1)
+  })
+
+  it('reanudarEnvios sin nada pendiente o sin señal no llama al servidor ni cambia lo guardado', async () => {
+    await reanudarEnvios()
+    await encolar(sinFoto('de-a', PERSONA_A))
+    senal = false
+    await reanudarEnvios()
+    expect(recibido.lecturas).toBe(0)
+    expect(servidor.llamadas).toEqual([])
+    expect(await leerCapturaLocal('de-a')).toMatchObject({ estado: 'pendiente', intentos: 0 })
+  })
+
+  it.each([new TypeError('Failed to fetch'), { code: '42501', status: 403, message: 'permission denied' }])(
+    'si falla la consulta del estado cuenta como sin señal (%o)',
+    async (error) => {
+      sesion.errorEstado = error
+      await encolar(sinFoto('de-a', PERSONA_A))
+      await motor.intentar()
+      expect(servidor.llamadas).toEqual([])
+      expect(await leerCapturaLocal('de-a')).toMatchObject({ estado: 'pendiente', ultimoError: MENSAJES_ENVIO.sinSenal })
+    },
+  )
+
+  it('si la base todavía no tiene la consulta del estado (nulo), se envía como siempre', async () => {
+    sesion.estado = null
+    await encolar(sinFoto('de-a', PERSONA_A))
+    await motor.intentar()
+    expect(await estado('de-a')).toBe('enviada')
+  })
+
+  it('pregunta antes de cada foto y envío, y manda el autor en los tres; lo omite si la captura es de una versión anterior', async () => {
+    await encolar(await conFoto('de-a', PERSONA_A), await caja('caja-a', PERSONA_A))
+    await motor.intentar()
+    expect(recibido.lecturas).toBe(4)
+    expect(recibido.fotos).toEqual([PERSONA_A, PERSONA_A])
+    expect(servidor.capturas.get('de-a')!.autor_id).toBe(PERSONA_A)
+    expect(recibido.caja[0]!.creado_por).toBe(PERSONA_A)
+
+    await encolar(sinFoto('vieja', null), { ...(await caja('caja-vieja', PERSONA_A)), autorId: null })
+    await motor.intentar()
+    expect(servidor.capturas.get('vieja')).not.toHaveProperty('autor_id')
+    expect(recibido.caja[1]).not.toHaveProperty('creado_por')
+    expect(construirPayload({ ...sinFoto('x', null), estado: 'pendiente', intentos: 0 }, [])).not.toHaveProperty('autor_id')
+  })
+
+  it('PT401 y 423 se reintentan, y un «sin permiso» de una petición sin sesión también', () => {
+    expect(clasificarError(new ErrorTransporte('x', { code: 'PT401', status: 401 })).reintentar).toBe(true)
+    expect(clasificarError(new ErrorTransporte('x', { status: 423 })).reintentar).toBe(true)
+    // PostgREST responde 42501 con 401 (no 403) cuando la petición llegó sin sesión.
+    expect(clasificarError(new ErrorTransporte('x', { code: '42501', status: 401 }))).toEqual({ reintentar: true, mensaje: MENSAJES_ENVIO.sesion })
+  })
+
+  it('el transporte real manda el autor de la foto como metadatos y lee el estado de la cuenta', async () => {
+    const opciones: unknown[] = []
+    const rpc = vi.fn(async () => ({ data: { estado: 'activa' }, error: null as unknown }))
+    const cliente = {
+      storage: { from: () => ({ upload: async (_r: string, _b: Blob, o: unknown) => (opciones.push(o), { data: {}, error: null }) }) },
+      rpc,
+    } as unknown as SupabaseClient
+    const t = crearTransporteSupabase(() => cliente)
+    await t.subirFoto('a/b.jpg', fotoFalsa(), PERSONA_A)
+    await t.subirFoto('a/c.jpg', fotoFalsa())
+    expect(opciones[0]).toMatchObject({ upsert: false, metadata: { autor_id: PERSONA_A } })
+    expect(opciones[1]).not.toHaveProperty('metadata')
+    expect(await t.estadoAcceso?.()).toMatchObject({ estado: 'activa' })
+    rpc.mockResolvedValue({ data: null as never, error: { code: 'PGRST202' } })
+    expect(await t.estadoAcceso?.()).toBeNull()
+  })
+
+  it('Centros reanuda los envíos cuando la cuenta vuelve a estar activa', async () => {
+    sesion.estado = 'desactivada'
+    await encolar(sinFoto('de-a', PERSONA_A))
+    const router = createMemoryRouter([{ path: '/', element: createElement(LayoutCentros) }])
+    const pantalla = (valor: string) =>
+      createElement(
+        SesionContexto,
+        {
+          value: {
+            cliente: crearClienteFalso({ errorConsultas: { message: 'Failed to fetch' } }).comoSupabase,
+            sesion: { user: { id: PERSONA_A } },
+            estadoAcceso: { estado: valor, contrasena_vence_en: null, contrasena_vencida: false, segundo_paso: 'no_requerido' },
+            destinoAcceso: null, persona: null, membresias: [], roles: ['campo'], centros: [], centrosDeTrabajo: [], centroActivo: null,
+          } as unknown as EstadoSesion,
+        },
+        createElement(RouterProvider, { router }),
+      )
+    const { rerender, unmount } = render(pantalla('desactivada'))
+    await vi.waitFor(async () => expect((await leerCapturaLocal('de-a'))?.ultimoError).toBe(MENSAJES_ENVIO.accesoPausado))
+    await act(() => motor.esperarInactivo())
+    expect(servidor.rpcs()).toBe(0)
+
+    sesion.estado = 'activa'
+    rerender(pantalla('activa'))
+    await vi.waitFor(async () => expect(await estado('de-a')).toBe('enviada'))
+    expect(servidor.rpcs()).toBe(1)
+    unmount()
+  })
+})
+
+describe('la demostración responde a los envíos igual que Supabase', () => {
+  it('un código PTnnn se responde con ese estado HTTP', () => {
+    expect(statusDeError({ code: 'PT401', message: 'x' }, true)).toBe(401)
+    expect(statusDeError({ code: 'PT423', message: 'x' }, true)).toBe(423)
+    expect(textoStatus(423)).toBe('Locked')
+    expect(statusDeError({ code: 'PTX01', message: 'x' }, true)).toBe(400)
+  })
+
+  it('Storage guarda los metadatos de quien sube y convierte 55P03 en 423', async () => {
+    const consultas: { sql: string; valores: unknown[] }[] = []
+    const tx = {
+      query: async (sql: string, valores: unknown[]) => (consultas.push({ sql, valores }), { rows: [] }),
+      exec: async () => undefined,
+    }
+    const bucket = (transaccion: (c: unknown, fn: (t: typeof tx) => Promise<unknown>) => Promise<unknown>) =>
+      new BucketDemo(async () => ({ transaccion }) as unknown as BaseDemo, () => ({}) as never, 'evidencias')
+
+    const subida = await bucket((_c, fn) => fn(tx)).upload('a/b.jpg', fotoFalsa(), { metadata: { autor_id: PERSONA } })
+    expect(subida.error).toBeNull()
+    expect(consultas[0]!.sql).toContain('user_metadata')
+    expect(consultas[0]!.valores).toContain(JSON.stringify({ autor_id: PERSONA }))
+
+    const enPausa = await bucket(async () => { throw { code: '55P03', message: 'x' } }).upload('a/b.jpg', fotoFalsa())
+    expect(enPausa.error).toMatchObject({ status: 400, statusCode: '423' })
   })
 })
 

@@ -82,6 +82,7 @@ create table storage.objects (
   name text,
   owner uuid default auth.uid(),
   metadata jsonb,
+  user_metadata jsonb,
   created_at timestamptz default now(),
   updated_at timestamptz default now(),
   unique (bucket_id, name)

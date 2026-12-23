@@ -57,6 +57,9 @@ export function aErrorPostgrest(error: unknown): ErrorPostgrestDemo {
 export function statusDeError(error: unknown, conSesion: boolean): number {
   if (error instanceof ErrorDemo) return error.status
   const code = aErrorPostgrest(error).code
+  // PostgREST responde un código PTnnn con ese estado HTTP.
+  const propio = /^PT([1-5]\d{2})$/.exec(code)
+  if (propio) return Number(propio[1])
   if (code === '42501') return conSesion ? 403 : 401
   if (code === '23505' || code === '23503') return 409
   if (code === '42P01' || code === '42883') return 404
@@ -75,6 +78,7 @@ const TEXTOS_STATUS: Record<number, string> = {
   404: 'Not Found',
   406: 'Not Acceptable',
   409: 'Conflict',
+  423: 'Locked',
   500: 'Internal Server Error',
   503: 'Service Unavailable',
 }

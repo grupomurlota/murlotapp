@@ -1,8 +1,10 @@
+import { ErrorAccesoPausado } from '../supabase/estadoAcceso'
+
 /**
  * Errores del envío sin señal: qué se reintenta solo y qué espera a la persona.
  *
- * - Sin red, tiempo agotado, 5xx, 429, 408 o sesión vencida (401) → reintento automático con espera
- *   exponencial (ver `esperaReintento`).
+ * - Sin red, tiempo agotado, 5xx, 429, 408, sesión vencida (401), cuenta en pausa (PT401; 423 en
+ *   Storage) → reintento automático con espera exponencial (ver `esperaReintento`).
  * - Permiso (42501, 403), validación (22xxx, 400), choque con lo guardado (23xxx) y otros 4xx →
  *   estado «error», mensaje en palabras simples y sin reintento automático (el botón Reintentar sí).
  */
@@ -39,6 +41,17 @@ export class ErrorFotoFaltante extends Error {
   }
 }
 
+/**
+ * La sesión ya no es de quien capturó (salió o entró otra persona en el mismo celular). La fila vuelve
+ * a «pendiente» tal como estaba y espera a que su autor vuelva a entrar.
+ */
+export class ErrorSesionCambio extends Error {
+  constructor() {
+    super('La sesión ya no es de quien capturó.')
+    this.name = 'ErrorSesionCambio'
+  }
+}
+
 export interface Clasificacion {
   /** true: se reintenta sola con espera exponencial. false: queda en «error» hasta que la persona reintente. */
   reintentar: boolean
@@ -51,6 +64,7 @@ export const MENSAJES_ENVIO = {
   servidor: 'El servidor tuvo un problema. Se vuelve a intentar sola.',
   ocupado: 'El servidor está ocupado. Se vuelve a intentar sola en unos minutos.',
   sesion: 'Tu sesión se venció. Se vuelve a intentar sola; si sigue igual, vuelve a entrar a la app.',
+  accesoPausado: 'Tu acceso está en pausa. Lo que capturaste sigue guardado y se envía cuando se active.',
   permiso: 'No tienes permiso para enviar esta captura. Pide a tu responsable que revise tus permisos.',
   validacion: 'El servidor no aceptó un dato de esta captura. Revísala y vuelve a enviarla.',
   rutinaNoExiste: 'Esta rutina (o su versión) ya no existe en el servidor. Pide ayuda a tu responsable.',
@@ -75,9 +89,21 @@ function numero(valor: unknown): number | null {
   return null
 }
 
+function codigoYStatus(e: ErrorConDatos): { code: string; status: number | null } {
+  return { code: typeof e.code === 'string' ? e.code : '', status: numero(e.status) ?? numero(e.statusCode) }
+}
+
+/** ¿El servidor respondió «sin permiso»? Antes de creerlo, el motor revisa que la sesión no haya cambiado. */
+export function esSinPermiso(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const { code, status } = codigoYStatus(error)
+  return code === '42501' || status === 403
+}
+
 /** Decide si un error del envío se reintenta solo y qué se le dice a la persona. */
 export function clasificarError(error: unknown): Clasificacion {
   if (error instanceof ErrorFotoFaltante) return { reintentar: false, mensaje: MENSAJES_ENVIO.fotoFaltante }
+  if (error instanceof ErrorAccesoPausado) return { reintentar: true, mensaje: MENSAJES_ENVIO.accesoPausado }
   if (error instanceof ErrorTiempoAgotado || error instanceof TypeError) {
     // fetch lanza TypeError («Failed to fetch», «Load failed») cuando no hay red.
     return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
@@ -86,12 +112,16 @@ export function clasificarError(error: unknown): Clasificacion {
 
   const e = error as ErrorConDatos
   if (e.name === 'AbortError' || e.name === 'TimeoutError') return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
-  const code = typeof e.code === 'string' ? e.code : ''
-  const status = numero(e.status) ?? numero(e.statusCode)
+  const { code, status } = codigoYStatus(e)
   const detalle = typeof e.message === 'string' ? e.message.trim() : ''
 
   if (code === CODIGO_FOTO_RECHAZADA) return { reintentar: false, mensaje: MENSAJES_ENVIO.fotoRechazada }
 
+  // Sesión vencida: supabase-js la renueva sola al volver la señal. Va antes que el permiso: PostgREST
+  // responde 42501 con 401 (no 403) cuando la petición llegó sin sesión.
+  if (status === 401 || code === 'PT401' || code === 'PGRST301' || code === 'PGRST303') {
+    return { reintentar: true, mensaje: MENSAJES_ENVIO.sesion }
+  }
   // Permiso.
   if (code === '42501' || status === 403) return { reintentar: false, mensaje: MENSAJES_ENVIO.permiso }
   // Validación de la RPC (22023 = invalid_parameter_value). SUPUESTO: la RPC enviar_captura escribe
@@ -103,8 +133,6 @@ export function clasificarError(error: unknown): Clasificacion {
   if (code === '23503') return { reintentar: false, mensaje: MENSAJES_ENVIO.rutinaNoExiste }
   if (code.startsWith('23')) return { reintentar: false, mensaje: MENSAJES_ENVIO.choque }
   if (code === 'PGRST202') return { reintentar: false, mensaje: MENSAJES_ENVIO.sinRpc }
-  // Sesión vencida: supabase-js la renueva sola al volver la señal.
-  if (status === 401 || code === 'PGRST301' || code === 'PGRST303') return { reintentar: true, mensaje: MENSAJES_ENVIO.sesion }
   if (code.startsWith('08') || code === '57014' || code === '53300' || code === '40001' || code === '40P01') {
     return { reintentar: true, mensaje: MENSAJES_ENVIO.servidor }
   }
