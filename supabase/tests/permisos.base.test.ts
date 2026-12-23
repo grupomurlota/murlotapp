@@ -483,16 +483,16 @@ describe('finanzas.movimientos_caja (caja chica)', () => {
   })
 
   it('nadie captura a nombre de otra persona', async () => {
-    const id = await base.comoUsuario(u.campoCdmx2, async (tx) => {
-      const res = await filas<{ id: string; creado_por: string }>(
-        tx,
-        `insert into finanzas.movimientos_caja (centro_id, concepto, categoria, tipo, monto, creado_por)
-         values ($1, 'Suplantación', 'insumos', 'gasto', 10, $2) returning id, creado_por`,
-        [CDMX, u.campoCdmx],
-      )
-      return res[0]
-    })
-    expect(id?.creado_por).toBe(u.campoCdmx2)
+    // PT401: el envío espera en el celular a que vuelva a entrar quien lo capturó (0013).
+    await expect(
+      base.comoUsuario(u.campoCdmx2, (tx) =>
+        tx.query(
+          `insert into finanzas.movimientos_caja (centro_id, concepto, categoria, tipo, monto, creado_por)
+           values ($1, 'Suplantación', 'insumos', 'gasto', 10, $2)`,
+          [CDMX, u.campoCdmx],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: 'PT401' })
     expect(await conceptosCajaVisibles(u.campoCdmx)).toEqual(['Caja de prueba campo CDMX'])
   })
 
@@ -543,8 +543,11 @@ describe('finanzas.movimientos_caja (caja chica)', () => {
 describe('marcar_contrasena_cambiada', () => {
   it('quita la marca solo de la propia cuenta y conserva lo demás', async () => {
     const meta = { must_change_password: true, provider: 'email' }
-    const a = await base.crearUsuarioDePrueba('primer.acceso.a@ejemplo.test', 'campo', 'VER', { appMetadata: meta })
-    const b = await base.crearUsuarioDePrueba('primer.acceso.b@ejemplo.test', 'campo', 'VER', { appMetadata: meta })
+    const a = await base.crearUsuarioDePrueba('primer.acceso.a@ejemplo.test', 'campo', 'VER', { appMetadata: { provider: 'email' } })
+    const b = await base.crearUsuarioDePrueba('primer.acceso.b@ejemplo.test', 'campo', 'VER', { appMetadata: { provider: 'email' } })
+    for (const id of [a, b]) await base.db.query('select public.exigir_cambio_de_contrasena($1)', [id])
+    // Lo que hace Supabase Auth con updateUser({ password }). Hash inventado.
+    await base.db.query(`update auth.users set encrypted_password = 'hash-nuevo-de-prueba' where id = $1`, [a])
 
     await base.comoUsuario(a, (tx) => tx.query('select public.marcar_contrasena_cambiada()'), meta)
 

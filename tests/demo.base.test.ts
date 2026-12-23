@@ -69,10 +69,13 @@ describe('base de demostración con las personas y los datos inventados', () => 
       expect((personaRes.data as { nombre: string } | null)?.nombre).toBe(persona.nombre)
       expect(membresiasRes.error).toBeNull()
       const roles = (membresiasRes.data as { rol: string }[]).map((m) => m.rol).sort()
-      expect(roles).toEqual(persona.roles.map((r) => r.rol).sort())
+      // Con contraseña temporal pendiente, la base todavía no reconoce ningún rol (0013).
+      const rolesReconocidos = persona.mustChangePassword ? [] : persona.roles
+      expect(roles, persona.email).toEqual(rolesReconocidos.map((r) => r.rol).sort())
       expect(centrosRes.error).toBeNull()
       const codigos = (centrosRes.data as { codigo: string }[]).map((c) => c.codigo)
-      for (const { centroCodigo } of persona.roles) {
+      if (persona.mustChangePassword) expect(codigos, persona.email).toEqual([])
+      for (const { centroCodigo } of rolesReconocidos) {
         if (centroCodigo) expect(codigos, persona.email).toContain(centroCodigo)
       }
     }
