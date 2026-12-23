@@ -1,4 +1,4 @@
-import { useId, type HTMLAttributes, type ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 
 interface Props extends HTMLAttributes<HTMLElement> {
   titulo?: ReactNode
@@ -14,14 +14,11 @@ interface Props extends HTMLAttributes<HTMLElement> {
  * confirmación). Para partes de una pantalla usa `Seccion`; para listas, `FilaLista`.
  */
 export function Tarjeta({ titulo, nivel = 2, como: Marco = 'section', children, className = '', ...resto }: Props) {
-  const id = useId()
   const Titulo = nivel === 2 ? 'h2' : 'h3'
   return (
-    <Marco aria-labelledby={titulo ? id : undefined} {...resto} className={`border-2 border-linea bg-costal p-4 text-tinta ${className}`.trim()}>
+    <Marco {...resto} className={`border-2 border-linea bg-costal p-4 text-tinta ${className}`.trim()}>
       {titulo ? (
-        <Titulo id={id} className="mb-2 text-xl">
-          {titulo}
-        </Titulo>
+        <Titulo className="mb-2 text-xl">{titulo}</Titulo>
       ) : null}
       {children}
     </Marco>
