@@ -42,6 +42,7 @@ La app usa la misma marca que la web y las presentaciones, pero más contenida: 
 | Fotos | Reales, de los centros y las granjas; nunca bancos de imágenes. En el repositorio, solo sin personas. |
 | Forma | Esquinas rectas en secciones, botones y fotos; 6 px en campos; 12 px en charolas. Sin sombras ni degradados. |
 | Listas | Renglones separados por líneas, no tarjetas iguales una tras otra |
+| Recorrido de primer uso | Velo noche a 82 % arriba y a los lados de lo señalado, y a 90 % abajo; si el paso no señala nada, todo a 90 %. Lo señalado queda en un hueco con marco costal de 3 px por fuera. La tarjeta va en costal, sin sombra, pegada abajo o arriba de la pantalla. Si lo señalado es el botón amarillo de la pantalla, el botón de la tarjeta es secundario: sigue habiendo uno solo. Sin animaciones. |
 | Marca | Sello de 36 px en la barra de Centros y dentro de un círculo blanco sobre noche en el Mando. Los centros se escriben "CIIDENNA Veranda". |
 
 El color nunca va solo: cada estado lleva también ícono y palabra ("Pendiente", "Enviada", "Crítica").
@@ -57,13 +58,13 @@ El color nunca va solo: cada estado lleva también ícono y palabra ("Pendiente"
 
 ### Centros (celular, barra inferior)
 
-**Hoy** · **Capturar** · **Parvadas** · **Inventario** · **Más** (vehículos, acopio, caja chica, incidencias, reporte semanal, ayuda)
+**Hoy** · **Capturar** · **Parvadas** · **Inventario** · **Más** (vehículos, acopio, caja chica, incidencias, reporte semanal, **Ayuda**)
 
 Arriba hay una sola barra de 56 px: sello, centro y estado de conexión. En las pantallas interiores, el sello cambia por una flecha para volver y el título. Durante una captura no se muestra la barra inferior: los botones Atrás y Siguiente quedan fijos abajo.
 
 ### Mando (computadora, menú lateral color noche)
 
-**Red** (mapa y trenteras) · **Indicadores** · **Alertas** · **Clientes** (incidencias, solicitudes, granjas, programas) · **Abasto** · **Reportes** · **Administración**
+**Red** (mapa y trenteras) · **Indicadores** · **Alertas** · **Clientes** (incidencias, solicitudes, granjas, programas) · **Abasto** · **Reportes** · **Administración** · **Ayuda** (al pie del menú, con cualquier rol)
 
 ### Portal (celular primero, barra inferior)
 
@@ -99,7 +100,7 @@ El Inicio cambia según el tipo de cliente:
 
 ## 6. Flujos
 
-**Primera vez del personal de campo:** recibe un WhatsApp con el enlace → entra con su número y un código → instala la app en su pantalla de inicio → ve su centro y la trentera de hoy → una guía de 3 pantallas le explica capturar, foto y "por enviar".
+**Primera vez en Centros o en Mando:** entra → ve su pantalla (Hoy o Red) → un recorrido de 2 a 5 pasos, según su rol, señala las partes de esa misma pantalla → lo termina o lo salta con un toque, y lo repite cuando quiera desde Ayuda. No aparece durante una captura ni crea registros; en Centros también sale sin señal. La app se puede instalar antes, desde Entrar, o después, desde Ayuda.
 
 **Productor nuevo:** al entregar su granja, comercial lo da de alta → recibe la invitación → acepta el aviso de privacidad → ve Mi granja con su Carpeta Murlota digital y el calendario de vacunas de su parvada.
 
