@@ -19,11 +19,13 @@ export interface EstadoCola {
   borradores: number
   /** false hasta la primera lectura del celular: los conteos en cero todavía no significan «nada». */
   contado: boolean
+  /** true si falló la lectura del celular: los conteos pueden no estar al día y `contado` queda en false. */
+  errorLectura?: boolean
   /** ¿Hay señal? */
   enLinea: boolean
 }
 
-export type ConteoCola = Omit<EstadoCola, 'enLinea' | 'contado'>
+export type ConteoCola = Omit<EstadoCola, 'enLinea' | 'contado' | 'errorLectura'>
 
 const VACIO: ConteoCola = { porEnviar: 0, conError: 0, enviando: false, deOtraPersona: 0, borradores: 0 }
 
@@ -75,7 +77,7 @@ export async function leerEstadoCola(base: BaseMurlotApp = baseLocal, personaId?
 export function useEstadoCola(personaId?: string | null): EstadoCola {
   const enLinea = useEnLinea()
   // Se guarda de quién es el conteo: al cambiar de persona, el anterior deja de valer.
-  const [leido, setLeido] = useState<{ personaId: typeof personaId; conteo: ConteoCola } | null>(null)
+  const [leido, setLeido] = useState<{ personaId: typeof personaId; conteo: ConteoCola; error: boolean } | null>(null)
 
   useEffect(() => {
     iniciarSincronizacion()
@@ -83,12 +85,15 @@ export function useEstadoCola(personaId?: string | null): EstadoCola {
 
   useEffect(() => {
     const suscripcion = liveQuery(() => leerEstadoCola(baseLocal, personaId)).subscribe({
-      next: (conteo) => setLeido({ personaId, conteo }),
-      error: () => undefined,
+      next: (conteo) => setLeido({ personaId, conteo, error: false }),
+      // Si ya había un conteo de la persona, se conserva para quien solo muestra cuánto falta.
+      error: () =>
+        setLeido((antes) => ({ personaId, conteo: antes && antes.personaId === personaId ? antes.conteo : VACIO, error: true })),
     })
     return () => suscripcion.unsubscribe()
   }, [personaId])
 
-  const contado = leido !== null && leido.personaId === personaId
-  return { ...(contado ? leido.conteo : VACIO), contado, enLinea }
+  const suyo = leido !== null && leido.personaId === personaId ? leido : null
+  const errorLectura = suyo?.error ?? false
+  return { ...(suyo?.conteo ?? VACIO), contado: suyo !== null && !errorLectura, errorLectura, enLinea }
 }

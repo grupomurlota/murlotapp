@@ -1,8 +1,12 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
+import { Salir } from '../src/features/acceso/Salir'
 import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EstadoCaptura } from '../src/lib/offline/db'
 import { configurarSincronizacion, detenerSincronizacion, obtenerMotor, type Transporte } from '../src/lib/offline/sincronizar'
+import { useEstadoCola } from '../src/lib/offline/useEstadoCola'
+import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import { UID_PRUEBA, crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
 import { montarApp } from './apoyo/montar'
 
@@ -13,6 +17,10 @@ const OTRA = '00000000-0000-4000-8000-000000000002'
 const SIN_SENAL = 'No tienes señal. Si sales, no podrás volver a entrar hasta tenerla.'
 const SE_QUEDAN = 'Se quedan guardadas en este celular y se envían cuando vuelvas a entrar aquí.'
 const NADA = 'No tienes nada pendiente.'
+const ERRORES = 'Lo que tiene error se queda guardado, pero no se envía solo: revísalo en Pendientes por enviar'
+const CON_BOTON = `${ERRORES} o toca «Enviar ahora».`
+const NO_SALIO = 'No se pudo enviar todo. Sigue guardado en tu celular.'
+const NO_LEIDO = 'No pudimos revisar lo guardado en tu celular. Salir no lo borra.'
 
 /** Quién dice el envío que tiene la sesión; nulo = no se manda nada (el conteo no cambia solo). */
 let usuarioEnvio: string | null = null
@@ -49,13 +57,14 @@ function captura(estado: EstadoCaptura, autorId: string): CapturaLocal {
   }
 }
 
-async function guardarLocal({ pendientes = 0, conError = 0, borradores = 0, deOtraPersona = 0 }) {
+async function guardarLocal({ pendientes = 0, conError = 0, borradores = 0, deOtraPersona = 0, borradoresAjenos = 0 }) {
   const varias = (n: number, estado: EstadoCaptura, autor = UID_PRUEBA) => Array.from({ length: n }, () => captura(estado, autor))
   await db.capturas.bulkPut([
     ...varias(pendientes, 'pendiente'),
     ...varias(conError, 'error'),
     ...varias(borradores, 'borrador'),
     ...varias(deOtraPersona, 'pendiente', OTRA),
+    ...varias(borradoresAjenos, 'borrador', OTRA),
   ])
 }
 
@@ -73,6 +82,18 @@ function abrirSalir({ enLinea = true, rol = 'campo', ruta = '/salir' } = {}) {
 }
 
 const titulo = () => screen.findByRole('heading', { name: '¿Quieres salir?', level: 1 })
+/** Lo que se anuncia: el texto de cada región viva que tiene algo. */
+const anuncios = () => screen.queryAllByRole('status').map((r) => r.textContent).filter(Boolean)
+const boton = (name: string) => screen.getByRole('button', { name })
+
+/** Envío que se queda esperando hasta que la prueba lo suelta (y entonces falla por falta de red). */
+function detenerEnvio() {
+  let soltar!: () => void
+  transporte.enviarCaptura.mockImplementationOnce(
+    () => new Promise((_, rechazar) => (soltar = () => rechazar(new TypeError('Failed to fetch')))),
+  )
+  return () => act(async () => soltar())
+}
 
 beforeEach(async () => {
   localStorage.clear()
@@ -91,7 +112,7 @@ afterEach(async () => {
 
 describe('Salir', () => {
   it('muestra lo pendiente, lo que tiene error y los borradores, y no sale hasta confirmar', async () => {
-    await guardarLocal({ pendientes: 2, conError: 1, borradores: 1, deOtraPersona: 3 })
+    await guardarLocal({ pendientes: 2, conError: 1, borradores: 1, deOtraPersona: 3, borradoresAjenos: 2 })
     const { signOut, user } = abrirSalir()
     expect(await screen.findByText('2 por enviar')).toBeVisible()
     expect(screen.getByText('1 con error')).toBeVisible()
@@ -102,7 +123,7 @@ describe('Salir', () => {
     await user.click(screen.getByRole('button', { name: 'Salir' }))
     expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeVisible()
     expect(signOut).toHaveBeenCalledOnce()
-    expect(await db.capturas.count()).toBe(7)
+    expect(await db.capturas.count()).toBe(9)
     expect(obtenerMotor().iniciado).toBe(false)
   })
 
@@ -162,14 +183,128 @@ describe('Salir', () => {
     expect(signOut).toHaveBeenCalledOnce()
   })
 
-  it('«Salir» se desactiva al tocarlo y «Quedarme» sigue disponible', async () => {
+  it('al tocar «Salir» se desactivan «Salir» y «Quedarme»', async () => {
+    await guardarLocal({ pendientes: 1 })
     const { signOut, user } = abrirSalir()
     signOut.mockReturnValue(new Promise<never>(() => undefined))
-    await titulo()
-    await user.click(screen.getByRole('button', { name: 'Salir' }))
-    expect(screen.getByRole('button', { name: 'Saliendo…' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Quedarme' })).toBeEnabled()
+    await screen.findByText('1 por enviar')
+    await user.click(boton('Salir'))
+    expect(boton('Saliendo…')).toBeDisabled()
+    expect(boton('Quedarme')).toBeDisabled()
+    expect(boton('Enviar ahora')).toHaveAttribute('aria-disabled', 'true')
     expect(signOut).toHaveBeenCalledOnce()
+  })
+
+  it('si no se pudo salir, «Salir» y «Quedarme» vuelven', async () => {
+    fijarEnLinea(true)
+    const salir = vi.fn(async () => Promise.reject(new Error('no se pudo')))
+    const valor = { sesion: crearSesionFalsa(), salir } as unknown as EstadoSesion
+    const router = createMemoryRouter([{ path: '/salir', element: <Salir /> }], { initialEntries: ['/salir'] })
+    render(
+      <SesionContexto value={valor}>
+        <RouterProvider router={router} />
+      </SesionContexto>,
+    )
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Salir' }))
+    expect(salir).toHaveBeenCalledOnce()
+    expect(await screen.findByRole('button', { name: 'Salir' })).toBeEnabled()
+    expect(boton('Quedarme')).toBeEnabled()
+  })
+
+  it('solo con errores no dice que se enviarán y explica qué hacer', async () => {
+    await guardarLocal({ conError: 2 })
+    abrirSalir()
+    expect(await screen.findByText(CON_BOTON)).toBeVisible()
+    expect(screen.queryByText(SE_QUEDAN)).toBeNull()
+    expect(boton('Enviar ahora')).toBeVisible()
+  })
+
+  it('solo con pendientes no habla de errores', async () => {
+    await guardarLocal({ pendientes: 2 })
+    abrirSalir()
+    expect(await screen.findByText(SE_QUEDAN)).toBeVisible()
+    expect(screen.queryByText(/tiene error/)).toBeNull()
+  })
+
+  it('con pendientes y errores dice las dos cosas; sin señal no menciona «Enviar ahora»', async () => {
+    await guardarLocal({ pendientes: 1, conError: 1 })
+    abrirSalir()
+    expect(await screen.findByText(CON_BOTON)).toBeVisible()
+    expect(screen.getByText(SE_QUEDAN)).toBeVisible()
+    fijarEnLinea(false)
+    await act(async () => void window.dispatchEvent(new Event('offline')))
+    expect(screen.getByText(`${ERRORES}.`)).toBeVisible()
+    expect(screen.queryByText(CON_BOTON)).toBeNull()
+  })
+
+  it('si no se puede leer lo guardado, lo dice y no afirma que no hay nada', async () => {
+    vi.spyOn(db.capturas, 'each').mockRejectedValue(new Error('base cerrada'))
+    abrirSalir()
+    expect(await screen.findByText(NO_LEIDO)).toBeVisible()
+    expect(anuncios()).toEqual([NO_LEIDO])
+    expect(screen.queryByText(NADA)).toBeNull()
+    expect(screen.queryByText('Revisando lo guardado en tu celular…')).toBeNull()
+    expect(boton('Salir')).toBeEnabled()
+  })
+
+  it('mientras envía no se vuelve a pedir; si algo no salió lo dice y lo borra al reintentar', async () => {
+    await guardarLocal({ pendientes: 1 })
+    const { user } = abrirSalir()
+    await screen.findByText('1 por enviar')
+    usuarioEnvio = UID_PRUEBA
+    const soltar = detenerEnvio()
+    await user.click(boton('Enviar ahora'))
+    await waitFor(() => expect(transporte.enviarCaptura).toHaveBeenCalledTimes(1))
+    const enviando = boton('Enviando…')
+    expect(enviando).toHaveAttribute('aria-disabled', 'true')
+    expect(enviando).toHaveFocus()
+    const reintentos = vi.spyOn(obtenerMotor(), 'reintentarAhora')
+    await user.click(enviando)
+    expect(reintentos).not.toHaveBeenCalled()
+    await soltar()
+    expect(await screen.findByText(NO_SALIO)).toBeVisible()
+    expect(anuncios()).toEqual([NO_SALIO])
+    expect(boton('Enviar ahora')).toHaveFocus()
+
+    const soltarOtra = detenerEnvio()
+    await user.click(boton('Enviar ahora'))
+    expect(screen.queryByText(NO_SALIO)).toBeNull()
+    await waitFor(() => expect(transporte.enviarCaptura).toHaveBeenCalledTimes(2))
+    await soltarOtra()
+    expect(await screen.findByText(NO_SALIO)).toBeVisible()
+  })
+
+  it('anuncia el primer conteo y el final del envío, no cada cambio; el foco pasa a «Salir»', async () => {
+    await guardarLocal({ pendientes: 2 })
+    const { user } = abrirSalir()
+    await screen.findByText('2 por enviar')
+    expect(anuncios()).toEqual(['Guardado en tu celular: 2 por enviar.'])
+    await act(async () => guardarLocal({ borradores: 1 }))
+    expect(await screen.findByText('1 borrador')).toBeVisible()
+    expect(anuncios()).toEqual(['Guardado en tu celular: 2 por enviar.'])
+    usuarioEnvio = UID_PRUEBA
+    await user.click(boton('Enviar ahora'))
+    await waitFor(() => expect(anuncios()).toEqual(['Guardado en tu celular: 1 borrador.']))
+    expect(screen.queryByRole('button', { name: 'Enviar ahora' })).toBeNull()
+    expect(boton('Salir')).toHaveFocus()
+  })
+
+  it('anuncia que se fue la señal con la pantalla abierta', async () => {
+    abrirSalir()
+    await screen.findByText(NADA)
+    expect(anuncios()).not.toContain(SIN_SENAL)
+    fijarEnLinea(false)
+    await act(async () => void window.dispatchEvent(new Event('offline')))
+    expect(anuncios()).toContain(SIN_SENAL)
+  })
+
+  it('al cambiar de persona no muestra el conteo de la anterior', async () => {
+    await guardarLocal({ borradores: 2 })
+    const { result, rerender } = renderHook(({ persona }) => useEstadoCola(persona), { initialProps: { persona: UID_PRUEBA } })
+    await waitFor(() => expect(result.current).toMatchObject({ contado: true, borradores: 2 }))
+    rerender({ persona: OTRA })
+    expect(result.current).toMatchObject({ contado: false, borradores: 0 })
+    await waitFor(() => expect(result.current).toMatchObject({ contado: true, borradores: 0 }))
   })
 
   it('si no se puede cerrar la sesión en el servidor, igual sale de este celular', async () => {
