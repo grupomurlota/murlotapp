@@ -1,8 +1,8 @@
 // @vitest-environment node
-/** El archivo único de admin-usuarios para desplegarla desde el panel de Supabase (supabase/APLICAR.md §9). */
+/** El archivo único de una Edge Function para desplegarla desde el panel de Supabase (supabase/APLICAR.md §9). */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { rutaDeSalida, unirFuncion } from '../scripts/unirFuncion'
+import { leerArgumentos, unirFuncion } from '../scripts/unirFuncion'
 
 const leer = (ruta: string) => readFileSync(resolve('supabase/functions', ruta), 'utf8')
 
@@ -13,8 +13,11 @@ function nombresDeNivelSuperior(codigo: string): string[] {
   return [...declarados, ...importados]
 }
 
-describe('unir admin-usuarios en un solo archivo', () => {
-  const unido = unirFuncion()
+describe.each([
+  { nombre: 'admin-usuarios', compartidos: ['llaves', 'usuarios'], nombres: ['createClient', 'CORS', 'llaveServicio', 'validarSolicitud'] },
+  { nombre: 'correos', compartidos: ['llaves', 'correos'], nombres: ['createClient', 'llaveServicio', 'verificarFirma', 'decidir', 'redactar'] },
+])('unir $nombre en un solo archivo', ({ nombre, compartidos, nombres: esperados }) => {
+  const unido = unirFuncion(nombre)
 
   it('solo importa supabase-js', () => {
     expect(unido.match(/^import\b.*$/gm)).toEqual([`import { createClient } from 'npm:@supabase/supabase-js@2'`])
@@ -23,20 +26,41 @@ describe('unir admin-usuarios en un solo archivo', () => {
 
   it('no repite nombres de nivel superior', () => {
     const nombres = nombresDeNivelSuperior(unido)
-    expect(nombres).toEqual(expect.arrayContaining(['createClient', 'CORS', 'llaveServicio', 'validarSolicitud']))
+    expect(nombres).toEqual(expect.arrayContaining(esperados))
     expect(nombres.filter((n, i) => nombres.indexOf(n) !== i)).toEqual([])
   })
 
   it('trae completos la función y lo que usa de _shared, en ese orden', () => {
-    const [llaves, usuarios] = [leer('_shared/llaves.ts'), leer('_shared/usuarios.ts')]
-    expect(unido.endsWith(`\n\n${llaves}\n${usuarios}`)).toBe(true)
-    expect(unido).toContain(leer('admin-usuarios/index.ts').slice(leer('admin-usuarios/index.ts').indexOf('const CORS')))
+    const principal = leer(`${nombre}/index.ts`).replace(/^import \{[^}]*\} from '\.\.\/_shared\/\w+\.ts'\n/gm, '')
+    expect(principal).toContain('Deno.serve(')
+    expect(principal).not.toMatch(/from '\.\.\/_shared\//)
+    expect(unido).toBe([principal, ...compartidos.map((archivo) => leer(`_shared/${archivo}.ts`))].join('\n'))
+  })
+})
+
+describe('argumentos para unir una función', () => {
+  it('lee el nombre de la función y la salida', () => {
+    const esperado = { nombre: 'correos', salida: resolve('../correos.ts') }
+    expect(leerArgumentos(['correos', '--salida', '../correos.ts'])).toEqual(esperado)
+    expect(leerArgumentos(['--salida', '../correos.ts', 'correos'])).toEqual(esperado)
+    expect(leerArgumentos(['admin-usuarios', '--salida', 'unido.ts'], '/tmp/fuera')).toEqual({ nombre: 'admin-usuarios', salida: '/tmp/fuera/unido.ts' })
+  })
+
+  it('el nombre es obligatorio y debe ser una función que existe', () => {
+    expect(() => leerArgumentos(['--salida', '../unido.ts'])).toThrow('Uso:')
+    expect(() => leerArgumentos(['../otra', '--salida', '../unido.ts'])).toThrow('Uso:')
+    expect(() => leerArgumentos(['no-existe', '--salida', '../unido.ts'])).toThrow('Uso:')
+    expect(() => leerArgumentos(['_shared', '--salida', '../unido.ts'])).toThrow('Uso:')
+    expect(() => leerArgumentos(['correos', 'admin-usuarios', '--salida', '../unido.ts'])).toThrow('Uso:')
+    expect(() => unirFuncion('')).toThrow('Uso:')
+    expect(() => unirFuncion('../otra')).toThrow('Uso:')
+    expect(() => unirFuncion('no-existe')).toThrow('Uso:')
   })
 
   it('la salida es obligatoria y va fuera del repositorio', () => {
-    expect(() => rutaDeSalida([])).toThrow('Uso:')
-    expect(() => rutaDeSalida(['--salida'])).toThrow('Uso:')
-    expect(() => rutaDeSalida(['--salida', 'supabase/unido.ts'])).toThrow('fuera de la carpeta del proyecto')
-    expect(rutaDeSalida(['--salida', '../unido.ts'])).toBe(resolve('../unido.ts'))
+    expect(() => leerArgumentos(['correos'])).toThrow('Uso:')
+    expect(() => leerArgumentos(['correos', '--salida'])).toThrow('Uso:')
+    expect(() => leerArgumentos(['correos', '--salida', 'supabase/unido.ts'])).toThrow('fuera de la carpeta del proyecto')
+    expect(leerArgumentos(['correos', '--salida', '../unido.ts']).salida).toBe(resolve('../unido.ts'))
   })
 })

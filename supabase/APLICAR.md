@@ -349,7 +349,7 @@ Para desplegarla con la CLI:
 
 Para desplegarla **sin la CLI**, desde el panel (así está desplegada hoy). El panel recibe un solo archivo:
 
-1. En la carpeta del proyecto, corre `npm run funcion:unir -- --salida ../admin-usuarios.ts`. Une la función con lo que usa de `_shared`. El archivo queda fuera del proyecto y no se sube a GitHub. Si no tienes el proyecto en tu computadora, pide a Claude Code que lo prepare.
+1. En la carpeta del proyecto, corre `npm run funcion:unir -- admin-usuarios --salida ../admin-usuarios.ts`. Une la función con lo que usa de `_shared`. El archivo queda fuera del proyecto y no se sube a GitHub. Si no tienes el proyecto en tu computadora, pide a Claude Code que lo prepare.
 2. En Supabase, abre **Edge Functions → admin-usuarios** y entra a su código. Reemplaza **todo** por el contenido de ese archivo.
 3. Despliega. No cambies el nombre de la función ni sus demás opciones.
 
