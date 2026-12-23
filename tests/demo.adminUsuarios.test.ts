@@ -370,7 +370,7 @@ describe('la base decide quién administra cada cuenta', () => {
     }
 
     it.each([
-      ['restablecer', 'La contraseña cambió, pero no se pudo confirmar tu permiso. Vuelve a tocar «Nueva contraseña temporal».'],
+      ['restablecer', 'La contraseña cambió, pero no se pudo marcar como temporal y no se entregó. Vuelve a tocar «Nueva contraseña temporal».'],
       ['crear', 'La cuenta se creó, pero no se pudo entregar su contraseña. Búscala en la lista y toca «Nueva contraseña temporal».'],
     ])('si falla la marca al %s, responde 500 y queda otra contraseña, marcada', async (accion, texto) => {
       const correo = accion === 'crear' ? 'sin.marca@ejemplo.test' : `rosa${altas}.prueba@ejemplo.test`

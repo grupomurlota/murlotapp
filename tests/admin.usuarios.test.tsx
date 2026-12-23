@@ -51,7 +51,9 @@ function crearCliente(extra: ReturnType<typeof fila_>[] = []) {
       { id: INACTIVO, nombre: 'Centro Viejo', activo: false },
     ],
   }
-  const control = { fallaCargas: false }
+  const control = { fallaCargas: false, retener: false }
+  /** Cargas retenidas: cada una contesta lo que había cuando se pidió, al llamar su función. */
+  const retenidas: (() => void)[] = []
   const columnasPedidas: Record<string, string[]> = {}
   const from = vi.fn((tabla: string) => {
     let columnas: string[] = []
@@ -64,8 +66,11 @@ function crearCliente(extra: ReturnType<typeof fila_>[] = []) {
         return consulta
       },
       order: () => consulta,
-      then: (alResolver: (r: unknown) => unknown) =>
-        Promise.resolve(control.fallaCargas ? { data: null, error: { message: 'Failed to fetch' } } : { data: filas(), error: null }).then(alResolver),
+      then: (alResolver: (r: unknown) => unknown) => {
+        const respuesta = control.fallaCargas ? { data: null, error: { message: 'Failed to fetch' } } : { data: filas(), error: null }
+        const lista = control.retener ? new Promise<void>((seguir) => retenidas.push(seguir)) : Promise.resolve()
+        return lista.then(() => respuesta).then(alResolver)
+      },
     }
     return consulta
   })
@@ -80,6 +85,22 @@ function crearCliente(extra: ReturnType<typeof fila_>[] = []) {
     tablas,
     control,
     columnasPedidas,
+    /** Deja pasar la carga retenida número `n` (0 = la primera); cada carga son tres consultas. */
+    soltarCarga: (n: number) => act(async () => retenidas.slice(n * 3, n * 3 + 3).forEach((seguir) => seguir())),
+    /** La siguiente llamada falla con ese estado cuando se llame la función que regresa. */
+    fallarDespues(status: number, mensaje: string, antes = () => {}) {
+      let responder!: () => void
+      invoke.mockImplementationOnce(
+        () =>
+          new Promise((resolver) => {
+            responder = () => {
+              antes()
+              resolver({ data: null, error: { context: new Response(JSON.stringify({ error: mensaje }), { status }) } })
+            }
+          }),
+      )
+      return () => act(async () => responder())
+    },
     /** La siguiente llamada no responde hasta llamar a la función que regresa. */
     dejarPendiente() {
       let responder!: () => void
@@ -564,6 +585,172 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       await screen.findByRole('alert')
       expect(screen.getByText('Temporal2026ab')).toBeVisible()
     })
+  })
+
+  describe('el aviso no le quita el foco a quien ya está en otra cosa', () => {
+    const CAMBIO = 'La contraseña de esta cuenta cambió.'
+    const nueva = () => enAna().getByRole('button', { name: 'Nueva contraseña temporal' })
+    const nombre = () => alta().getByLabelText('Nombre completo')
+
+    it.each([
+      ['en el renglón', false],
+      ['arriba', true],
+    ])('%s: se anuncia y el foco se queda donde se está escribiendo', async (_caso, sale) => {
+      const { user, tablas, fallarDespues } = await montar()
+      const responder = fallarDespues(403, CAMBIO, () => {
+        if (sale) tablas.personas = tablas.personas!.filter((p) => (p as { id: string }).id !== ANA)
+      })
+      await user.click(nueva())
+      await user.type(nombre(), 'Nue')
+      await responder()
+      expect(screen.getByRole('alert')).toHaveTextContent(CAMBIO)
+      expect(nombre()).toHaveFocus()
+      await user.keyboard('va')
+      expect(nombre()).toHaveValue('Nueva')
+    })
+
+    it('el foco va al aviso si el control se deshabilitó y lo soltó', async () => {
+      const { user, fallarDespues } = await montar()
+      const responder = fallarDespues(403, CAMBIO)
+      await user.click(nueva())
+      act(() => (document.activeElement as HTMLElement).blur())
+      await responder()
+      expect(enAna().getByRole('alert').parentElement).toHaveFocus()
+    })
+  })
+
+  describe('cargas que se cruzan', () => {
+    const NO_CARGO = 'No se pudo cargar la lista. Revisa tu conexión.'
+    const desactivar = (nombre: string) => within(fila(nombre)).getByRole('button', { name: 'Desactivar' })
+    const renombrar = (tablas: Record<string, unknown[]>, id: string, nombre: string) =>
+      void (tablas.personas = tablas.personas!.map((p) => ((p as { id: string }).id === id ? { ...(p as object), nombre } : p)))
+
+    /** Dos cambios seguidos: quedan dos cargas retenidas, cada una con lo que había al pedirla. */
+    async function dosCargas(entre: (m: Awaited<ReturnType<typeof montar>>) => void) {
+      const m = await montar({ puedeReservados: true })
+      m.control.retener = true
+      await m.user.click(desactivar('Ana Prueba'))
+      entre(m)
+      await m.user.click(desactivar('Lucía Prueba'))
+      return m
+    }
+
+    it('una respuesta vieja no reemplaza a una más nueva', async () => {
+      const m = await dosCargas((m) => renombrar(m.tablas, ANA, 'Ana Nueva'))
+      await m.soltarCarga(1)
+      await m.soltarCarga(0)
+      expect(screen.getByText('Ana Nueva')).toBeVisible()
+      expect(screen.queryByText('Ana Prueba')).toBeNull()
+    })
+
+    it('una falla vieja no avisa sobre una lista más nueva', async () => {
+      const m = await montar({ puedeReservados: true })
+      m.control.retener = true
+      m.control.fallaCargas = true
+      await m.user.click(desactivar('Ana Prueba'))
+      m.control.fallaCargas = false
+      await m.user.click(desactivar('Lucía Prueba'))
+      await m.soltarCarga(1)
+      await m.soltarCarga(0)
+      expect(screen.queryByText(NO_CARGO)).toBeNull()
+    })
+
+    it('si la persona ya no está se decide con la respuesta de su propia carga, aunque llegue tarde', async () => {
+      const m = await montar({ puedeReservados: true })
+      m.control.retener = true
+      const responder = m.fallarDespues(403, 'La contraseña cambió.', () => {
+        m.tablas.personas = m.tablas.personas!.filter((p) => (p as { id: string }).id !== ANA)
+      })
+      await m.user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))
+      await responder()
+      await m.user.click(desactivar('Lucía Prueba'))
+      await m.soltarCarga(1)
+      await m.soltarCarga(0)
+      expect(screen.getByRole('alert')).toHaveTextContent('Cuenta de Ana Prueba:')
+    })
+  })
+
+  describe('«Volver a cargar»', () => {
+    const boton = () => screen.getByRole('button', { name: /Volver a cargar|Cargando/ })
+    const lista = () => screen.getByRole('list', { name: 'Personas' })
+    const soltarFoco = () => act(() => (document.activeElement as HTMLElement).blur())
+
+    /** Una lista que no se pudo cargar y una segunda carga retenida por el botón. */
+    async function recargando({ falla = false } = {}) {
+      const falso = crearCliente()
+      falso.control.fallaCargas = true
+      render(<SeccionUsuarios cliente={falso.cliente} puedeEditar puedeReservados={false} miId={UID_PRUEBA} />)
+      await screen.findByRole('alert')
+      const user = userEvent.setup()
+      falso.control.fallaCargas = falla
+      falso.control.retener = true
+      await user.click(boton())
+      return { ...falso, user }
+    }
+
+    it('mientras carga está deshabilitado y lo dice', async () => {
+      await recargando()
+      expect(boton()).toBeDisabled()
+      expect(boton()).toHaveTextContent('Cargando…')
+    })
+
+    it.each([
+      ['lo conserva', false],
+      ['ya lo había soltado', true],
+    ])('al desaparecer pasa el foco a la lista si %s', async (_caso, suelta) => {
+      const { soltarCarga } = await recargando()
+      if (suelta) soltarFoco()
+      await soltarCarga(0)
+      expect(lista()).toHaveFocus()
+    })
+
+    it('si vuelve a fallar queda activo y recupera el foco', async () => {
+      const { soltarCarga } = await recargando({ falla: true })
+      soltarFoco()
+      await soltarCarga(0)
+      expect(boton()).toBeEnabled()
+      expect(boton()).toHaveTextContent('Volver a cargar')
+      expect(boton()).toHaveFocus()
+    })
+
+    it('no quita el foco a quien ya está en otra cosa', async () => {
+      const { user, control, soltarCarga } = await abrirCambiarRoles().then(async (m) => {
+        m.control.fallaCargas = true
+        m.responderCon(409, CAMBIARON)
+        await guardar(m.user)
+        m.control.fallaCargas = false
+        m.control.retener = true
+        await m.user.click(boton())
+        return m
+      })
+      await user.click(alta().getByLabelText('Nombre completo'))
+      control.retener = false
+      await soltarCarga(0)
+      expect(screen.queryByRole('button', { name: /Volver a cargar|Cargando/ })).toBeNull()
+      expect(alta().getByLabelText('Nombre completo')).toHaveFocus()
+    })
+  })
+
+  it('el aviso de arriba sigue tras «Volver a cargar» y se quita con «Cerrar»', async () => {
+    const { user, tablas, control, invoke } = await montar({ puedeReservados: true })
+    // Primero un cambio de Lucía que se queda pendiente; su carga fallará y dejará «Volver a cargar».
+    let terminar!: () => void
+    invoke.mockImplementationOnce(() => new Promise((resolver) => (terminar = () => resolver({ data: {}, error: null }))))
+    await user.click(within(fila('Lucía Prueba')).getByRole('button', { name: 'Desactivar' }))
+    invoke.mockImplementationOnce(async () => {
+      tablas.personas = tablas.personas!.filter((p) => (p as { id: string }).id !== ANA)
+      return { data: null, error: { context: new Response(JSON.stringify({ error: 'La contraseña cambió.' }), { status: 403 }) } }
+    })
+    await user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))
+    await screen.findByRole('alert')
+    control.fallaCargas = true
+    await act(async () => terminar())
+    control.fallaCargas = false
+    await user.click(screen.getByRole('button', { name: 'Volver a cargar' }))
+    expect(screen.getByText('Cuenta de Ana Prueba:')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByText('Cuenta de Ana Prueba:')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Personas' })).toHaveFocus()
   })
 
   describe('cuando no se puede cargar la lista', () => {

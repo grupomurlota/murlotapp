@@ -109,6 +109,7 @@ const CASOS = [
     sinConfirmar: 'La contraseña cambió, pero no se pudo confirmar tu permiso. Vuelve a tocar «Nueva contraseña temporal».',
     /** Respuestas previas a la segunda pregunta. */
     previas: [si],
+    sinMarca: 'La contraseña cambió, pero no se pudo marcar como temporal y no se entregó. Vuelve a tocar «Nueva contraseña temporal».',
     vezAlAnular: { updateUserById: 2, exigir_cambio_de_contrasena: 2 },
   },
   {
@@ -119,11 +120,12 @@ const CASOS = [
     sinPermiso: 'La cuenta se creó, pero no se pudo entregar su contraseña. Pide a Dirección que le dé una contraseña temporal nueva.',
     sinConfirmar: 'La cuenta se creó, pero no se pudo entregar su contraseña. Búscala en la lista y toca «Nueva contraseña temporal».',
     previas: [] as Respuesta[],
+    sinMarca: 'La cuenta se creó, pero no se pudo entregar su contraseña. Búscala en la lista y toca «Nueva contraseña temporal».',
     vezAlAnular: { updateUserById: 1, exigir_cambio_de_contrasena: 2 },
   },
 ]
 
-describe.each(CASOS)('$nombre: la contraseña temporal', ({ pedirlo, id, antes, sinPermiso, sinConfirmar, previas, vezAlAnular }) => {
+describe.each(CASOS)('$nombre: la contraseña temporal', ({ pedirlo, id, antes, sinPermiso, sinConfirmar, sinMarca, previas, vezAlAnular }) => {
   const anulacion = [`servicio updateUserById ${id}`, `servicio exigir_cambio_de_contrasena ${id}`]
   const pregunta = `persona puedo_administrar_cuenta ${id}`
 
@@ -155,7 +157,7 @@ describe.each(CASOS)('$nombre: la contraseña temporal', ({ pedirlo, id, antes, 
   it('si falla la marca, cambia la contraseña y responde 500 con lo que pasó', async () => {
     falso.falla = { exigir_cambio_de_contrasena: 1 }
     const r = await pedirlo()
-    expect([r.status, JSON.parse(r.texto)]).toEqual([500, { error: sinConfirmar }])
+    expect([r.status, JSON.parse(r.texto)]).toEqual([500, { error: sinMarca }])
     expect(falso.llamadas).toEqual([...antes, ...anulacion])
     expect(new Set(falso.contrasenas).size).toBe(2)
     expect(registro).toHaveBeenCalledWith('admin-usuarios', { message: 'falló exigir_cambio_de_contrasena' })

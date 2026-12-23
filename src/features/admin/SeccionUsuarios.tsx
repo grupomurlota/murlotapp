@@ -41,6 +41,9 @@ async function leerDatos(cliente: SupabaseClient): Promise<Datos | string> {
   return { personas: (p.data ?? []) as Persona[], membresias: (m.data ?? []) as Membresia[], centros: (c.data ?? []) as Centro[] }
 }
 
+/** Verdadero si el foco sigue en el control que empezó la acción, o nadie lo tiene (desapareció o se deshabilitó). */
+const focoLibre = (inicio: Element | null) => document.activeElement === document.body || document.activeElement === inicio
+
 type Resultado = { ok: true; datos: Record<string, unknown> } | { ok: false; mensaje: string; conflicto: boolean }
 type Invocar = (cuerpo: Record<string, unknown>) => Promise<Resultado>
 
@@ -70,34 +73,69 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
   const [error, setError] = useState<string | null>(null)
   const [temporal, setTemporal] = useState<{ personaId: string; usuario: string; contrasena: string } | null>(null)
   /** El error de una persona que ya no aparece en la lista: su renglón no puede mostrarlo. */
-  const [sinRenglon, setSinRenglon] = useState<{ nombre: string; mensaje: string } | null>(null)
+  const [sinRenglon, setSinRenglon] = useState<{ nombre: string; mensaje: string; inicio: Element | null } | null>(null)
   const avisoSinRenglon = useRef<HTMLDivElement>(null)
+  const lista = useRef<HTMLUListElement>(null)
+  const [recargando, setRecargando] = useState(false)
+  /** El «Volver a cargar» que se tocó. */
+  const recarga = useRef<HTMLElement | null>(null)
+  /** Número de la última carga pedida y de la última contestada que se aplicó. */
+  const pedidas = useRef(0)
+  const contestada = useRef(0)
 
   useEffect(() => {
-    if (sinRenglon) avisoSinRenglon.current?.focus()
+    if (sinRenglon && focoLibre(sinRenglon.inicio)) avisoSinRenglon.current?.focus()
   }, [sinRenglon])
+
+  // Al terminar una carga a mano, el foco vuelve al botón o, si ya no está, pasa a la lista.
+  useEffect(() => {
+    const boton = recarga.current
+    if (recargando || !boton) return
+    recarga.current = null
+    if (!focoLibre(boton)) return
+    if (boton.isConnected) boton.focus()
+    else lista.current?.focus()
+  }, [recargando])
 
   const aplicar = useCallback((r: Datos | string) => {
     // Si ya había una lista, se conserva junto con el aviso.
-    if (typeof r === 'string') setError(r)
-    else {
-      setError(null)
-      setDatos(r)
-    }
-    return r
+    if (typeof r === 'string') return setError(r)
+    setError(null)
+    setDatos(r)
   }, [])
-  const cargar = useCallback(() => leerDatos(cliente).then(aplicar), [cliente, aplicar])
+  /** Regresa lo que contestó esta carga; a la pantalla solo llega si no hay ya una respuesta más nueva. */
+  const cargar = useCallback(
+    (sigue: () => boolean = () => true) => {
+      const turno = ++pedidas.current
+      return leerDatos(cliente).then((r) => {
+        if (sigue() && turno > contestada.current) {
+          contestada.current = turno
+          aplicar(r)
+        }
+        return r
+      })
+    },
+    [cliente, aplicar],
+  )
 
   useEffect(() => {
     let activo = true
-    leerDatos(cliente).then((r) => activo && aplicar(r))
+    void cargar(() => activo)
     return () => {
       activo = false
     }
-  }, [cliente, aplicar])
+  }, [cargar])
+
+  const recargarAMano = async (boton: HTMLElement) => {
+    recarga.current = boton
+    setRecargando(true)
+    await cargar()
+    setRecargando(false)
+  }
 
   const invocar: Invocar = async (cuerpo) => {
     setSinRenglon(null)
+    const inicio = document.activeElement
     // La contraseña que estaba a la vista deja de servir en cuanto se pide otra para esa persona.
     if (cuerpo.accion === 'restablecer') setTemporal((t) => (t?.personaId === cuerpo.persona_id ? null : t))
     const { data, error: e } = await cliente.functions.invoke('admin-usuarios', { body: cuerpo })
@@ -112,7 +150,7 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
         const nuevos = await cargar()
         const antes = datos?.personas.find((p) => p.id === cuerpo.persona_id)
         if (antes && typeof nuevos !== 'string' && !nuevos.personas.some((p) => p.id === antes.id)) {
-          setSinRenglon({ nombre: antes.nombre, mensaje })
+          setSinRenglon({ nombre: antes.nombre, mensaje, inicio })
         }
       }
       return { ok: false, mensaje, conflicto }
@@ -124,8 +162,8 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
   const errorDeCarga = error ? (
     <div className="flex flex-col items-start gap-2">
       <MensajeCampo id="usuarios-error" tipo="error" mensajes={[error]} />
-      <Boton variante="secundario" onClick={() => void cargar()}>
-        Volver a cargar
+      <Boton variante="secundario" disabled={recargando} onClick={(e) => void recargarAMano(e.currentTarget)}>
+        {recargando ? 'Cargando…' : 'Volver a cargar'}
       </Boton>
     </div>
   ) : null
@@ -140,6 +178,16 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
       {sinRenglon ? (
         <div ref={avisoSinRenglon} tabIndex={-1}>
           <MensajeCampo id="usuarios-sin-renglon" tipo="error" mensajes={[`Cuenta de ${sinRenglon.nombre}:`, sinRenglon.mensaje]} />
+          <Boton
+            variante="secundario"
+            className="mt-2"
+            onClick={() => {
+              setSinRenglon(null)
+              lista.current?.focus()
+            }}
+          >
+            Cerrar
+          </Boton>
         </div>
       ) : null}
       {temporal ? (
@@ -169,7 +217,7 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
       )}
 
       <Tarjeta titulo={`Personas (${datos.personas.length})`}>
-        <ul className="flex flex-col divide-y divide-costal">
+        <ul ref={lista} tabIndex={-1} aria-label="Personas" className="flex flex-col divide-y divide-costal">
           {datos.personas.map((p) => (
             <FilaPersona
               key={p.id}
@@ -296,6 +344,8 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
   const [ocupado, setOcupado] = useState(false)
   /** A dónde va el foco después del siguiente dibujo. */
   const enfocar = useRef<'boton' | 'aviso' | 'editor' | null>(null)
+  /** Lo que tenía el foco al empezar la acción. */
+  const inicio = useRef<Element | null>(null)
   const abrir = useRef<HTMLDivElement>(null)
   const aviso = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLFieldSetElement>(null)
@@ -306,12 +356,14 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
     const destino = enfocar.current
     if (!destino) return
     enfocar.current = null
-    if (destino === 'aviso') aviso.current?.focus()
-    else if (destino === 'editor') editor.current?.querySelector<HTMLElement>('select, button')?.focus()
+    if (destino === 'aviso') {
+      if (focoLibre(inicio.current)) aviso.current?.focus()
+    } else if (destino === 'editor') editor.current?.querySelector<HTMLElement>('select, button')?.focus()
     else abrir.current?.querySelector('button')?.focus()
   })
 
   const hacer = async (cuerpo: Record<string, unknown>) => {
+    inicio.current = document.activeElement
     setOcupado(true)
     setError(null)
     const r = await invocar(cuerpo)

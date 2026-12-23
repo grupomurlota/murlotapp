@@ -223,10 +223,12 @@ const SIN_ENTREGA = {
   restablecer: {
     no: 'La contraseña de esta cuenta cambió, pero ya no puedes administrarla. Pide a Dirección que le dé una contraseña temporal nueva.',
     sinRespuesta: 'La contraseña cambió, pero no se pudo confirmar tu permiso. Vuelve a tocar «Nueva contraseña temporal».',
+    sinMarca: 'La contraseña cambió, pero no se pudo marcar como temporal y no se entregó. Vuelve a tocar «Nueva contraseña temporal».',
   },
   crear: {
     no: 'La cuenta se creó, pero no se pudo entregar su contraseña. Pide a Dirección que le dé una contraseña temporal nueva.',
     sinRespuesta: 'La cuenta se creó, pero no se pudo entregar su contraseña. Búscala en la lista y toca «Nueva contraseña temporal».',
+    sinMarca: 'La cuenta se creó, pero no se pudo entregar su contraseña. Búscala en la lista y toca «Nueva contraseña temporal».',
   },
 }
 
@@ -252,7 +254,7 @@ export async function exigirMarcaTemporal(
     await marcar()
   } catch (causa) {
     await intentarAnular(personaId, anular)
-    throw new ErrorSolicitud(SIN_ENTREGA[accion].sinRespuesta, 500, { cause: causa })
+    throw new ErrorSolicitud(SIN_ENTREGA[accion].sinMarca, 500, { cause: causa })
   }
 }
 
