@@ -192,7 +192,7 @@ describe('decidir', () => {
     },
   )
 
-  it.each(['x@otroequipo.grupomurlota.com', 'x@grupomurlota.com', 'equipo.grupomurlota.com@ejemplo.test'])(
+  it.each(['x@otroequipo.grupomurlota.com', 'x@equipo.grupomurlota.com.ejemplo.test', 'equipo.grupomurlota.com@ejemplo.test'])(
     'un dominio parecido sí recibe su código: «%s»',
     (email) => {
       expect(decidir(pedido('magiclink', { email }), AHORA)).toEqual({ ...ENVIAR, para: email })
