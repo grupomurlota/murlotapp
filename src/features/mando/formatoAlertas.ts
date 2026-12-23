@@ -27,17 +27,21 @@ export const UNIDAD_INDICADOR: Record<Indicador, string> = {
 
 const n1 = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 })
 
+/** La cifra y su unidad van con espacio duro: «1.99 %» no se parte entre renglones. */
 export function conUnidad(valor: number, indicador: Indicador): string {
   const u = UNIDAD_INDICADOR[indicador]
-  if (u === '%') return `${n1.format(valor)} %`
+  if (u === '%') return `${n1.format(valor)}\u00a0%`
   const singular = valor === 1 ? u.replace(/s$/, '') : u
-  return `${n1.format(valor)} ${singular}`
+  return `${n1.format(valor)}\u00a0${singular}`
 }
 
-/** «5 % (umbral: más de 1 %)» o «4.2 días (umbral: menos de 7 días)». */
-export function textoMedicion(a: Pick<Alerta, 'indicador' | 'valor' | 'umbral'>): string {
-  const comparacion = a.indicador === 'mortalidad_diaria' ? 'más de' : a.indicador === 'falta_captura' ? 'desde' : 'menos de'
-  return `${conUnidad(a.valor, a.indicador)} (umbral: ${comparacion} ${conUnidad(a.umbral, a.indicador)})`
+/** «2.59 %, el límite es 1 %», «5 días, el mínimo es 7 días» o «Faltó 1 de 3 rutinas». */
+export function textoMedicion(a: Pick<Alerta, 'indicador' | 'valor' | 'umbral' | 'lugar'>): string {
+  if (a.indicador === 'falta_captura') return `${a.valor === 1 ? 'Faltó' : 'Faltaron'} ${a.lugar ?? conUnidad(a.valor, a.indicador)}`
+  return `${conUnidad(a.valor, a.indicador)}, el ${palabraLimite(a.indicador)} es ${conUnidad(a.umbral, a.indicador)}`
 }
 
-export const TEXTO_POR_DEFINIR = 'Umbral provisional, por definir con el MVZ'
+/** En la mortalidad se avisa al pasar un límite; en lo demás, al quedar debajo de un mínimo. */
+export function palabraLimite(indicador: Indicador): 'límite' | 'mínimo' {
+  return indicador === 'mortalidad_diaria' ? 'límite' : 'mínimo'
+}

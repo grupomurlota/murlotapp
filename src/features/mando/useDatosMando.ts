@@ -31,6 +31,8 @@ export interface Alerta {
   accion: string | null
   atendida_por: string | null
   atendida_en: string | null
+  /** Nombre de quien la atendió, si la persona lo puede ver. */
+  atendio?: string | null
 }
 
 export interface Umbral {
@@ -53,6 +55,7 @@ export interface ResumenCentro {
   arranque: string | null
   dias: CumplimientoDia[]
   hoy: CumplimientoDia
+  /** Rutinas hechas de la semana, hasta ayer (hoy sigue en curso y bajaría la cifra cada mañana). */
   porcentajeSemana: number | null
   alertasAbiertas: Alerta[]
 }
@@ -62,6 +65,12 @@ export interface DatosMando {
   centros: ResumenCentro[]
   alertas: Alerta[]
   umbrales: Umbral[]
+  /** Los lunes todavía no hay días de esta semana: `porcentajeSemana` es de la semana pasada. */
+  semanaPasada: boolean
+  /** Centros inactivos que todavía no capturan: «sin usar la app todavía». */
+  sinUsar: CentroResumen[]
+  /** Cuándo se leyeron los datos (marca ISO). */
+  leido: string
 }
 
 /** Días hacia atrás en los que se busca falta de captura (sin contar hoy, que sigue en curso). */
@@ -124,8 +133,8 @@ export function alertasFaltaCaptura(
 
 export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fechaHoyMexico()): Promise<DatosMando> {
   const desde = sumarDiasFecha(hoy, -29)
-  const [centros, modulos, areas, parvadas, planSemanal, plantillas, tareas, alertasServidor, umbrales, atenciones, arranques] = await Promise.all([
-    cliente.from('centros').select('id, codigo, nombre, activo').eq('activo', true).order('codigo').then(filas<CentroResumen>),
+  const [todosLosCentros, modulos, areas, parvadas, planSemanal, plantillas, tareas, alertasServidor, umbrales, atenciones, arranques] = await Promise.all([
+    cliente.from('centros').select('id, codigo, nombre, activo').order('codigo').then(filas<CentroResumen>),
     cliente.from('modulos_centro').select('*').then(filas<CatalogoRed['modulos'][number]>),
     cliente.from('areas').select('*').is('archivado_en', null).then(filas<CatalogoRed['areas'][number]>),
     cliente.from('parvadas').select('*').is('archivado_en', null).then(filas<CatalogoRed['parvadas'][number]>),
@@ -142,6 +151,7 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
     cliente.rpc('arranque_centros').then(filas<{ centro_id: string; ve_rutinas: boolean; arranque: string | null }>),
   ])
 
+  const centros = todosLosCentros.filter((c) => c.activo !== false)
   const listaUmbrales: Umbral[] = umbrales.map((u) => ({ ...(u as unknown as Umbral), valor: num(u.valor) }))
   const catalogo: CatalogoRed = { centros, modulos, areas, parvadas, planSemanal, plantillas }
   const tareasNormales = tareas.map((t) => ({ ...t, fecha: String(t.fecha).slice(0, 10) }))
@@ -154,7 +164,10 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
     roles_aviso: Array.isArray(a.roles_aviso) ? (a.roles_aviso as string[]) : String(a.roles_aviso ?? '').replace(/[{}]/g, '').split(',').filter(Boolean),
   }))
 
-  const lunes = lunesDeLaSemana(hoy)
+  // SUPUESTO: la semana se cuenta hasta ayer; en lunes se muestra la semana pasada completa.
+  const lunesActual = lunesDeLaSemana(hoy)
+  const semanaPasada = lunesActual === hoy
+  const lunes = semanaPasada ? sumarDiasFecha(hoy, -7) : lunesActual
   const resumenes: ResumenCentro[] = centros.map((centro) => {
     const inicio = arranques.find((a) => a.centro_id === centro.id)
     const veRutinas = inicio?.ve_rutinas ?? false
@@ -167,32 +180,74 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
       arranque,
       dias,
       hoy: dias[dias.length - 1]!,
-      porcentajeSemana: porcentajeCumplimiento(dias.filter((d) => d.fecha >= lunes)),
+      porcentajeSemana: porcentajeCumplimiento(dias.filter((d) => d.fecha >= lunes && d.fecha < hoy)),
       alertasAbiertas: [],
     }
   })
   alertas.sort((a, b) => (a.severidad === b.severidad ? b.fecha.localeCompare(a.fecha) : a.severidad === 'critica' ? -1 : 1))
   for (const r of resumenes) r.alertasAbiertas = alertas.filter((a) => a.centro_id === r.centro.id && a.estado === 'abierta')
-  return { hoy, centros: resumenes, alertas, umbrales: listaUmbrales }
+  const nombres = await nombresDe(cliente, alertas)
+  for (const a of alertas) a.atendio = (a.atendida_por && nombres.get(a.atendida_por)) || null
+  // Solo si la persona ve las rutinas de ese centro; si no, no se sabe y no se dice.
+  const sinUsar = todosLosCentros.filter((c) => {
+    if (c.activo !== false) return false
+    const inicio = arranques.find((a) => a.centro_id === c.id)
+    return inicio?.ve_rutinas === true && (!inicio.arranque || String(inicio.arranque).slice(0, 10) > hoy)
+  })
+  return { hoy, centros: resumenes, alertas, umbrales: listaUmbrales, semanaPasada, sinUsar, leido: new Date().toISOString() }
+}
+
+/** Quién atendió. Es un dato de apoyo: si no se puede leer, la alerta se muestra sin el nombre. */
+async function nombresDe(cliente: SupabaseClient, alertas: readonly Alerta[]): Promise<Map<string, string>> {
+  const ids = [...new Set(alertas.map((a) => a.atendida_por).filter((id): id is string => Boolean(id)))]
+  if (ids.length === 0) return new Map()
+  try {
+    const personas = await cliente.from('personas').select('id, nombre').in('id', ids).then(filas<{ id: string; nombre: string }>)
+    return new Map(personas.map((p) => [p.id, p.nombre]))
+  } catch {
+    return new Map()
+  }
 }
 
 export type EstadoCarga = { estado: 'cargando' } | { estado: 'error'; mensaje: string } | { estado: 'listo'; datos: DatosMando }
 
+export interface DatosEnPantalla {
+  carga: EstadoCarga
+  recargar: () => void
+  /** Se pidieron otra vez y todavía no llegan. */
+  actualizando: boolean
+  /** La última vez no se pudieron leer. Si ya había datos, siguen en la pantalla. */
+  fallo: boolean
+}
+
 /** Datos del Mando en línea (el Mando es de oficina: no se guarda en el celular). */
-export function useDatosMando(): { carga: EstadoCarga; recargar: () => void } {
+export function useDatosMando(): DatosEnPantalla {
   const { cliente } = useSesion()
   const [carga, setCarga] = useState<EstadoCarga>({ estado: 'cargando' })
   const [vuelta, setVuelta] = useState(0)
+  const [actualizando, setActualizando] = useState(false)
+  const [fallo, setFallo] = useState(false)
   useEffect(() => {
     if (!cliente) return
     let activo = true
-    cargarDatosMando(cliente)
-      .then((datos) => activo && setCarga({ estado: 'listo', datos }))
-      .catch(() => activo && setCarga({ estado: 'error', mensaje: 'No se pudieron cargar los datos. Revisa tu conexión e inténtalo de nuevo.' }))
+    const terminar = (salioMal: boolean, siguiente: (previa: EstadoCarga) => EstadoCarga) => {
+      if (!activo) return
+      setCarga(siguiente)
+      setFallo(salioMal)
+      setActualizando(false)
+    }
+    cargarDatosMando(cliente).then(
+      (datos) => terminar(false, () => ({ estado: 'listo', datos })),
+      // Con datos en la pantalla no se quitan: ahí puede haber algo a medio escribir.
+      () => terminar(true, (previa) => (previa.estado === 'listo' ? previa : { estado: 'error', mensaje: 'Revisa tu conexión e inténtalo de nuevo.' })),
+    )
     return () => {
       activo = false
     }
   }, [cliente, vuelta])
-  const recargar = useCallback(() => setVuelta((v) => v + 1), [])
-  return { carga: cliente ? carga : { estado: 'error', mensaje: 'Falta configurar la conexión con la base.' }, recargar }
+  const recargar = useCallback(() => {
+    setActualizando(true)
+    setVuelta((v) => v + 1)
+  }, [])
+  return { carga: cliente ? carga : { estado: 'error', mensaje: 'Falta configurar la conexión con la base.' }, recargar, actualizando: actualizando && cliente !== null, fallo }
 }
