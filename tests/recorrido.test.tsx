@@ -110,14 +110,14 @@ afterEach(async () => {
 })
 
 describe('Marcas del recorrido', () => {
-  /** Anclas de los recorridos de esa pantalla, sin repetir y sin `menu-ayuda`. */
+  /** Anclas de los recorridos de esa pantalla, sin repetir. */
   const anclasDe = (ruta: string) => [
     ...new Set(
       Object.values(RECORRIDOS)
         .filter((r) => r.ruta === ruta)
         .flatMap((r) => r.pasos.flatMap((p) => p.anclas)),
     ),
-  ].filter((a) => a !== 'menu-ayuda')
+  ]
 
   it('cada ancla de cada recorrido existe en la pantalla real', async () => {
     fijarEnLinea(false)

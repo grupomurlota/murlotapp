@@ -69,6 +69,12 @@ function ListaMenu({ id }: { id?: string }) {
       <div className="mt-auto border-t border-white/25 pt-4">
         {nombre ? <p className="px-4 pb-1 text-base font-bold break-words">{nombre}</p> : null}
         <ul className="flex flex-col">
+          <li>
+            <NavLink to="/mando/ayuda" data-recorrido="menu-ayuda" className={({ isActive }) => (isActive ? CLASE_ACTIVA : CLASE_NOCHE)}>
+              <Icono nombre="informacion" className="size-6 shrink-0" />
+              <span>Ayuda</span>
+            </NavLink>
+          </li>
           {puedeIrACentros ? (
             <li>
               <Link to="/centros/hoy" className={CLASE_NOCHE}>

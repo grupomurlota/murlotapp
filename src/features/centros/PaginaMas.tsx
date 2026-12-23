@@ -19,7 +19,7 @@ interface Destino {
   icono: NombreIcono
 }
 
-/** Más: lo que no cabe en la barra de abajo, los envíos y tu cuenta. */
+/** Más: lo que no cabe en la barra de abajo, los envíos, la ayuda y tu cuenta. */
 export function PaginaMas() {
   const { persona, sesion, roles } = useSesion()
   const puedeIrAMando = espaciosPermitidos(roles).includes('mando')
@@ -62,6 +62,12 @@ export function PaginaMas() {
           {revisaChoques ? (
             <FilaLista a="/centros/choques" icono="cambiar" titulo="Datos distintos" detalle="Cuando dos celulares anotan algo diferente" />
           ) : null}
+        </ListaFilas>
+      </Seccion>
+
+      <Seccion titulo="Ayuda">
+        <ListaFilas>
+          <FilaLista a="/centros/ayuda" icono="informacion" titulo="Ayuda" detalle="Repetir el recorrido, dudas e instalar la app" />
         </ListaFilas>
       </Seccion>
 
