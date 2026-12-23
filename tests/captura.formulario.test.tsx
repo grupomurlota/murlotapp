@@ -5,6 +5,7 @@ import { vi } from 'vitest'
 import { LayoutCentros } from '../src/features/centros/LayoutCentros'
 import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from '../src/features/centros/PaginaCaptura'
 import type { CapturaLocal } from '../src/lib/offline/db'
+import { dobleToque } from '../src/lib/dobleToque'
 import { db } from '../src/lib/offline/db'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
 import { idTarea } from '../src/lib/routines/tareas'
@@ -306,6 +307,31 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     expect(enviada.camposActualizadosEn.hembras_presentes).toMatch(/^2026-12-18T/)
   })
 
+  it('un doble toque en el último «Siguiente» muestra el resumen, no envía', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await llenarR01(user)
+    await user.click(screen.getByRole('button', { name: /Atrás/ }))
+    expect(pasoActual()).toHaveTextContent('¿Algo que anotar?')
+
+    const pausa = () => new Promise((listo) => setTimeout(listo, 550))
+    dobleToque.espera = 500
+    try {
+      await pausa()
+      // «Enviar bitácora» aparece en el mismo lugar: el segundo toque le cae encima.
+      await user.dblClick(screen.getByRole('button', { name: /Siguiente/ }))
+      expect(pasoActual()).toHaveTextContent('Revisa y envía')
+      expect(cola.encolarCaptura).not.toHaveBeenCalled()
+
+      await pausa()
+      await user.click(screen.getByRole('button', { name: /Enviar bitácora/ }))
+      expect(cola.encolarCaptura).toHaveBeenCalledTimes(1)
+    } finally {
+      dobleToque.espera = 0
+    }
+  })
+
   it('bloquea el paso si las hembras muertas son más que las presentes y pone el foco en el campo', async () => {
     await guardarCatalogo()
     const user = userEvent.setup()
@@ -424,7 +450,7 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     await llenarR01(user)
     await user.click(screen.getByRole('button', { name: /Enviar bitácora/ }))
     expect(await screen.findByRole('heading', { name: 'Guardada en tu celular' })).toBeInTheDocument()
-    expect(screen.getByText(/Todavía no llega al servidor/)).toBeInTheDocument()
+    expect(screen.getByText(/Todavía no se ha enviado/)).toBeInTheDocument()
   })
 
   it('una rutina que ya está por enviar no se vuelve a capturar', async () => {

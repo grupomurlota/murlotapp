@@ -19,7 +19,7 @@ function mensajeDe(captura: CapturaLocal | null, enLinea: boolean, nombre: strin
   if (captura?.estado === 'error') {
     return {
       titulo: 'Guardada, sin enviar',
-      texto: 'Está guardada en tu celular, pero el servidor no la aceptó. Ábrela desde Por enviar para corregirla.',
+      texto: 'Está guardada en tu celular, pero no se pudo enviar. Ábrela desde Por enviar para corregirla.',
       huevo: 'alerta',
     }
   }
@@ -28,7 +28,7 @@ function mensajeDe(captura: CapturaLocal | null, enLinea: boolean, nombre: strin
   }
   // Con señal pero ya falló un intento (señal débil, red sin internet): espera su reintento.
   if (captura && (captura.intentos > 0 || captura.ultimoError)) {
-    return { titulo: 'Guardada en tu celular', texto: `Todavía no llega al servidor. ${fraseGuardadaSinSenal(nombre)}`, huevo: 'por_enviar' }
+    return { titulo: 'Guardada en tu celular', texto: `Todavía no se ha enviado. ${fraseGuardadaSinSenal(nombre)}`, huevo: 'por_enviar' }
   }
   // Con señal: la cola la está enviando. «Enviada» (y la palomita) solo cuando el servidor confirma.
   return { titulo: 'Enviando…', texto: 'Ya quedó guardada en tu celular. Puedes seguir con lo demás.', huevo: 'por_enviar' }

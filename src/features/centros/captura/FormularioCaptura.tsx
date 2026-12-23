@@ -8,6 +8,7 @@ import { Icono } from '../../../components/Icono'
 import { PasoCaptura } from '../../../components/PasoCaptura'
 import { SinCortar } from '../../../components/SinCortar'
 import { retenerActualizacion } from '../../../lib/actualizacion'
+import { esDobleToque } from '../../../lib/dobleToque'
 import { fechaLarga } from '../../../lib/dominio/fechas'
 import type { CatalogoCentro } from '../../../lib/offline/cache'
 import {
@@ -307,6 +308,11 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
   const refTitulo = useRef<HTMLHeadingElement>(null)
   const refErrores = useRef<HTMLHeadingElement>(null)
   const cambioDePaso = useRef(false)
+  // Cuándo apareció este paso: «Siguiente» y «Enviar» ocupan el mismo lugar de la pantalla.
+  const pasoDesde = useRef(-Infinity)
+  useLayoutEffect(() => {
+    if (cambioDePaso.current) pasoDesde.current = performance.now()
+  }, [pasoActual])
   useEffect(() => {
     if (cambioDePaso.current) {
       // Cada paso empieza desde arriba, con sus huevos a la vista.
@@ -436,6 +442,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
 
   const siguiente = (e?: FormEvent) => {
     e?.preventDefault()
+    if (esDobleToque(pasoDesde.current)) return
     const actualPaso = pasos[pasoActual]
     if (!actualPaso) return
     setIntentados((prev) => new Set(prev).add(pasoActual))
@@ -451,6 +458,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
 
   const enviar = async (e?: FormEvent) => {
     e?.preventDefault()
+    // El segundo toque de «Siguiente» no envía: antes hay que ver el resumen con sus avisos.
+    if (esDobleToque(pasoDesde.current)) return
     // Protección contra doble toque: solo el primero cuenta.
     if (enviandoRef.current || fase !== 'llenando') return
     if (errores.size > 0) {
@@ -518,7 +527,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
       ) : null}
       {previa?.estado === 'error' ? (
         pasoActual === pasoInicial || enResumen ? (
-          <Aviso id="error-previo" tipo="error" tamano="captura" titulo={previa.ultimoError ?? 'El servidor no aceptó esta captura.'}>
+          <Aviso id="error-previo" tipo="error" tamano="captura" titulo={previa.ultimoError ?? 'No se pudo enviar esta captura.'}>
             {/* El motivo ya trae qué hacer (corregir, otra foto, pedir ayuda): no se contradice. */}
             {previa.ultimoError ? 'Tus datos siguen guardados aquí.' : 'Corrígela y vuelve a enviarla.'}
           </Aviso>
