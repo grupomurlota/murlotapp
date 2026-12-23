@@ -1,10 +1,9 @@
 @import 'tailwindcss';
-@import '@fontsource/libre-franklin/400.css';
-@import '@fontsource/libre-franklin/600.css';
-@import '@fontsource/libre-franklin/700.css';
-@import '@fontsource/bricolage-grotesque/600.css';
-@import '@fontsource/bricolage-grotesque/800.css';
-@import '@fontsource/permanent-marker/400.css';
+@import '@fontsource/libre-franklin/latin-400.css';
+@import '@fontsource/libre-franklin/latin-600.css';
+@import '@fontsource/libre-franklin/latin-700.css';
+@import '@fontsource/bricolage-grotesque/latin-800.css';
+@import '@fontsource/permanent-marker/latin-400.css';
 
 /* Colores Trentera (docs/05 y CLAUDE.md) */
 @theme {
@@ -21,6 +20,19 @@
   --color-verde-texto: #5e5e14;
   --color-verde-huevo: #b8cc9e;
 
+  /* Aspecto Costal (docs/05 §3) */
+  --color-pulpa-oscura: #c7c1b5;
+  --color-enlace: #00679e;
+  --color-error: #c8382a;
+  --color-exito: #22783f;
+  --color-linea: rgb(11 58 91 / 0.2);
+  /* Solo para pintar huevos y charolas, nunca fondos ni textos. */
+  --color-huevo-verde: #b8cc9e;
+  --color-huevo-azul: #9ccfd3;
+  --color-huevo-crema: #ede6da;
+  --color-huevo-cafe: #7a4b32;
+  --color-hueco-borde: #6b6459;
+
   --font-sans: 'Libre Franklin', system-ui, sans-serif;
   --font-titulo: 'Bricolage Grotesque', 'Libre Franklin', system-ui, sans-serif;
   --font-marcador: 'Permanent Marker', cursive;
@@ -36,6 +48,17 @@ body {
   font-family: var(--font-sans);
   font-size: 1rem;
   min-height: 100dvh;
+}
+
+@layer base {
+  /* Los títulos de la marca: Bricolage 800 color noche. */
+  h1, h2, h3 {
+    font-family: var(--font-titulo);
+    font-weight: 800;
+    line-height: 1.15;
+    color: var(--color-noche);
+    text-wrap: balance;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
