@@ -415,8 +415,8 @@ describe('Varias áreas de limpieza el mismo día', () => {
 
 describe('Aviso de incubación en Hoy', () => {
   const lote = (id: string, fecha: string, estado: LoteIncubacion['estado']) => ({ id, fecha, fecha_ingreso: fecha, estado }) as LoteIncubacion
-  // Hoy es 18 de diciembre: el día 18 de lo cargado el 30 de noviembre y el 21 de lo del 27.
-  const PASA_HOY = lote('l1', '2026-11-30', 'cargado')
+  // Hoy es 18 de diciembre: el día 19 de lo cargado el 29 de noviembre y el 21 de lo del 27.
+  const PASA_HOY = lote('l1', '2026-11-29', 'cargado')
   const NACE_HOY = lote('l2', '2026-11-27', 'en_nacedora')
 
   async function guardarLotes(lotes: LoteIncubacion[], activo = true, calendario: unknown[] = []) {

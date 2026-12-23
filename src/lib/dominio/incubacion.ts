@@ -27,8 +27,11 @@ export function etiquetaLinea(catalogo: CatalogoCentro, lote: LoteIncubacion): s
   return (typeof elegida === 'string' ? elegida : elegida?.etiqueta) ?? null
 }
 
-/** SUPUESTO: día en que el lote pasa a nacedora, contado desde el ingreso. Práctica común en gallina; falta que lo confirmen el centro y el MVZ. */
-export const DIA_NACEDORA = 18
+/**
+ * SUPUESTO: día en que el lote pasa a nacedora, contado desde el ingreso. El catálogo de rutinas (R-04) dice
+ * que se carga en jueves y se pasa en martes: 19 días. Falta que lo confirmen el centro y el MVZ.
+ */
+export const DIA_NACEDORA = 19
 /** SUPUESTO: día en que nacen los pollitos. Falta confirmarlo igual que el anterior. */
 export const DIA_NACIMIENTO = 21
 /** SUPUESTO: después de este día el lote ya no avisa en Hoy; lo más probable es que nadie lo cerró en la app. */

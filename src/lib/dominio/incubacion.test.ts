@@ -49,10 +49,10 @@ describe('Línea del lote', () => {
 describe('Lo que sigue para cada lote', () => {
   const cargado = lote({ fecha: '2026-03-06', fecha_ingreso: '2026-03-05', estado: 'cargado' })
 
-  it('de la incubadora pasa a nacedora el día 18', () => {
-    expect(pasoSiguiente(cargado, '2026-03-22')).toEqual({ paso: 'nacedora', fecha: '2026-03-23', faltan: 1 })
-    expect(pasoSiguiente(cargado, '2026-03-23')?.faltan).toBe(0)
-    expect(pasoSiguiente(cargado, '2026-03-25')?.faltan).toBe(-2)
+  it('de la incubadora pasa a nacedora el día 19: lo que entra en jueves pasa en martes', () => {
+    expect(pasoSiguiente(cargado, '2026-03-23')).toEqual({ paso: 'nacedora', fecha: '2026-03-24', faltan: 1 })
+    expect(pasoSiguiente(cargado, '2026-03-24')?.faltan).toBe(0)
+    expect(pasoSiguiente(cargado, '2026-03-26')?.faltan).toBe(-2)
   })
 
   it('de la nacedora sigue el nacimiento, el día 21; ya eclosionado no sigue nada', () => {
@@ -61,14 +61,14 @@ describe('Lo que sigue para cada lote', () => {
   })
 
   it('sin fecha de ingreso cuenta desde la fecha de la captura', () => {
-    expect(pasoSiguiente({ ...cargado, fecha_ingreso: null }, '2026-03-22')?.fecha).toBe('2026-03-24')
+    expect(pasoSiguiente({ ...cargado, fecha_ingreso: null }, '2026-03-22')?.fecha).toBe('2026-03-25')
   })
 
   it('cuenta los que ya tocan y, de esos, los atrasados', () => {
     const nada = { nacedora: 0, nacimiento: 0, atrasados: { nacedora: 0, nacimiento: 0 } }
     const enNacedora = { ...cargado, estado: 'en_nacedora' as const }
-    expect(lotesPorAtender([cargado, enNacedora], '2026-03-22')).toEqual(nada)
-    expect(lotesPorAtender([cargado, enNacedora], '2026-03-23')).toEqual({ ...nada, nacedora: 1 })
+    expect(lotesPorAtender([cargado, enNacedora], '2026-03-23')).toEqual(nada)
+    expect(lotesPorAtender([cargado, enNacedora], '2026-03-24')).toEqual({ ...nada, nacedora: 1 })
     expect(lotesPorAtender([cargado, enNacedora], '2026-03-26')).toEqual({ nacedora: 1, nacimiento: 1, atrasados: { nacedora: 1, nacimiento: 0 } })
     expect(lotesPorAtender([{ ...cargado, estado: 'eclosionado' }], '2026-03-26')).toEqual(nada)
   })

@@ -40,7 +40,7 @@ export function recordatorioVacunas(vacunas: readonly Pick<VacunaCalendario, 'es
   return deHoy.length === 1 ? `Vacuna hoy: ${deHoy[0]?.nombre}` : `${deHoy.length} vacunas tocan hoy`
 }
 
-/** «Pasa a nacedora el 23 mar», «Nace hoy», «Debía nacer el 26 mar»: lo que sigue para un lote. */
+/** «Pasa a nacedora el 24 mar», «Nace hoy», «Debía nacer el 26 mar»: lo que sigue para un lote. */
 export function textoPasoLote({ paso, fecha, faltan }: PasoLote): string {
   const nacedora = paso === 'nacedora'
   if (faltan === 0) return nacedora ? 'Pasa hoy a nacedora' : 'Nace hoy'

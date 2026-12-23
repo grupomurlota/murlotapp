@@ -271,14 +271,14 @@ describe('Incubación: línea y fechas de cada lote', () => {
   }
 
   it('dice la línea con su nombre, los huevos, el lugar y cuándo pasa a nacedora', async () => {
-    const fila = within(await abrir('2026-03-22'))
+    const fila = within(await abrir('2026-03-23'))
     expect(fila.getByText('Domi, 900 huevos en Incubadora Ejemplo')).toBeVisible()
-    expect(fila.getByText('Pasa a nacedora el 23 mar')).toBeVisible()
+    expect(fila.getByText('Pasa a nacedora el 24 mar')).toBeVisible()
     expect(fila.queryByText(/domi/)).not.toBeInTheDocument()
   })
 
   it.each([
-    ['2026-03-23', {}, 'Pasa hoy a nacedora'],
+    ['2026-03-24', {}, 'Pasa hoy a nacedora'],
     ['2026-03-24', { estado: 'en_nacedora' }, 'Nace el 26 mar'],
     ['2026-03-26', { estado: 'en_nacedora' }, 'Nace hoy'],
   ] as const)('el %s, con %o, dice «%s»', async (hoy, datos, texto) => {
@@ -286,7 +286,7 @@ describe('Incubación: línea y fechas de cada lote', () => {
   })
 
   it.each([
-    [{}, 'Debía pasar a nacedora el 23 mar'],
+    [{}, 'Debía pasar a nacedora el 24 mar'],
     [{ estado: 'en_nacedora' }, 'Debía nacer el 26 mar'],
   ] as const)('lo atrasado, con %o, lleva ícono y palabra', async (datos, texto) => {
     const aviso = within(await abrir('2026-03-28', datos)).getByText(texto)
