@@ -3,7 +3,7 @@
  * capturado en este celular (tabla `capturas` de Dexie). Lógica pura.
  */
 import type { EstadoHuevoDia } from '../../components/trenteraConteo'
-import type { EstadoCaptura } from '../../lib/offline/db'
+import type { CapturaLocal, EstadoCaptura } from '../../lib/offline/db'
 import type { EstadoTareaRutina } from '../../lib/supabase/tipos'
 import type { CapturaDelDia } from './useCapturasDelDia'
 
@@ -31,15 +31,17 @@ export function combinarEstado(servidor: EstadoTareaRutina, local: EstadoCaptura
 const ORDEN_CAPTURA: Record<EstadoCaptura, number> = { error: 0, pendiente: 1, enviando: 1, enviada: 2, borrador: 3 }
 
 /**
- * La captura que dice cómo va una rutina con varias en el día (una por área): la que no se pudo enviar,
- * luego lo que está por enviar, lo enviado y al final un borrador, porque empezar otra área no deshace lo
- * ya enviado. Entre iguales, la más nueva.
+ * Cuál de las capturas de una rutina dice cómo va (puede haber varias en el día, una por área): la que no
+ * se pudo enviar, luego lo que está por enviar, lo enviado y al final un borrador, porque empezar otra área
+ * no deshace lo ya enviado. Entre iguales, la más nueva. Lo usan Hoy y la rutina al abrirla, para decir lo mismo.
  */
+export function compararCapturas(a: CapturaLocal, b: CapturaLocal): number {
+  return ORDEN_CAPTURA[a.estado] - ORDEN_CAPTURA[b.estado] || b.capturadoEn.localeCompare(a.capturadoEn)
+}
+
+/** La primera según `compararCapturas`. */
 export function elegirCapturaDeTarea(lista: readonly CapturaDelDia[]): CapturaDelDia | undefined {
-  return [...lista].sort(
-    (a, b) =>
-      ORDEN_CAPTURA[a.captura.estado] - ORDEN_CAPTURA[b.captura.estado] || b.captura.capturadoEn.localeCompare(a.captura.capturadoEn),
-  )[0]
+  return [...lista].sort((a, b) => compararCapturas(a.captura, b.captura))[0]
 }
 
 /**

@@ -27,6 +27,7 @@ import { referenciasDeCaptura, useOperacionCentro } from '../../../lib/offline/o
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen, type EstadoTareaRutina, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { usePantalla, type DatosPantalla } from '../../../lib/usePantalla'
+import { compararCapturas } from '../estadoHoy'
 import { CampoCaptura } from './CampoCaptura'
 import { ConfirmacionEnvio, EstadoCapturaGuardada } from './ConfirmacionEnvio'
 import {
@@ -132,10 +133,10 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
           previa = guardada && guardada.plantillaCodigo === f.codigo && guardada.centroId === c.id ? guardada : null
         } else if (t) {
           // La captura de la tarea: con el id de la tarea o, si la rutina pide elegir área o parvada,
-          // con su propio id (se retoma la que siga con error o en borrador; si no, la más nueva).
+          // con su propio id (se retoma la que siga con error o en borrador; si no, la misma que cuenta en Hoy).
           const propia = await leerCapturaLocal(t)
           const deLaTarea = propia ? [propia] : await listarCapturasDeTarea(t)
-          previa = capturaPorTerminar(deLaTarea) ?? (otraArea ? null : (deLaTarea[0] ?? null))
+          previa = capturaPorTerminar(deLaTarea) ?? (otraArea ? null : ([...deLaTarea].sort(compararCapturas)[0] ?? null))
         } else {
           // SUPUESTO: una rutina por evento retoma su último borrador sin enviar, si lo hay.
           const lista = await listarBorradores(c.id)

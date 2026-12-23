@@ -973,6 +973,16 @@ describe('Otra área de limpieza el mismo día', () => {
     expect(await screen.findByText('El servidor no aceptó un dato de esta captura.')).toBeInTheDocument()
   })
 
+  it.each(['pendiente', 'enviando'] as const)('si una sigue por enviar (%s) y otra más nueva ya se envió, dice que está por enviar, como Hoy', async (estado) => {
+    await guardarLimpieza()
+    // La cola las da de la más nueva a la más antigua.
+    cola.guardadas.set('limpieza-2', limpieza('limpieza-2', 'enviada', { capturadoEn: '2026-12-18T17:00:00.000Z' }))
+    cola.guardadas.set('limpieza-1', limpieza('limpieza-1', estado))
+    montar(RUTA_TAREA)
+    expect(await screen.findByRole('heading', { name: 'Ya está por enviar' })).toBeInTheDocument()
+    expect(screen.queryByText('Ya se envió')).not.toBeInTheDocument()
+  })
+
   it('una rutina sin área que elegir no ofrece otra, y «otra» en la dirección no hace nada', async () => {
     await guardarLimpieza()
     const id = idTarea(CENTRO.id, 'R-19', HOY)
