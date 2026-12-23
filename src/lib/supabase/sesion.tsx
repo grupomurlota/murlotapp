@@ -8,7 +8,9 @@ import { SesionContexto, type EstadoSesion } from './sesionContexto'
 import { esMembresiaVigente, fechaHoyMexico, type CentroResumen, type Membresia, type Persona } from './tipos'
 
 /** Llaves de localStorage de la sesión (también las borra «Reiniciar datos de demostración»). */
-export const CLAVE_CENTRO_ACTIVO = 'murlotapp.centroActivo'
+export const PREFIJO_CENTRO_ACTIVO = 'murlotapp.centroActivo.'
+/** Llave de versiones anteriores, sin persona: no se usa y se borra al abrir. */
+export const CLAVE_CENTRO_ANTERIOR = 'murlotapp.centroActivo'
 export const PREFIJO_PERFIL = 'murlotapp.perfil.'
 
 interface Perfil {
@@ -126,6 +128,40 @@ function leerSesionGuardada(): Session | null {
   return null
 }
 
+/**
+ * supabase-js guarda la sesión antes de avisar. Si el aviso es de una sesión que ya no está en uso,
+ * se vuelve a dejar guardada la que sí (o ninguna). Si lo guardado ya es otra cosa, no se toca.
+ */
+function quitarDeGuardada(ajena: Session, enUso: Session | null): void {
+  if (leerSesionGuardada()?.refresh_token !== ajena.refresh_token) return
+  escribirLocal(CLAVE_SESION, enUso && JSON.stringify(enUso))
+}
+
+/** Cuánto espera «Salir» a supabase-js antes de limpiar el celular por su cuenta. */
+const LIMITE_SALIR_MS = 5_000
+const LIMITE_SALIR_SIN_SENAL_MS = 1_000
+/** supabase-js renueva el token si le quedan menos de 90 s; aquí se deja un margen mayor. */
+const MARGEN_RENOVAR_S = 120
+
+function necesitaRenovarse(sesion: Session | null): boolean {
+  return typeof sesion?.expires_at === 'number' && sesion.expires_at - Date.now() / 1000 < MARGEN_RENOVAR_S
+}
+
+/** Espera a que la promesa termine, bien o mal, pero no más de `ms`. Nunca lanza. */
+async function conLimite(promesa: PromiseLike<unknown>, ms: number): Promise<void> {
+  let temporizador: ReturnType<typeof setTimeout> | undefined
+  const limite = new Promise<void>((resolver) => {
+    temporizador = setTimeout(resolver, ms)
+  })
+  try {
+    await Promise.race([promesa, limite])
+  } catch {
+    // Quien llama limpia el celular igual.
+  } finally {
+    clearTimeout(temporizador)
+  }
+}
+
 interface Props {
   children: ReactNode
   /** Para pruebas: un cliente falso. Por defecto, el cliente real de `cliente.ts`. */
@@ -139,20 +175,31 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   const [carga, setCarga] = useState<Carga | null>(null)
   // Lo mismo que `carga`, para leerlo al terminar una descarga sin esperar otro dibujo.
   const cargaAplicada = useRef<Carga | null>(null)
-  // Persona con la sesión ahora y número de la última carga pedida: una respuesta de otra persona
-  // o de una carga anterior no aplica nada ni escribe en el celular.
+  // Persona con la sesión ahora, número de la última carga pedida y de la última que tuvo respuesta:
+  // lo que llegue de otra persona, o de una carga anterior a la última respuesta, no aplica nada ni
+  // escribe en el celular. Una falla de red no es una respuesta: no descarta la que venga en camino.
   const uidActual = useRef<string | null>(null)
-  const ultimaCarga = useRef(0)
-  const [centroElegido, setCentroElegido] = useState<string | null>(() => leerLocal(CLAVE_CENTRO_ACTIVO))
+  const ultimaPedida = useRef(0)
+  const ultimaRespondida = useRef(0)
+  // La sesión en uso, para compararla con lo que avisa supabase-js, y cuántas veces ha entrado alguien:
+  // así `salir()` sabe si alguien entró mientras terminaba.
+  const sesionEnUso = useRef<Session | null>(null)
+  const entradas = useRef(0)
+  const [centroElegido, setCentroElegido] = useState<{ uid: string; centroId: string } | null>(null)
+
+  const usarSesion = useCallback((nueva: Session | null, sinConexion = false) => {
+    if (nueva && nueva.user.id !== sesionEnUso.current?.user.id) entradas.current += 1
+    sesionEnUso.current = nueva
+    setSesion(nueva)
+    setSesionSinConexion(sinConexion && nueva !== null)
+  }, [])
+
+  useEffect(() => escribirLocal(CLAVE_CENTRO_ANTERIOR, null), [])
 
   // 1. Sesión guardada y cambios de sesión.
   useEffect(() => {
     if (!cliente) return
     let activo = true
-    const usarSesion = (nueva: Session | null, sinConexion = false) => {
-      setSesion(nueva)
-      setSesionSinConexion(sinConexion && nueva !== null)
-    }
     // Sin señal (o con un error de red), la sesión guardada sigue valiendo para abrir Centros.
     const sesionSiNoHaySenal = (error: unknown): Session | null =>
       esErrorReintentable(error) || sinSenal() ? leerSesionGuardada() : null
@@ -175,6 +222,21 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       if (!activo) return
       // INITIAL_SESSION vacío lo decide getSession() (que sabe si fue por falta de señal).
       if (evento === 'INITIAL_SESSION' && nueva === null) return
+      const enUso = sesionEnUso.current
+      // Un cierre anterior que termina tarde: la sesión de quien está ahora sigue guardada.
+      if (evento === 'SIGNED_OUT' && enUso && leerSesionGuardada()?.user.id === enUso.user.id) return
+      // Una petición que empezó con otra sesión y contesta tarde. Al cambiar la contraseña, supabase-js
+      // guarda y avisa la sesión con la que empezó, aunque ya se haya cerrado, sea de otra persona o su
+      // token se haya renovado: manda la que está en uso. Un token renovado sí es nuevo, así que ahí se
+      // compara la persona; sin nadie dentro solo vale antes de la primera entrada (al abrir la app).
+      const ajena =
+        evento === 'USER_UPDATED'
+          ? nueva?.refresh_token !== enUso?.refresh_token
+          : evento === 'TOKEN_REFRESHED' && (enUso ? nueva?.user.id !== enUso.user.id : entradas.current > 0)
+      if (nueva && ajena) {
+        quitarDeGuardada(nueva, enUso)
+        return
+      }
       usarSesion(nueva)
       setRevisandoSesion(false)
     })
@@ -182,7 +244,7 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       activo = false
       data.subscription.unsubscribe()
     }
-  }, [cliente])
+  }, [cliente, usarSesion])
 
   const uid = sesion?.user?.id ?? null
 
@@ -198,32 +260,42 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   const cargar = useCallback(
     async (uid: string) => {
       if (!cliente) return
-      const numero = ++ultimaCarga.current
-      const sigueVigente = () => ultimaCarga.current === numero && uidActual.current === uid
+      const numero = ++ultimaPedida.current
+      const sigueVigente = () => numero > ultimaRespondida.current && uidActual.current === uid
       const enMemoria = () => (cargaAplicada.current?.uid === uid ? cargaAplicada.current : null)
+      const responder = (nueva: Carga) => {
+        ultimaRespondida.current = numero
+        aplicar(nueva)
+      }
       const dia = fechaHoyMexico()
       try {
         const { datos: perfil, acceso } = await conAccesoActivo(cliente, () => descargarPerfil(cliente, uid))
         if (!sigueVigente()) return
         escribirLocal(PREFIJO_PERFIL + uid, JSON.stringify(perfil))
-        aplicar({ uid, perfil, acceso, origen: 'servidor', dia })
+        responder({ uid, perfil, acceso, origen: 'servidor', dia })
       } catch (error) {
         if (!sigueVigente()) return
-        const actual = enMemoria()
         if (error instanceof ErrorAccesoPausado) {
-          // En pausa la base puede responder vacío: se conserva el perfil que haya y no se guarda nada.
-          if (actual && actual.origen !== 'falta') {
-            aplicar({ ...actual, acceso: error.acceso })
-            return
+          // En pausa la base puede responder vacío: se conserva el perfil que haya, en memoria o en el
+          // celular, y no se guarda nada.
+          const conocido = (): Carga | null => {
+            const actual = enMemoria()
+            if (actual && actual.origen !== 'falta') return actual
+            const guardado = leerPerfilGuardado(uid)
+            return guardado && { uid, perfil: guardado, acceso: null, origen: 'copia', dia }
           }
-          const guardado = leerPerfilGuardado(uid)
-          const perfil = guardado ?? (await perfilSinRoles(cliente, uid))
-          if (!sigueVigente()) return
-          aplicar({ uid, perfil, acceso: error.acceso, origen: guardado ? 'copia' : 'servidor', dia })
+          let base = conocido()
+          if (!base) {
+            const perfil = await perfilSinRoles(cliente, uid)
+            if (!sigueVigente()) return
+            // Mientras tanto pudo contestar una carga anterior que sí traía los roles.
+            base = conocido() ?? { uid, perfil, acceso: null, origen: 'servidor', dia }
+          }
+          responder({ ...base, acceso: error.acceso })
           return
         }
         // Sin señal o error del servidor: lo que ya se sabía sigue igual, también una pausa conocida.
-        if (actual) return
+        if (enMemoria()) return
         // Primera carga: se usa lo último que se guardó en el celular. Sin copia guardada no se sabe
         // qué roles tiene: no es «sin roles», es «no se pudo cargar».
         const guardado = leerPerfilGuardado(uid)
@@ -239,6 +311,8 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       return
     }
     uidActual.current = uid
+    // Lo pedido antes de que entrara (por otra persona, o por ella misma antes de salir) ya no cuenta.
+    ultimaRespondida.current = ultimaPedida.current
     void cargar(uid)
     return () => {
       uidActual.current = null
@@ -281,7 +355,10 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       ),
     [centros, membresias],
   )
-  const centroActivo = centrosDeTrabajo.find((c) => c.id === centroElegido) ?? centrosDeTrabajo[0] ?? null
+  // Lo que eligió esta persona, ahora o la última vez que usó este celular.
+  const centroGuardado = useMemo(() => (uid ? leerLocal(PREFIJO_CENTRO_ACTIVO + uid) : null), [uid])
+  const idElegido = centroElegido && centroElegido.uid === uid ? centroElegido.centroId : centroGuardado
+  const centroActivo = centrosDeTrabajo.find((c) => c.id === idElegido) ?? centrosDeTrabajo[0] ?? null
 
   const destinoAcceso = destinoDeAcceso({
     estado: estadoAcceso?.estado ?? null,
@@ -290,10 +367,14 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
     usandoCopiaConRoles: cargaActual?.origen === 'copia' && roles.length > 0,
   })
 
-  const elegirCentro = useCallback((centroId: string) => {
-    escribirLocal(CLAVE_CENTRO_ACTIVO, centroId)
-    setCentroElegido(centroId)
-  }, [])
+  const elegirCentro = useCallback(
+    (centroId: string) => {
+      if (!uid) return
+      escribirLocal(PREFIJO_CENTRO_ACTIVO + uid, centroId)
+      setCentroElegido({ uid, centroId })
+    },
+    [uid],
+  )
 
   const reintentarPerfil = useCallback(() => {
     // Solo se descarta lo que falló: un perfil o una pausa ya conocidos siguen mientras se revisa.
@@ -303,26 +384,31 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
 
   const refrescarSesion = useCallback(async () => {
     if (!cliente) return
-    const { data, error } = await cliente.auth.refreshSession()
+    // La sesión nueva llega por el aviso TOKEN_REFRESHED, que revisa si todavía es de quien está dentro.
+    const { error } = await cliente.auth.refreshSession()
     if (error) throw error
-    setSesion(data.session)
-    setSesionSinConexion(false)
   }, [cliente])
 
   const salir = useCallback(async () => {
     // Desde aquí, una carga que siga en camino ya no aplica nada ni vuelve a guardar el perfil.
     uidActual.current = null
     if (uid) escribirLocal(PREFIJO_PERFIL + uid, null)
+    const entradasAntes = entradas.current
     if (cliente) {
-      // Solo cierra este celular; si no hay señal, la sesión local se borra igual.
-      await cliente.auth.signOut({ scope: 'local' }).catch(() => undefined)
+      // Con el token vencido, supabase-js primero intenta renovarlo: tarda hasta 30 s y al terminar cierra
+      // la sesión que encuentre guardada, aunque ya sea de otra persona. Sin sesión guardada no renueva
+      // nada: cierra al momento. (Ese token ya no sirve para avisar al servidor.)
+      if (necesitaRenovarse(leerSesionGuardada())) escribirLocal(CLAVE_SESION, null)
+      // Solo cierra este celular. Si la red no contesta, no se espera: abajo se borra igual.
+      await conLimite(cliente.auth.signOut({ scope: 'local' }), sinSenal() ? LIMITE_SALIR_SIN_SENAL_MS : LIMITE_SALIR_MS)
     }
+    // Mientras terminaba ya entró alguien en este celular: lo guardado y la sesión son de esa persona.
+    if (entradas.current !== entradasAntes) return
     // Por si supabase-js no alcanzó a borrarla (sin señal): que no se vuelva a usar sin conexión.
     escribirLocal(CLAVE_SESION, null)
-    setSesion(null)
-    setSesionSinConexion(false)
+    usarSesion(null)
     aplicar(null)
-  }, [cliente, uid, aplicar])
+  }, [cliente, uid, aplicar, usarSesion])
 
   const valor = useMemo<EstadoSesion>(
     () => ({

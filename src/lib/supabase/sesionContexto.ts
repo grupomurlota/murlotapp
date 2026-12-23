@@ -39,7 +39,10 @@ export interface EstadoSesion {
   centros: CentroResumen[]
   /** Espacio Centros: centros activos donde tiene un rol de centro vigente (ROLES_DE_CENTRO). */
   centrosDeTrabajo: CentroResumen[]
-  /** Centro con el que trabaja en el espacio Centros (uno de `centrosDeTrabajo`). */
+  /**
+   * Centro con el que trabaja en el espacio Centros (uno de `centrosDeTrabajo`). Dentro de las pantallas
+   * no cambia solo mientras estén abiertas (`useSesionDePantalla`).
+   */
   centroActivo: CentroResumen | null
   elegirCentro: (centroId: string) => void
   /** Pide a Supabase una sesión nueva (por ejemplo, tras cambiar la contraseña). */

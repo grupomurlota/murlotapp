@@ -226,6 +226,7 @@ describe('Reiniciar datos de demostración', () => {
   it('borra también la caché y la cola de la app (Dexie) y el perfil guardado, pero nada más', async () => {
     localStorage.setItem('murlotapp.perfil.persona-prueba', '{}')
     localStorage.setItem('murlotapp.centroActivo', 'centro-prueba')
+    localStorage.setItem('murlotapp.centroActivo.persona-prueba', 'centro-prueba')
     localStorage.setItem('otra.llave', 'se queda')
     await baseApp.sincronizaciones.put({ centroId: 'centro-prueba', sincronizadoEn: '2026-12-18T08:00:00Z', fechaTareas: '2026-12-18' })
     expect(await baseApp.sincronizaciones.count()).toBe(1)
@@ -239,6 +240,7 @@ describe('Reiniciar datos de demostración', () => {
 
     expect(localStorage.getItem('murlotapp.perfil.persona-prueba')).toBeNull()
     expect(localStorage.getItem('murlotapp.centroActivo')).toBeNull()
+    expect(localStorage.getItem('murlotapp.centroActivo.persona-prueba')).toBeNull()
     expect(localStorage.getItem('otra.llave')).toBe('se queda')
     expect(await baseApp.sincronizaciones.count()).toBe(0)
   })
