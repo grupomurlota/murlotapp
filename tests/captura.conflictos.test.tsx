@@ -107,7 +107,7 @@ beforeEach(async () => {
     por: 'parvada',
     quien_captura: null,
     roles_captura: ['campo'],
-    campos: [{ id: 'mortalidad_hembras', etiqueta: 'Hembras muertas', tipo: 'entero' }],
+    campos: [{ id: 'mortalidad_hembras', etiqueta: 'Hembras muertas', tipo: 'entero', unidad: 'aves' }],
     validaciones: [],
     foto: 'no',
     sop: null,
@@ -117,7 +117,7 @@ beforeEach(async () => {
   await db.sincronizaciones.put({ centroId: CENTRO.id, sincronizadoEn: '2026-12-18T12:00:00.000Z', fechaTareas: '2026-12-18' })
 })
 
-describe('Choques de datos', () => {
+describe('Datos distintos', () => {
   it('muestra el campo, los dos valores y cuál quedó, y lo marca revisado', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { cliente, cambios } = clienteDePrueba()
@@ -129,16 +129,20 @@ describe('Choques de datos', () => {
       </SesionContexto.Provider>,
     )
 
-    expect(await screen.findByText('1 choque sin revisar')).toBeInTheDocument()
+    expect(await screen.findByText('1 por revisar')).toBeInTheDocument()
     const choque = screen.getByRole('article')
     expect(within(choque).getByRole('heading', { name: 'Hembras muertas' })).toBeInTheDocument()
-    expect(choque).toHaveTextContent('Bitácora diaria de reproductoras (R-01)')
-    expect(choque).toHaveTextContent('Lo que había (otro celular)2')
-    expect(choque).toHaveTextContent('Lo que llegó (otro celular)4Quedó este')
+    expect(choque).toHaveTextContent('Bitácora diaria de reproductoras')
+    // Las claves internas de la rutina no se muestran.
+    expect(choque).not.toHaveTextContent('R-01')
+    // Primero el valor que quedó, con su unidad, y luego el otro.
+    expect(choque).toHaveTextContent(/Quedó4 aves.*No quedó2 aves/)
 
     await user.click(within(choque).getByRole('button', { name: /Marcar revisado/ }))
-    expect(await screen.findByText('0 choques sin revisar')).toBeInTheDocument()
+    expect(await screen.findByText('Ya revisaste todo')).toBeInTheDocument()
     expect(within(choque).getByText('Revisado')).toBeInTheDocument()
+    // El botón desaparece: el foco no se pierde.
+    expect(within(choque).getByRole('heading', { name: 'Hembras muertas' })).toHaveFocus()
     expect(cambios).toHaveLength(1)
     expect(cambios[0]).toMatchObject({
       tabla: 'conflictos_sincronizacion',

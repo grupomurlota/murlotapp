@@ -191,34 +191,39 @@ describe('Pendientes por enviar', () => {
     const user = userEvent.setup()
     montar()
 
-    expect(await screen.findByRole('heading', { name: '3 capturas por enviar' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '2 capturas por enviar' })).toBeInTheDocument()
     // Nombres y lugares salen de lo guardado en el celular.
-    expect((await screen.findAllByText('R-01 · REP-DEMO-01 · Caseta Prueba 1')).length).toBe(3)
+    expect(await screen.findAllByRole('heading', { name: 'REP-DEMO-01 · Caseta Prueba 1' })).toHaveLength(3)
+    expect(screen.queryByText(/R-01/)).not.toBeInTheDocument()
     expect(screen.getByText(/No hay señal\. Todo está guardado en tu celular/)).toBeInTheDocument()
     const tarjetas = screen.getAllByRole('article')
     expect(tarjetas).toHaveLength(3)
-    expect(tarjetas[0]).toHaveTextContent('Bitácora diaria de reproductoras')
-    expect(tarjetas[0]).toHaveTextContent('R-01 · REP-DEMO-01 · Caseta Prueba 1')
-    expect(tarjetas[0]).toHaveTextContent('Capturada hoy a las 10:05')
-    expect(within(tarjetas[0]).getByText('Pendiente')).toBeInTheDocument()
-    expect(within(tarjetas[0]).getByText('Aún no se intenta enviar.')).toBeInTheDocument()
+    // Lo que tiene error va primero y aparte: es lo único que espera a la persona.
+    const [conError, pendiente, enviando] = tarjetas as [HTMLElement, HTMLElement, HTMLElement]
+    expect(screen.getByRole('heading', { name: '1 captura con error' }).closest('section')).toContainElement(conError)
+    expect(within(conError).getByText('Con error')).toBeInTheDocument()
+    expect(conError).toHaveTextContent('Último intento: hoy a las 11:30')
+    expect(conError).toHaveTextContent('El servidor no aceptó un dato de esta captura.')
+    expect(within(conError).getByRole('link', { name: /Abrir y revisar/ })).toHaveAttribute('href', '/centros/capturas/k2')
 
-    expect(within(tarjetas[1]).getByText('Con error')).toBeInTheDocument()
-    expect(tarjetas[1]).toHaveTextContent('Último intento: hoy a las 11:30')
-    expect(tarjetas[1]).toHaveTextContent('El servidor no aceptó un dato de esta captura.')
-    expect(within(tarjetas[1]).getByRole('link', { name: /Abrir y revisar/ })).toHaveAttribute('href', '/centros/capturas/k2')
+    expect(pendiente).toHaveTextContent('Bitácora diaria de reproductoras')
+    expect(pendiente).toHaveTextContent('REP-DEMO-01 · Caseta Prueba 1')
+    expect(pendiente).toHaveTextContent('Capturada hoy a las 10:05')
+    expect(within(pendiente).getByText('Por enviar')).toBeInTheDocument()
+    expect(within(pendiente).getByText('Aún no se intenta enviar.')).toBeInTheDocument()
 
-    expect(within(tarjetas[2]).getByText('Enviando…')).toBeInTheDocument()
+    expect(within(enviando).getByText('Enviando…')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(cola.reintentarAhora).toHaveBeenCalledTimes(1)
   })
 
-  it('sin nada por enviar, lo dice con una nota a mano y deja seguir los borradores', async () => {
+  it('sin nada en espera pero con algo a medias, no celebra y deja seguir los borradores', async () => {
     cola.borradores = [captura({ id: 'b1', estado: 'borrador', tareaId: null, plantillaCodigo: 'R-01' })]
     montar()
-    expect(await screen.findByText('¡Todo enviado!')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'En borrador' })).toBeInTheDocument()
+    expect(await screen.findByText('Nada tuyo está esperando señal.')).toBeInTheDocument()
+    expect(screen.queryByText('¡Todo enviado!')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'A medias' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Seguir capturando/ })).toHaveAttribute('href', '/centros/capturas/b1')
   })
 })
@@ -261,7 +266,7 @@ describe('Pendientes: caja chica', () => {
     expect(await screen.findByRole('heading', { name: '2 movimientos de caja chica por enviar' })).toBeInTheDocument()
     const enOtro = await tarjeta('Escobas m1')
     expect(enOtro).toHaveTextContent('Otro Centro Prueba · 17 de diciembre de 2026')
-    expect(within(enOtro).getByText('Pendiente')).toBeInTheDocument()
+    expect(within(enOtro).getByText('Por enviar')).toBeInTheDocument()
     expect(await tarjeta('Escobas m2')).toHaveTextContent('CIIDENNA Prueba')
     expect(screen.queryByText('¡Todo enviado!')).toBeNull()
     expect(screen.queryByText(/85/)).toBeNull()

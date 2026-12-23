@@ -118,6 +118,47 @@ export function calcularPasos(plantilla: Plantilla, valores: ValoresCaptura, fij
   return [...pasos.entries()].filter(([, campos]) => campos.length > 0).map(([nombre, campos]) => ({ nombre, campos }))
 }
 
+/**
+ * El bloque como pregunta, igual que se la harían a la persona. La clave es el `paso` de la plantilla.
+ * SUPUESTO: un paso que no está aquí (o que alguien agregue en la base) se muestra con su nombre.
+ */
+const PREGUNTA_PASO: Record<string, string> = {
+  Lugar: '¿Dónde fue?',
+  Aves: '¿Cuántas aves hay?',
+  Mortalidad: '¿Cuántas aves murieron?',
+  Alimento: '¿Cuánto alimento serviste?',
+  Agua: '¿Cuánta agua usaste?',
+  Huevo: '¿Cuánto huevo hubo?',
+  Ambiente: '¿Cómo está el ambiente?',
+  Observaciones: '¿Algo que anotar?',
+  Vacuna: '¿Qué vacuna pusiste?',
+  Biológico: '¿Qué frasco usaste?',
+  Limpieza: '¿Qué limpiaste?',
+  Carga: '¿Qué entró a la incubadora?',
+  Nacedora: '¿Cuándo pasó a la nacedora?',
+  Eclosión: '¿Cuántas aves nacieron?',
+  Entrega: '¿Qué entregaste?',
+  Recepción: '¿De quién recibiste?',
+  Piezas: '¿Cuántas piezas llegaron?',
+  Merma: '¿Cuánta merma hubo?',
+  Movimiento: '¿Qué movimiento fue?',
+  Cantidad: '¿Cuánto fue?',
+  Destino: '¿A dónde va?',
+  Pedido: '¿Qué hace falta?',
+}
+
+export function preguntaPaso(nombre: string): string {
+  return PREGUNTA_PASO[nombre] ?? nombre
+}
+
+/**
+ * Cantidades que casi no cambian de un día a otro: solo en ellas se ofrece «Usar 388, como ayer».
+ * Nunca en mortalidad, huevo ni alimento, donde repetir sin contar escondería un problema.
+ */
+export function ofreceIgualQueAyer(campoId: string): boolean {
+  return campoId === 'hembras_presentes' || campoId === 'machos_presentes'
+}
+
 interface Sustantivo {
   palabra: string
   femenino: boolean

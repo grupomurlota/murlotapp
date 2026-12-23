@@ -1,29 +1,39 @@
 import { EnlaceBoton } from '../../components/Boton'
+import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
+import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { Icono } from '../../components/Icono'
+import { SinCortar } from '../../components/SinCortar'
 import { TarjetaRutina } from '../../components/TarjetaRutina'
 import { Trentera } from '../../components/Trentera'
-import { contarDia, type EstadoHuevo } from '../../components/trenteraConteo'
+import type { EstadoHuevoDia } from '../../components/trenteraConteo'
 import { diaDeLaSemana, fechaLarga } from '../../lib/dominio/fechas'
 import type { ValoresCaptura } from '../../lib/routines/tipos'
 import { validarCaptura } from '../../lib/routines/validar'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { aPlantillaMotor, valoresDesdeDatos } from './captura/logica'
-import { combinarEstado, huevoDe, type EstadoTarjeta } from './estadoHoy'
-import { rutinasDeHoy } from './rutinasCentro'
+import { combinarEstado, faltaCapturar, huevoDe, momentoCorto, ordenarRutinas, type EstadoTarjeta } from './estadoHoy'
+import { horaDe } from './formatoHora'
+import { rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
 import { useCapturasDelDia, type CapturaDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
 import { useOperacionCentro } from '../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { ROLES_VACUNA } from './permisosCentros'
 
-/** La charola se va llenando de izquierda a derecha: primero lo enviado, luego borradores, al final lo pendiente. */
-const ORDEN_HUEVO: Record<EstadoHuevo, number> = { alerta: 0, enviado: 1, borrador: 2, vacio: 3 }
+/** La charola se va llenando de izquierda a derecha: lo enviado, lo que espera señal, lo empezado y lo que falta. */
+const ORDEN_HUEVO: Record<EstadoHuevoDia, number> = { alerta: 0, enviado: 1, por_enviar: 2, borrador: 3, vacio: 4 }
+
+interface RutinaVista extends RutinaDeHoy {
+  estadoTarjeta: EstadoTarjeta
+  conAviso: boolean
+  horaEnvio: string | null
+}
 
 /**
- * Hoy (RF-CEN-02): qué me toca y qué falta. Trentera del día arriba y lista de rutinas con hora
- * sugerida. Funciona sin señal con lo guardado en el celular.
+ * Hoy (RF-CEN-02): qué me toca y qué falta. La fecha, la trentera del día con el botón de lo que sigue
+ * y la lista de rutinas. Funciona sin señal con lo guardado en el celular.
  */
 export function PaginaHoy() {
   const { centro, catalogo, aviso } = useCatalogoActivo()
@@ -32,132 +42,185 @@ export function PaginaHoy() {
   // Lo capturado en este celular hoy (borradores, por enviar y enviadas), en vivo.
   const locales = useCapturasDelDia(centro?.id ?? null, hoy)
   const { operacion } = useOperacionCentro(centro?.id ?? null, hoy)
-  if (aviso || !catalogo || !centro) return <>{aviso}</>
 
   const dia = diaDeLaSemana(hoy)
-  const actividad = catalogo.planSemanal.find((p) => p.dia_semana === dia)?.actividad ?? null
-  // Solo las rutinas que tu rol captura (roles_captura), igual que revisa la base al guardar.
+  const actividad = catalogo?.planSemanal.find((p) => p.dia_semana === dia)?.actividad?.trim() || null
+  // El título va siempre, también mientras carga o si algo falta: es el único h1 de la pantalla.
+  const encabezado = (
+    <header className="flex flex-col gap-0.5">
+      <h1 className="text-[1.75rem] leading-[1.1] first-letter:uppercase">{fechaLarga(hoy)}</h1>
+      {actividad ? <p className="text-lg leading-snug text-tinta-2">Hoy toca {enMinuscula(actividad)}</p> : null}
+    </header>
+  )
+  if (aviso || !catalogo || !centro) {
+    return (
+      <>
+        {encabezado}
+        {aviso}
+      </>
+    )
+  }
+  // Sin saber qué hay en el celular no se dice qué sigue: mandaría a empezar algo ya capturado.
+  if (locales === null) {
+    return (
+      <>
+        {encabezado}
+        <Cargando texto="Leyendo lo guardado en tu celular…" />
+      </>
+    )
+  }
+
   const porTarea = new Map<string, CapturaDelDia>()
-  for (const l of locales ?? []) if (l.captura.tareaId) porTarea.set(l.captura.tareaId, l)
-  const rutinas = rutinasDeHoy(catalogo, centro, hoy, roles).map((r) => {
-    const local = porTarea.get(r.id)
-    const estado: EstadoTarjeta = combinarEstado(r.estado, local?.captura.estado)
-    // Avisos de validación (por ejemplo, «igual que ayer») de lo ya capturado: huevo yema en la trentera.
-    // SUPUESTO: las alertas por umbral del MVZ llegan con el bloque 4.
-    const conAviso =
-      local !== undefined &&
-      local.captura.estado !== 'borrador' &&
-      validarCaptura(aPlantillaMotor(r.plantilla), valoresDesdeDatos(local.captura.datos), {
-        ayer: local.ayer ? (valoresDesdeDatos(local.ayer) as ValoresCaptura) : undefined,
-      }).avisos.length > 0
-    return { ...r, estadoTarjeta: estado, conAviso }
-  })
+  for (const l of locales) if (l.captura.tareaId) porTarea.set(l.captura.tareaId, l)
+  // Solo las rutinas que tu rol captura (roles_captura), igual que revisa la base al guardar.
+  const rutinas = ordenarRutinas(
+    rutinasDeHoy(catalogo, centro, hoy, roles).map((r): RutinaVista => {
+      const local = porTarea.get(r.id)
+      // Avisos de validación (por ejemplo, «igual que ayer») de lo ya capturado.
+      // SUPUESTO: las alertas por umbral del MVZ llegan con el bloque 4.
+      const conAviso =
+        local !== undefined &&
+        local.captura.estado !== 'borrador' &&
+        validarCaptura(aPlantillaMotor(r.plantilla), valoresDesdeDatos(local.captura.datos), {
+          ayer: local.ayer ? (valoresDesdeDatos(local.ayer) as ValoresCaptura) : undefined,
+        }).avisos.length > 0
+      return {
+        ...r,
+        horaSugerida: momentoCorto(r.horaSugerida),
+        estadoTarjeta: combinarEstado(r.estado, local?.captura.estado),
+        conAviso,
+        // Solo se sabe la hora si se envió desde este celular.
+        horaEnvio: horaDe(local?.captura.enviadaEn) || null,
+      }
+    }),
+  )
   const huevos = rutinas.map((r) => huevoDe(r.estadoTarjeta, r.conAviso)).sort((a, b) => ORDEN_HUEVO[a] - ORDEN_HUEVO[b])
-  const conteo = contarDia(huevos)
-  const faltan = conteo.total - conteo.enviadas
+  const faltan = rutinas.filter((r) => faltaCapturar(r.estadoTarjeta)).length
   const porEnviar = rutinas.filter((r) => r.estadoTarjeta === 'por_enviar').length
+  const sigue = faltan > 0 ? rutinas[0] : undefined
 
-  return (
-    <div className="flex flex-col gap-5">
-      <section aria-labelledby="titulo-dia" className="flex flex-col gap-1">
-        <p className="font-titulo text-xl font-semibold text-tinta-2">{centro.nombre}</p>
-        <h2 id="titulo-dia" className="font-titulo text-3xl font-extrabold leading-tight first-letter:uppercase">
-          {fechaLarga(hoy)}
-        </h2>
-        {actividad ? (
-          <p className="mt-2 inline-flex items-center gap-2 self-start rounded-xl bg-pulpa px-3 py-2 text-lg">
-            <Icono nombre="hoy" className="size-6 shrink-0" />
-            <span>
-              Hoy toca: <span className="font-semibold">{actividad}</span>
-            </span>
-          </p>
-        ) : null}
-      </section>
+  const vacunas = (
+    <AvisoVacunas
+      vencidas={(operacion?.calendario ?? []).filter((v) => v.estado === 'vencida').length}
+      hoy={(operacion?.calendario ?? []).filter((v) => v.estado === 'hoy').length}
+      registra={tieneAlgunRol(roles, ROLES_VACUNA)}
+    />
+  )
 
-      <AvisoVacunas
-        vencidas={(operacion?.calendario ?? []).filter((v) => v.estado === 'vencida').length}
-        hoy={(operacion?.calendario ?? []).filter((v) => v.estado === 'hoy').length}
-        registra={tieneAlgunRol(roles, ROLES_VACUNA)}
-      />
-
-      {rutinas.length === 0 ? (
+  if (rutinas.length === 0) {
+    return (
+      <div className="flex flex-col gap-2">
+        {encabezado}
+        {vacunas}
         <EstadoVacio
+          vacia
           nota="Hoy no tienes rutinas programadas"
           detalle="Si algo pasa en tu centro, captúralo desde Capturar."
           accion={
             <EnlaceBoton to="/centros/capturar" tamano="captura">
-              <Icono nombre="capturar" className="size-6 shrink-0" />
               Ir a Capturar
+              <Icono nombre="siguiente" className="size-6" />
             </EnlaceBoton>
           }
         />
-      ) : (
-        <>
-          <section aria-labelledby="titulo-trentera" className="flex flex-col items-center gap-2">
-            <h2 id="titulo-trentera" className="sr-only">
-              Trentera del día
-            </h2>
-            <Trentera variante="dia" huevos={huevos} />
-            {faltan > 0 ? (
-              <p className="text-lg font-semibold">
-                {faltan === 1 ? 'Te falta 1 rutina por enviar' : `Te faltan ${faltan} rutinas por enviar`}
-              </p>
-            ) : null}
-            {porEnviar > 0 ? (
-              <p className="inline-flex items-center gap-2 text-lg">
-                <Icono nombre="pendiente" className="size-6 shrink-0" />
-                {porEnviar === 1
-                  ? '1 rutina guardada en tu celular; se envía sola.'
-                  : `${porEnviar} rutinas guardadas en tu celular; se envían solas.`}
-              </p>
-            ) : null}
-          </section>
+      </div>
+    )
+  }
 
-          <section aria-labelledby="titulo-rutinas" className="flex flex-col gap-3">
-            <h2 id="titulo-rutinas" className="font-titulo text-2xl font-semibold">
-              Tus rutinas de hoy
-            </h2>
-            <ul className="flex flex-col gap-3">
-              {rutinas.map((r) => (
-                <li key={r.id}>
-                  <TarjetaRutina
-                    codigo={r.codigo}
-                    nombre={r.nombre}
-                    lugar={r.lugar}
-                    horaSugerida={r.horaSugerida}
-                    estado={r.estadoTarjeta}
-                    conAviso={r.conAviso}
-                    a={`/centros/capturar/${r.id}`}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        </>
-      )}
+  return (
+    <div className="flex flex-col">
+      {encabezado}
+
+      {/* De orilla a orilla en el celular (el contenido lleva 16 px de margen). */}
+      <section aria-labelledby="titulo-trentera" className="-mx-4 mt-3 flex flex-col gap-3 bg-pulpa px-4 pt-3.5 pb-4">
+        <Trentera variante="dia" huevos={huevos} charola={false} resumen={false} />
+        <div className="flex flex-col gap-1">
+          <h2 id="titulo-trentera" className="text-xl">
+            {tituloAvance(faltan, rutinas.length, porEnviar)}
+          </h2>
+          {porEnviar > 0 ? (
+            <p className="text-base leading-snug text-tinta">
+              {porEnviar === 1
+                ? '1 guardada en tu celular, se envía sola.'
+                : `${porEnviar} guardadas en tu celular, se envían solas.`}
+            </p>
+          ) : null}
+        </div>
+        {sigue ? (
+          <EnlaceBoton to={`/centros/capturar/${sigue.id}`} tamano="captura" ancho sobre="pulpa">
+            <span className="min-w-0">
+              {sigue.estadoTarjeta === 'borrador' ? 'Seguir con ' : 'Capturar '}
+              <SinCortar>{nombreCorto(sigue)}</SinCortar>
+              {sigue.lugar ? <span className="sr-only">{`, ${sigue.nombre}`}</span> : null}
+            </span>
+            <Icono nombre="siguiente" className="size-6" />
+          </EnlaceBoton>
+        ) : null}
+      </section>
+
+      {vacunas}
+
+      <section aria-labelledby="titulo-rutinas">
+        <h2 id="titulo-rutinas" className="sr-only">
+          Tus rutinas de hoy
+        </h2>
+        <ListaFilas fuerte className="[&>li:first-child>article]:border-t-0">
+          {rutinas.map((r) => (
+            <li key={r.id}>
+              <TarjetaRutina
+                nombre={r.nombre}
+                lugar={r.lugar}
+                horaSugerida={r.horaSugerida}
+                horaEnvio={r.horaEnvio}
+                estado={r.estadoTarjeta}
+                conAviso={r.conAviso}
+                a={`/centros/capturar/${r.id}`}
+              />
+            </li>
+          ))}
+        </ListaFilas>
+      </section>
     </div>
   )
 }
 
-/** Vacunas vencidas o de hoy (RF-CEN-09): un aviso con ícono y palabra, no solo color. */
+/** «Te faltan 4 de 5 rutinas»; sin nada por capturar, lo dice sin confundirlo con que ya llegó todo. */
+function tituloAvance(faltan: number, total: number, porEnviar: number): string {
+  if (faltan > 0) {
+    if (total === 1) return 'Te falta 1 rutina'
+    return faltan === 1 ? `Te falta 1 de ${total} rutinas` : `Te faltan ${faltan} de ${total} rutinas`
+  }
+  return porEnviar > 0 ? 'Todo lo de hoy ya está capturado' : 'Todo lo de hoy ya se envió'
+}
+
+/** Cómo se llama en el botón: la parvada o el área; si es de todo el centro, la rutina. */
+function nombreCorto(r: RutinaDeHoy): string {
+  if (!r.lugar) return enMinuscula(r.nombre)
+  return r.parvadaId ? (r.lugar.split(' · ')[0] ?? r.lugar) : r.lugar
+}
+
+/** «Limpieza de corrales» → «limpieza de corrales», para seguir una frase. Las siglas se quedan igual. */
+function enMinuscula(texto: string): string {
+  return /^\p{Lu}\p{Ll}/u.test(texto) ? texto.charAt(0).toLocaleLowerCase('es-MX') + texto.slice(1) : texto
+}
+
+/** Vacunas vencidas o de hoy (RF-CEN-09): un renglón con ícono y palabra, no solo color. */
 function AvisoVacunas({ vencidas, hoy, registra }: { vencidas: number; hoy: number; registra: boolean }) {
   if (vencidas === 0 && hoy === 0) return null
-  const partes = [
-    vencidas > 0 ? (vencidas === 1 ? '1 vacuna vencida' : `${vencidas} vacunas vencidas`) : null,
-    hoy > 0 ? (hoy === 1 ? '1 vacuna toca hoy' : `${hoy} vacunas tocan hoy`) : null,
-  ].filter(Boolean)
+  const textoHoy = hoy === 1 ? '1 vacuna toca hoy' : `${hoy} vacunas tocan hoy`
+  const textoVencidas = vencidas === 1 ? '1 vacuna vencida' : `${vencidas} vacunas vencidas`
   return (
-    <section
-      aria-label="Vacunas"
-      className={`flex flex-col gap-3 rounded-2xl p-4 ${vencidas > 0 ? 'bg-granate text-white' : 'bg-yema text-yema-texto'}`}
-    >
-      <p className="flex items-center gap-2 text-lg font-semibold">
-        <Icono nombre="alertas" className="size-6 shrink-0" />
-        {partes.join(' · ')}
-      </p>
-      <EnlaceBoton to="/centros/vacunas" variante="secundario" tamano="captura" ancho>
-        {registra ? 'Ver y registrar vacunas' : 'Ver vacunas'}
-      </EnlaceBoton>
+    <section aria-label="Vacunas">
+      <FilaLista
+        como="div"
+        className="border-t-0!"
+        a="/centros/vacunas"
+        icono={vencidas > 0 ? 'alertas' : 'jeringa'}
+        tono={vencidas > 0 ? 'error' : 'normal'}
+        titulo={vencidas > 0 ? textoVencidas : textoHoy}
+        detalle={vencidas > 0 && hoy > 0 ? textoHoy : undefined}
+        textoAccion={registra ? 'Registrar' : 'Ver'}
+      />
     </section>
   )
 }

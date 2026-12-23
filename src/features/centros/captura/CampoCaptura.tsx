@@ -1,10 +1,10 @@
 import { CampoEleccion, type OpcionEleccion } from '../../../components/CampoEleccion'
 import { CampoNumero } from '../../../components/CampoNumero'
+import { CampoTexto } from '../../../components/CampoTexto'
 import { CapturaFoto, type DatosFoto } from '../../../components/CapturaFoto'
 import { MensajeCampo } from '../../../components/MensajeCampo'
-import { describirCon } from '../../../components/describirCon'
 import type { Campo, Plantilla, ValorCampo, ValoresCaptura } from '../../../lib/routines/tipos'
-import { guiaFoto, idControl, sugerenciaDe, textoNumero, unidadVisible } from './logica'
+import { guiaFoto, idControl, ofreceIgualQueAyer, sugerenciaDe, textoNumero, unidadVisible } from './logica'
 
 export interface PropsCampoCaptura {
   plantilla: Plantilla
@@ -20,9 +20,6 @@ export interface PropsCampoCaptura {
   areas: OpcionEleccion[]
   datosFoto: Omit<DatosFoto, 'campoId'>
 }
-
-const CLASE_CAJA =
-  'min-h-14 w-full scroll-mt-36 scroll-mb-24 rounded-xl border-2 bg-white px-3 py-2 text-lg text-tinta focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta'
 
 /** Un campo de la plantilla según su tipo (docs/TECNICO-PILOTO.md §6). */
 export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, errores, avisos, onCambio, parvadas, areas, datosFoto }: PropsCampoCaptura) {
@@ -44,6 +41,7 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
           min={campo.min}
           max={campo.max}
           sugerido={sugerenciaDe(ayer, campo.id)}
+          ofrecerIgual={ofreceIgualQueAyer(campo.id)}
         />
       )
     case 'opcion':
@@ -52,6 +50,7 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
         <CampoEleccion
           {...comunes}
           modo={campo.tipo === 'opcion' ? 'una' : 'varias'}
+          enLinea
           opciones={campo.opciones ?? []}
           valor={Array.isArray(valor) || typeof valor === 'string' ? valor : null}
           onCambio={cambiar}
@@ -76,8 +75,8 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
       const opciones = campo.tipo === 'parvada' ? parvadas : areas
       if (opciones.length === 0) {
         return (
-          <div className="flex flex-col gap-2">
-            <p className="text-xl font-semibold">{campo.etiqueta}</p>
+          <div id={id} tabIndex={-1} className="flex scroll-mt-36 flex-col gap-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta">
+            <p className="text-lg font-bold leading-snug">{campo.etiqueta}</p>
             <MensajeCampo
               id={`${id}-error`}
               tipo="error"
@@ -92,73 +91,36 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
       }
       return <CampoEleccion {...comunes} modo="una" opciones={opciones} valor={typeof valor === 'string' ? valor : null} onCambio={cambiar} />
     }
-    case 'texto': {
-      const idAyuda = campo.ayuda ? `${id}-ayuda` : null
-      const idError = errores.length > 0 ? `${id}-error` : null
-      return (
-        <div className="flex flex-col gap-2">
-          <label htmlFor={id} className="text-xl font-semibold">
-            {campo.etiqueta}
-            {campo.obligatorio ? null : <span className="font-normal text-tinta-2"> (opcional)</span>}
-          </label>
-          {campo.ayuda ? (
-            <p id={idAyuda ?? undefined} className="text-lg text-tinta-2">
-              {campo.ayuda}
-            </p>
-          ) : null}
-          <textarea
-            id={id}
-            rows={3}
-            value={typeof valor === 'string' ? valor : ''}
-            onChange={(e) => cambiar(e.target.value)}
-            aria-invalid={errores.length > 0 || undefined}
-            aria-describedby={describirCon(idAyuda, idError)}
-            className={`${CLASE_CAJA} ${errores.length > 0 ? 'border-granate' : 'border-tinta-2'}`}
-          />
-          <MensajeCampo id={`${id}-error`} tipo="error" mensajes={errores} />
-          <MensajeCampo id={`${id}-aviso`} tipo="aviso" mensajes={avisos} />
-        </div>
-      )
-    }
+    case 'texto':
     case 'fecha':
-    case 'hora': {
-      const idAyuda = campo.ayuda ? `${id}-ayuda` : null
-      const idError = errores.length > 0 ? `${id}-error` : null
+    case 'hora':
       return (
-        <div className="flex flex-col gap-2">
-          <label htmlFor={id} className="text-xl font-semibold">
-            {campo.etiqueta}
-            {campo.obligatorio ? null : <span className="font-normal text-tinta-2"> (opcional)</span>}
-          </label>
-          {campo.ayuda ? (
-            <p id={idAyuda ?? undefined} className="text-lg text-tinta-2">
-              {campo.ayuda}
-            </p>
-          ) : null}
-          <input
-            id={id}
-            type={campo.tipo === 'fecha' ? 'date' : 'time'}
-            value={typeof valor === 'string' ? valor : ''}
-            onChange={(e) => cambiar(e.target.value)}
-            aria-invalid={errores.length > 0 || undefined}
-            aria-describedby={describirCon(idAyuda, idError)}
-            className={`${CLASE_CAJA} ${errores.length > 0 ? 'border-granate' : 'border-tinta-2'}`}
-          />
-          <MensajeCampo id={`${id}-error`} tipo="error" mensajes={errores} />
-          <MensajeCampo id={`${id}-aviso`} tipo="aviso" mensajes={avisos} />
-        </div>
+        <CampoTexto
+          {...comunes}
+          tipo={campo.tipo === 'texto' ? 'multilinea' : campo.tipo}
+          renglones={campo.obligatorio ? 2 : 3}
+          valor={typeof valor === 'string' ? valor : ''}
+          onCambio={cambiar}
+        />
       )
-    }
     case 'calculado':
       return (
-        <div className="flex flex-col gap-1 rounded-xl bg-pulpa p-3">
-          <span id={`${id}-etiqueta`} className="text-lg text-tinta-2">
-            {campo.etiqueta} <span className="text-lg">(se calcula solo)</span>
-          </span>
-          <output id={id} tabIndex={-1} aria-labelledby={`${id}-etiqueta`} aria-live="polite" className="font-titulo text-3xl font-semibold">
-            {textoNumero(calculados[campo.id], campo.unidad)}
-          </output>
-          {campo.ayuda ? <span className="text-lg text-tinta-2">{campo.ayuda}</span> : null}
+        <div className="flex flex-col gap-1 border-t-2 border-linea pt-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <span id={`${id}-etiqueta`} className="min-w-0 text-lg leading-snug">
+              {campo.etiqueta} <span className="block text-base text-tinta-2">Se calcula solo</span>
+            </span>
+            <output
+              id={id}
+              tabIndex={-1}
+              aria-labelledby={`${id}-etiqueta`}
+              aria-live="polite"
+              className="shrink-0 text-right font-titulo text-2xl font-extrabold tabular-nums text-noche"
+            >
+              {textoNumero(calculados[campo.id], campo.unidad)}
+            </output>
+          </div>
+          {campo.ayuda ? <span className="text-base leading-snug text-tinta-2">{campo.ayuda}</span> : null}
           <MensajeCampo id={`${id}-error`} tipo="error" mensajes={errores} />
           <MensajeCampo id={`${id}-aviso`} tipo="aviso" mensajes={avisos} />
         </div>

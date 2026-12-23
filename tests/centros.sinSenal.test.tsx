@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -242,17 +242,16 @@ afterEach(() => {
 })
 
 describe('Hoy sin señal', () => {
-  it('muestra el centro, la fecha, lo que toca y la trentera con lo guardado en el celular', async () => {
+  it('muestra la fecha, lo que toca y la trentera con lo guardado en el celular', async () => {
     await guardarCatalogo()
     montar('/centros/hoy')
 
-    expect(await screen.findByRole('heading', { name: 'viernes 18 de diciembre' })).toBeInTheDocument()
-    expect(screen.getByText('CIIDENNA Prueba')).toBeInTheDocument()
-    expect(screen.getByText(/Hoy toca:/)).toHaveTextContent('Hoy toca: limpieza de corrales')
+    expect(await screen.findByRole('heading', { level: 1, name: 'viernes 18 de diciembre' })).toBeInTheDocument()
+    expect(await screen.findByText('Hoy toca limpieza de corrales')).toBeInTheDocument()
 
     // R-01 (1 parvada reproductora) + R-02 (1 parvada de crecimiento) + R-10 (2 áreas) + R-19 = 5 rutinas.
-    expect(screen.getByRole('img', { name: '1 de 5 rutinas enviadas, 1 en borrador' })).toBeInTheDocument()
-    expect(screen.getByText('Te faltan 4 rutinas por enviar')).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: '1 de 5 rutinas enviadas, 1 a medias' })).toBeInTheDocument()
+    expect(screen.getByText('Te faltan 4 de 5 rutinas')).toBeInTheDocument()
 
     const lista = screen.getByRole('heading', { name: 'Tus rutinas de hoy' }).nextElementSibling as HTMLElement
     const tarjetas = within(lista).getAllByRole('article')
@@ -260,19 +259,63 @@ describe('Hoy sin señal', () => {
     expect(within(lista).queryByText('Reporte semanal del centro')).not.toBeInTheDocument()
     expect(within(lista).queryByText('Lote de incubación')).not.toBeInTheDocument()
 
-    const repro = tarjetas.find((t) => within(t).queryByRole('heading', { name: 'Bitácora diaria de reproductoras' }))!
+    const repro = tarjetas.find((t) => within(t).queryByText('Bitácora diaria de reproductoras'))!
     expect(repro).toHaveTextContent('REP-DEMO-01 · Caseta Prueba 1')
-    expect(repro).toHaveTextContent('Cierre del día')
-    expect(within(repro).getByText('En borrador')).toBeInTheDocument()
+    expect(repro).toHaveTextContent('al cierre del día')
+    expect(within(repro).getByText('A medias')).toBeInTheDocument()
     expect(within(repro).getByRole('link', { name: /Seguir capturando/ })).toHaveAttribute('href', `/centros/capturar/${ID_TAREA_R01}`)
 
-    const apertura = tarjetas.find((t) => within(t).queryByRole('heading', { name: 'Apertura y cierre del centro' }))!
+    const apertura = tarjetas.find((t) => within(t).queryByRole('heading', { name: /Apertura y cierre del centro/ }))!
     expect(within(apertura).getByText('Enviada')).toBeInTheDocument()
 
-    const limpieza = tarjetas.filter((t) => within(t).queryByRole('heading', { name: 'Limpieza y desinfección' }))
+    const limpieza = tarjetas.filter((t) => within(t).queryByText('Limpieza y desinfección'))
     expect(limpieza).toHaveLength(2)
     expect(within(limpieza[0]).getByText('Pendiente')).toBeInTheDocument()
     expect(within(limpieza[0]).getByRole('link', { name: /^Capturar/ })).toBeInTheDocument()
+  })
+
+  it('un solo botón dice qué sigue (primero lo que quedó a medias) y lo enviado va al final', async () => {
+    await guardarCatalogo()
+    montar('/centros/hoy')
+    const charola = (await screen.findByRole('heading', { name: 'Te faltan 4 de 5 rutinas' })).closest('section') as HTMLElement
+    expect(within(charola).getAllByRole('link')).toHaveLength(1)
+    const sigue = within(charola).getByRole('link', { name: /^Seguir con REP-DEMO-01/ })
+    expect(sigue).toHaveAttribute('href', `/centros/capturar/${ID_TAREA_R01}`)
+
+    const tarjetas = screen.getAllByRole('article')
+    expect(tarjetas[0]).toHaveTextContent('A medias')
+    expect(tarjetas.at(-1)).toHaveTextContent('Enviada')
+    // Lo enviado se puede abrir.
+    expect(within(tarjetas.at(-1) as HTMLElement).getByRole('link')).toHaveAttribute('href', expect.stringMatching(/^\/centros\/capturar\//))
+  })
+
+  it('sin nada a medias, sigue la que tiene la hora más temprana', async () => {
+    await guardarCatalogo({ conTareas: false })
+    await db.plantillas.put(
+      plantilla({ codigo: 'R-19', nombre: 'Apertura y cierre del centro', frecuencia: { tipo: 'diaria', momento: '16:15' } }),
+    )
+    montar('/centros/hoy')
+    const sigue = await screen.findByRole('link', { name: 'Capturar apertura y cierre del centro' })
+    expect(sigue).toHaveAttribute('href', `/centros/capturar/${idTarea(CENTRO.id, 'R-19', '2026-12-18')}`)
+    expect(screen.getAllByRole('article')[0]).toHaveTextContent('Pendiente, a las 16:15')
+  })
+
+  it('una vacuna vencida es un renglón que lleva a Vacunas; solo dice «Registrar» a quien puede', async () => {
+    await guardarCatalogo()
+    const vacuna = (estado: string) => ({ parvada_id: PARVADA_REPRO, vacuna: 'gumboro', estado })
+    await db.operacion.put({
+      centroId: CENTRO.id,
+      calendario: [vacuna('vencida'), vacuna('hoy'), vacuna('futura')],
+      sincronizadoEn: '2026-12-18T12:00:00.000Z',
+    })
+    montar('/centros/hoy', ['campo'])
+    const aviso = await screen.findByRole('region', { name: 'Vacunas' })
+    expect(aviso).toHaveTextContent('1 vacuna vencida')
+    expect(aviso).toHaveTextContent('1 vacuna toca hoy')
+    expect(within(aviso).getByRole('link', { name: /Ver$/ })).toHaveAttribute('href', '/centros/vacunas')
+    cleanup()
+    montar('/centros/hoy', ['campo', 'responsable_centro'])
+    expect(within(await screen.findByRole('region', { name: 'Vacunas' })).getByRole('link', { name: /Registrar$/ })).toBeInTheDocument()
   })
 
   it('sin tareas guardadas, todas las rutinas quedan pendientes', async () => {
@@ -284,6 +327,8 @@ describe('Hoy sin señal', () => {
   it('si nunca se descargó el centro, explica que se necesita señal la primera vez', async () => {
     montar('/centros/hoy')
     expect(await screen.findByText('Necesitas señal la primera vez')).toBeInTheDocument()
+    // La fecha sigue siendo el título de la pantalla.
+    expect(screen.getByRole('heading', { level: 1, name: 'viernes 18 de diciembre' })).toBeInTheDocument()
   })
 
   it('si hoy no toca nada, lo dice con una nota a mano', async () => {
@@ -302,7 +347,7 @@ describe('Hoy sin señal', () => {
       plantilla({ codigo: 'R-19', nombre: 'Apertura y cierre del centro', frecuencia: { tipo: 'diaria' }, roles_captura: ['responsable_centro'] }),
     )
     montar('/centros/hoy', ['campo'])
-    expect(await screen.findByRole('img', { name: '0 de 4 rutinas enviadas, 1 en borrador' })).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: '0 de 4 rutinas enviadas, 1 a medias' })).toBeInTheDocument()
     expect(screen.queryByText('Apertura y cierre del centro')).not.toBeInTheDocument()
   })
 
@@ -315,13 +360,19 @@ describe('Hoy sin señal', () => {
 })
 
 describe('Capturar sin señal', () => {
-  it('agrupa por módulo las rutinas por evento que tu rol puede capturar', async () => {
+  it('lista por módulo las rutinas por evento que tu rol puede capturar', async () => {
     await guardarCatalogo()
     montar('/centros/capturar', ['campo'])
 
-    expect(await screen.findByRole('heading', { name: 'Incubación' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Crecedora y reproductora' })).toBeInTheDocument()
+    // Un renglón por rutina, en el orden de sus módulos; sin «cuándo», dice su módulo.
+    const lista = await screen.findByRole('list', { name: 'Qué puedes capturar' })
+    expect(within(lista).getAllByRole('link').map((e) => e.textContent)).toEqual([
+      'Lote de incubaciónIncubación',
+      'Movimiento de parvadaCrecedora y reproductora',
+    ])
     expect(screen.getByRole('link', { name: /Lote de incubación/ })).toHaveAttribute('href', '/centros/capturar/nueva/R-04')
+    // La clave interna no se muestra.
+    expect(screen.queryByText(/R-04/)).not.toBeInTheDocument()
     // Caja chica no es para el rol campo; acopio no aplica a este centro; visitas es de fase 3.
     expect(screen.queryByText('Caja chica')).not.toBeInTheDocument()
     expect(screen.queryByText('Recepción de acopio')).not.toBeInTheDocument()
