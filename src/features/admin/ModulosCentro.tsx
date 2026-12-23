@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Boton } from '../../components/Boton'
-import { Tarjeta } from '../../components/Tarjeta'
-import { AvisoError, AvisoExito } from './Avisos'
+import { ListaFilas } from '../../components/FilaLista'
+import { Seccion } from '../../components/Seccion'
+import { AvisosGuardado } from './Avisos'
 import { cambiarModulo } from './datosCatalogos'
 import { mensajeErrorCatalogo } from './errores'
 import { InsigniaActivo } from './InsigniaActivo'
+import { RenglonAcciones } from './RenglonAcciones'
 import { ETIQUETAS_MODULO, TIPOS_MODULO, type ModuloCentro, type TipoModulo } from './tipos'
 
 interface Props {
@@ -38,34 +40,32 @@ export function ModulosCentro({ cliente, centroId, modulos, alCambiar }: Props) 
   }
 
   return (
-    <Tarjeta titulo="Módulos">
-      <p className="mb-3 text-base text-tinta-2">Activa los módulos que operan en este centro. Un módulo desactivado se conserva con su historia.</p>
-      <ul className="grid gap-2 md:grid-cols-2" aria-label="Módulos del centro">
+    <Seccion titulo="Módulos" detalle="Activa los que operan en este centro. Al desactivar uno, su historia se conserva.">
+      <AvisosGuardado error={error} exito={exito} />
+      <ListaFilas aria-label="Módulos del centro" className="md:grid md:grid-cols-2 md:gap-x-10">
         {TIPOS_MODULO.map((tipo) => {
           const activo = modulos.find((m) => m.tipo === tipo)?.activo === true
           const etiqueta = ETIQUETAS_MODULO[tipo]
           return (
-            <li key={tipo} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-costal p-3">
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold">{etiqueta}</span>
-                <InsigniaActivo activo={activo} />
-              </span>
-              <Boton
-                variante="secundario"
-                disabled={ocupado !== null}
-                onClick={() => void cambiar(tipo, !activo)}
-                aria-label={`${activo ? 'Desactivar' : 'Activar'} ${etiqueta}`}
-              >
-                {ocupado === tipo ? 'Guardando…' : activo ? 'Desactivar' : 'Activar'}
-              </Boton>
-            </li>
+            <RenglonAcciones
+              key={tipo}
+              titulo={etiqueta}
+              estado={<InsigniaActivo activo={activo} />}
+              acciones={
+                <Boton
+                  variante="enlace"
+                  ocupado={ocupado === tipo}
+                  textoOcupado="Guardando…"
+                  disabled={ocupado !== null}
+                  onClick={() => void cambiar(tipo, !activo)}
+                >
+                  {activo ? 'Desactivar' : 'Activar'} <span className="sr-only">{etiqueta}</span>
+                </Boton>
+              }
+            />
           )
         })}
-      </ul>
-      <div className="mt-3 flex flex-col gap-2">
-        <AvisoError mensaje={error} />
-        <AvisoExito mensaje={exito} />
-      </div>
-    </Tarjeta>
+      </ListaFilas>
+    </Seccion>
   )
 }
