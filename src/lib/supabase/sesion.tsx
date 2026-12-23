@@ -3,6 +3,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { CLAVE_SESION, supabase as clientePorDefecto } from './cliente'
 import { destinoDeAcceso } from './destinoAcceso'
 import { ErrorAccesoPausado, alPausarAcceso, conAccesoActivo, type EstadoAcceso } from './estadoAcceso'
+import { cortarRenovaciones } from './red'
 import { ROLES_DE_CENTRO, esRol, tieneRolDeRed, type RolApp } from './roles'
 import { SesionContexto, type EstadoSesion } from './sesionContexto'
 import { esMembresiaVigente, fechaHoyMexico, type CentroResumen, type Membresia, type Persona } from './tipos'
@@ -456,7 +457,13 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       // Con el token vencido, supabase-js primero intenta renovarlo: tarda hasta 30 s y al terminar cierra
       // la sesión que encuentre guardada, aunque ya sea de otra persona. Sin sesión guardada no renueva
       // nada: cierra al momento. (Ese token ya no sirve para avisar al servidor.)
-      if (necesitaRenovarse(leerSesionGuardada())) escribirLocal(CLAVE_SESION, null)
+      const guardada = leerSesionGuardada()
+      if (guardada && necesitaRenovarse(guardada)) {
+        escribirLocal(CLAVE_SESION, null)
+        // Una renovación que ya iba en camino dejaría esperando a quien entre después, mientras no
+        // conteste o siga reintentando: se corta aquí, ya sin sesión guardada que pueda cerrar.
+        cortarRenovaciones(guardada.refresh_token)
+      }
       // Solo cierra este celular. Si la red no contesta, no se espera: abajo se borra igual.
       // Si la app se abrió sin esperar la revisión inicial, `signOut` esperaría a que termine y cerraría la
       // sesión que haya entonces: solo se pide si para ese momento nadie más ha entrado.

@@ -13,25 +13,30 @@ Este documento describe las tablas principales en lenguaje sencillo. Quien const
 | `membresias` | En qué organización o centro está cada persona y con qué rol | persona, organización o centro, `rol` (direccion, mvz, responsable_centro, campo, logistica, compras, comercial, administracion, formacion, admin_app, cliente_admin, cliente_usuario, agente), desde, hasta |
 | `dispositivos` | Celulares con sesión abierta | persona, nombre, última conexión, cerrar a distancia |
 | `contrasenas_temporales` | Quién tiene una contraseña temporal por cambiar | persona, huella (para comprobar que de verdad se cambió; nunca la contraseña), desde cuándo. Nadie la lee desde la app |
+| `correos_por_dia` | Cuántos correos se han apartado en el día para cada dirección | huella de la dirección (nunca la dirección), día de México, cuántos (de 1 a 10). No lleva persona ni cuenta. Lo de hace más de 7 días se borra solo. Nadie la lee: solo la usa `apartar_correo()` |
 
 ### 1.1 Reglas de cuentas y envíos
 
-Están en las migraciones 0011 a 0013. El proyecto real tiene 0011 desde el 22 de diciembre de 2026, y 0012 y 0013 aplicadas el 22 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 11](../supabase/APLICAR.md#11-acceso-y-cuentas-0011-a-0013).
+Están en las migraciones 0011 a 0013. El proyecto real tiene 0011 desde el 22 de diciembre de 2026, y 0012 y 0013 aplicadas el 22 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 11](../supabase/APLICAR.md#11-acceso-y-cuentas-0011-a-0013). La migración 0014 agrega las reglas para entrar con un código enviado al correo; sus pasos están en la [sección 12](../supabase/APLICAR.md#12-entrar-con-código-0014-y-correos).
 
 - **Roles reservados:** `direccion`, `administracion` y `admin_app`. Solo los da o los quita quien tiene `direccion` y `admin_app` de toda la red, sin fecha de fin. Solo esa persona cambia, desactiva o da una contraseña temporal a una cuenta que tenga alguno.
 - **`admin_app` siempre es de toda la red:** restricción `membresias_admin_app_red` en `membresias` (0012).
 - **Nadie cambia su propia cuenta**, y el correo de una persona no se cambia desde la app.
 - **Contraseña temporal:** vence a los 7 días. Mientras no se cambie, la cuenta queda en pausa: la base no reconoce ninguno de sus roles y sus envíos esperan en el celular (0013).
+- **Entrar con un código (0014):** con un código la persona crea su contraseña aunque la temporal haya vencido. Vale para la sesión que se abrió con un código después de ponerse esa temporal; con cualquier otra sesión, una temporal vencida pide otra. La cuenta sigue en pausa hasta que crea su contraseña. Si hay marca sin huella, hace falta otra temporal, también con código.
+- **Tope de correos (0014):** 10 al día por dirección, contados por día de México, sin importar mayúsculas ni espacios. El servidor aparta un lugar antes de cada envío; cuenta lo apartado, se haya enviado o no.
 - **Autor de cada envío:** en captura, foto y caja chica, la base compara a quien capturó con la persona que tiene la sesión. Si no coincide o no se entiende, el envío espera en el celular.
 
 | Función | Qué hace | Quién la llama | Migración |
 |---|---|---|---|
-| `mi_estado_de_acceso()` | Dice si la cuenta está activa, desactivada, con contraseña temporal o sin persona, y cuándo vence la temporal | Cualquier persona con sesión | 0011 |
+| `mi_estado_de_acceso()` | Dice si la cuenta está activa, desactivada, con contraseña temporal o sin persona, y cuándo vence la temporal | Cualquier persona con sesión | 0011; desde 0014, para una sesión abierta con un código la temporal no vence |
 | `puedo_administrar_cuenta(persona)` | Dice si quien llama puede cambiar esa cuenta | La función `admin-usuarios`, con la sesión de quien administra | 0011; desde 0012 la usan también las reglas de `personas` y `membresias` |
 | `guardar_membresias(persona, membresias, mostradas)` | Guarda la lista completa de roles, todo o nada. Si los roles ya no son los que mostraba la pantalla, no cambia nada | Igual que la anterior | 0011 |
 | `cuenta_reservada(persona)`, `estado_de_cuenta(persona)` | Tiene un rol reservado; en qué estado está | Uso interno | 0011 |
 | `proteger_persona()`, `tomar_turno_de_cuentas()`, `revisar_cuenta_reservada()` | Disparadores de `personas` y `membresias`: aplican las mismas reglas cuando se escribe directo en las tablas | Uso interno | 0012 |
-| `exigir_cambio_de_contrasena(usuario)`, `marcar_contrasena_cambiada()` | Marcan una contraseña como temporal y quitan la marca cuando ya se cambió | La primera, solo el servidor y el SQL Editor; la segunda, cada persona para su propia cuenta | 0003; 0013 agrega el turno y el vencimiento |
+| `exigir_cambio_de_contrasena(usuario)`, `marcar_contrasena_cambiada()` | Marcan una contraseña como temporal y quitan la marca cuando ya se cambió | La primera, solo el servidor y el SQL Editor; la segunda, cada persona para su propia cuenta | 0003; 0013 agrega el turno y el vencimiento; 0014, que con un código se pueda cambiar una temporal vencida |
+| `sesion_con_codigo(desde)` | Dice si la sesión de quien llama se abrió con un código a partir de ese momento. Lo lee del token (`amr`: cada forma de entrar con su hora) | Uso interno: no se da a nadie | 0014 |
+| `apartar_correo(correo)` | Aparta uno de los 10 lugares del día para esa dirección y dice si se puede enviar | Solo el servidor: la función `correos`, antes de cada envío | 0014 |
 | `enviar_captura(p)` | Revisa la cuenta y al autor, y pasa la captura a `enviar_captura_interna(p)`, que la guarda como antes | La app | 0006; 0013 agrega la revisión |
 | `exigir_envio_de(datos, codigo)` | Revisa la cuenta y al autor de una captura o de una foto | `enviar_captura()` y la regla para subir fotos | 0013 |
 | `exigir_envio(autor, codigo)`, `cuenta_habilitada()`, `finanzas.revisar_autor_de_caja()` | La misma revisión por dentro; la última es el disparador de caja chica | Uso interno | 0013 |
@@ -41,7 +46,7 @@ Respuestas propias de la base:
 | Código | Qué significa |
 |---|---|
 | `MU001` | La contraseña sigue siendo la temporal |
-| `MU002` | La temporal venció, o no hay con qué compararla: hace falta otra |
+| `MU002` | La temporal venció y la sesión no se abrió con un código, o no hay con qué compararla: hace falta otra |
 | `MU010` | La app es una versión anterior: hay que actualizarla para cambiar roles |
 | `MU011` | Los roles de esa persona cambiaron mientras se editaban |
 | `MU012` | Antes de recibir un rol reservado, la persona debe cambiar su contraseña temporal |
