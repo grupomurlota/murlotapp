@@ -510,13 +510,13 @@ Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre
 
 ### Qué quedó
 
-- **Limpieza:** se registran varias áreas el mismo día con «Registrar otra área», y está todos los días en Capturar.
-- **Hoy:** los avisos van juntos debajo de la trentera, uno por tema y máximo tres a la vista. Si un área ya se envió y otra sigue en el celular, dice «Por enviar»; al abrir la rutina se ve lo mismo.
-- **Incubación:** cada lote dice su línea y cuándo pasa a nacedora o nace, y Hoy lo avisa. Lo que ya se capturó en ese celular y falta enviar no se vuelve a pedir.
+- **Limpieza:** se registran varias áreas el mismo día con «Registrar otra área», y está todos los días en Capturar. Lo que se retoma se queda en su día; si la pantalla se quedó abierta y ya es otro día, la otra área cuenta para el día nuevo. Un área con error no se abre como «otra área»: se revisa desde Hoy o Por enviar.
+- **Hoy:** los avisos van juntos debajo de la trentera, uno por tema y máximo tres a la vista. Si un área ya se envió y otra sigue en el celular, dice «Por enviar»; al abrir la rutina se ve lo mismo. Si otra área quedó a medias, Hoy lo dice y lleva a ella, porque no se envía sola.
+- **Incubación:** cada lote dice su línea y cuándo pasa a nacedora o nace, y Hoy lo avisa. Lo que ya se capturó en ese celular no se vuelve a pedir, ni cuando falta enviarlo ni cuando ya se envió y falta descargarlo de vuelta.
 - **Vacunas:** las que pasaron su fecha sin captura salen en «Sin registro», aparte de las vencidas. Solo las ve quien registra vacunas.
 - **Versiones de rutinas:** el celular guarda todas; un borrador, una captura con error o un lote se termina con la versión con la que empezó.
 - **Preparación:** una rutina puede decir desde qué día se espera, y Mando y Administración dejan fuera un indicador que la app no conoce.
-- **Pruebas:** 1669 en verde.
+- **Pruebas:** 1688 en verde.
 
 ### Cómo probarlo
 
@@ -534,4 +534,5 @@ Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre
 
 - Publicar, y probar antes en un celular de gama de entrada, sin señal.
 - Con el paso a nacedora todavía por enviar, la eclosión de ese lote no se puede capturar hasta que se envíe.
+- Lo que queda a medias solo se avisa en Hoy el mismo día; después está en Por enviar.
 - Copiar al Brain los cambios de docs/05.
