@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase as clientePorDefecto } from '../supabase/cliente'
+import { descargarParaCelular } from '../supabase/estadoAcceso'
 import {
   fechaHoyMexico,
   type Area,
@@ -48,7 +49,8 @@ async function filas<T>(consulta: PromiseLike<{ data: unknown; error: unknown }>
 
 /**
  * Descarga el catálogo de un centro y lo guarda en Dexie (reemplaza lo anterior de ese centro).
- * Si una consulta falla, no toca lo guardado: el celular sigue con la copia anterior.
+ * Si una consulta falla o la cuenta está en pausa, no toca lo guardado: el celular sigue con la
+ * copia anterior.
  */
 export async function sincronizarCatalogo(
   centroId: string,
@@ -57,7 +59,7 @@ export async function sincronizarCatalogo(
 ): Promise<CatalogoCentro> {
   if (!cliente) throw new ErrorSinConexion()
 
-  const [centros, modulos, areas, lineas, planSemanal, parvadas, filasPlantillas, tareas] = await Promise.all([
+  const [centros, modulos, areas, lineas, planSemanal, parvadas, filasPlantillas, tareas] = await descargarParaCelular(cliente, () => Promise.all([
     filas<CentroResumen>(cliente.from('centros').select('id, codigo, nombre, activo').eq('id', centroId)),
     filas<ModuloCentro>(cliente.from('modulos_centro').select('*').eq('centro_id', centroId)),
     filas<Area>(cliente.from('areas').select('*').eq('centro_id', centroId).is('archivado_en', null)),
@@ -67,7 +69,7 @@ export async function sincronizarCatalogo(
     filas<PlantillaGuardada>(cliente.from('plantillas_rutina').select('*').eq('vigente', true)),
     // SUPUESTO: para la pantalla Hoy basta con las tareas de hoy; la trentera del mes (bloque 4) las consulta en línea.
     filas<TareaRutina>(cliente.from('tareas_rutina').select('*').eq('centro_id', centroId).eq('fecha', hoy)),
-  ])
+  ]))
 
   // Se descartan filas incompletas para que una plantilla mal cargada no rompa la pantalla Hoy.
   const plantillas = filasPlantillas.filter((p) => p && typeof p.codigo === 'string' && Array.isArray(p.campos))

@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { CLAVE_SESION, supabase as clientePorDefecto } from './cliente'
+import { destinoDeAcceso } from './destinoAcceso'
+import { ErrorAccesoPausado, alPausarAcceso, conAccesoActivo, type EstadoAcceso } from './estadoAcceso'
 import { ROLES_DE_CENTRO, esRol, tieneRolDeRed, type RolApp } from './roles'
 import { SesionContexto, type EstadoSesion } from './sesionContexto'
-import { esMembresiaVigente, type CentroResumen, type Membresia, type Persona } from './tipos'
+import { esMembresiaVigente, fechaHoyMexico, type CentroResumen, type Membresia, type Persona } from './tipos'
 
 /** Llaves de localStorage de la sesión (también las borra «Reiniciar datos de demostración»). */
 export const CLAVE_CENTRO_ACTIVO = 'murlotapp.centroActivo'
@@ -16,6 +18,17 @@ interface Perfil {
 }
 
 const PERFIL_VACIO: Perfil = { persona: null, membresias: [], centros: [] }
+
+/** Perfil y estado de la cuenta de un mismo `uid`, tal como se aplicaron. */
+interface Carga {
+  uid: string
+  perfil: Perfil
+  acceso: EstadoAcceso | null
+  /** De dónde salió el perfil: `falta` = no se pudo cargar y no había copia en el celular. */
+  origen: 'servidor' | 'copia' | 'falta'
+  /** Día en que se cargó: la vigencia de los roles se vuelve a calcular al cambiar de día. */
+  dia: string
+}
 
 function leerLocal(clave: string): string | null {
   try {
@@ -49,9 +62,13 @@ function leerPerfilGuardado(uid: string): Perfil | null {
   }
 }
 
-async function cargarPerfil(cliente: SupabaseClient, uid: string): Promise<Perfil> {
+function consultarPersona(cliente: SupabaseClient, uid: string) {
+  return cliente.from('personas').select('*').eq('id', uid).maybeSingle()
+}
+
+async function descargarPerfil(cliente: SupabaseClient, uid: string): Promise<Perfil> {
   const [personaRes, membresiasRes, centrosRes] = await Promise.all([
-    cliente.from('personas').select('*').eq('id', uid).maybeSingle(),
+    consultarPersona(cliente, uid),
     cliente.from('membresias').select('*').eq('persona_id', uid),
     // La base solo devuelve los centros que la persona puede ver (permisos por fila).
     cliente.from('centros').select('id, codigo, nombre, activo').is('archivado_en', null).order('nombre'),
@@ -62,6 +79,16 @@ async function cargarPerfil(cliente: SupabaseClient, uid: string): Promise<Perfi
     persona: (personaRes.data as Persona | null) ?? null,
     membresias: ((membresiasRes.data ?? []) as Membresia[]).filter((m) => esRol(m.rol)),
     centros: (centrosRes.data ?? []) as CentroResumen[],
+  }
+}
+
+/** En pausa y sin copia en el celular: solo la persona, sin roles (nulo si tampoco se pudo leer). */
+async function perfilSinRoles(cliente: SupabaseClient, uid: string): Promise<Perfil> {
+  try {
+    const { data } = await consultarPersona(cliente, uid)
+    return { ...PERFIL_VACIO, persona: (data as Persona | null) ?? null }
+  } catch {
+    return PERFIL_VACIO
   }
 }
 
@@ -109,11 +136,13 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   const [sesion, setSesion] = useState<Session | null>(null)
   const [sesionSinConexion, setSesionSinConexion] = useState(false)
   const [revisandoSesion, setRevisandoSesion] = useState(cliente !== null)
-  const [perfil, setPerfil] = useState<Perfil>(PERFIL_VACIO)
-  const [perfilDe, setPerfilDe] = useState<string | null>(null)
-  // uid cuyo perfil no se pudo cargar y no había copia en el celular.
-  const [perfilFalloDe, setPerfilFalloDe] = useState<string | null>(null)
-  const [intentoPerfil, setIntentoPerfil] = useState(0)
+  const [carga, setCarga] = useState<Carga | null>(null)
+  // Lo mismo que `carga`, para leerlo al terminar una descarga sin esperar otro dibujo.
+  const cargaAplicada = useRef<Carga | null>(null)
+  // Persona con la sesión ahora y número de la última carga pedida: una respuesta de otra persona
+  // o de una carga anterior no aplica nada ni escribe en el celular.
+  const uidActual = useRef<string | null>(null)
+  const ultimaCarga = useRef(0)
   const [centroElegido, setCentroElegido] = useState<string | null>(() => leerLocal(CLAVE_CENTRO_ACTIVO))
 
   // 1. Sesión guardada y cambios de sesión.
@@ -157,38 +186,90 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
 
   const uid = sesion?.user?.id ?? null
 
-  // 2. Persona, membresías y centros de quien entró.
-  useEffect(() => {
-    if (!cliente || !uid) return
-    let activo = true
-    cargarPerfil(cliente, uid)
-      .then((nuevo) => {
-        if (!activo) return
-        escribirLocal(PREFIJO_PERFIL + uid, JSON.stringify(nuevo))
-        setPerfil(nuevo)
-        setPerfilFalloDe(null)
-      })
-      .catch(() => {
-        if (!activo) return
-        // Sin señal o error del servidor: se usa lo último que se guardó en el celular.
+  const aplicar = useCallback((nueva: Carga | null) => {
+    const actual = cargaAplicada.current
+    // Si nada cambió se deja el mismo objeto: no se vuelve a dibujar la pantalla.
+    if (nueva && actual && JSON.stringify(nueva) === JSON.stringify(actual)) return
+    cargaAplicada.current = nueva
+    setCarga(nueva)
+  }, [])
+
+  // 2. Estado de la cuenta, persona, membresías y centros de quien entró. Nunca lanza.
+  const cargar = useCallback(
+    async (uid: string) => {
+      if (!cliente) return
+      const numero = ++ultimaCarga.current
+      const sigueVigente = () => ultimaCarga.current === numero && uidActual.current === uid
+      const enMemoria = () => (cargaAplicada.current?.uid === uid ? cargaAplicada.current : null)
+      const dia = fechaHoyMexico()
+      try {
+        const { datos: perfil, acceso } = await conAccesoActivo(cliente, () => descargarPerfil(cliente, uid))
+        if (!sigueVigente()) return
+        escribirLocal(PREFIJO_PERFIL + uid, JSON.stringify(perfil))
+        aplicar({ uid, perfil, acceso, origen: 'servidor', dia })
+      } catch (error) {
+        if (!sigueVigente()) return
+        const actual = enMemoria()
+        if (error instanceof ErrorAccesoPausado) {
+          // En pausa la base puede responder vacío: se conserva el perfil que haya y no se guarda nada.
+          if (actual && actual.origen !== 'falta') {
+            aplicar({ ...actual, acceso: error.acceso })
+            return
+          }
+          const guardado = leerPerfilGuardado(uid)
+          const perfil = guardado ?? (await perfilSinRoles(cliente, uid))
+          if (!sigueVigente()) return
+          aplicar({ uid, perfil, acceso: error.acceso, origen: guardado ? 'copia' : 'servidor', dia })
+          return
+        }
+        // Sin señal o error del servidor: lo que ya se sabía sigue igual, también una pausa conocida.
+        if (actual) return
+        // Primera carga: se usa lo último que se guardó en el celular. Sin copia guardada no se sabe
+        // qué roles tiene: no es «sin roles», es «no se pudo cargar».
         const guardado = leerPerfilGuardado(uid)
-        setPerfil(guardado ?? PERFIL_VACIO)
-        // Sin copia guardada no se sabe qué roles tiene: no es «sin roles», es «no se pudo cargar».
-        setPerfilFalloDe(guardado ? null : uid)
-      })
-      .finally(() => {
-        if (activo) setPerfilDe(uid)
-      })
-    return () => {
-      activo = false
+        aplicar({ uid, perfil: guardado ?? PERFIL_VACIO, acceso: null, origen: guardado ? 'copia' : 'falta', dia })
+      }
+    },
+    [cliente, aplicar],
+  )
+
+  useEffect(() => {
+    if (!uid) {
+      aplicar(null)
+      return
     }
-  }, [cliente, uid, intentoPerfil])
+    uidActual.current = uid
+    void cargar(uid)
+    return () => {
+      uidActual.current = null
+    }
+  }, [uid, cargar, aplicar])
 
-  const perfilActual = uid !== null && perfilDe === uid ? perfil : PERFIL_VACIO
-  const cargando = revisandoSesion || (uid !== null && perfilDe !== uid)
-  const errorPerfil = uid !== null && perfilDe === uid && perfilFalloDe === uid
+  const revisarAcceso = useCallback(async () => {
+    if (uidActual.current) await cargar(uidActual.current)
+  }, [cargar])
 
-  const membresias = useMemo(() => perfilActual.membresias.filter((m) => esMembresiaVigente(m)), [perfilActual])
+  // 3. Se revisa al volver a la app con señal y cuando otra parte de la app encuentra una pausa.
+  useEffect(() => {
+    const alVolver = () => {
+      if (document.visibilityState === 'visible' && !sinSenal()) void revisarAcceso()
+    }
+    document.addEventListener('visibilitychange', alVolver)
+    const dejarDeEscuchar = alPausarAcceso(() => void revisarAcceso())
+    return () => {
+      document.removeEventListener('visibilitychange', alVolver)
+      dejarDeEscuchar()
+    }
+  }, [revisarAcceso])
+
+  const cargaActual = uid !== null && carga?.uid === uid ? carga : null
+  const perfilActual = cargaActual?.perfil ?? PERFIL_VACIO
+  const estadoAcceso = cargaActual?.acceso ?? null
+  const cargando = revisandoSesion || (uid !== null && cargaActual === null)
+  const errorPerfil = cargaActual?.origen === 'falta'
+
+  const dia = cargaActual?.dia
+  const membresias = useMemo(() => perfilActual.membresias.filter((m) => esMembresiaVigente(m, dia)), [perfilActual, dia])
   const roles = useMemo(() => [...new Set(membresias.map((m) => m.rol))] as RolApp[], [membresias])
   const centros = perfilActual.centros
   // Espacio Centros: solo los centros activos donde tiene un rol de centro vigente.
@@ -202,15 +283,23 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   )
   const centroActivo = centrosDeTrabajo.find((c) => c.id === centroElegido) ?? centrosDeTrabajo[0] ?? null
 
+  const destinoAcceso = destinoDeAcceso({
+    estado: estadoAcceso?.estado ?? null,
+    marcaEnToken: leerMustChangePassword(sesion),
+    personaActiva: perfilActual.persona?.activa ?? null,
+    usandoCopiaConRoles: cargaActual?.origen === 'copia' && roles.length > 0,
+  })
+
   const elegirCentro = useCallback((centroId: string) => {
     escribirLocal(CLAVE_CENTRO_ACTIVO, centroId)
     setCentroElegido(centroId)
   }, [])
 
   const reintentarPerfil = useCallback(() => {
-    setPerfilDe(null)
-    setIntentoPerfil((n) => n + 1)
-  }, [])
+    // Solo se descarta lo que falló: un perfil o una pausa ya conocidos siguen mientras se revisa.
+    if (cargaAplicada.current?.origen === 'falta') aplicar(null)
+    void revisarAcceso()
+  }, [aplicar, revisarAcceso])
 
   const refrescarSesion = useCallback(async () => {
     if (!cliente) return
@@ -221,6 +310,8 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   }, [cliente])
 
   const salir = useCallback(async () => {
+    // Desde aquí, una carga que siga en camino ya no aplica nada ni vuelve a guardar el perfil.
+    uidActual.current = null
     if (uid) escribirLocal(PREFIJO_PERFIL + uid, null)
     if (cliente) {
       // Solo cierra este celular; si no hay señal, la sesión local se borra igual.
@@ -230,10 +321,8 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
     escribirLocal(CLAVE_SESION, null)
     setSesion(null)
     setSesionSinConexion(false)
-    setPerfilDe(null)
-    setPerfilFalloDe(null)
-    setPerfil(PERFIL_VACIO)
-  }, [cliente, uid])
+    aplicar(null)
+  }, [cliente, uid, aplicar])
 
   const valor = useMemo<EstadoSesion>(
     () => ({
@@ -247,7 +336,10 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       membresias,
       roles,
       esRolDeRed: tieneRolDeRed(roles),
-      mustChangePassword: leerMustChangePassword(sesion),
+      mustChangePassword: destinoAcceso === '/cambiar-contrasena',
+      estadoAcceso,
+      destinoAcceso,
+      revisarAcceso,
       centros,
       centrosDeTrabajo,
       centroActivo,
@@ -265,6 +357,9 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       reintentarPerfil,
       membresias,
       roles,
+      estadoAcceso,
+      destinoAcceso,
+      revisarAcceso,
       centros,
       centrosDeTrabajo,
       centroActivo,

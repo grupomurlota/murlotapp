@@ -56,6 +56,8 @@ export const MENSAJES_CONTRASENA = {
   sinSenal: 'No hay señal. Conéctate a internet para cambiar tu contraseña.',
   vencida: 'Tu sesión venció. Sal y vuelve a entrar con tu contraseña temporal.',
   sigueTemporal: 'Tu contraseña sigue siendo la temporal. Escribe una nueva y guárdala otra vez.',
+  temporalVencida: 'Tu contraseña temporal ya venció. Pide otra temporal a quien administra la app.',
+  sinRevisar: 'No pudimos revisar tu acceso. Revisa tu señal y toca «Guardar contraseña» otra vez.',
   otro: 'No pudimos guardar tu contraseña. Intenta de nuevo en un momento.',
 } as const
 
@@ -68,6 +70,9 @@ export function mensajeErrorContrasena(error: unknown): string {
     // La base revisa que la contraseña ya no sea la temporal (0003_cuentas.sql).
     case 'MU001':
       return MENSAJES_CONTRASENA.sigueTemporal
+    // La contraseña temporal ya venció: hace falta otra.
+    case 'MU002':
+      return MENSAJES_CONTRASENA.temporalVencida
     case 'weak_password':
       return MENSAJES_CONTRASENA.debil
     case 'session_expired':

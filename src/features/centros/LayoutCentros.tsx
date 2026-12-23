@@ -7,6 +7,7 @@ import { detenerSincronizacion, iniciarSincronizacion, intentarEnviar } from '..
 import { useEstadoCola } from '../../lib/offline/useEstadoCola'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useTituloRuta } from '../../lib/useTituloRuta'
+import { AvisoAccesoEnPausa } from '../acceso/AvisoAccesoEnPausa'
 import { AvisoDemo, ExplicacionDemo } from '../demo/AvisoDemo'
 import { useExplicacionDemo } from '../demo/explicacionDemo'
 import { useModoDemo } from '../demo/contextoDemo'
@@ -41,6 +42,7 @@ export function LayoutCentros() {
         {modoDemo ? <AvisoDemo explicacionAparte={explicacionDemo} /> : null}
         {/* Tocarla lleva a Pendientes por enviar. */}
         <BarraConexion porEnviar={cola.porEnviar} conError={cola.conError} enviando={cola.enviando} a="/centros/pendientes" />
+        <AvisoAccesoEnPausa />
       </div>
       {modoDemo ? <ExplicacionDemo control={explicacionDemo} aparte /> : null}
       <Encabezado titulo={titulo} />
