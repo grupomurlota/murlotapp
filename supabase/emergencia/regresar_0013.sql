@@ -1,8 +1,11 @@
 -- =============================================================================
 -- MurlotApp · Emergencia · Quitar la pausa por contraseña temporal (0013)
 --
--- Solo se usa si, después de aplicar 0013, personas con contraseña temporal no pueden trabajar y no se
--- puede esperar. No está en migrations/: no se aplica sola. Se pega completo en el SQL Editor.
+-- Solo se usa si, después de aplicar 0013, la base trata como en pausa a personas cuya cuenta está
+-- 'activa'. Para saberlo: supabase/APLICAR.md, sección 11.5. A quien tiene contraseña temporal no le
+-- sirve: necesita cambiarla, o que le den otra.
+--
+-- No es una migración: no se aplica sola ni va en migrations/. Se pega completo en el SQL Editor.
 --
 -- Qué cambia: las funciones de roles y cuenta_habilitada() vuelven a revisar solo si la persona está
 -- activa. Qué se queda como en 0013: las cuentas desactivadas siguen en pausa, los envíos siguen

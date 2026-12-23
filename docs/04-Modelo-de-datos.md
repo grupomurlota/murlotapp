@@ -1,6 +1,6 @@
 # MurlotApp · Modelo de datos
 
-**Estado:** borrador v0.1 · **Fecha:** 18 de diciembre de 2026 · **Base:** Arquitectura técnica v0.1 y bitácoras actuales de Veranda y CDMX
+**Estado:** borrador v0.2 · **Fecha:** 23 de diciembre de 2026 · **Base:** Arquitectura técnica v0.1 y bitácoras actuales de Veranda y CDMX
 
 Este documento describe las tablas principales en lenguaje sencillo. Quien construya la app lo traduce a migraciones SQL; los nombres técnicos van en `formato_código`. Todas las tablas llevan `id` (UUID creado en el celular cuando se captura sin señal), `creado_en`, `creado_por`, `actualizado_en`, `actualizado_por` y, donde se puede borrar, `archivado_en` en lugar de borrar.
 
@@ -10,8 +10,42 @@ Este documento describe las tablas principales en lenguaje sencillo. Quien const
 |---|---|---|
 | `organizaciones` | Murlota y cada cliente o aliado | nombre, `tipo` (murlota, productor, empresa, gobierno, fundación, socio_ciidenna), RFC opcional, municipio, estado, contacto principal, activa |
 | `personas` | Perfil de cada usuario, ligado a su acceso | nombre, celular, correo, idioma, preferencias de aviso, aceptó aviso de privacidad (fecha) |
-| `membresias` | En qué organización o centro está cada persona y con qué rol | persona, organización o centro, `rol` (direccion, mvz, responsable_centro, campo, logistica, compras, comercial, administracion, formacion, cliente_admin, cliente_usuario, agente), desde, hasta |
+| `membresias` | En qué organización o centro está cada persona y con qué rol | persona, organización o centro, `rol` (direccion, mvz, responsable_centro, campo, logistica, compras, comercial, administracion, formacion, admin_app, cliente_admin, cliente_usuario, agente), desde, hasta |
 | `dispositivos` | Celulares con sesión abierta | persona, nombre, última conexión, cerrar a distancia |
+| `contrasenas_temporales` | Quién tiene una contraseña temporal por cambiar | persona, huella (para comprobar que de verdad se cambió; nunca la contraseña), desde cuándo. Nadie la lee desde la app |
+
+### 1.1 Reglas de cuentas y envíos
+
+Están en las migraciones 0011 a 0013. El proyecto real tiene 0011 desde el 22 de diciembre de 2026, y 0012 y 0013 aplicadas el FECHA_DE_C. Los pasos están en [supabase/APLICAR.md, sección 11](../supabase/APLICAR.md#11-acceso-y-cuentas-0011-a-0013).
+
+- **Roles reservados:** `direccion`, `administracion` y `admin_app`. Solo los da o los quita quien tiene `direccion` y `admin_app` de toda la red, sin fecha de fin. Solo esa persona cambia, desactiva o da una contraseña temporal a una cuenta que tenga alguno.
+- **`admin_app` siempre es de toda la red:** restricción `membresias_admin_app_red` en `membresias` (0012).
+- **Nadie cambia su propia cuenta**, y el correo de una persona no se cambia desde la app.
+- **Contraseña temporal:** vence a los 7 días. Mientras no se cambie, la cuenta queda en pausa: la base no reconoce ninguno de sus roles y sus envíos esperan en el celular (0013).
+- **Autor de cada envío:** en captura, foto y caja chica, la base compara a quien capturó con la persona que tiene la sesión. Si no coincide o no se entiende, el envío espera en el celular.
+
+| Función | Qué hace | Quién la llama | Migración |
+|---|---|---|---|
+| `mi_estado_de_acceso()` | Dice si la cuenta está activa, desactivada, con contraseña temporal o sin persona, y cuándo vence la temporal | Cualquier persona con sesión | 0011 |
+| `puedo_administrar_cuenta(persona)` | Dice si quien llama puede cambiar esa cuenta | La función `admin-usuarios`, con la sesión de quien administra | 0011; desde 0012 la usan también las reglas de `personas` y `membresias` |
+| `guardar_membresias(persona, membresias, mostradas)` | Guarda la lista completa de roles, todo o nada. Si los roles ya no son los que mostraba la pantalla, no cambia nada | Igual que la anterior | 0011 |
+| `cuenta_reservada(persona)`, `estado_de_cuenta(persona)` | Tiene un rol reservado; en qué estado está | Uso interno | 0011 |
+| `proteger_persona()`, `tomar_turno_de_cuentas()`, `revisar_cuenta_reservada()` | Disparadores de `personas` y `membresias`: aplican las mismas reglas cuando se escribe directo en las tablas | Uso interno | 0012 |
+| `exigir_cambio_de_contrasena(usuario)`, `marcar_contrasena_cambiada()` | Marcan una contraseña como temporal y quitan la marca cuando ya se cambió | La primera, solo el servidor y el SQL Editor; la segunda, cada persona para su propia cuenta | 0003; 0013 agrega el turno y el vencimiento |
+| `enviar_captura(p)` | Revisa la cuenta y al autor, y pasa la captura a `enviar_captura_interna(p)`, que la guarda como antes | La app | 0006; 0013 agrega la revisión |
+| `exigir_envio_de(datos, codigo)` | Revisa la cuenta y al autor de una captura o de una foto | `enviar_captura()` y la regla para subir fotos | 0013 |
+| `exigir_envio(autor, codigo)`, `cuenta_habilitada()`, `finanzas.revisar_autor_de_caja()` | La misma revisión por dentro; la última es el disparador de caja chica | Uso interno | 0013 |
+
+Respuestas propias de la base:
+
+| Código | Qué significa |
+|---|---|
+| `MU001` | La contraseña sigue siendo la temporal |
+| `MU002` | La temporal venció, o no hay con qué compararla: hace falta otra |
+| `MU010` | La app es una versión anterior: hay que actualizarla para cambiar roles |
+| `MU011` | Los roles de esa persona cambiaron mientras se editaban |
+| `MU012` | Antes de recibir un rol reservado, la persona debe cambiar su contraseña temporal |
+| `PT401` (captura y caja chica), `55P03` (fotos) | El envío espera en el celular y se reintenta solo |
 
 ## 2. Red de centros
 

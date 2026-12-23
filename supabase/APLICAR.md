@@ -18,13 +18,18 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 8. `supabase/migrations/0008_mando.sql` (bloque 4): umbrales de alerta (provisionales, por definir con el MVZ), atención de alertas y las vistas del Mando (indicadores por parvada y día, cumplimiento de rutinas y alertas de los últimos 14 días). Necesita 0007.
 9. `supabase/migrations/0009_permisos_explicitos.sql`: permisos que los proyectos nuevos de Supabase ya no dan solos. Al crear el proyecto, deja **apagado** «Grant API access to new tables automatically». Necesita 0008.
 10. `supabase/migrations/0010_arranque_centros.sql`: fecha de arranque por centro y función `arranque_centros()`. Aplícala **antes** de publicar la versión de la app que la usa. Necesita 0004.
-11. Las migraciones que agreguen los bloques siguientes (`0011_...`), siempre en orden numérico.
+11. `supabase/migrations/0011_acceso_funciones.sql`: estado de cada cuenta (`mi_estado_de_acceso()`), quién puede cambiar a quién y el guardado completo de roles. Solo agrega funciones. Necesita 0003. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
+12. `supabase/migrations/0012_cuentas_protegidas.sql`: `admin_app` siempre es de toda la red, y Dirección, Administración y Administrador de la app solo los da o quita Dirección. Necesita 0011. Aplicada en `murlotapp-piloto` el FECHA_DE_C.
+13. `supabase/migrations/0013_envios_en_pausa.sql`: con contraseña temporal no se ven datos ni se envía hasta cambiarla, y cada envío debe ser de la persona que tiene la sesión. Necesita 0011 y va después de 0012. Aplicada en `murlotapp-piloto` el FECHA_DE_C.
+14. Las migraciones que vengan después (`0014_...`), siempre en orden numérico.
+
+**En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
 Reglas:
 
 - Cada migración se aplica **una sola vez**. Si aparece un error de SQL, no se aplicó nada de ese archivo: corrige la causa y vuelve a pegar el archivo **completo**. Si lo que falla es la conexión, primero revisa si sus tablas o funciones ya existen.
 - No dejes texto seleccionado al presionar **Run**: el editor ejecuta solo la selección.
-- En `0003` y `0007` el editor avisa «This query includes destructive operations». Es esperado: presiona **Run query**.
+- En `0003`, `0007`, `0012` y `0013` el editor puede avisar «This query includes destructive operations». Es esperado: presiona **Run query**.
 - Nunca se edita una migración ya aplicada; los cambios van en una migración nueva.
 
 ## 2. Datos base (seed)
@@ -104,7 +109,7 @@ La migración `0006_capturas.sql` crea el bucket `evidencias` (privado, hasta 5 
 Cómo funciona:
 
 - Cada foto se guarda en `ID_DEL_CENTRO/AAAA-MM/uuid.jpg`: la primera carpeta es el id del centro (`public.centros.id`).
-- **Suben** quienes capturan alguna rutina en ese centro. **Leen** quienes pueden ver la captura que trae esa foto (la misma regla que `public.capturas`) y quien la subió. Así, por ejemplo, Comercial o Logística no ven las fotos de las bitácoras. **Nadie** reemplaza ni borra fotos: subir dos veces el mismo nombre responde «ya existe» y la app lo toma como subida hecha.
+- **Suben** quienes capturan alguna rutina en ese centro. **Leen** quienes pueden ver la captura que trae esa foto (la misma regla que `public.capturas`) y quien la subió (desde 0013, solo con su cuenta activa y sin contraseña temporal pendiente). Así, por ejemplo, Comercial o Logística no ven las fotos de las bitácoras. **Nadie** reemplaza ni borra fotos: subir dos veces el mismo nombre responde «ya existe» y la app lo toma como subida hecha.
 - Las capturas solo se escriben con `public.enviar_captura(jsonb)`: la app no tiene permiso de insertar ni cambiar filas de `public.capturas` directo.
 - Los comprobantes de caja chica van en `ID_DEL_CENTRO/finanzas/...` y solo los leen Dirección y Administración.
 
@@ -194,26 +199,38 @@ begin
 end $$;
 ```
 
-`admin_app` no puede asignarse roles a sí mismo, y los roles `direccion` y `administracion` (los que ven la caja chica) solo los puede asignar desde la app quien además es Dirección de red. Desde el SQL Editor no hay esa limitación: asígnalos con cuidado.
+Nadie puede cambiar sus propios roles desde la app. `direccion`, `administracion` y `admin_app` son roles reservados: desde la app solo los da o quita quien tiene `admin_app` y además es Dirección de toda la red (la base también lo exige en los cambios directos desde `0012`). Desde el SQL Editor no hay esa limitación: asígnalos con cuidado y sigue la regla de la sección 9 para las cuentas que ya existen.
 
 ### Poner otra contraseña temporal desde Supabase
 
-Lo normal es **Mando → Administración → Usuarios → Nueva contraseña temporal**. Esto es solo para cuando nadie más puede hacerlo (por ejemplo, el único administrador olvidó la suya). Los botones *Send password recovery* y *Send magic link* de Supabase **no sirven**: la app no acepta enlaces por correo (`detectSessionInUrl: false`).
+Lo normal es **Mando → Administración → Usuarios → Nueva contraseña temporal**. Esto es solo para cuando la app no te deja o nadie más puede hacerlo (por ejemplo, el único administrador olvidó la suya). También sirve después de aplicar 0013. Los botones *Send password recovery* y *Send magic link* de Supabase **no sirven**: la app no acepta enlaces por correo (`detectSessionInUrl: false`).
 
-En el **SQL Editor**, cambia `ESCRIBE_AQUI` (10 o más letras y números) y `CORREO_DE_LA_PERSONA` (tres veces), presiona **Run** y borra la consulta al terminar, sin guardarla:
+En el **SQL Editor**, cambia `ESCRIBE_AQUI` (10 o más letras y números, sin espacios ni símbolos) y `CORREO_DE_LA_PERSONA`, y presiona **Run**:
 
 ```sql
-with nueva as (select 'ESCRIBE_AQUI' as clave)
-update auth.users u
-   set encrypted_password = extensions.crypt(nueva.clave, extensions.gen_salt('bf', 10)), updated_at = now()
-  from nueva
- where u.email = lower('CORREO_DE_LA_PERSONA') and nueva.clave ~ '^[A-Za-z0-9]{10,}$';
+do $$
+declare
+  v_correo text := lower('CORREO_DE_LA_PERSONA');
+  v_clave  text := 'ESCRIBE_AQUI';
+  v_id     uuid;
+begin
+  if v_clave !~ '^[A-Za-z0-9]{10,}$' then
+    raise exception 'No se cambió nada: la contraseña debe tener 10 o más letras y números, sin espacios ni símbolos.';
+  end if;
 
-select public.exigir_cambio_de_contrasena(id) from auth.users where email = lower('CORREO_DE_LA_PERSONA');
+  select id into v_id from auth.users where email = v_correo;
+  if v_id is null then
+    raise exception 'No se cambió nada: no existe una cuenta con ese correo.';
+  end if;
 
-select case when updated_at > now() - interval '1 minute' then 'LISTO' else 'NO SE CAMBIÓ' end as resultado
-  from auth.users where email = lower('CORREO_DE_LA_PERSONA');
+  update auth.users
+     set encrypted_password = extensions.crypt(v_clave, extensions.gen_salt('bf', 10)), updated_at = now()
+   where id = v_id;
+  perform public.exigir_cambio_de_contrasena(v_id);
+end $$;
 ```
+
+Si dice «Success», la contraseña ya cambió y la persona tiene 7 días para poner la suya. Si sale un error, no cambió nada: corrige lo que dice el mensaje y repite. Al terminar, borra la consulta sin guardarla.
 
 Para dar de baja: `update public.personas set activa = false where correo = lower('CORREO_DE_LA_PERSONA');` (nunca se borra a una persona).
 
@@ -312,14 +329,30 @@ Las mismas migraciones (incluidas `0005_plantillas_fase1.sql`, `0006_capturas.sq
 
 ## 9. Función `admin-usuarios` (alta de cuentas desde el Mando)
 
-La pantalla **Administración → Usuarios** llama a esta función. Solo la acepta quien tiene `admin_app`. La llave secreta la pone Supabase dentro de la función (`supabase/functions/_shared/llaves.ts`): **no la copies a ningún lado**.
+La pantalla **Administración → Usuarios** llama a esta función. Solo atiende a quien tiene `admin_app`. La llave secreta la pone Supabase dentro de la función (`supabase/functions/_shared/llaves.ts`): **no la copies a ningún lado**.
 
-La contraseña de quien tiene Dirección o Administración solo la restablece alguien que tenga `admin_app` **y** Dirección de toda la red. Si no hay nadie así, se hace con el SQL de la sección 6 («Poner otra contraseña temporal desde Supabase»).
+> En `murlotapp-piloto` está desplegada, desde el 22 de diciembre de 2026, la versión que necesita la migración `0011`.
+
+Reglas para cambiar cuentas:
+
+- **Nadie restablece ahí su propia contraseña.** Para cambiarla, usa **Cambiar contraseña** en el menú de Mando o en **Centros → Más**. Si la olvidaste, te da una temporal otra persona que administre.
+- **Dirección, Administración y Administrador de la app son roles reservados.** Solo los da o los quita quien tiene `admin_app` **y** Dirección de toda la red. Las cuentas que ya tienen uno solo las cambia, desactiva o restablece alguien con esos dos roles y sin fecha de fin.
+- **Antes de dar un rol reservado a una cuenta que ya existe:** (1) Dirección toca «Nueva contraseña temporal» en esa cuenta y se la entrega a la persona; (2) espera a que la persona entre y la cambie; (3) entonces le da el rol. Así, la persona estrena el rol con una contraseña que solo ella conoce. Si das el rol antes del cambio, la app responde «Primero debe cambiar su contraseña temporal».
+- Si no hay nadie que pueda hacerlo, usa [«Poner otra contraseña temporal desde Supabase»](#poner-otra-contraseña-temporal-desde-supabase) (sección 6).
+
+Para desplegarla con la CLI:
 
 1. Instala la CLI de Supabase y entra: `npx supabase login`.
 2. Desde la carpeta del proyecto: `npx supabase link --project-ref TU_PROJECT_REF` (el ref está en Project Settings → General).
 3. Despliega: `npx supabase functions deploy admin-usuarios`.
-4. Prueba: entra a la app con tu usuario `admin_app` → Mando → Administración → Usuarios → crea una cuenta de prueba. Luego desactívala.
+
+Para desplegarla **sin la CLI**, desde el panel (así está desplegada hoy). El panel recibe un solo archivo:
+
+1. En la carpeta del proyecto, corre `npm run funcion:unir -- --salida ../admin-usuarios.ts`. Une la función con lo que usa de `_shared`. El archivo queda fuera del proyecto y no se sube a GitHub. Si no tienes el proyecto en tu computadora, pide a Claude Code que lo prepare.
+2. En Supabase, abre **Edge Functions → admin-usuarios** y entra a su código. Reemplaza **todo** por el contenido de ese archivo.
+3. Despliega. No cambies el nombre de la función ni sus demás opciones.
+
+Al terminar, con cualquiera de las dos formas, prueba: entra a la app con tu usuario `admin_app` → Mando → Administración → Usuarios → crea una cuenta de prueba. Luego desactívala.
 
 Si la pantalla dice «Solo quien administra la app puede dar de alta o cambiar cuentas», revisa que tu membresía `admin_app` esté vigente (sección 6).
 
@@ -351,3 +384,249 @@ La función `exporte-nocturno` copia las vistas operativas (nunca `finanzas`) a 
 
 Quita los `--` para activarlo. Para apagarlo: `select cron.unschedule('exporte-nocturno');` o cambia `EXPORTE_ACTIVO` a `false`.
 
+## 11. Acceso y cuentas: 0011 a 0013
+
+> **Estado de `murlotapp-piloto`:**
+>
+> - **Entrega B:** publicada el 22 de diciembre de 2026.
+> - **Entrega C:** aplicada el FECHA_DE_C.
+>
+> Los pasos 11.1 a 11.4 quedan para otro proyecto que ya esté en uso. 11.5 sirve en cualquier momento.
+
+Son dos entregas, con varios días entre una y otra:
+
+- **Entrega B:** la migración `0011`, la función `admin-usuarios` y la versión nueva de la app. Agrega funciones y no quita permisos a nadie.
+- **Entrega C:** las migraciones `0012` y `0013`. La base empieza a exigir las reglas: quién cambia cuentas, y que nadie con contraseña temporal vea datos ni envíe hasta cambiarla.
+
+Si el proyecto es nuevo y todavía no hay personas ni celulares usando la app, aplica las migraciones seguidas (sección 1) y despliega la función (sección 9). No necesitas el resto de esta sección.
+
+**Para saber en qué punto vas**, pega esto en el SQL Editor. Solo lee; se puede repetir cuando quieras:
+
+```sql
+select '0010' as revision, to_regprocedure('public.arranque_centros()') is not null as listo
+union all
+select '0011', to_regprocedure('public.mi_estado_de_acceso()') is not null
+union all
+select '0012', exists (select 1 from pg_constraint where conname = 'membresias_admin_app_red')
+union all
+select '0013', to_regprocedure('public.exigir_envio_de(jsonb, text)') is not null
+union all
+select 'pausa activa', exists (
+  select 1 from pg_proc
+   where oid = to_regprocedure('public.cuenta_habilitada()') and prosrc like '%estado_de_cuenta%'
+)
+order by revision;
+```
+
+«pausa activa» dice si la base detiene a quien tiene una contraseña temporal. Es `true` desde `0013`, y solo vuelve a `false` si se usa el archivo de emergencia de 11.5.
+
+### 11.1 Entrega B: 0011, función y app
+
+Hazlo **fuera del horario de captura**: al actualizarse, la app se recarga y puede borrar un formulario de caja chica a medio llenar.
+
+1. Revisa con la consulta de arriba que `0010` diga `true` y las demás `false`. Si no es así, detente y pide ayuda.
+2. Aplica `supabase/migrations/0011_acceso_funciones.sql` como dice la sección 1. Repite la consulta: `0011` debe decir `true`.
+3. Despliega la función `admin-usuarios` (sección 9). Es la misma función de antes, con cambios.
+4. En seguida, publica la versión nueva de la app: se fusiona su pull request en GitHub y Vercel la publica sola. Hasta entonces, cambiar roles puede responder «Actualiza la app para cambiar roles». Es esperado.
+5. Entra a la app con tu cuenta. Comprueba que Mando abre y que **Mando → Administración → Usuarios** muestra la lista.
+
+No cambies el orden: la función nueva necesita `0011`.
+
+### 11.2 Espera varios días
+
+Cada celular recibe la versión nueva cuando abre la app con señal. La versión anterior no indica quién capturó, ni explica por qué un envío está en espera. Por eso la entrega C se aplica cuando todos los celulares ya se actualizaron.
+
+**Mientras solo tengan cuenta quienes administran**, basta con que abran la versión nueva, con señal, en sus propios celulares y computadoras. No hay que preguntar en los centros.
+
+Cuando ya haya cuentas del personal, pregunta en cada centro si abrieron la app con señal en todos sus celulares. Como ayuda, esta consulta dice con qué versión se envió la última foto de cada persona. Quien no ha enviado fotos no aparece, y una foto tomada antes de actualizar puede salir como «app anterior»:
+
+```sql
+select distinct on (p.id) p.nombre, o.created_at as ultima_foto,
+       case when o.user_metadata ? 'autor_id' then 'app nueva' else 'app anterior' end as version
+  from storage.objects o
+  join public.personas p on p.id = o.owner
+ where o.bucket_id = 'evidencias' and p.activa
+ order by p.id, o.created_at desc;
+```
+
+**Si un celular sigue con la app anterior** (los envíos no salen, o no se ven las rutinas, y la app no explica por qué):
+
+1. Con señal, cierra la app por completo y vuelve a abrirla. Espera un minuto: se actualiza sola. Si sigue igual, ciérrala y ábrela otra vez.
+2. Si pide cambiar la contraseña, cámbiala. Si no la acepta, puede estar vencida: pide otra temporal.
+3. Abre **Más → Pendientes por enviar**. Lo que está pendiente sale solo. Si algo quedó con error, toca «Reintentar».
+
+**No borres la app ni los datos del navegador:** ahí están las capturas que faltan por enviar.
+
+### 11.3 Antes de la entrega C: revisiones
+
+Haz la revisión 2 unos días antes, para que cada quien tenga tiempo de cambiar su contraseña. El día que vas a aplicar C, haz las cinco en este orden. **Si un resultado no es el esperado, no sigas.** Todas se pegan en el SQL Editor. Solo la segunda consulta de la revisión 2 cambia algo; las demás solo leen.
+
+**Revisión 1. Ningún administrador de la app ligado a un centro.** Debe decir `0`. Cuenta también los roles que ya terminaron:
+
+```sql
+select count(*) as con_centro from public.membresias where rol = 'admin_app' and centro_id is not null;
+```
+
+Si dice otro número, detente y pide ayuda: `0012` no se podría aplicar.
+
+**Revisión 2. Cuentas que quedarían en pausa.** Con `0013`, quien tenga una contraseña temporal sin cambiar no verá datos y sus envíos esperarán en el celular. No se pierden: salen solos cuando cambie su contraseña. Quienes administran o son de Dirección salen primero:
+
+```sql
+select p.nombre, p.correo,
+       case
+         when t.persona_id is null then '1. Marca sin huella: paso obligatorio'
+         when t.creado_en + interval '7 days' <= now() then '2. Vencida: poner otra temporal'
+         else '3. Vence el ' || to_char((t.creado_en + interval '7 days') at time zone 'America/Mexico_City', 'DD/MM/YYYY HH24:MI')
+       end as situacion,
+       public.cuenta_reservada(p.id) as direccion_o_administra
+  from public.personas p
+  join auth.users u on u.id = p.id
+  left join public.contrasenas_temporales t on t.persona_id = p.id
+ where p.activa
+   and (t.persona_id is not null or u.raw_app_meta_data ->> 'must_change_password' = 'true')
+ order by direccion_o_administra desc, situacion, p.nombre;
+```
+
+Si no sale nadie, pasa a la revisión 3. Si sale alguien, resuélvelo según la columna `situacion`, **empezando por quienes dicen `true` en `direccion_o_administra`**. Si la única persona que administra queda en pausa, nadie podrá poner contraseñas desde la app.
+
+- **«1. Marca sin huella». Este paso es obligatorio.** Con `0013` estas personas no podrían cambiar su contraseña, porque la base no tiene con qué compararla. Esta consulta lo corrige para todas a la vez y les da 7 días para cambiarla:
+
+  ```sql
+  select p.correo, public.exigir_cambio_de_contrasena(p.id)
+    from public.personas p
+    join auth.users u on u.id = p.id
+   where p.activa
+     and u.raw_app_meta_data ->> 'must_change_password' = 'true'
+     and not exists (select 1 from public.contrasenas_temporales t where t.persona_id = p.id);
+  ```
+
+  No cambia la contraseña de nadie: cada persona entra con la que ya tiene y la app le pide una nueva, distinta. Si alguien no la recuerda, dale otra temporal.
+
+- **«2. Vencida».** Dale otra contraseña temporal en **Mando → Administración → Usuarios → Nueva contraseña temporal**. Si la app no te deja, o si es la única cuenta que administra, usa [«Poner otra contraseña temporal desde Supabase»](#poner-otra-contraseña-temporal-desde-supabase) (sección 6). También sirve después de aplicar 0013.
+- **«3. Vence el…».** La persona solo tiene que entrar y cambiarla.
+
+Pide a quienes dicen `true` en `direccion_o_administra` que entren y cambien su contraseña **antes** de seguir. Después repite la primera consulta de esta revisión: ya no debe salir nadie en la situación 1, ni nadie con `true`. Las demás personas pueden cambiarla después; mientras tanto estarán en pausa.
+
+**Revisión 3. Alguien podrá seguir administrando.** Debe salir al menos una persona: cuenta activa, con Dirección y Administrador de la app de toda la red, sin fecha de fin. Lo mejor es que salgan dos:
+
+```sql
+select p.nombre, p.correo
+  from public.personas p
+ where public.estado_de_cuenta(p.id) = 'activa'
+   and 2 = (
+     select count(distinct m.rol)
+       from public.membresias m
+      where m.persona_id = p.id
+        and m.rol in ('direccion', 'admin_app')
+        and m.centro_id is null
+        and m.hasta is null
+        and m.desde <= public.hoy_mx()
+   )
+ order by p.nombre;
+```
+
+Si no sale nadie, detente: después de `0012` nadie podría dar ni quitar Dirección, Administración o Administrador de la app desde la app. Busca la causa:
+
+- **La persona tiene una contraseña temporal sin cambiar.** Se resuelve en la revisión 2.
+- **Uno de sus dos roles tiene fecha de fin, o le falta un rol.** Agrégale el que falte con la consulta que corresponda. **No uses «Crear el primer usuario» de la sección 6 con una cuenta que ya existe:** le pondría su contraseña como temporal. Cambia `CORREO_DE_LA_PERSONA`; si se repite, no agrega el rol dos veces.
+
+Si le falta Administrador de la app:
+
+```sql
+insert into public.membresias (persona_id, rol)
+select p.id, 'admin_app'
+  from public.personas p
+ where p.correo = lower('CORREO_DE_LA_PERSONA')
+   and p.activa
+   and not exists (
+     select 1 from public.membresias m
+      where m.persona_id = p.id and m.rol = 'admin_app'
+        and m.centro_id is null and m.hasta is null and m.desde <= public.hoy_mx()
+   );
+```
+
+Si le falta Dirección:
+
+```sql
+insert into public.membresias (persona_id, rol)
+select p.id, 'direccion'
+  from public.personas p
+ where p.correo = lower('CORREO_DE_LA_PERSONA')
+   and p.activa
+   and not exists (
+     select 1 from public.membresias m
+      where m.persona_id = p.id and m.rol = 'direccion'
+        and m.centro_id is null and m.hasta is null and m.desde <= public.hoy_mx()
+   );
+```
+
+Repite la primera consulta de esta revisión. Si todavía no sale nadie, detente y pide ayuda.
+
+**Revisión 4. Las fotos guardan quién las tomó.** Debe decir `1`:
+
+```sql
+select count(*) as columna
+  from information_schema.columns
+ where table_schema = 'storage' and table_name = 'objects' and column_name = 'user_metadata';
+```
+
+Si dice `0`, detente y pide ayuda: `0013` no se podría aplicar.
+
+**Revisión 5. Los celulares ya tienen la app nueva** (11.2).
+
+### 11.4 Entrega C: 0012 y 0013
+
+1. Aplica `supabase/migrations/0012_cuentas_protegidas.sql`. El editor avisa de operaciones destructivas: es esperado, presiona **Run query**.
+2. Aplica `supabase/migrations/0013_envios_en_pausa.sql`. El editor avisa lo mismo.
+3. Repite la consulta del inicio de esta sección: los cinco renglones deben decir `true`.
+4. Entra a la app con tu cuenta. Comprueba que Mando abre con datos y que Usuarios muestra la lista.
+5. Haz la prueba completa que sigue.
+6. Al final, si todo salió bien y **antes de subir los documentos** a GitHub: cambia `FECHA_DE_C` por la fecha en que aplicaste C en todos los archivos y borra este paso. `grep -rn FECHA_DE_C . --exclude-dir=node_modules --exclude-dir=.git` debe salir vacío.
+
+**Prueba con una cuenta inventada.** Quien solo administra no puede capturar, así que hace falta otra cuenta. La contraseña temporal la maneja una persona: no va en un chat ni en un documento.
+
+1. En **Mando → Administración → Catálogos → Datos del centro**, revisa que el centro de la prueba tenga su **fecha de arranque**. Si está vacía, la captura de prueba contaría como el primer día del centro.
+2. En **Mando → Administración → Usuarios**, crea una cuenta con un usuario y un nombre inventados, y el rol Responsable de centro en ese centro.
+3. Entra con esa cuenta en otro celular, o en una ventana privada del navegador, y cambia la contraseña temporal.
+4. En **Hoy**, abre «Apertura y cierre del centro», escribe `PRUEBA` en Observaciones, toma una foto que no muestre personas y envía. Espera a que no quede nada en **Más → Pendientes por enviar**. Las capturas no se pueden borrar; esta rutina no cambia aves ni inventario.
+5. Revisa que la foto guardó a su autor:
+
+   ```sql
+   select coalesce((user_metadata ->> 'autor_id') = owner::text, false) as autor_correcto
+     from storage.objects
+    where bucket_id = 'evidencias'
+    order by created_at desc
+    limit 1;
+   ```
+
+   - `true`: está bien.
+   - `false`: revisa que ese equipo tenga la app nueva (11.2). Si ya la tiene, anótalo en `docs/AVANCE.md` y avisa.
+   - **Ninguna fila:** todavía no ha llegado ninguna foto, así que no se ha comprobado nada. Revisa «Pendientes por enviar» y repite.
+
+6. En Usuarios, toca «Nueva contraseña temporal» en esa cuenta para comprobar que funciona. Después toca **Desactivar**.
+
+### 11.5 Si algo sale mal después de 0013
+
+Las capturas no se pierden: esperan en los celulares. Pide a la persona que cierre y abra la app con señal. Si sigue igual, mira en qué estado está su cuenta. Esta consulta solo lee:
+
+```sql
+select p.nombre, p.correo, public.estado_de_cuenta(p.id) as estado
+  from public.personas p
+ order by estado, p.nombre;
+```
+
+- **`contrasena_temporal`:** la pausa funciona como debe. La persona tiene que cambiar su contraseña. Si venció o no la recuerda, dale otra desde Usuarios. Si la app no te deja, o si es la única cuenta que administra, usa [«Poner otra contraseña temporal desde Supabase»](#poner-otra-contraseña-temporal-desde-supabase) (sección 6). **No uses `regresar_0013.sql`:** la app le seguiría pidiendo cambiarla.
+- **`activa`, y aun así la base la trata como si estuviera en pausa** (no ve datos, o sus envíos siempre esperan): es una falla de `0013`. Este es el único caso para `regresar_0013.sql`. Con el sí de Murlota, pega completo `supabase/emergencia/regresar_0013.sql` en el SQL Editor y presiona **Run**.
+- **Cualquier otro estado:** detente y pide ayuda.
+
+Qué hace `regresar_0013.sql`:
+
+- Quita la pausa de la base por contraseña temporal, para todas las cuentas.
+- No quita lo demás: la app sigue pidiendo el cambio de contraseña y guarda los envíos hasta que se haga. Las cuentas desactivadas siguen sin acceso, y cada envío debe seguir siendo de la persona que tiene la sesión.
+- No es una migración: no se copia a `supabase/migrations/`.
+
+Después de usarlo, la consulta del inicio de la sección 11 dice `false` en «pausa activa».
+
+**Para volver a poner la pausa**, ya corregida la falla, repite la revisión 2 de 11.3 y pega completo `supabase/emergencia/volver_a_0013.sql`. «pausa activa» debe volver a decir `true`.
+
+Los dos archivos se pueden aplicar más de una vez. Si falta `0013`, se detienen y no cambian nada. **No vuelvas a aplicar `0013`:** solo se aplica una vez.

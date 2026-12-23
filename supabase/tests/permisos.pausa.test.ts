@@ -274,6 +274,28 @@ describe('contraseña temporal pendiente', () => {
       }),
     ).toEqual(esperado)
   })
+
+  it('al cambiar la contraseña temporal el turno se toma antes de la primera lectura', async () => {
+    await temporal(ana)
+    await ponerHuellaDeAuth(ana, 'hash-nuevo')
+    await base.db.transaction(async (tx) => {
+      // Las dos tablas que lee, vistas a través de una revisión: leerlas sin turno falla.
+      await tx.exec(`
+        create function public.prueba_con_turno() returns boolean language plpgsql volatile as $$
+        begin
+          if not exists (select 1 from pg_locks where locktype = 'advisory') then raise exception 'lectura sin turno'; end if;
+          return true;
+        end $$;
+        alter table public.contrasenas_temporales rename to prueba_temporales;
+        create view public.contrasenas_temporales as select * from public.prueba_temporales where public.prueba_con_turno();
+        alter table auth.users rename to prueba_users;
+        create view auth.users as select * from auth.prueba_users where public.prueba_con_turno();`)
+      await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: ana, role: 'authenticated' })])
+      await tx.query('select public.marcar_contrasena_cambiada()')
+      expect((await tx.query('select 1 from public.prueba_temporales where persona_id = $1', [ana])).rows).toEqual([])
+      await tx.rollback()
+    })
+  })
 })
 
 describe('las funciones de roles y cuenta_habilitada()', () => {
@@ -424,8 +446,8 @@ describe('cuentas desde el SQL Editor (supabase/APLICAR.md, sección 6)', () => 
 
     // Olvidó su contraseña y nadie más administra. PGlite no trae pgcrypto: basta con otra huella.
     await base.db.exec(`
-      create function extensions.gen_salt(text, integer) returns text language sql as 'select $1 || $2';
-      create function extensions.crypt(text, text) returns text language sql as 'select md5($1 || $2)';`)
+      create or replace function extensions.gen_salt(text, integer) returns text language sql as 'select $1 || $2';
+      create or replace function extensions.crypt(text, text) returns text language sql as 'select md5($1 || $2)';`)
     const restablecer = bloqueDeAplicar(['ESCRIBE_AQUI'], datos)
     await base.db.exec(restablecer)
     expect(await estado(id)).toMatchObject({ estado: 'contrasena_temporal', contrasena_vencida: false })
@@ -438,6 +460,56 @@ describe('cuentas desde el SQL Editor (supabase/APLICAR.md, sección 6)', () => 
     await cambiarContrasena(id)
     expect((await estado(id)).estado).toBe('activa')
     expect([await tengoRol(id, 'admin_app'), await tengoRol(id, 'direccion')]).toEqual([true, true])
+  })
+
+  it('otra contraseña temporal: con un correo que no existe o una clave que no cumple se detiene y no cambia nada', async () => {
+    await base.db.exec(`
+      create or replace function extensions.gen_salt(text, integer) returns text language sql as 'select $1 || $2';
+      create or replace function extensions.crypt(text, text) returns text language sql as 'select md5($1 || $2)';`)
+    const correo = (await base.db.query<{ email: string }>('select email from auth.users where id = $1', [ana])).rows[0]!.email
+    const poner = (de: string, clave: string) => base.db.exec(bloqueDeAplicar(['ESCRIBE_AQUI'], { CORREO_DE_LA_PERSONA: de, ESCRIBE_AQUI: clave }))
+    const todo = async () =>
+      (
+        await base.db.query(
+          `select (select jsonb_agg(to_jsonb(u) order by u.id) from auth.users u) as cuentas,
+                  (select jsonb_agg(to_jsonb(t) order by t.persona_id) from public.contrasenas_temporales t) as temporales`,
+        )
+      ).rows
+    const antes = await todo()
+    const FALLOS = [
+      ['no.existe@ejemplo.test', 'Inventada2026', 'No se cambió nada: no existe una cuenta con ese correo.'],
+      [correo, 'corta1', 'No se cambió nada: la contraseña'],
+      [correo, 'Con-simbolo-2026', 'No se cambió nada: la contraseña'],
+      [correo, 'ESCRIBE_AQUI', 'No se cambió nada: la contraseña'],
+    ] as const
+    for (const [de, clave, mensaje] of FALLOS) {
+      const error = await poner(de, clave).then(() => null, (e: Error) => e)
+      expect(error?.message, clave).toContain(mensaje)
+      expect(error?.message, clave).not.toContain(clave)
+      expect(await todo(), clave).toEqual(antes)
+    }
+
+    await poner(correo.toUpperCase(), 'Inventada2026')
+    expect((await base.db.query('select encrypted_password as c from auth.users where id = $1', [ana])).rows).toEqual([
+      (await base.db.query(`select extensions.crypt('Inventada2026', extensions.gen_salt('bf', 10)) as c`)).rows[0],
+    ])
+    expect((await estado(ana)).estado).toBe('contrasena_temporal')
+    await cambiarContrasena(ana)
+    expect((await estado(ana)).estado).toBe('activa')
+  })
+
+  it('a una cuenta que ya existe se le agrega el rol que falta sin pausarla ni repetirlo', async () => {
+    const jefa = await crear('jefa', 'direccion', null)
+    const correo = (await base.db.query<{ correo: string }>('select correo from public.personas where id = $1', [jefa])).rows[0]!.correo
+    const siguen = async () => (await base.db.query<{ correo: string }>(bloqueDeAplicar(['count(distinct m.rol)'], {}))).rows.map((f) => f.correo)
+    expect(await siguen()).not.toContain(correo)
+    for (const falta of ['admin_app', 'direccion']) {
+      const agregar = bloqueDeAplicar([`select p.id, '${falta}'`], { CORREO_DE_LA_PERSONA: correo })
+      await base.db.exec(agregar)
+      await base.db.exec(agregar)
+      expect(await siguen(), falta).toContain(correo)
+      expect(await contar(jefa, `membresias where persona_id = '${jefa}'`), falta).toBe(2)
+    }
   })
 
   it.each([
@@ -626,6 +698,8 @@ describe('regresar_0013.sql y volver_a_0013.sql', () => {
     const deRoles = (todas: Awaited<ReturnType<typeof funciones>>) =>
       Object.fromEntries(DE_ROLES.map((f) => [f, { ...todas[f]!, def: todas[f]!.def.replace('p.activa;\n', 'p.activa\n') }]))
     const revisar = async (vez: string, conPausa: boolean) => {
+      const { rows } = await base.db.query<{ revision: string; listo: boolean }>(bloqueDeAplicar([`'pausa activa'`], {}))
+      expect(rows.map((f) => f.listo), vez).toEqual([true, true, true, true, conPausa])
       for (const causa of ['activa', 'temporal', 'desactivada']) {
         await poner(ana, causa)
         const puede = causa === 'activa' || (causa === 'temporal' && !conPausa)

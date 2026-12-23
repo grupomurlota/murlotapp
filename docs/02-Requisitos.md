@@ -1,6 +1,6 @@
 # MurlotApp · Requisitos funcionales y no funcionales
 
-**Estado:** borrador v0.1 · **Fecha:** 18 de diciembre de 2026 · **Base:** PRD de MurlotApp v0.1
+**Estado:** borrador v0.2 · **Fecha:** 23 de diciembre de 2026 · **Base:** PRD de MurlotApp v0.2
 
 **Prioridad:** **Debe** (sin esto no sale la fase), **Debería** (importante, puede esperar a la siguiente entrega), **Podría** (si sobra tiempo). **Fase:** la del PRD (1 Centros y Mando, 2 Portal, 3 Inteligencia, 4 Campo conectado).
 
@@ -8,13 +8,19 @@
 
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
-| RF-ACC-01 | Las personas entran con su correo o su número de celular y un código de un solo uso; no hay contraseñas que recordar. | Debe | 1 |
+| RF-ACC-01 | Las personas entran con su correo y un código de un solo uso o, si lo prefieren, con su contraseña. Quien no tiene correo entra con usuario y contraseña. El código al celular queda para después. | Debe | 1 |
 | RF-ACC-02 | Cada persona tiene uno o más roles (ver matriz de permisos) y pertenece a uno o más centros u organizaciones cliente. | Debe | 1 |
 | RF-ACC-03 | Lo que cada persona ve y edita se decide en la base de datos (permisos por fila), no solo en la pantalla. | Debe | 1 |
-| RF-ACC-04 | Los roles de Dirección y Administración usan verificación en dos pasos. | Debe | 1 |
-| RF-ACC-05 | Un administrador invita, desactiva y cambia roles; nunca se borran personas con registros, se desactivan. | Debe | 1 |
+| RF-ACC-04 | Los roles de Dirección y Administración, y quien administra las cuentas, usan verificación en dos pasos. | Debe | 1 |
+| RF-ACC-05 | Un administrador invita, desactiva y cambia roles; nunca se borran personas con registros, se desactivan y se cierran sus sesiones. | Debe | 1 |
 | RF-ACC-06 | La sesión en el celular del campo dura 30 días para no pedir código cada día; se puede cerrar a distancia si se pierde el teléfono. | Debe | 1 |
 | RF-ACC-07 | Cada cambio a un registro guarda quién, cuándo, desde qué dispositivo y el valor anterior. | Debe | 1 |
+| RF-ACC-08 | Quien olvida su contraseña la cambia sin ayuda, con un código enviado a su correo. A quien no tiene correo, un administrador le da una temporal. | Debe | 1 |
+| RF-ACC-09 | No hay registro público. Cada cuenta se crea por invitación, con sus roles y centros; la invitación vence si no se usa. | Debe | 1 |
+| RF-ACC-10 | Los roles de Dirección, Administración y administrador de la app (`admin_app`) son reservados: solo los da o los quita alguien de Dirección de toda la red que también administre las cuentas. Nadie cambia sus propios permisos. Antes de guardar, se ve en palabras sencillas qué podrá ver y hacer la persona. | Debe | 1 |
+| RF-ACC-11 | Quien administra ve el historial de cada cuenta: quién la creó, quién cambió sus roles o su centro, quién la desactivó y cuándo. | Debe | 1 |
+| RF-ACC-12 | En la primera entrada, un recorrido guiado según el rol enseña a usar la pantalla real; se puede saltar y repetir desde Ayuda, también sin señal. | Debe | 1 |
+| RF-ACC-13 | Hay ayuda por pantalla e instrucciones para instalar la app en Android y en iPhone, disponibles sin señal. | Debería | 1 |
 
 ## 2. Centros
 

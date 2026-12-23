@@ -1,6 +1,6 @@
 # MurlotApp · Piloto en Cloudflare y Supabase
 
-**Estado:** v0.1 · **Fecha:** 18 de diciembre de 2026 · **Decisión:** D-021 · **Para:** Jorge y Claude Code
+**Estado:** v0.2 · **Fecha:** 22 de diciembre de 2026 · **Decisión:** D-021 · **Para:** Jorge y Claude Code
 
 Este documento manda sobre 03 Arquitectura y 06 Guía de ejecución en lo que se contradigan, mientras dure el piloto. Al terminar el piloto se decide qué pasa a la arquitectura definitiva.
 
@@ -14,7 +14,7 @@ El piloto es interno: solo personal de Murlota, en Veranda y CDMX. Por eso se us
 |---|---|---|
 | ADR-02: Next.js | Vite + React + TypeScript: app de una sola página, instalable (PWA) | Se publica como archivos estáticos en Cloudflare Pages, sin adaptadores. Los datos y permisos viven en Supabase, con permisos por fila |
 | ADR-04: Vercel Pro | Cloudflare Pages, plan gratuito | Sin costo. Publica sola desde GitHub y da una vista previa por rama |
-| ADR-08: acceso con código, sin contraseña | Correo (o usuario) y contraseña. El administrador crea la cuenta con una contraseña temporal y la persona la cambia en su primer acceso | Son solo usuarios internos. Enviar códigos por correo exige un servidor de correo propio. El acceso por código vuelve con el portal de clientes |
+| ADR-08: acceso con código, sin contraseña | Correo y código de un solo uso, o correo (o usuario) y contraseña. El administrador crea la cuenta con una contraseña temporal y la persona la cambia en su primer acceso | Son solo usuarios internos y algunos no tienen correo. El código llega con la etapa 2 de docs/08 y usa un servicio de correo propio |
 | Dos proyectos de Supabase (pruebas y producción) en plan Pro | Un proyecto gratuito: `murlotapp-piloto` | Sin costo durante el piloto. Primero lleva datos inventados y después los reales del piloto |
 | Avisos por WhatsApp y correo | Bandeja dentro de la app | WhatsApp y correo llegan después del piloto, sin trámites ni costos mientras se valida |
 | Exporte nocturno al Brain | Se mantiene (bloque 4) | Además sirve de respaldo, porque el plan gratuito no incluye las copias diarias del plan Pro |
@@ -39,7 +39,7 @@ Las crea una persona de Murlota con oficina@grupomurlota.com. Las contraseñas v
 
 | Cuenta | Qué hacer |
 |---|---|
-| GitHub | Repositorio privado `grupomurlota/murlotapp` con el paquete inicial subido |
+| GitHub | Repositorio `grupomurlota/murlotapp` con el paquete inicial subido. Es **público**: nunca lleva llaves, contraseñas ni datos reales |
 | Supabase | Organización "Grupo Murlota" (Free) y proyecto `murlotapp-piloto`. Desactivar el registro público. Copiar la URL del proyecto y la llave publicable (*publishable key*) |
 | Cloudflare | Cuenta gratuita. Workers & Pages, crear un proyecto de Pages conectado al repositorio |
 | Claude Code (claude.ai/code) | Conectar GitHub e instalar la Claude GitHub App en la organización `grupomurlota` |
@@ -56,7 +56,7 @@ Las crea una persona de Murlota con oficina@grupomurlota.com. Las contraseñas v
 - **Contraseña temporal:** se entrega en persona o por WhatsApp directo, nunca en un grupo.
 - **Baja:** se desactiva la cuenta y se marca en la hoja; nunca se borra a una persona con registros.
 - **Roles:** los de docs/04 (`direccion`, `mvz`, `responsable_centro`, `campo`, `logistica`, `compras`, `comercial`, `administracion`, `formacion`) más `admin_app`, que da de alta usuarios y configura plantillas y umbrales.
-- **Verificación en dos pasos** para Dirección y Administración (RF-ACC-04): se deja para después del piloto. Supabase la permite con una app de autenticación.
+- **Verificación en dos pasos** para Dirección y Administración y para quien administra las cuentas (RF-ACC-04): con una app de autenticación. Llega con la etapa 4 de docs/08.
 
 ## 5. Alcance del piloto
 
@@ -68,7 +68,7 @@ Las crea una persona de Murlota con oficina@grupomurlota.com. Las contraseñas v
 | 3. Operación diaria | Parvadas, vacunas, incubación, inventario, vehículos y caja chica (en `finanzas`) | RF-CEN-08 a 14 |
 | 4. Mando básico | Red de los dos centros, cumplimiento, alertas por umbral, administración de usuarios y exporte al Brain | RF-CEN-15, RF-MAN |
 
-Fuera del piloto: portal de clientes, WhatsApp, correo y los otros tres centros.
+Fuera del piloto: portal de clientes, avisos por WhatsApp y por correo, y los otros tres centros. El correo se usa solo para los códigos de acceso y las invitaciones (docs/08).
 
 Los umbrales de alerta llevan valores provisionales marcados "por definir con el MVZ" (P-035) y se editan en Administración.
 
