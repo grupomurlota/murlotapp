@@ -1,11 +1,12 @@
 import { db } from '../../lib/offline/db'
+import { PREFIJO_RECORRIDO } from '../../lib/recorrido/memoria'
 import { CLAVE_CENTRO_ANTERIOR, PREFIJO_CENTRO_ACTIVO, PREFIJO_PERFIL } from '../../lib/supabase/sesion'
 
 /**
  * Lo que la app guarda en el celular aparte de la base de demostración: la base Dexie «murlotapp»
- * (catálogo y tareas en caché, cola de envíos sin señal, fotos) y el perfil y el centro activo en
- * localStorage. «Reiniciar datos de demostración» lo borra para que no reaparezca lo de antes (por
- * ejemplo, que la cola reenvíe capturas a la base recién creada).
+ * (catálogo y tareas en caché, cola de envíos sin señal, fotos) y el perfil, el centro activo y los
+ * recorridos vistos en localStorage. «Reiniciar datos de demostración» lo borra para que no reaparezca
+ * lo de antes (por ejemplo, que la cola reenvíe capturas a la base recién creada).
  *
  * Si Dexie no termina de borrar a tiempo (otra pestaña no la suelta), rechaza: el reinicio se detiene
  * antes de tocar la base de demostración y la pantalla lo dice.
@@ -27,7 +28,7 @@ export async function borrarDatosLocalesDeLaApp(esperaMs = 10_000): Promise<void
   try {
     const almacen = globalThis.localStorage
     if (!almacen) return
-    const prefijos = [PREFIJO_CENTRO_ACTIVO, PREFIJO_PERFIL]
+    const prefijos = [PREFIJO_CENTRO_ACTIVO, PREFIJO_PERFIL, PREFIJO_RECORRIDO]
     const claves: string[] = []
     for (let i = 0; i < almacen.length; i++) {
       const clave = almacen.key(i)
