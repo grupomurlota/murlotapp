@@ -12,7 +12,7 @@ import { Cargando } from '../../components/Cargando'
 import { DescartarCaptura } from './captura/DescartarCaptura'
 import { FormularioCaptura } from './captura/FormularioCaptura'
 import { aPlantillaMotor, capturaPorTerminar, eligeLugar, vaAFinanzas, valoresDeBusqueda, type Lugar } from './captura/logica'
-import { buscarPlantilla, buscarRutinaDeHoy } from './rutinasCentro'
+import { buscarPlantilla, buscarRutinaDeHoy, rutinasDeHoy, tareaDondeSeElige } from './rutinasCentro'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 const SIN_LUGAR: Lugar = { areaId: null, parvadaId: null }
@@ -64,14 +64,31 @@ function useCapturaDeTarea(tareaId: string | null): CapturaLocal | null | undefi
   return lectura?.de === tareaId ? lectura.captura : undefined
 }
 
+/**
+ * El día de la captura en pantalla. Se fija al abrirla (a las 00:00 no cambia a la mitad) y se vuelve a leer
+ * si cambia `clave`: «Registrar otra área» no cierra la página, y se puede tocar otro día.
+ */
+function useDiaDeCaptura(clave: string): string {
+  const [dia, setDia] = useState(() => ({ clave, fecha: fechaHoyMexico() }))
+  if (dia.clave === clave) return dia.fecha
+  const fecha = fechaHoyMexico()
+  setDia({ clave, fecha })
+  return fecha
+}
+
 /** /centros/capturar/:tareaId — una rutina de hoy (la tarea que calcula Hoy). Con `?otra=N`, otra área. */
 export function PaginaCapturaTarea() {
   const { tareaId } = useParams()
+  return <CapturaDeTarea key={tareaId} tareaId={tareaId} />
+}
+
+function CapturaDeTarea({ tareaId }: { tareaId: string | undefined }) {
   const [busqueda] = useSearchParams()
   const { centro, catalogo, aviso } = useCatalogoActivo()
   const { roles } = useSesion()
-  // El día se fija al abrir: a las 00:00 el formulario no se cierra a la mitad de la captura.
+  // El día de la tarea se fija al abrir: a las 00:00 el formulario no se cierra a la mitad de la captura.
   const [hoy] = useState(fechaHoyMexico)
+  const diaDeCaptura = useDiaDeCaptura(busqueda.get('otra') ?? '')
   const rutina = useMemo(
     () => (catalogo && centro && tareaId ? buscarRutinaDeHoy(catalogo, centro, hoy, tareaId, roles) : null),
     [catalogo, centro, tareaId, hoy, roles],
@@ -99,6 +116,11 @@ export function PaginaCapturaTarea() {
   }
   if (vaAFinanzas(rutina.plantilla)) return <Navigate to="/centros/caja" replace />
   const otra = numeroDeOtra(busqueda, rutina.plantilla, lugar)
+  if (otra > 0 && diaDeCaptura !== hoy) {
+    // La página se quedó abierta y ya es otro día: la nueva va a la tarea de ese día o, si no toca, sin tarea.
+    const deEseDia = tareaDondeSeElige(rutinasDeHoy(catalogo, centro, diaDeCaptura, roles), rutina.codigo)
+    return <Navigate to={`/centros/capturar/${deEseDia?.id ?? `nueva/${encodeURIComponent(rutina.codigo)}`}?otra=1`} replace />
+  }
   return (
     <FormularioCaptura
       key={otra}
@@ -124,6 +146,9 @@ export function PaginaCapturaNueva() {
   const [busqueda] = useSearchParams()
   const valoresIniciales = useMemo(() => valoresDeBusqueda(busqueda), [busqueda])
   const { centro, catalogo, aviso } = useCatalogoActivo()
+  const { roles } = useSesion()
+  const [alAbrir] = useState(fechaHoyMexico)
+  const diaDeCaptura = useDiaDeCaptura(`${codigo}?${busqueda}`)
   if (aviso || !catalogo || !centro) return <>{aviso}</>
   const plantilla = codigo ? buscarPlantilla(catalogo, centro, codigo) : null
   if (!plantilla) {
@@ -140,6 +165,11 @@ export function PaginaCapturaNueva() {
   }
   if (vaAFinanzas(plantilla)) return <Navigate to="/centros/caja" replace />
   const otra = numeroDeOtra(busqueda, plantilla, SIN_LUGAR)
+  if (otra > 0 && diaDeCaptura !== alAbrir) {
+    // La página se quedó abierta y ya es otro día: si ese día toca, la nueva cuenta para su tarea.
+    const deEseDia = tareaDondeSeElige(rutinasDeHoy(catalogo, centro, diaDeCaptura, roles), plantilla.codigo)
+    if (deEseDia) return <Navigate to={`/centros/capturar/${deEseDia.id}?otra=1`} replace />
+  }
   return (
     <FormularioCaptura
       key={busqueda.toString()}
@@ -151,7 +181,7 @@ export function PaginaCapturaNueva() {
       tareaId={null}
       capturaExistenteId={busqueda.get('captura')}
       valoresIniciales={valoresIniciales}
-      fecha={fechaHoyMexico()}
+      fecha={diaDeCaptura}
       lugar={SIN_LUGAR}
       textoLugar={null}
       volverA="/centros/hoy"

@@ -60,7 +60,7 @@ export interface PropsFormularioCaptura {
   tareaId: string | null
   /** Estado de la tarea en el servidor (caché), si ya existe. */
   estadoServidor?: EstadoTareaRutina | null
-  /** `AAAA-MM-DD` (México). */
+  /** `AAAA-MM-DD` (México), para una captura nueva. Si se retoma algo ya capturado, manda su fecha. */
   fecha: string
   /** Área o parvada que fija la tarea. */
   lugar: Lugar
@@ -76,8 +76,9 @@ export interface PropsFormularioCaptura {
    */
   valoresIniciales?: ValoresCaptura
   /**
-   * Otra área de la misma rutina: retoma lo que quedó a medias o con error y, si no hay nada, empieza una
-   * captura nueva. Nunca muestra «Ya se envió». Para la siguiente área, la página cambia la `key`.
+   * Otra área de la misma rutina: retoma lo que quedó a medias y, si no hay nada, empieza una captura nueva.
+   * Lo que tiene error no se abre aquí (se convertiría en la otra área): se revisa desde Hoy o Por enviar.
+   * Nunca muestra «Ya se envió». Para la siguiente área, la página cambia la `key`.
    */
   otraArea?: boolean
   /** Botón secundario al terminar («Registrar otra área»). */
@@ -136,7 +137,9 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
           // con su propio id (se retoma la que siga con error o en borrador; si no, la misma que cuenta en Hoy).
           const propia = await leerCapturaLocal(t)
           const deLaTarea = propia ? [propia] : await listarCapturasDeTarea(t)
-          previa = capturaPorTerminar(deLaTarea) ?? (otraArea ? null : ([...deLaTarea].sort(compararCapturas)[0] ?? null))
+          previa = otraArea
+            ? (deLaTarea.find((x) => x.estado === 'borrador') ?? null)
+            : (capturaPorTerminar(deLaTarea) ?? [...deLaTarea].sort(compararCapturas)[0] ?? null)
         } else {
           // SUPUESTO: una rutina por evento retoma su último borrador sin enviar, si lo hay.
           const lista = await listarBorradores(c.id)
@@ -165,7 +168,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
           plantillaCodigo: f.codigo,
           areaId: lugar.areaId,
           parvadaId: lugar.parvadaId,
-          fecha,
+          fecha: previa?.fecha ?? fecha,
         })
         ayer = anterior ? valoresDesdeDatos(anterior) : null
       } catch {
@@ -229,8 +232,10 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar, volverA, volverTexto, previa, ayer, valoresIniciales, otra }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, valoresIniciales, otraArea, otra }: PropsFormulario) {
   const { persona, sesion } = useSesion()
+  // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
+  const fecha = previa?.fecha ?? fechaNueva
   // Aves presentes, último kilometraje y existencias guardados en el celular (RF-CEN-07, sin señal).
   const { operacion } = useOperacionCentro(centro.id, fecha)
   const plantilla: Plantilla = useMemo(() => conPasoLugar(aPlantillaMotor(fila), lugar), [fila, lugar])
@@ -320,7 +325,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
 
   const refTitulo = useRef<HTMLHeadingElement>(null)
   const refErrores = useRef<HTMLHeadingElement>(null)
-  const cambioDePaso = useRef(false)
+  // Otra área reemplaza a la pantalla de «Enviada» sin cambiar de dirección: su título también recibe el foco.
+  const cambioDePaso = useRef(otraArea === true)
   // Cuándo apareció este paso: «Siguiente» y «Enviar» ocupan el mismo lugar de la pantalla.
   const pasoDesde = useRef(-Infinity)
   useLayoutEffect(() => {

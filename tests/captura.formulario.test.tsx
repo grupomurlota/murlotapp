@@ -190,6 +190,25 @@ function montar(ruta: string, uid?: string) {
   )
 }
 
+function montarConMarco(ruta = `/centros/capturar/${ID_TAREA_R01}`) {
+  const volver = { a: '/centros/hoy', nombre: 'Hoy' }
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/centros',
+        element: <LayoutCentros />,
+        children: [{ path: 'capturar/:tareaId', element: <PaginaCapturaTarea />, handle: { titulo: 'Capturar', volver, sinBarra: true } }],
+      },
+    ],
+    { initialEntries: [ruta] },
+  )
+  render(
+    <SesionContexto.Provider value={sesion()}>
+      <RouterProvider router={router} />
+    </SesionContexto.Provider>,
+  )
+}
+
 const pasoActual = () => screen.getByRole('heading', { level: 2, name: /^Paso \d+ de \d+:/ })
 
 async function escribir(user: ReturnType<typeof userEvent.setup>, etiqueta: string, valor: string) {
@@ -483,25 +502,6 @@ describe('Captura de la bitácora R-01 por pasos', () => {
 })
 
 describe('Barra de arriba durante la captura', () => {
-  function montarConMarco() {
-    const volver = { a: '/centros/hoy', nombre: 'Hoy' }
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/centros',
-          element: <LayoutCentros />,
-          children: [{ path: 'capturar/:tareaId', element: <PaginaCapturaTarea />, handle: { titulo: 'Capturar', volver, sinBarra: true } }],
-        },
-      ],
-      { initialEntries: [`/centros/capturar/${ID_TAREA_R01}`] },
-    )
-    render(
-      <SesionContexto.Provider value={sesion()}>
-        <RouterProvider router={router} />
-      </SesionContexto.Provider>,
-    )
-  }
-
   it('dice de qué parvada es, y «Guardado» solo cuando el cambio ya quedó en el celular', async () => {
     await guardarCatalogo()
     const user = userEvent.setup()
@@ -981,6 +981,86 @@ describe('Otra área de limpieza el mismo día', () => {
     montar(RUTA_TAREA)
     expect(await screen.findByRole('heading', { name: 'Ya está por enviar' })).toBeInTheDocument()
     expect(screen.queryByText('Ya se envió')).not.toBeInTheDocument()
+  })
+
+  it('otra área no abre la que tuvo error ni la cambia: empieza una nueva', async () => {
+    await guardarLimpieza()
+    const conError = limpieza('limpieza-1', 'error', { ultimoError: 'El servidor no aceptó un dato de esta captura.' })
+    cola.guardadas.set('limpieza-1', conError)
+    const user = userEvent.setup()
+    montar(`${RUTA_TAREA}?otra=1`)
+    await llenarLimpieza(user, CORRALES[1])
+    expect(cola.guardadas.size).toBe(2)
+    expect(cola.guardadas.get('limpieza-1')).toEqual(conError)
+    expect(cola.encolarCaptura.mock.calls.at(-1)?.[0]).toMatchObject({ areaId: ID_CORRAL[1], tareaId: ID_TAREA_R10 })
+  })
+
+  it('al tocar «Registrar otra área», el foco va al título del formulario nuevo', async () => {
+    await guardarLimpieza()
+    cola.guardadas.set('limpieza-1', limpieza('limpieza-1', 'enviada'))
+    const user = userEvent.setup()
+    montarConMarco(RUTA_TAREA)
+    await user.click(await screen.findByRole('link', { name: 'Registrar otra área' }))
+    await waitFor(() => expect(pasoActual()).toHaveTextContent('¿Qué limpiaste?'))
+    await waitFor(() => expect(pasoActual()).toHaveFocus())
+  })
+
+  it('un borrador de otro día, retomado desde Capturar, se queda en su día y lo dice', async () => {
+    await guardarLimpieza()
+    cola.guardadas.set('limpieza-1', limpieza('limpieza-1', 'borrador', { tareaId: null, fecha: '2026-12-16' }))
+    const user = userEvent.setup()
+    montar(RUTA_NUEVA)
+    expect(await screen.findByText('Seguiste donde te quedaste.')).toBeInTheDocument()
+    expect(screen.getByText('del miércoles 16 de diciembre')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Equipo' }))
+    await waitFor(() => expect(cola.guardarBorrador).toHaveBeenCalled())
+    expect(cola.guardarBorrador.mock.calls.at(-1)?.[0]).toMatchObject({ id: 'limpieza-1', fecha: '2026-12-16' })
+  })
+
+  describe('si la pantalla se quedó abierta y ya es otro día', () => {
+    async function otraAreaEl(dia: string) {
+      vi.setSystemTime(new Date(`${dia}T18:00:00Z`))
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('link', { name: 'Registrar otra área' }))
+      await user.click(await screen.findByRole('radio', { name: CORRALES[1] }))
+      await waitFor(() => expect(cola.guardarBorrador).toHaveBeenCalled())
+      return cola.guardarBorrador.mock.calls.at(-1)?.[0]
+    }
+
+    it.each([
+      ['el lunes, que sí toca, va a la tarea del lunes', '2026-12-21', idTarea(CENTRO.id, 'R-10', '2026-12-21')],
+      ['el sábado, que no toca, va sin tarea', '2026-12-19', null],
+    ])('la otra área es de ese día: %s', async (_, dia, tareaId) => {
+      await guardarLimpieza()
+      cola.guardadas.set('limpieza-1', limpieza('limpieza-1', 'enviada'))
+      montar(RUTA_TAREA)
+      await screen.findByRole('heading', { name: 'Ya se envió' })
+      expect(await otraAreaEl(dia)).toMatchObject({ fecha: dia, tareaId })
+    })
+
+    it('desde una limpieza sin tarea, el viernes va a la tarea del viernes', async () => {
+      vi.setSystemTime(new Date('2026-12-17T18:00:00Z'))
+      await guardarLimpieza()
+      const user = userEvent.setup()
+      montar(RUTA_NUEVA)
+      await llenarLimpieza(user, CORRALES[0])
+      cola.guardarBorrador.mockClear()
+      expect(await otraAreaEl(HOY)).toMatchObject({ fecha: HOY, tareaId: ID_TAREA_R10 })
+    })
+
+    it('a las 00:00 una captura empezada no cambia de día', async () => {
+      vi.setSystemTime(new Date('2026-12-18T18:00:00Z'))
+      await guardarLimpieza()
+      const user = userEvent.setup()
+      montar(RUTA_NUEVA)
+      await user.click(await screen.findByRole('radio', { name: CORRALES[0] }))
+      vi.setSystemTime(new Date('2026-12-19T18:00:00Z'))
+      // Llega el catálogo nuevo y la página se vuelve a dibujar.
+      await db.areas.update(ID_CORRAL[2], { nombre: 'Corral Ejemplo D' })
+      await user.click(await screen.findByRole('radio', { name: 'Corral Ejemplo D' }))
+      await waitFor(() => expect(cola.guardarBorrador.mock.calls.at(-1)?.[0].areaId).toBe(ID_CORRAL[2]))
+      expect(cola.guardarBorrador.mock.calls.at(-1)?.[0]).toMatchObject({ fecha: HOY })
+    })
   })
 
   it('una rutina sin área que elegir no ofrece otra, y «otra» en la dirección no hace nada', async () => {

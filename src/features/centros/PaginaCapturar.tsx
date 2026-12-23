@@ -33,7 +33,7 @@ export function PaginaCapturar() {
   if (aviso || !catalogo || !centro) return <>{aviso}</>
 
   const grupos = rutinasPorEvento(catalogo, centro, roles)
-  const capturadas = new Set((locales ?? []).flatMap(({ captura: c }) => (c.tareaId && c.estado !== 'borrador' && c.estado !== 'error' ? [c.tareaId] : [])))
+  const capturadas = new Set((locales ?? []).flatMap(({ captura: c }) => (c.tareaId && c.estado !== 'borrador' ? [c.tareaId] : [])))
   const siempre = rutinasSiempreALaMano(catalogo, centro, hoy, roles, capturadas)
   if (grupos.length === 0 && siempre.length === 0) {
     return (

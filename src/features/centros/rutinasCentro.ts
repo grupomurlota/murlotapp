@@ -182,6 +182,11 @@ export function rutinasPorEvento(
  */
 const CODIGOS_SIEMPRE = ['R-10']
 
+/** La tarea de esa rutina en la que la persona elige el área. Las que ya la fijan se abren desde Hoy. */
+export function tareaDondeSeElige(deHoy: readonly RutinaDeHoy[], codigo: string): RutinaDeHoy | null {
+  return deHoy.find((r) => r.codigo === codigo && !r.areaId && !r.parvadaId) ?? null
+}
+
 /**
  * Las de `CODIGOS_SIEMPRE` que la persona captura y a dónde llevan. Si hoy toca, a su tarea (o a otra área
  * de esa tarea si ya hay una capturada); si no, a una captura sin tarea, que se guarda pero no cuenta en
@@ -192,15 +197,14 @@ export function rutinasSiempreALaMano(
   centro: CentroResumen,
   fecha: string,
   roles?: readonly string[],
-  /** Tareas con algo ya capturado en este celular (enviado o por enviar): el servidor aún no lo sabe. */
+  /** Tareas con algo ya capturado en este celular (enviado, por enviar o con error): el servidor aún no lo sabe. */
   capturadas: ReadonlySet<string> = new Set(),
 ): { plantilla: PlantillaVista; a: string }[] {
   const deHoy = rutinasDeHoy(catalogo, centro, fecha, roles)
   return plantillasDelCentro(catalogo, centro)
     .filter((p) => CODIGOS_SIEMPRE.includes(p.codigo) && p.frecuencia?.tipo !== 'por_evento' && moduloActivo(catalogo, p) && puedeCapturar(p, roles))
     .map((plantilla) => {
-      // Una tarea que ya fija el área se abre desde Hoy: aquí se elige cuál.
-      const tarea = deHoy.find((r) => r.codigo === plantilla.codigo && !r.areaId && !r.parvadaId)
+      const tarea = tareaDondeSeElige(deHoy, plantilla.codigo)
       if (!tarea) return { plantilla, a: `/centros/capturar/nueva/${encodeURIComponent(plantilla.codigo)}` }
       const yaHay = tarea.estado === 'enviada' || tarea.estado === 'revisada' || capturadas.has(tarea.id)
       return { plantilla, a: `/centros/capturar/${tarea.id}${yaHay ? '?otra=1' : ''}` }
