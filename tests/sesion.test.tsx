@@ -934,27 +934,93 @@ describe('Abrir sin señal con la sesión vencida', () => {
     expect(ultimo()).toMatchObject({ cargando: false, sesion: { user: { id: UID_B } }, persona: { nombre: 'Beto Prueba' } })
     expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!).user.id).toBe(UID_B)
   })
+
+  // supabase-js reintenta la renovación con pausas cada vez más largas: al salir puede no haber ninguna
+  // petición en camino, y la siguiente sale después.
+  it.each(['sigue fallando', 'deja de contestar'])('quien entra después ve su pantalla aunque la renovación anterior fallara y, ya fuera, %s', async (despues) => {
+    const deBeto = base(deB)
+    let fuera = false
+    const renovar = () => (fuera && despues === 'deja de contestar' ? new Promise<Response>(() => undefined) : undefined)
+    const { ultimo, empezarASalir } = abrir({ sinSenal: false, responder: (ruta, llave, metodo) => (renueva(ruta) ? renovar() : deBeto(ruta, llave, metodo)) })
+    await pasan(UNOS_SEGUNDOS)
+    expect(ultimo()).toMatchObject(enSuCentro)
+    const terminar = await empezarASalir()
+    fuera = true
+    await pasan(5_000)
+    await terminar()
+    const renovaciones = () => real.pedidos.filter((p) => renueva(p.ruta)).length
+    const antesDeEntrar = renovaciones()
+    await real.entrar(UID_B)
+    await pasan(1_000)
+    expect(ultimo()).toMatchObject({ cargando: false, sesion: { user: { id: UID_B } }, persona: { nombre: 'Beto Prueba' } })
+    await pasan(60_000)
+    expect(ultimo()).toMatchObject({ cargando: false, sesion: { user: { id: UID_B } }, persona: { nombre: 'Beto Prueba' } })
+    expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!).user.id).toBe(UID_B)
+    // La sesión que salió ya no vuelve a pedir nada.
+    expect(renovaciones()).toBe(antesDeEntrar)
+  })
+
+  it('quien entra a media pausa de la renovación anterior ve su pantalla en cuanto la pausa termina, y nadie la saca', async () => {
+    /** La pausa más larga de supabase-js entre dos intentos es de 12.8 s. */
+    const PAUSA_MAS_LARGA = 13_000
+    const deBeto = base(deB)
+    let fuera = false
+    const renovar = () => (fuera ? new Promise<Response>(() => undefined) : undefined)
+    const { ultimo, empezarASalir } = abrir({ sinSenal: false, responder: (ruta, llave, metodo) => (renueva(ruta) ? renovar() : deBeto(ruta, llave, metodo)) })
+    // Sale justo después de un intento fallido: el siguiente tarda en salir más que «Salir».
+    await pasan(PAUSA_MAS_LARGA)
+    expect(ultimo()).toMatchObject(enSuCentro)
+    const terminar = await empezarASalir()
+    fuera = true
+    await pasan(5_000)
+    await terminar()
+    await real.entrar(UID_B)
+    await pasan(PAUSA_MAS_LARGA)
+    expect(ultimo()).toMatchObject({ cargando: false, sesion: { user: { id: UID_B } }, persona: { nombre: 'Beto Prueba' } })
+    await pasan(60_000)
+    expect(ultimo()).toMatchObject({ cargando: false, sesion: { user: { id: UID_B } }, persona: { nombre: 'Beto Prueba' } })
+    expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!).user.id).toBe(UID_B)
+  })
 })
 
 describe('Red de Supabase', () => {
   const RENOVAR = 'https://supabase.ejemplo.test/auth/v1/token?grant_type=refresh_token'
+  const renovar = (refreshToken: string, mas: RequestInit = {}): RequestInit => ({ method: 'POST', body: JSON.stringify({ refresh_token: refreshToken }), ...mas })
+  const nuncaContesta = () => new Promise<Response>(() => undefined)
 
   it('al cortar, la renovación en camino contesta que la sesión ya no existe y su petición se aborta', async () => {
     const senales: AbortSignal[] = []
     const red = redDeSupabase((_entrada, opciones) => {
       senales.push(opciones!.signal!)
-      return new Promise<Response>(() => undefined)
+      return nuncaContesta()
     })
-    const renovacion = red(RENOVAR, { method: 'POST' })
-    cortarRenovaciones()
+    const renovacion = red(RENOVAR, renovar('refresco-en-camino'))
+    cortarRenovaciones('refresco-en-camino')
     const respuesta = await renovacion
     expect(respuesta.status).toBe(400)
     expect(await respuesta.json()).toEqual({ error_code: 'refresh_token_not_found' })
     expect(senales.map((s) => s.aborted)).toEqual([true])
   })
 
-  it('lo demás pasa tal cual y no se corta; una renovación que ya contestó, tampoco', async () => {
-    const opciones = { method: 'POST' }
+  it('después de cortar, otro intento de renovar esa sesión contesta lo mismo sin llegar a la red; el de otra sesión pasa', async () => {
+    const recibidas: unknown[] = []
+    const red = redDeSupabase(async (_entrada, opciones) => {
+      recibidas.push(opciones?.body)
+      return Response.json({ bien: true })
+    })
+    cortarRenovaciones('refresco-de-quien-salio')
+    const respuesta = await red(RENOVAR, renovar('refresco-de-quien-salio'))
+    expect(respuesta.status).toBe(400)
+    expect(respuesta.headers.get('Content-Type')).toBe('application/json')
+    expect(await respuesta.json()).toEqual({ error_code: 'refresh_token_not_found' })
+    expect(recibidas).toEqual([])
+    const deOtra = await red(RENOVAR, renovar('refresco-de-quien-entro'))
+    expect(await deOtra.json()).toEqual({ bien: true })
+    expect(recibidas).toEqual([renovar('refresco-de-quien-entro').body])
+  })
+
+  it('lo demás pasa sin cambios, y a una renovación que ya contestó no se le toca', async () => {
+    const opciones = renovar('refresco-ya-renovado')
     const recibidas: unknown[] = []
     const red = redDeSupabase(async (_entrada, o) => {
       recibidas.push(o)
@@ -962,10 +1028,24 @@ describe('Red de Supabase', () => {
     })
     const entrada = red('https://supabase.ejemplo.test/auth/v1/token?grant_type=password', opciones)
     const renovada = await red(RENOVAR, opciones)
-    cortarRenovaciones()
+    cortarRenovaciones('refresco-de-otra-sesion')
     expect(recibidas[0]).toBe(opciones)
     expect((await entrada).status).toBe(200)
     expect(await renovada.json()).toEqual({ bien: true })
+  })
+
+  it('si quien pide la renovación la cancela con su propia señal, la petición se aborta', async () => {
+    const senales: AbortSignal[] = []
+    const red = redDeSupabase((_entrada, opciones) => {
+      const senal = opciones!.signal!
+      senales.push(senal)
+      return new Promise<Response>((_resolver, rechazar) => senal.addEventListener('abort', () => rechazar(senal.reason as Error)))
+    })
+    const propia = new AbortController()
+    const renovacion = red(RENOVAR, renovar('refresco-cancelado', { signal: propia.signal }))
+    propia.abort(new Error('cancelada por quien la pidió'))
+    await expect(renovacion).rejects.toThrow('cancelada por quien la pidió')
+    expect(senales.map((s) => s.aborted)).toEqual([true])
   })
 })
 
