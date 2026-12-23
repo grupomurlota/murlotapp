@@ -1,5 +1,8 @@
-import { screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createMemoryRouter } from 'react-router'
+import { App } from '../src/App'
+import { rutas, type RouterApp } from '../src/router'
 import { crearClienteFalso } from './apoyo/clienteFalso'
 import { montarApp } from './apoyo/montar'
 
@@ -117,5 +120,25 @@ describe('Pantalla Entrar', () => {
     expect(campo).toHaveAttribute('type', 'text')
     await usuario.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
     expect(campo).toHaveAttribute('type', 'password')
+  })
+
+  it('ofrece instalar la app, y no cuando ya está instalada', async () => {
+    const { unmount } = montarApp(crearClienteFalso().comoSupabase, '/entrar')
+    expect(await screen.findByRole('link', { name: 'Instalar la app' })).toHaveAttribute('href', '/instalar')
+    unmount()
+
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    montarApp(crearClienteFalso().comoSupabase, '/entrar')
+    await screen.findByRole('heading', { name: 'Entra a tu centro' })
+    expect(screen.queryByRole('link', { name: 'Instalar la app' })).toBeNull()
+    vi.unstubAllGlobals()
+  })
+
+  it('en modo demostración también ofrece instalar la app, sin abrir el formulario', async () => {
+    const router = createMemoryRouter(rutas, { initialEntries: ['/entrar'] }) as unknown as RouterApp
+    render(<App cliente={crearClienteFalso().comoSupabase} router={router} modoDemo />)
+    const enlace = await screen.findByRole('link', { name: 'Instalar la app' })
+    expect(document.querySelector('details')).not.toHaveAttribute('open')
+    expect(enlace.closest('details')).toBeNull()
   })
 })

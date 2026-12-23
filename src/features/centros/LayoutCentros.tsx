@@ -15,6 +15,7 @@ import { AvisoContrasenaCambiada } from '../acceso/AvisoContrasenaCambiada'
 import { AvisoDemo, ExplicacionDemo } from '../demo/AvisoDemo'
 import { useExplicacionDemo } from '../demo/explicacionDemo'
 import { useModoDemo } from '../demo/contextoDemo'
+import { Recorrido } from '../recorrido/Recorrido'
 import { BarraInferior } from './BarraInferior'
 import { BarraSuperior } from './BarraSuperior'
 
@@ -79,6 +80,7 @@ export function LayoutCentros() {
         </ContextoPantalla>
       </main>
       {manejo.sinBarra ? null : <BarraInferior />}
+      <Recorrido espacio="centros" />
     </div>
   )
 }

@@ -53,23 +53,29 @@ export function PaginaRed() {
   const { datos } = carga
   if (datos.centros.length === 0) {
     return (
-      <SinDatos>
+      <SinDatos lista>
         <EstadoVacio nota="No tienes centros a la vista" detalle="Pide a quien administra la app que revise tus roles." />
       </SinDatos>
     )
   }
   return (
-    <div className="flex flex-col gap-8">
+    <div data-recorrido-lista="red" className="flex flex-col gap-8">
       <Red datos={datos} />
       <DatosDeLas leido={datos.leido} actualizando={actualizando} fallo={fallo} alActualizar={recargar} />
     </div>
   )
 }
 
+interface PropsSinDatos {
+  /** La red ya se leyó (y no hay centros). Cargando o con error, no. */
+  lista?: boolean
+  children: ReactNode
+}
+
 /** El marco no pone título en Red: sin datos para la frase, se llama por su nombre. */
-function SinDatos({ children }: { children: ReactNode }) {
+function SinDatos({ lista = false, children }: PropsSinDatos) {
   return (
-    <div className="flex flex-col gap-5">
+    <div data-recorrido-lista={lista ? 'red' : undefined} className="flex flex-col gap-5">
       <h1 className="text-3xl lg:text-4xl">Red de centros</h1>
       {children}
     </div>
@@ -86,18 +92,20 @@ function Red({ datos }: { datos: DatosMando }) {
   const verbo = atiende ? 'Atender' : 'Ver'
   // Quien no ve rutinas ni alertas no debe leer que no las hay.
   const sinVista = abiertas.length === 0 && datos.centros.every((c) => !c.veRutinas)
+  // La trentera que señala el recorrido: la del primer centro que ya la dibuja.
+  const conTrentera = datos.centros.findIndex(dibujaTrentera)
   return (
     <>
       {/* Con letra grande el botón baja de renglón en lugar de salirse de la pantalla. */}
       <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-x-8">
-        <div className="flex min-w-0 flex-col gap-1 lg:flex-[1_1_20rem]">
+        <div data-recorrido="red-frase" className="flex min-w-0 flex-col gap-1 lg:flex-[1_1_20rem]">
           <h1 className="text-3xl lg:text-4xl">{sinVista ? 'Red de centros' : fraseRed(abiertas, nombres)}</h1>
           <p className="text-base text-tinta-2 first-letter:uppercase lg:text-lg">
             {fechaLarga(datos.hoy)}. {rutinasDeHoy(datos.centros)}
           </p>
         </div>
         {abiertas.length > 0 ? (
-          <EnlaceBoton to="/mando/alertas" tamano="captura" className="max-w-full self-stretch sm:self-start sm:px-10 lg:shrink-0 lg:self-center">
+          <EnlaceBoton to="/mando/alertas" data-recorrido="red-alertas" tamano="captura" className="max-w-full self-stretch sm:self-start sm:px-10 lg:shrink-0 lg:self-center">
             {verbo} alertas
             <Icono nombre="siguiente" className="size-5" />
           </EnlaceBoton>
@@ -105,8 +113,8 @@ function Red({ datos }: { datos: DatosMando }) {
       </div>
 
       <div className={`grid gap-x-10 gap-y-8 ${datos.centros.length > 1 ? 'xl:grid-cols-2' : ''}`}>
-        {datos.centros.map((r) => (
-          <SeccionCentro key={r.centro.id} r={r} datos={datos} />
+        {datos.centros.map((r, i) => (
+          <SeccionCentro key={r.centro.id} r={r} datos={datos} senala={{ semaforo: i === 0, trentera: i === conTrentera }} />
         ))}
       </div>
 
@@ -160,19 +168,41 @@ function motivo(r: ResumenCentro, hoy: string): string {
   return 'Sin alertas abiertas'
 }
 
-function SeccionCentro({ r, datos }: { r: ResumenCentro; datos: DatosMando }) {
+/** Sin permiso para ver sus rutinas, o antes de arrancar, el centro no lleva trentera. */
+const dibujaTrentera = (r: ResumenCentro) => r.veRutinas && !porArrancar(r)
+
+interface PropsSeccionCentro {
+  r: ResumenCentro
+  datos: DatosMando
+  /** Partes de este centro que señala el recorrido. */
+  senala?: { semaforo?: boolean; trentera?: boolean }
+}
+
+function SeccionCentro({ r, datos, senala }: PropsSeccionCentro) {
   const s = semaforoCentro(r)
   const nombre = nombreCentro(r.centro.nombre)
   const criticas = r.alertasAbiertas.filter((a) => a.severidad === 'critica').length
   const abiertas = r.alertasAbiertas.length
   // La cuenta dice más que «Crítico» o «Atención», y conserva el ícono.
   const estado = criticas > 0 ? plural(criticas, 'crítica', 'críticas') : abiertas > 0 ? plural(abiertas, 'aviso', 'avisos') : s.texto
-  const sinArrancar = r.veRutinas && porArrancar(r)
   const consulta = new URLSearchParams({ centro: r.centro.codigo })
+  const semaforo = <Insignia estado={s.estado} texto={estado} icono={s.icono} />
+  const trentera = <Trentera variante="mes" dias={r.dias.map((d) => d.estado)} hoy />
   return (
-    <Seccion titulo={nombre} accion={<Insignia estado={s.estado} texto={estado} icono={s.icono} />}>
+    <Seccion
+      titulo={nombre}
+      accion={
+        senala?.semaforo ? (
+          <span data-recorrido="red-semaforo" className="inline-flex">
+            {semaforo}
+          </span>
+        ) : (
+          semaforo
+        )
+      }
+    >
       <p className="text-base text-pretty text-tinta">{motivo(r, datos.hoy)}</p>
-      {r.veRutinas && !sinArrancar ? (
+      {dibujaTrentera(r) ? (
         <>
           {/* Tres columnas mientras quepan sus palabras; con letra grande, dos o una. */}
           <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.2em),1fr))] gap-x-3 gap-y-2 pt-1">
@@ -183,7 +213,7 @@ function SeccionCentro({ r, datos }: { r: ResumenCentro; datos: DatosMando }) {
             />
             <Cifra valor={String(abiertas)} texto={abiertas === 1 ? 'alerta abierta' : 'alertas abiertas'} />
           </dl>
-          <Trentera variante="mes" dias={r.dias.map((d) => d.estado)} hoy />
+          {senala?.trentera ? <div data-recorrido="red-trentera">{trentera}</div> : trentera}
         </>
       ) : null}
       <div className="flex flex-wrap gap-x-6">

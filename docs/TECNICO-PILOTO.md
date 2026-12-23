@@ -23,8 +23,11 @@ src/
   features/centros/      Espacio Centros (celular, barra inferior: Hoy · Capturar · Parvadas · Inventario · Más)
   features/mando/        Espacio Mando (menú lateral noche)
   features/admin/        Administración (usuarios, umbrales, catálogos)
+  features/recorrido/    Recorrido de primer uso: pasos por rol, tarjeta, velo y cuándo se ve
+  features/ayuda/        Ayuda (dudas por pantalla) e instalar la app
   lib/supabase/          Cliente, tipos de la base, sesión y roles
   lib/offline/           Dexie, cola de envío, sincronización, fotos
+  lib/recorrido/         Lo visto y el paso en curso, por persona
   lib/routines/          Tipos de plantilla, validaciones, generación de tareas del día
   lib/dominio/           Lógica pura (edad de parvada, días de alimento, % postura, % nacimiento, ...)
 supabase/
@@ -165,3 +168,15 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 - **Largo del código:** `LONGITUD_CODIGO` en `_shared/correos.ts`. Debe ser el mismo que «Email OTP length» en Supabase; con otro largo no sale ningún correo.
 - **Pruebas:** `tests/correos.reglas.test.ts` (firma, decisión por tipo y texto) y `tests/correos.funcion.test.ts` (la función completa, con Supabase y Resend de mentira).
 - **Desplegar desde el panel:** `npm run funcion:unir -- NOMBRE --salida ../NOMBRE.ts` une cualquier función con lo que usa de `_shared` en un solo archivo.
+
+## 15. Recorrido y ayuda
+
+- **Dónde está.** Cada marco pone `<Recorrido espacio="…" />` una vez, como último hijo de su `div` raíz: mientras está abierto, sus hermanos quedan `inert`. Los pasos y textos están en `src/features/recorrido/pasos.ts`, uno por rol (`RECORRIDOS`), con 5 pasos como máximo. Solo se dibuja en su ruta: `/centros/hoy` o `/mando/red`.
+- **Marcar un ancla.** Pon `data-recorrido="nombre"` en el elemento real (`hoy-…`, `red-…`, `pestana-…`, `menu-…`) y agrega ese nombre a `anclas` del paso. Van en orden: gana la primera que tenga un elemento a la vista. Si es el botón amarillo de la pantalla, agrégala también a `ANCLAS_AMARILLAS`. Una prueba busca cada ancla en las pantallas reales.
+- **Textos por situación.** `titulo` y `texto` son los normales. `porAncla` los cambia cuando gana esa ancla (en el celular, los pasos del menú señalan «Menú» y lo dicen). `sinAncla` se usa cuando no hay nada que señalar o no cabe: no debe decir «este botón» ni «aquí».
+- **Cuándo empieza.** La pantalla avisa que ya tiene datos con `data-recorrido-lista` en su rama cargada, también en la vacía; nunca cargando ni con error. Con señal se espera hasta 4 segundos a que la cuenta diga si ya se vio. Las reglas están en `decidir.ts`, sin interfaz.
+- **Subir `version`.** A mano, cuando cambia una pantalla que el recorrido señala y conviene explicarla otra vez: le vuelve a salir a todas las personas de ese recorrido. Corregir un texto no la sube.
+- **Dónde se guarda.** `src/lib/recorrido/memoria.ts` guarda lo visto en el celular, por persona (`murlotapp.recorrido.<uid>`), y lo copia a `recorridos_vistos` si la base tiene esa tabla; sin ella, la app funciona igual. La versión vista nunca baja. Terminar y saltar se recuerdan igual. La indicación de la primera foto usa la misma memoria (`indicacion.foto`).
+- **En las pruebas** el recorrido no empieza solo, porque el cliente es inyectado. Para probarlo: `montarApp(cliente, ruta, { recorridoSolo: true })`. Como jsdom no acomoda nada, `medirAnclas` (`tests/apoyo/medirAnclas.ts`) dice cuánto mide cada ancla; llama a su `deshacer` al terminar. En la demostración sí empieza solo.
+- **Ayuda.** Las dudas están en `src/features/ayuda/temas.ts`, por pantalla y rol, dentro de la app para leerse sin señal. Si cambia lo que dice una pantalla, cambia su respuesta.
+- **Instalar.** `src/lib/instalar.ts` guarda el aviso del navegador desde `main.tsx`, antes de dibujar la app. `/instalar` es pública. En iPhone se cuenta lo guardado por todas las personas que usaron ese celular antes de mostrar los pasos.

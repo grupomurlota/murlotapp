@@ -1,6 +1,6 @@
 # MurlotApp · Diseño del acceso, las cuentas y el recorrido inicial
 
-**Estado:** aprobado el 23 de diciembre de 2026. Etapa 1 publicada; siguen las etapas 2 a 5 · **Fecha:** 23 de diciembre de 2026 · **Base:** PRD v0.2, secciones 5.5 y 5.6 · **Cubre:** RF-ACC-01, 04 a 06 y 08 a 13
+**Estado:** aprobado el 23 de diciembre de 2026. Etapa 1 publicada; de la etapa 5, el recorrido de Centros y de Mando, la Ayuda y la instalación; siguen las etapas 2 a 4 · **Fecha:** 23 de diciembre de 2026 · **Base:** PRD v0.2, secciones 5.5 y 5.6 · **Cubre:** RF-ACC-01, 04 a 06 y 08 a 13
 
 En acceso y cuentas, este documento manda sobre los demás. Es un resumen: el detalle de las etapas 2 a 5 y las tareas de Murlota están en la versión completa, que va en el Brain.
 
@@ -72,9 +72,14 @@ Las funciones están en [docs/04, sección 1.1](04-Modelo-de-datos.md#11-reglas-
 
 ## 7. Etapa 5: recorrido y ayuda
 
-- Un recorrido corto sobre la pantalla real, según el rol. Se podrá saltar y repetir desde Ayuda, y no creará capturas.
-- Ayuda por pantalla, también sin señal.
-- Instrucciones para instalar la app en Android y en iPhone.
+- **Recorrido.** La primera vez que alguien abre Hoy o Red, de 2 a 5 pasos, según su rol, señalan las partes de esa pantalla. Se salta con un toque, se repite desde Ayuda y en Centros funciona sin señal. No crea capturas ni cambia de pantalla.
+- **Cuándo no sale.** Durante una captura, con la cuenta en pausa o si la persona ya empezó a usar la pantalla. Si la app se cierra a la mitad, sigue en el mismo paso.
+- **Lo visto es de cada persona,** también en un celular compartido.
+- **La primera foto.** Una indicación breve aparece la primera vez que una rutina pide foto.
+- **Ayuda,** en Más y en el menú del Mando: repetir el recorrido, dudas por pantalla según el rol e instalar la app. Abre sin señal.
+- **Instalar la app,** en Ayuda y en Entrar: con un botón donde el navegador lo permite, y con pasos en los demás; los de iPhone llevan dibujos.
+- **En iPhone, los pasos para instalar no salen si hay algo por enviar:** lo guardado en Safari no pasa a la app instalada. Primero se envía. Si solo hay capturas a medias, la app avisa y deja ver los pasos.
+- Quien solo administra cuentas ve el recorrido de Red.
 
 ## 8. Orden de construcción
 

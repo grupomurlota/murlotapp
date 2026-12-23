@@ -3,7 +3,8 @@ import { useLocation, useNavigationType } from 'react-router'
 
 /** Si en este tiempo la pantalla no volvió a tener su altura, se queda donde está. */
 const ESPERA_MS = 3_000
-const DE_LA_PERSONA = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+/** Lo que dice que la persona ya está usando la pantalla. */
+export const DE_LA_PERSONA = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 
 /**
  * Al volver, `ScrollRestoration` pone la pantalla donde estaba, pero aquí las listas se leen del celular

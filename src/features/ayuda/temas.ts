@@ -1,0 +1,127 @@
+import { ROLES_ADMINISTRACION, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_ATIENDEN } from '../mando/atencion'
+
+/**
+ * Dudas de Ayuda, por pantalla. Van dentro de la app para leerse sin señal. Si cambia lo que dice o
+ * dibuja una pantalla, se cambia aquí su respuesta.
+ */
+export interface TemaAyuda {
+  id: string
+  espacio: Espacio
+  /** Nombre de la pantalla, como se lee en la app. */
+  pantalla: string
+  /** Quién la ve; sin roles, todos los de ese espacio. */
+  roles?: readonly RolApp[]
+  pregunta: string
+  respuesta: string
+}
+
+const OLVIDE_MI_CONTRASENA = {
+  pantalla: 'Tu cuenta',
+  pregunta: 'Olvidé mi contraseña',
+  respuesta: 'Pide una contraseña temporal a quien administra la app.',
+}
+
+export const TEMAS_AYUDA: TemaAyuda[] = [
+  // Centros
+  {
+    id: 'hoy-huevos',
+    espacio: 'centros',
+    pantalla: 'Hoy',
+    pregunta: '¿Qué significa cada huevo?',
+    respuesta:
+      'Hueco punteado: falta. A la mitad: la empezaste. Con flecha: está guardada en tu celular y espera señal. Con tache: no se pudo enviar, ábrela para ver qué falta. Con palomita: ya se envió. Café con signo: se envió con un aviso.',
+  },
+  {
+    id: 'hoy-falta-rutina',
+    espacio: 'centros',
+    pantalla: 'Hoy',
+    pregunta: 'No me aparece una rutina',
+    respuesta: 'Hoy muestra lo que le toca a tu rol en tu centro. Si falta algo, avisa a tu responsable.',
+  },
+  {
+    id: 'capturar-sin-hora',
+    espacio: 'centros',
+    pantalla: 'Capturar',
+    pregunta: '¿Dónde registro algo que no tiene hora?',
+    respuesta: 'En Capturar. Elige lo que pasó y la app te pregunta paso por paso.',
+  },
+  {
+    id: 'capturar-foto',
+    espacio: 'centros',
+    pantalla: 'Capturar',
+    pregunta: 'No puedo tomar la foto',
+    respuesta:
+      'Si tu celular pregunta si permites usar la cámara, toca «Permitir» y vuelve a tocar «Tomar foto». Si la app dice «No pudimos usar esta foto», tómala otra vez con la cámara.',
+  },
+  {
+    id: 'enviar-sin-senal',
+    espacio: 'centros',
+    pantalla: 'Por enviar',
+    pregunta: '¿Qué pasa si no hay señal?',
+    respuesta: 'Nada se pierde. Lo que captures se guarda en tu celular y se envía solo cuando vuelve la señal.',
+  },
+  {
+    id: 'enviar-con-error',
+    espacio: 'centros',
+    pantalla: 'Por enviar',
+    pregunta: 'Dice «con error»',
+    respuesta: 'Abre Por enviar, en Más. Ahí dice qué pasó y qué hacer.',
+  },
+  {
+    id: 'cuenta-celular-de-otro',
+    espacio: 'centros',
+    pantalla: 'Tu cuenta',
+    pregunta: '¿Puedo usar el celular de un compañero?',
+    respuesta:
+      'Sí. Sal de la app para que entre la otra persona. Lo tuyo se queda guardado en ese celular y se envía cuando vuelvas a entrar ahí mismo, en el lugar donde capturaste: el navegador o la app instalada.',
+  },
+  { id: 'cuenta-contrasena-centros', espacio: 'centros', ...OLVIDE_MI_CONTRASENA },
+
+  // Mando
+  {
+    id: 'red-estados',
+    espacio: 'mando',
+    pantalla: 'Red',
+    pregunta: '¿Qué significa el estado de cada centro?',
+    respuesta:
+      'Va junto al nombre, con ícono y palabra. «2 críticas»: tiene alertas críticas abiertas. «1 aviso»: tiene avisos abiertos. «Atención»: ayer faltaron rutinas. «Al día»: nada pendiente. «Por arrancar»: todavía no captura con la app. «Sin acceso a rutinas»: tu rol no incluye ese dato.',
+  },
+  {
+    id: 'red-trentera',
+    espacio: 'mando',
+    pantalla: 'Red',
+    roles: ['direccion', 'mvz'],
+    pregunta: '¿Qué es la trentera del mes?',
+    respuesta: 'Un huevo por día de los últimos 30: completo, a medias, sin capturar o sin dato. El último es hoy.',
+  },
+  {
+    id: 'alertas-atender',
+    espacio: 'mando',
+    pantalla: 'Alertas',
+    roles: ROLES_ATIENDEN,
+    pregunta: '¿Cómo atiendo una alerta?',
+    respuesta: 'Ábrela, revisa el dato y escribe qué se hizo. Queda con tu nombre y la fecha.',
+  },
+  {
+    id: 'indicadores-de-cuando',
+    espacio: 'mando',
+    pantalla: 'Indicadores',
+    pregunta: '¿De cuándo son los datos?',
+    respuesta: 'De los últimos 14 días, según lo capturado en los centros. La pantalla dice a qué hora se leyeron.',
+  },
+  {
+    id: 'administracion-cuentas',
+    espacio: 'mando',
+    pantalla: 'Administración',
+    roles: ROLES_ADMINISTRACION,
+    pregunta: '¿Quién puede crear cuentas?',
+    respuesta: 'Solo quien administra la app. Dirección ve la lista.',
+  },
+  { id: 'cuenta-contrasena-mando', espacio: 'mando', ...OLVIDE_MI_CONTRASENA },
+]
+
+/** Las dudas de ese espacio que le tocan a la persona, en el orden de la lista. */
+export function temasPara(espacio: Espacio, roles: readonly RolApp[]): TemaAyuda[] {
+  return TEMAS_AYUDA.filter((t) => t.espacio === espacio && (!t.roles || tieneAlgunRol(roles, t.roles)))
+}

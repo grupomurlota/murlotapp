@@ -16,7 +16,7 @@ Lo que ya quedó:
 Lo que falta:
 
 - **Fecha de arranque por centro (migración 0010).** El Mando ya no cuenta como faltantes los días anteriores a que un centro use la app: cuenta desde su primera rutina o desde la fecha que se ponga en **Administración → Centros**, al abrir el centro. A quien no puede ver rutinas (comercial y administración) el Mando se lo dice, en vez de mostrarle faltantes que no son ciertos. La migración ya está aplicada. **Pendiente:** confirmar la fecha de Veranda y CDMX.
-- **Acceso, cuentas y recorrido inicial.** El diseño está en `docs/08-Diseno-acceso-y-recorrido.md`, **aprobado** el 23 de diciembre de 2026. La etapa 1 (correcciones) está publicada completa (ver «Acceso · Etapa 1» al final). Siguen las etapas 2 a 5: entrar con código, invitaciones, segundo paso, y recorrido con ayuda.
+- **Acceso, cuentas y recorrido inicial.** El diseño está en `docs/08-Diseno-acceso-y-recorrido.md`, **aprobado** el 23 de diciembre de 2026. La etapa 1 (correcciones) está publicada completa (ver «Acceso · Etapa 1» al final). De la etapa 5 ya están construidos el recorrido de Centros y de Mando, la Ayuda y la instalación (ver «Acceso · Etapa 5» al final). Siguen las etapas 2 a 4: entrar con código, invitaciones y segundo paso.
 - **Planes de pago antes de abrirla al personal:** Vercel y Supabase.
 - **Probar en un celular de gama de entrada.** Abre la dirección de Vercel, instala la app ("Agregar a pantalla de inicio") y entra con una cuenta de campo de Veranda. Captura una bitácora con el modo avión puesto y comprueba que se envía sola al volver la señal. Después revisa en el Mando que aparezca en Red e Indicadores.
 - **Con el MVZ.** Confirmar los umbrales de alerta (Mando → Administración → Umbrales; hoy son provisionales) y el plan de vacunación (bloque 3).
@@ -469,3 +469,34 @@ Toda la app cambia de aspecto y de textos, según `docs/05-Diseno-UX-UI.md`, sec
 - Indicadores todavía no tiene tendencias ni compara centros.
 - Los motivos de envío que guarda la cola (`src/lib/offline/errores.ts`) todavía dicen «servidor»; se ven en Por enviar y al abrir una captura con error. No se tocaron porque están en la parte sin conexión.
 - Con pantalla de 320 px y letra al doble, Inventario todavía se desliza 7 px de lado por el ancho de sus botones; la tabla de Indicadores, 53 px a 1280 px con letra al doble.
+
+---
+
+## Acceso · Etapa 5: recorrido, ayuda e instalación (23 de diciembre de 2026)
+
+Una persona nueva aprende la app sobre su propia pantalla. Cubre RF-ACC-12 y RF-ACC-13. No cambia permisos, base de datos ni rutinas.
+
+### Qué quedó
+
+- **Recorrido de primer uso** en Hoy y en Red: siete recorridos de 2 a 5 pasos, según el rol. Se salta con un toque, sigue en el mismo paso si la app se cierra y en Centros funciona sin señal. No crea capturas ni aparece durante una.
+- **Lo visto es de cada persona** y se guarda en el celular.
+- **Ayuda** en Más y en el menú del Mando: repetir el recorrido, dudas por pantalla según el rol e instalar la app.
+- **Instalar la app**, también desde Entrar: botón donde el navegador lo permite, y pasos en los demás. En iPhone, los pasos no salen con algo por enviar, porque lo guardado en Safari no pasa a la app instalada.
+- **Primera foto:** una indicación breve la primera vez que una rutina pide foto.
+- **Pruebas:** 178 en verde en los siete archivos del recorrido, la ayuda y la instalación.
+
+### Cómo probarlo
+
+- `npm run dev` sin variables de Supabase y «Entrar como…» con Graciela (responsable), Efraín (campo), Rocío (logística), Lucía (Dirección), Ramiro (MVZ) o Héctor (Administración). El recorrido empieza solo; para verlo otra vez, Ayuda y «Repetir recorrido».
+- Automáticas: `npx vitest run tests/recorrido tests/ayuda tests/instalar`.
+
+### Supuestos
+
+- Con varios roles en Centros, el orden es responsable, campo, logística y formación.
+- Si la persona toca la pantalla antes de que empiece el recorrido, no se le interrumpe: sale la siguiente vez que abra Hoy o Red.
+- Los pasos se quedan en Hoy y en Red: la captura se explica sobre el botón de Hoy, sin abrir una.
+
+### Pendiente
+
+- Probar en un Android sencillo y en un iPhone: recorrido, instalación y lector de pantalla.
+- Copiar al Brain los cambios de docs/05 y docs/08.

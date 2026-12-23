@@ -26,6 +26,7 @@ export function EnlaceConexion({ a, ...conexion }: PropsConexion & { a: string }
   return (
     <Link
       to={a}
+      data-recorrido="conexion"
       className={`inline-flex min-h-12 shrink-0 items-center gap-1 text-base font-semibold whitespace-nowrap no-underline focus-visible:outline-3 focus-visible:outline-tinta ${color}`}
     >
       <Icono nombre={icono} className="size-5 shrink-0" />

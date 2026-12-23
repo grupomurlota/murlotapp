@@ -6,6 +6,8 @@ import { PantallaSinAcceso } from './features/acceso/PantallaSinAcceso'
 import { RequiereRol } from './features/acceso/RequiereRol'
 import { RedireccionInicio, RequiereEspacio, RequiereSesion } from './features/acceso/guardas'
 import { Salir } from './features/acceso/Salir'
+import { PaginaAyuda } from './features/ayuda/PaginaAyuda'
+import { PantallaInstalar } from './features/ayuda/PantallaInstalar'
 import { LayoutCentros } from './features/centros/LayoutCentros'
 import { PaginaCapturar } from './features/centros/PaginaCapturar'
 import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from './features/centros/PaginaCaptura'
@@ -47,6 +49,7 @@ export const rutas: RouteObject[] = [
     errorElement: <PantallaError />,
     children: [
       { path: '/entrar', element: <PantallaEntrar /> },
+      { path: '/instalar', element: <PantallaInstalar /> },
       {
         element: <RequiereSesion />,
         children: [
@@ -90,6 +93,7 @@ export const rutas: RouteObject[] = [
                 ),
                 handle: titulo('Datos distintos', A_MAS),
               },
+              { path: 'ayuda', element: <PaginaAyuda espacio="centros" />, handle: titulo('Ayuda', A_MAS) },
               { path: '*', element: <Navigate to="/centros/hoy" replace /> },
             ],
           },
@@ -116,6 +120,7 @@ export const rutas: RouteObject[] = [
                 ),
                 handle: titulo('Administración'),
               },
+              { path: 'ayuda', element: <PaginaAyuda espacio="mando" />, handle: titulo('Ayuda') },
               { path: '*', element: <Navigate to="/mando/red" replace /> },
             ],
           },

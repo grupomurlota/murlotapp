@@ -38,7 +38,12 @@ export const RESPUESTA_SIN_FUNCION: Respuesta = { data: null, error: { code: 'PG
  * filtros que usa la app: si falta uno, la lista de consultas de `Promise.all` se corta a medias y
  * el error de las que ya salieron queda sin atender (vitest termina en error aunque todo pase).
  */
-function consultaFalsa(filas: unknown[], error: unknown = null, espera: Promise<void> = Promise.resolve()) {
+function consultaFalsa(
+  filas: unknown[],
+  error: unknown = null,
+  espera: Promise<void> = Promise.resolve(),
+  anotar: (filas: unknown) => void = () => {},
+) {
   const respuesta = (data: unknown): Promise<Respuesta> => espera.then(() => (error ? { data: null, error } : { data, error: null }))
   const consulta = {
     select: () => consulta,
@@ -49,6 +54,10 @@ function consultaFalsa(filas: unknown[], error: unknown = null, espera: Promise<
     limit: () => consulta,
     like: () => consulta,
     range: () => consulta,
+    upsert: (nuevas: unknown) => {
+      anotar(nuevas)
+      return consulta
+    },
     maybeSingle: () => respuesta(filas[0] ?? null),
     then: (alResolver: (r: Respuesta) => unknown, alFallar?: (e: unknown) => unknown) =>
       respuesta(filas).then(alResolver, alFallar),
@@ -77,6 +86,8 @@ interface Control {
   errorConsultas: unknown
   estadoAcceso: string
   tablas: Record<string, unknown[]>
+  /** Lo que la app mandó guardar con `upsert`, en orden (no cambia `tablas`). */
+  escritos: { tabla: string; filas: unknown }[]
   /** Respuesta fija por nombre de función; manda sobre lo demás. */
   respuestasRpc: Record<string, Respuesta>
   /** Lo que cambia en la base cuando `marcar_contrasena_cambiada` sale bien. */
@@ -91,7 +102,7 @@ interface Control {
 
 export function crearClienteFalso({ sesion = null, tablas = {}, sesionRefrescada, errorGetSession, errorConsultas, estadoAcceso = 'activa' }: Opciones = {}) {
   let sesionActual = sesion
-  const control: Control = { errorConsultas: errorConsultas ?? null, estadoAcceso, tablas, respuestasRpc: {}, alMarcar: null, esperas: {}, antesDeCerrar: null, despuesDeCerrar: null }
+  const control: Control = { errorConsultas: errorConsultas ?? null, estadoAcceso, tablas, escritos: [], respuestasRpc: {}, alMarcar: null, esperas: {}, antesDeCerrar: null, despuesDeCerrar: null }
   const oyentes = new Set<(evento: string, s: Session | null) => void>()
   const avisar = (evento: string) => oyentes.forEach((o) => o(evento, sesionActual))
 
@@ -125,7 +136,7 @@ export function crearClienteFalso({ sesion = null, tablas = {}, sesionRefrescada
   const from = vi.fn((tabla: string) => {
     const espera = control.esperas[tabla]
     delete control.esperas[tabla]
-    return consultaFalsa(control.tablas[tabla] ?? [], control.errorConsultas, espera)
+    return consultaFalsa(control.tablas[tabla] ?? [], control.errorConsultas, espera, (filas) => control.escritos.push({ tabla, filas }))
   })
   const rpc = vi.fn(async (nombre: string): Promise<Respuesta> => {
     const fija = control.respuestasRpc[nombre]

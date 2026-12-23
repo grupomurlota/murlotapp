@@ -7,6 +7,7 @@ import { Icono } from '../../components/Icono'
 import { RUTAS_DE_ACCESO } from '../../lib/supabase/destinoAcceso'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useSinGuardar } from '../../lib/useSinGuardar'
+import { EnlaceInstalar } from '../ayuda/EnlaceInstalar'
 import { useModoDemo } from '../demo/contextoDemo'
 import { SeleccionPersonaDemo } from '../demo/SeleccionPersonaDemo'
 import { CampoContrasena } from './CampoContrasena'
@@ -140,6 +141,7 @@ export function PantallaEntrar() {
       ) : (
         formulario
       )}
+      <EnlaceInstalar />
     </MarcoAcceso>
   )
 }
