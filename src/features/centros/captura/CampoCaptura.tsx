@@ -4,7 +4,8 @@ import { CampoTexto } from '../../../components/CampoTexto'
 import { CapturaFoto, type DatosFoto } from '../../../components/CapturaFoto'
 import { MensajeCampo } from '../../../components/MensajeCampo'
 import type { Campo, Plantilla, ValorCampo, ValoresCaptura } from '../../../lib/routines/tipos'
-import { guiaFoto, idControl, ofreceIgualQueAyer, sugerenciaDe, textoNumero, unidadVisible } from './logica'
+import { IndicacionFoto } from '../../recorrido/IndicacionFoto'
+import { fotosDe, guiaFoto, idControl, ofreceIgualQueAyer, sugerenciaDe, textoNumero, unidadVisible } from './logica'
 
 export interface PropsCampoCaptura {
   plantilla: Plantilla
@@ -125,19 +126,27 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
           <MensajeCampo id={`${id}-aviso`} tipo="aviso" mensajes={avisos} />
         </div>
       )
-    case 'foto':
+    case 'foto': {
+      // Con varias fotos en el mismo paso, la indicación va una sola vez: en la primera.
+      const primera = plantilla.campos.find((c) => c.tipo === 'foto' && c.paso === campo.paso)
       return (
-        <CapturaFoto
-          id={id}
-          etiqueta={campo.etiqueta}
-          guia={guiaFoto(campo)}
-          ayuda={campo.ayuda}
-          obligatorio={campo.obligatorio}
-          fotoId={typeof valor === 'string' && valor ? valor : null}
-          onCambio={(f) => cambiar(f)}
-          datos={{ ...datosFoto, campoId: campo.id }}
-          errores={errores}
-        />
+        <div className="flex flex-col gap-3">
+          {primera?.id === campo.id ? (
+            <IndicacionFoto uid={datosFoto.tomadaPor} hayFoto={fotosDe(plantilla, valores).length > 0} />
+          ) : null}
+          <CapturaFoto
+            id={id}
+            etiqueta={campo.etiqueta}
+            guia={guiaFoto(campo)}
+            ayuda={campo.ayuda}
+            obligatorio={campo.obligatorio}
+            fotoId={typeof valor === 'string' && valor ? valor : null}
+            onCambio={(f) => cambiar(f)}
+            datos={{ ...datosFoto, campoId: campo.id }}
+            errores={errores}
+          />
+        </div>
       )
+    }
   }
 }

@@ -7,6 +7,7 @@ import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from '.
 import type { CapturaLocal } from '../src/lib/offline/db'
 import { dobleToque } from '../src/lib/dobleToque'
 import { db } from '../src/lib/offline/db'
+import { leerMemoria, yaVisto } from '../src/lib/recorrido/memoria'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
 import { idTarea } from '../src/lib/routines/tareas'
 import type { Plantilla } from '../src/lib/routines/tipos'
@@ -142,12 +143,12 @@ function fijarEnLinea(valor: boolean) {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => valor })
 }
 
-function sesion(): EstadoSesion {
+function sesion(uid?: string): EstadoSesion {
   const { comoSupabase } = crearClienteFalso({ errorConsultas: { message: 'Failed to fetch' } })
   return {
     cliente: comoSupabase,
     cargando: false,
-    sesion: null,
+    sesion: uid ? ({ user: { id: uid } } as EstadoSesion['sesion']) : null,
     sesionSinConexion: true,
     persona: null,
     errorPerfil: false,
@@ -168,7 +169,7 @@ function sesion(): EstadoSesion {
   }
 }
 
-function montar(ruta: string) {
+function montar(ruta: string, uid?: string) {
   const router = createMemoryRouter(
     [
       { path: '/centros/hoy', element: <p>Pantalla Hoy</p> },
@@ -180,7 +181,7 @@ function montar(ruta: string) {
     { initialEntries: [ruta] },
   )
   return render(
-    <SesionContexto.Provider value={sesion()}>
+    <SesionContexto.Provider value={sesion(uid)}>
       <RouterProvider router={router} />
     </SesionContexto.Provider>,
   )
@@ -626,5 +627,95 @@ describe('Foto que el servidor no aceptaría', () => {
     await user.upload(screen.getByLabelText(/Tomar foto/), new File(['imagen'], 'frasco.heic', { type: 'image/heic' }))
     expect(await screen.findByText('No pudimos usar esta foto. Tómala otra vez con la cámara.')).toBeInTheDocument()
     expect(fotos.guardarFoto).not.toHaveBeenCalled()
+  })
+})
+
+describe('Indicación de la primera foto', () => {
+  const ANA = '00000000-0000-4000-8000-0000000000a1'
+  const TITULO = 'La foto se toma aquí mismo'
+  const foto = () => new File(['imagen'], 'prueba.jpg', { type: 'image/jpeg' })
+
+  beforeEach(() => localStorage.clear())
+
+  /** Rutinas que empiezan en la foto: R-05 pide una y R-15, dos en el mismo paso. */
+  async function guardarRutinasDeFoto() {
+    await guardarCatalogo()
+    const soloFotos = (codigo: string) =>
+      aFila(plantilla(codigo), {
+        frecuencia: { tipo: 'por_evento' },
+        por: 'centro',
+        centros: [CENTRO.codigo],
+        roles_captura: ['campo'],
+        campos: plantilla(codigo).campos.filter((c) => c.tipo === 'foto') as unknown as PlantillaRutinaFila['campos'],
+        validaciones: [],
+      })
+    await db.plantillas.bulkPut([soloFotos('R-05'), soloFotos('R-15')])
+  }
+
+  it('la primera foto trae una indicación, con la letra de las capturas', async () => {
+    await guardarRutinasDeFoto()
+    montar('/centros/capturar/nueva/R-05', ANA)
+    const titulo = await screen.findByText(TITULO)
+    expect(
+      screen.getByText('Toca «Tomar foto» y se abre la cámara. Se guarda en tu celular y se envía con la captura, aunque no haya señal.'),
+    ).toBeInTheDocument()
+    expect(titulo.closest('.border-2')).toHaveClass('text-lg')
+    // Va antes del botón y no interrumpe al lector de pantalla.
+    expect(titulo.compareDocumentPosition(screen.getByLabelText(/Tomar foto/))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(titulo.closest('[role="status"], [role="alert"]')).toBeNull()
+  })
+
+  it('al cerrarla no vuelve, tampoco en otra captura', async () => {
+    await guardarRutinasDeFoto()
+    const user = userEvent.setup()
+    const vista = montar('/centros/capturar/nueva/R-05', ANA)
+    await screen.findByText(TITULO)
+    await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }))
+    expect(screen.queryByText(TITULO)).not.toBeInTheDocument()
+    expect(leerMemoria(ANA).porSubir).toEqual(['indicacion.foto'])
+
+    vista.unmount()
+    montar('/centros/capturar/nueva/R-15', ANA)
+    expect(await screen.findAllByLabelText(/Tomar foto/)).toHaveLength(2)
+    expect(screen.queryByText(TITULO)).not.toBeInTheDocument()
+  })
+
+  it('al tomar la foto deja de salir', async () => {
+    await guardarRutinasDeFoto()
+    const user = userEvent.setup()
+    const vista = montar('/centros/capturar/nueva/R-05', ANA)
+    await screen.findByText(TITULO)
+    await user.upload(screen.getByLabelText(/Tomar foto/), foto())
+    expect(await screen.findByText('Foto guardada en tu celular')).toBeInTheDocument()
+    expect(screen.queryByText(TITULO)).not.toBeInTheDocument()
+    expect(yaVisto(leerMemoria(ANA), 'indicacion.foto', 1)).toBe(true)
+
+    vista.unmount()
+    montar('/centros/capturar/nueva/R-15', ANA)
+    expect(await screen.findAllByLabelText(/Tomar foto/)).toHaveLength(2)
+    expect(screen.queryByText(TITULO)).not.toBeInTheDocument()
+  })
+
+  it('con dos fotos en el mismo paso sale una sola vez, y se quita con cualquiera de las dos', async () => {
+    await guardarRutinasDeFoto()
+    const user = userEvent.setup()
+    montar('/centros/capturar/nueva/R-15', ANA)
+    expect(await screen.findAllByText(TITULO)).toHaveLength(1)
+    await user.upload(screen.getAllByLabelText(/Tomar foto/)[1], foto())
+    expect(await screen.findByText('Foto guardada en tu celular')).toBeInTheDocument()
+    expect(screen.queryByText(TITULO)).not.toBeInTheDocument()
+  })
+
+  it('la indicación no cambia la captura ni crea un borrador', async () => {
+    await guardarRutinasDeFoto()
+    const antes = await db.capturas.toArray()
+    const user = userEvent.setup()
+    const vista = montar('/centros/capturar/nueva/R-05', ANA)
+    await screen.findByText(TITULO)
+    await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }))
+    vista.unmount()
+    expect(await db.capturas.toArray()).toEqual(antes)
+    expect(cola.guardarBorrador).not.toHaveBeenCalled()
+    expect(cola.encolarCaptura).not.toHaveBeenCalled()
   })
 })
