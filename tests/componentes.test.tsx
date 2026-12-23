@@ -17,6 +17,7 @@ import { Seccion } from '../src/components/Seccion'
 import { Selector } from '../src/components/Selector'
 import { TarjetaParvada } from '../src/components/TarjetaParvada'
 import { TarjetaRutina } from '../src/components/TarjetaRutina'
+import { dobleToque } from '../src/lib/dobleToque'
 
 /* Piezas compartidas del aspecto Costal (docs/05 §3). Datos INVENTADOS. */
 
@@ -219,6 +220,36 @@ describe('Confirmar', () => {
     await cerrar(user)
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Desactivar' })).toHaveFocus()
+  })
+
+  it('un doble toque en el botón que la abre no la confirma; después sí, con el dedo o con el teclado', async () => {
+    const user = userEvent.setup()
+    const alConfirmar = vi.fn()
+    const pausa = () => new Promise((listo) => setTimeout(listo, 350))
+    dobleToque.espera = 300
+    try {
+      render(<Prueba alConfirmar={alConfirmar} />)
+      // «Sí, desactivar» puede quedar justo donde estaba «Desactivar»: el segundo toque le cae encima.
+      await user.click(screen.getByRole('button', { name: 'Desactivar' }))
+      await user.click(screen.getByRole('button', { name: 'Sí, desactivar' }))
+      expect(alConfirmar).not.toHaveBeenCalled()
+      expect(screen.getByRole('alertdialog', { name: '¿Desactivar a Rosa Prueba?' })).toBeInTheDocument()
+
+      await pausa()
+      await user.click(screen.getByRole('button', { name: 'Sí, desactivar' }))
+      expect(alConfirmar).toHaveBeenCalledTimes(1)
+      screen.getByRole('button', { name: 'Sí, desactivar' }).focus()
+      await user.keyboard('{Enter}')
+      expect(alConfirmar).toHaveBeenCalledTimes(2)
+
+      // Cancelar no espera: no cambia nada.
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+      await user.click(screen.getByRole('button', { name: 'Desactivar' }))
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    } finally {
+      dobleToque.espera = 0
+    }
   })
 
   it('mientras trabaja no se cancela ni se confirma dos veces', async () => {
