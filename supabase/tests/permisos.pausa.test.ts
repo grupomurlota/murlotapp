@@ -78,6 +78,11 @@ async function temporal(persona: string, dias = 0): Promise<void> {
 }
 const borrarHuella = (persona: string) => base.db.query('delete from public.contrasenas_temporales where persona_id = $1', [persona])
 const marcar = (persona: string) => base.comoUsuario(persona, (tx) => tx.query('select public.marcar_contrasena_cambiada()'))
+/** La hora actual en segundos, como la lleva el token. */
+const ahora = () => Math.floor(Date.now() / 1000)
+/** Corre sql con la sesión de esa persona y con ese amr en el token (con qué se abrió la sesión). */
+const conAmr = <T>(persona: string, amr: unknown, sql: string) => base.comoUsuario(persona, (tx) => tx.query<T>(sql), {}, { amr })
+const marcarCon = (persona: string, amr: unknown) => conAmr(persona, amr, 'select public.marcar_contrasena_cambiada()')
 async function cambiarContrasena(persona: string): Promise<void> {
   await ponerHuellaDeAuth(persona, 'hash-nuevo')
   await marcar(persona)
@@ -106,6 +111,7 @@ const consultar = async <T>(yo: string, sql: string, params: unknown[] = []): Pr
 const contar = async (yo: string, tabla: string) => (await consultar<{ n: number }>(yo, `select count(*)::int as n from public.${tabla}`))[0]!.n
 const tengoRol = async (yo: string, rol: RolApp) => (await consultar<{ r: boolean }>(yo, 'select public.tengo_rol(array[$1]::public.rol_app[]) as r', [rol]))[0]!.r
 const estado = async (yo: string) => (await consultar<{ e: { estado: string; contrasena_vencida: boolean } }>(yo, 'select public.mi_estado_de_acceso() as e'))[0]!.e
+const estadoCon = async (yo: string, amr: unknown) => (await conAmr<{ e: Record<string, unknown> }>(yo, amr, 'select public.mi_estado_de_acceso() as e')).rows[0]!.e
 /** cuenta_habilitada() no se da a nadie: se llama con los datos de la sesión, pero sin cambiar de rol. */
 const habilitada = (yo: string) =>
   base.db.transaction(async (tx) => {
@@ -205,6 +211,35 @@ describe('contraseña temporal pendiente', () => {
     expect(await codigo(marcar(ana))).toBe('MU001')
     await cambiarContrasena(ana)
     expect(await estado(ana)).toMatchObject({ estado: 'activa', contrasena_vencida: false })
+  })
+
+  const codigoReciente = () => [{ method: 'otp', timestamp: ahora() }]
+  it('con un código, una temporal vencida sí se puede cambiar', async () => {
+    await temporal(ana, 8)
+    expect(await estadoCon(ana, codigoReciente())).toMatchObject({ estado: 'contrasena_temporal', contrasena_vence_en: null, contrasena_vencida: false })
+    expect(await codigo(marcarCon(ana, codigoReciente()))).toBe('MU001') // todavía es la temporal
+    await ponerHuellaDeAuth(ana, 'hash-nuevo')
+    expect(await codigo(marcarCon(ana, codigoReciente()))).toBe('ok')
+    expect((await estado(ana)).estado).toBe('activa')
+  })
+
+  it.each([
+    ['contraseña', () => [{ method: 'password', timestamp: ahora() }]],
+    ['sin amr', () => undefined],
+    ['nulo', () => null],
+    ['lista de textos', () => ['otp']],
+    ['hora como texto', () => [{ method: 'otp', timestamp: String(ahora()) }]],
+    ['código anterior a la temporal', () => [{ method: 'otp', timestamp: ahora() - 9 * 86_400 }]],
+  ])('con %s, la temporal vencida pide otra', async (_caso, amr) => {
+    await temporal(ana, 8)
+    await ponerHuellaDeAuth(ana, 'hash-nuevo')
+    expect(await codigo(marcarCon(ana, amr()))).toBe('MU002')
+  })
+
+  it('una marca sin huella pide otra también con código', async () => {
+    await temporal(ana)
+    await borrarHuella(ana)
+    expect(await codigo(marcarCon(ana, codigoReciente()))).toBe('MU002')
   })
 
   it('otra temporal sin haber cambiado la primera reemplaza su huella y su fecha', async () => {

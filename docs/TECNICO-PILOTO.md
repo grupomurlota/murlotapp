@@ -118,7 +118,7 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 - **Reglas para los bloques siguientes:**
   - Las consultas de la app se limitan a lo que soporta el cliente de demostración (sin relaciones anidadas `tabla(columna)` en `select`). Si un bloque necesita algo más, lo agrega al cliente de demostración con su prueba.
   - Cada bloque agrega datos inventados de sus tablas al generador de demostración (`src/lib/demo/datos.ts`), con un generador pseudoaleatorio con semilla para que sean reproducibles, y fechas relativas a hoy (`fechaHoyMexico()`).
-  - Cada Edge Function nueva tiene su manejador local en el modo demostración.
+  - Cada Edge Function nueva tiene su manejador local en el modo demostración. Excepción: `correos`. La llama Supabase Auth, no la app, así que no tiene manejador local; el código para entrar se simula en `src/lib/demo/authDemo.ts`.
 - **Pantalla:** aviso fijo "Modo demostración: datos inventados, guardados solo en este dispositivo", entrada con botones por persona y rol (sin contraseña) y botón "Reiniciar datos de demostración".
 - **Detalles de implementación:** la base de demostración la usa una sola pestaña a la vez (candado `navigator.locks` + `BroadcastChannel`; gana la última que se abre y la otra pide recargar). Al abrirla otro día, el historial se pone al día sin tocar lo capturado. `schema()` solo acepta `public` y `finanzas` (otro esquema responde `PGRST106`). Un manejador de `functions.invoke` no debe llamar al cliente desde dentro de `comoServicio` (el candado no es reentrante). El cliente aún no soporta `or()`, `not()`, `match()`, `contains()` ni alias en `select`: se agregan con su prueba cuando un bloque los necesite.
 
@@ -147,7 +147,29 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 - `admin-usuarios`: la llave de servicio solo para `auth.admin` y `exigir_cambio_de_contrasena`. Personas y membresías se escriben con el cliente de quien llama (`aplicarMembresias`, `guardarPersona`) para que apliquen RLS y auditoría. Gemelo: `src/lib/demo/funcionAdminUsuarios.ts`, registrado al crear el cliente de demostración.
 - Exporte: `_shared/exporte.ts` tiene la lista cerrada de vistas (`revisarVistas` rechaza finanzas, cuentas y auditoría) y quita columnas de dinero (`aTabla`).
 
-## 14. Recorrido y ayuda
+## 14. Código por correo (función `correos`)
+
+- **Quién la llama.** Supabase Auth, con el «Send Email Hook», cada vez que necesita mandar un correo. La app nunca la llama. No llega con la sesión de una persona: se despliega sin verificación de JWT y cada pedido se acepta solo si trae la firma del secreto del hook (Standard Webhooks, `verificarFirma`). Pasos en `supabase/APLICAR.md`, sección 12.
+- **Reglas** en `supabase/functions/_shared/correos.ts`, sin imports ni `Deno`, para probarlas con Vitest. `decidir(pedido, ahora)` responde una de tres cosas:
+
+  | `email_action_type` | Qué hace |
+  |---|---|
+  | `magiclink` | Envía el código (`email_data.token`) a `user.email` |
+  | `magiclink` a una cuenta `@equipo.grupomurlota.com` o desactivada | Lo descarta: responde que todo salió bien y no sale ningún correo |
+  | Los avisos que terminan en `_notification` | Los descarta |
+  | `recovery`, `email_change`, `signup`, `invite`, `reauthentication` y cualquier otro | Lo rechaza (`CORREO_NO_DISPONIBLE`): la app no los usa |
+  | Pedido incompleto, o un código que no son `LONGITUD_CODIGO` (8) dígitos | Lo rechaza (`CORREO_NO_ENVIADO`) |
+
+- **Orden** en `supabase/functions/correos/index.ts`: solo POST, configuración, firma sobre el texto tal como llegó, `decidir`, `apartar_correo()` (tope de 10 al día por dirección, docs/04, 1.1) y el envío con Resend. Auth espera 5 segundos en total, así que la base tiene 1 segundo y Resend 2.5. El envío lleva `Idempotency-Key` con `metadata.uuid`: si Auth repite el pedido, no sale dos veces el mismo correo.
+- **Respuestas.** Listo: `200 {}`. No se pudo: también `200`, con `{"error":{"http_code":n,"message":CLAVE}}`; con otro estado Auth no lee la clave y la app recibiría un error sin explicación. Las claves son fijas (`ERRORES_CORREO`): `TOPE_DE_CORREOS` (429), `CORREO_NO_ENVIADO` y `CORREO_NO_DISPONIBLE` (400). El texto para la persona no vive en la función. Sin firma válida: 401. Sin configurar: 500. Ninguna respuesta lleva `Retry-After`.
+- **El correo** (`redactar`): en español, en texto y en HTML de puros párrafos, sin enlaces ni imágenes. El asunto no lleva el código.
+- **Secretos**, solo en el entorno de la función: `RESEND_API_KEY`, `SEND_EMAIL_HOOK_SECRET` y `CORREO_REMITENTE`. La dirección del proyecto y la llave de servicio las pone Supabase (`_shared/llaves.ts`).
+- **Registros.** Una falla deja el tipo de correo, el identificador del pedido y qué falló. Nunca el código, la dirección ni una llave. La tabla del tope, `correos_por_dia`, tampoco guarda la dirección: solo su huella.
+- **Largo del código:** `LONGITUD_CODIGO` en `_shared/correos.ts`. Debe ser el mismo que «Email OTP length» en Supabase; con otro largo no sale ningún correo.
+- **Pruebas:** `tests/correos.reglas.test.ts` (firma, decisión por tipo y texto) y `tests/correos.funcion.test.ts` (la función completa, con Supabase y Resend de mentira).
+- **Desplegar desde el panel:** `npm run funcion:unir -- NOMBRE --salida ../NOMBRE.ts` une cualquier función con lo que usa de `_shared` en un solo archivo.
+
+## 15. Recorrido y ayuda
 
 - **Dónde está.** Cada marco pone `<Recorrido espacio="…" />` una vez, como último hijo de su `div` raíz: mientras está abierto, sus hermanos quedan `inert`. Los pasos y textos están en `src/features/recorrido/pasos.ts`, uno por rol (`RECORRIDOS`), con 5 pasos como máximo. Solo se dibuja en su ruta: `/centros/hoy` o `/mando/red`.
 - **Marcar un ancla.** Pon `data-recorrido="nombre"` en el elemento real (`hoy-…`, `red-…`, `pestana-…`, `menu-…`) y agrega ese nombre a `anclas` del paso. Van en orden: gana la primera que tenga un elemento a la vista. Si es el botón amarillo de la pantalla, agrégala también a `ANCLAS_AMARILLAS`. Una prueba busca cada ancla en las pantallas reales.

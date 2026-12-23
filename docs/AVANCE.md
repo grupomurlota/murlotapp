@@ -29,6 +29,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 
 - `main` publicada en Vercel y conectada a Supabase real (con las entregas A, B y C de acceso).
 - Acceso, etapa 1: publicada completa. La base tiene 0012 y 0013 aplicadas el 22 de diciembre de 2026.
+- Acceso, etapa 2: listas la migración 0014 y la función `correos`, que manda por correo el código para entrar (ver «Acceso · Etapa 2» al final). Se ponen en el proyecto con `supabase/APLICAR.md`, sección 12.
 - Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 8).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
@@ -388,12 +389,47 @@ Corrige los diez defectos de `docs/08-Diseno-acceso-y-recorrido.md`, sección 3.
 - Hacer la prueba completa con una cuenta inventada (APLICAR §11.4) antes de dar de alta al personal.
 - Etapas 2 a 5 del diseño de acceso (docs/08, sección 8).
 - Un movimiento de caja chica rechazado se puede reintentar, pero no corregir ni descartar en el celular.
+- Copiar al Brain los cambios de docs/00, 01, 02, 04 y 07, y la versión completa de docs/08 (la del repositorio es un resumen).
+
+---
+
+## Acceso · Etapa 2: código por correo, base y función (23 de diciembre de 2026)
+
+Prepara la base y el envío de correos para entrar con un código (`docs/08-Diseno-acceso-y-recorrido.md`, sección 4). Cubre la parte del servidor de RF-ACC-01 y RF-ACC-08. No cambia ninguna pantalla.
+
+### Qué quedó
+
+- **Migración `0014_entrar_con_codigo.sql`:**
+  - Quien entra con un código enviado a su correo crea su contraseña aunque la temporal ya haya vencido. La base lo sabe por el token de la sesión (`sesion_con_codigo()`); `mi_estado_de_acceso()` y `marcar_contrasena_cambiada()` conservan su firma y sus campos, así que la app publicada sigue funcionando igual.
+  - Tope de 10 correos al día por dirección, por día de México (`apartar_correo()`, tabla `correos_por_dia`). La tabla guarda una huella de la dirección, nunca la dirección, y nadie la lee desde la app.
+  - Al aplicarse completa la huella de las cuentas marcadas que no la tienen y el correo de las personas que no lo tienen escrito.
+- **Función `correos`** (`supabase/functions/correos` y `_shared/correos.ts`): la llama Supabase Auth con el «Send Email Hook» y es la única que manda correos. Revisa la firma de cada pedido, aparta un lugar del tope y envía con Resend. Solo manda el código para entrar: 8 números, en español, sin enlaces ni imágenes. A las cuentas `@equipo.grupomurlota.com` y a las desactivadas no les manda nada. Los registros no llevan el código, la dirección ni llaves.
+- **`npm run funcion:unir -- NOMBRE --salida …`** une cualquier función en un solo archivo para desplegarla desde el panel; ahora el nombre es obligatorio (APLICAR §9 y §12).
+- **Documentos:** `supabase/APLICAR.md` (sección 1 y sección 12 nueva), `docs/04-Modelo-de-datos.md` (1 y 1.1) y `docs/TECNICO-PILOTO.md` (10 y 14).
+
+### Cómo probarlo
+
+- En local: `npx vitest run supabase/tests tests/correos.reglas.test.ts tests/correos.funcion.test.ts tests/unirFuncion.test.ts`, `npm run lint` y `npm run typecheck`. La base corre en PGlite; Supabase Auth y Resend son de mentira.
+- En un proyecto de Supabase: `supabase/APLICAR.md`, sección 12, con una cuenta inventada y un buzón de prueba.
+
+### Decisiones y supuestos
+
+- **El código lleva 8 dígitos** (decisión de Murlota, 23 de diciembre de 2026). `docs/08`, sección 4, dice 6: hay que actualizarlo, también en el Brain. `correos` no manda códigos de otro largo.
+- `correos` solo manda códigos para entrar. Rechaza la recuperación y la invitación propias de Supabase y el cambio de correo, que la app no usa, y no manda avisos de seguridad (decisiones de Murlota del mismo día).
+- El tope cuenta lugares apartados: un pedido repetido por Supabase o un envío que falla también gasta uno de los 10.
+- El tope va por dirección y no por cuenta, y la tabla no se liga a `auth.users`: Auth llama a la función dentro de su propia transacción.
+- Cuando `correos` no puede enviar, responde 200 con el error adentro. Así su clave llega a la app; con otro estado, Supabase la cambia por un error general.
+
+### Pendiente
+
+- Actualizar `docs/08`, sección 4, con los 8 dígitos.
+- Copiar al Brain los cambios de `docs/04`.
 
 ---
 
 ## Aspecto Costal (23 de diciembre de 2026)
 
-Toda la app cambia de aspecto y de textos, según `docs/05-Diseno-UX-UI.md`, sección 3. No cambian permisos, base de datos, rutinas ni lo que se guarda o se envía. Está en la rama `aspecto/costal`, **sin publicar**.
+Toda la app cambia de aspecto y de textos, según `docs/05-Diseno-UX-UI.md`, sección 3. No cambian permisos, base de datos, rutinas ni lo que se guarda o se envía. Se publica al unir el pull request 9.
 
 ### Qué quedó
 
