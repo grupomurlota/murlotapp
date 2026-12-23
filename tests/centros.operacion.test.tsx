@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -12,6 +12,7 @@ import { PaginaCajaChica } from '../src/features/centros/operacion/PaginaCajaChi
 import { PaginaIncubacion } from '../src/features/centros/operacion/PaginaIncubacion'
 import { PaginaVacunas } from '../src/features/centros/operacion/PaginaVacunas'
 import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from '../src/features/centros/operacion/PaginasLogistica'
+import { avisoVacunas, recordatorioVacunas } from '../src/features/centros/operacion/textos'
 import { db } from '../src/lib/offline/db'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
 import { operacionVacia, type Existencia, type LoteIncubacion, type Operacion, type VacunaCalendario } from '../src/lib/offline/operacion'
@@ -338,4 +339,88 @@ it('Caja chica: al guardar, la confirmación toma el lugar del formulario y «Re
   expect(screen.getByLabelText('Concepto')).toHaveValue('')
   expect(screen.getByLabelText('Monto')).toHaveValue('')
   expect(await db.cola.count()).toBe(1)
+})
+
+describe('Vacunas sin registro', () => {
+  const CODIGO = 'CRE-EJEMPLO'
+  // Semana 2 de una parvada nacida el 31 oct (inventada).
+  const gumboro = (datos: Partial<VacunaCalendario> = {}) =>
+    vacuna({ parvada_codigo: CODIGO, plan_id: 'g2', vacuna: 'gumboro', nombre: 'Gumboro', via: 'ocular', semana_edad: 2, fecha_programada: '2026-11-14', estado: 'sin_registro', ...datos })
+  const aplicada = vacuna({ parvada_codigo: CODIGO, plan_id: 'v0', nombre: 'Marek', semana_edad: 0, estado: 'aplicada', fecha_programada: '2026-10-31', fecha_aplicada: '2026-10-31' })
+  const DETALLE = 'Pasó su fecha y no sabemos si se aplicó.'
+  const parvadas = [parvada(P1, CODIGO)]
+  const antes = (a: Element, b: Element) => expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  it('quien registra vacunas las ve antes de las aplicadas, con su fecha y sin rojo', async () => {
+    await guardar({ calendario: [aplicada, gumboro(), vacuna({ parvada_codigo: CODIGO })] }, parvadas)
+    montar(<PaginaVacunas />)
+    const seccion = await screen.findByRole('region', { name: 'Sin registro' })
+    expect(seccion).toHaveTextContent(DETALLE)
+    const renglon = within(seccion).getByRole('listitem')
+    expect(renglon).toHaveTextContent('Gumboro')
+    expect(renglon).toHaveTextContent(CODIGO)
+    expect(renglon).toHaveTextContent('Tocaba el 14 nov')
+    expect(renglon.querySelector('.text-error')).toBeNull()
+    // R-05 la guardaría con fecha de hoy: el renglón solo se lee.
+    expect(within(seccion).queryByRole('link')).not.toBeInTheDocument()
+    antes(seccion, screen.getByRole('region', { name: 'Últimas aplicadas' }))
+    // No cuenta como vencida.
+    expect(screen.getByRole('region', { name: '1 vacuna vencida' })).not.toHaveTextContent('Gumboro')
+  })
+
+  it('campo no las ve', async () => {
+    await guardar({ calendario: [aplicada, gumboro()] }, parvadas)
+    montar(<PaginaVacunas />, ['campo'])
+    expect(await screen.findByRole('region', { name: 'Últimas aplicadas' })).toBeVisible()
+    expect(screen.queryByText('Sin registro')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Gumboro/)).not.toBeInTheDocument()
+  })
+
+  it('si solo hay de esas, no dice que no hay vacunas', async () => {
+    await guardar({ calendario: [gumboro()] }, parvadas)
+    montar(<PaginaVacunas />)
+    expect(await screen.findByRole('region', { name: 'Sin registro' })).toBeVisible()
+    expect(screen.getByText('No hay vacunas vencidas')).toBeVisible()
+    expect(screen.queryByText('Aún no hay vacunas')).not.toBeInTheDocument()
+  })
+
+  it('si son muchas, empieza con las más recientes y el resto se pide', async () => {
+    const varias = Array.from({ length: 9 }, (_, i) => gumboro({ plan_id: `s${i}`, nombre: `Dosis ${i + 1}`, fecha_programada: `2026-11-0${i + 1}` }))
+    await guardar({ calendario: varias }, parvadas)
+    montar(<PaginaVacunas />)
+    const seccion = within(await screen.findByRole('region', { name: 'Sin registro' }))
+    expect(seccion.getAllByRole('listitem')).toHaveLength(5)
+    expect(seccion.getAllByRole('listitem')[0]).toHaveTextContent('Dosis 9')
+    await userEvent.setup().click(seccion.getByRole('button', { name: 'Ver 4 más vacunas sin registro' }))
+    expect(seccion.getAllByRole('listitem')).toHaveLength(9)
+  })
+
+  it('el detalle de la parvada las deja al final y no las toma como lo urgente', async () => {
+    await guardar({ calendario: [aplicada, gumboro()] }, parvadas)
+    montar(<PaginaDetalleParvada />, ['responsable_centro'], `/parvadas/${P1}`)
+    const vacunas = within(await screen.findByRole('region', { name: 'Vacunas' }))
+    const sinRegistro = vacunas.getByRole('region', { name: 'Sin registro' })
+    expect(sinRegistro).toHaveTextContent(DETALLE)
+    expect(within(sinRegistro).getByRole('listitem')).toHaveTextContent('Tocaba el 14 nov')
+    antes(vacunas.getByText('Marek'), sinRegistro)
+    expect(screen.queryByRole('link', { name: 'Registrar Gumboro' })).not.toBeInTheDocument()
+    expect(amarillos()).toHaveLength(0)
+    expect(vacunas.getByRole('link', { name: 'Registrar vacuna' })).toBeVisible()
+  })
+
+  it('el detalle no dice que no hay plan si solo hay de esas; a campo no se las muestra', async () => {
+    await guardar({ calendario: [gumboro()] }, parvadas)
+    montar(<PaginaDetalleParvada />, ['mvz'], `/parvadas/${P1}`)
+    expect(await screen.findByRole('region', { name: 'Sin registro' })).toBeVisible()
+    expect(screen.queryByText(/Sin vacunas en el plan/)).not.toBeInTheDocument()
+    cleanup()
+    montar(<PaginaDetalleParvada />, ['campo'], `/parvadas/${P1}`)
+    expect(await screen.findByRole('region', { name: 'Vacunas' })).toBeVisible()
+    expect(screen.queryByText('Sin registro')).not.toBeInTheDocument()
+  })
+
+  it('no suman en los avisos de la parvada', () => {
+    expect(avisoVacunas([gumboro()])).toBeNull()
+    expect(recordatorioVacunas([gumboro()])).toBeNull()
+  })
 })

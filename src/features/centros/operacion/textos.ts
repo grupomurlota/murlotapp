@@ -18,9 +18,10 @@ export function unir(...partes: (string | null | undefined)[]): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1)
 }
 
-/** «Vencida desde el 14 dic», «Toca hoy», «Toca el 28 dic». */
+/** «Vencida desde el 14 dic», «Tocaba el 14 nov» (sin registro), «Toca hoy», «Toca el 28 dic». */
 export function cuandoToca(v: Pick<VacunaCalendario, 'estado' | 'fecha_programada'>): string {
   if (v.estado === 'vencida') return `Vencida desde el ${fechaCorta(v.fecha_programada)}`
+  if (v.estado === 'sin_registro') return `Tocaba el ${fechaCorta(v.fecha_programada)}`
   if (v.estado === 'hoy') return 'Toca hoy'
   return `Toca el ${fechaCorta(v.fecha_programada)}`
 }

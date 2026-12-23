@@ -218,4 +218,6 @@ export interface PlantillaRutinaFila {
   sop: string | null
   indicador: string | null
   fase: number
+  /** Primer día (`AAAA-MM-DD`) en que se espera la rutina. Vacío o ausente = siempre. */
+  esperada_desde?: string | null
 }
