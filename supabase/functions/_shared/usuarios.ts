@@ -180,8 +180,9 @@ export function errorDeBase(error: ErrorBase): ErrorSolicitud {
       return new ErrorSolicitud(mensaje === '' || /row-level security|permission denied/i.test(mensaje) ? SIN_PERMISO : mensaje, 403, opciones)
     case 'MU010': // versión anterior de la app
     case 'MU011': // los roles cambiaron desde que se abrió la pantalla
-    case 'MU012': // la persona aún tiene contraseña temporal
       return new ErrorSolicitud(mensaje, 409, opciones)
+    case 'MU012': // la persona aún tiene contraseña temporal; 422 para que la pantalla conserve lo escrito
+      return new ErrorSolicitud(mensaje, 422, opciones)
     case '22023':
       return new ErrorSolicitud(mensaje, 400, opciones)
     case '22P02':
@@ -204,6 +205,33 @@ export async function preguntarALaBase(cliente: ClienteRpc, funcion: string, arg
 /** Antes de tocar la cuenta de alguien con la llave de servicio. */
 export async function exigirPoderAdministrar(cliente: ClienteRpc, personaId: string): Promise<void> {
   if (!(await preguntarALaBase(cliente, 'puedo_administrar_cuenta', { persona: personaId }))) throw new ErrorSolicitud(SIN_PERMISO, 403)
+}
+
+/**
+ * Se llama después de marcar la contraseña como temporal y antes de entregarla: se vuelve a preguntar.
+ * Si la respuesta es «no» o no se puede preguntar, `anular` pone otra contraseña, que no se devuelve,
+ * y sale el error. `pedidas` son los roles de un alta: si hay uno reservado se repite la pregunta que
+ * la permitió, porque `puedo_administrar_cuenta` pide además que Dirección no tenga fecha de fin.
+ */
+export async function exigirPoderEntregar(
+  cliente: ClienteRpc,
+  personaId: string,
+  anular: () => Promise<void>,
+  pedidas: readonly MembresiaPedida[] = [],
+): Promise<void> {
+  try {
+    if (!pedidas.some((m) => ROLES_RESERVADOS.includes(m.rol))) return await exigirPoderAdministrar(cliente, personaId)
+    const puede =
+      (await preguntarALaBase(cliente, 'es_admin_app')) && (await preguntarALaBase(cliente, 'tengo_rol_de_red', { roles: ['direccion'] }))
+    if (!puede) throw new ErrorSolicitud(SIN_PERMISO, 403)
+  } catch (e) {
+    try {
+      await anular()
+    } catch (causa) {
+      console.error('admin-usuarios: no se pudo anular la contraseña temporal', personaId, causa)
+    }
+    throw e
+  }
 }
 
 /**

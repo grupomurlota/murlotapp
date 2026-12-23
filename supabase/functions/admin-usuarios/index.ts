@@ -9,6 +9,7 @@ import { llavePublica, llaveServicio } from '../_shared/llaves.ts'
 import {
   ErrorSolicitud,
   exigirPoderAdministrar,
+  exigirPoderEntregar,
   generarContrasenaTemporal,
   guardarMembresias,
   guardarPersona,
@@ -52,6 +53,12 @@ Deno.serve(async (req) => {
   // Llave de servicio: solo para las cuentas de Auth y sus marcas, después de que la base dijo que sí.
   const admin = createClient(url, servicio, { auth: { persistSession: false } })
 
+  /** Pone otra contraseña, que no se devuelve a nadie. */
+  const anularContrasena = (id: string) => async () => {
+    const r = await admin.auth.admin.updateUserById(id, { password: contrasena() })
+    if (r.error) throw r.error
+  }
+
   try {
     const s = validarSolicitud(await req.json().catch(() => null))
     switch (s.accion) {
@@ -83,6 +90,7 @@ Deno.serve(async (req) => {
         }
         const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: id })
         if (marca.error) throw marca.error
+        await exigirPoderEntregar(comoPersona, id, anularContrasena(id), s.membresias)
         return respuesta({ persona_id: id, usuario: s.usuario, contrasena_temporal: temporal })
       }
       case 'membresias':
@@ -106,6 +114,7 @@ Deno.serve(async (req) => {
         if (r.error) throw r.error
         const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: s.persona_id })
         if (marca.error) throw marca.error
+        await exigirPoderEntregar(comoPersona, s.persona_id, anularContrasena(s.persona_id))
         return respuesta({ persona_id: s.persona_id, contrasena_temporal: temporal })
       }
     }

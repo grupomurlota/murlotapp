@@ -199,6 +199,58 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     expect(cargasDeMembresias()).toBe(1)
   })
 
+  it('si la persona aún tiene contraseña temporal (422), avisa y conserva lo escrito', async () => {
+    const PRIMERO = 'Primero debe cambiar su contraseña temporal.'
+    const { user, responderCon, cargasDeMembresias } = await abrirCambiarRoles({ puedeReservados: true })
+    await agregarRol(user, ETIQUETAS_ROL.direccion)
+    responderCon(422, PRIMERO)
+    await guardar(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent(PRIMERO)
+    expect(enAna().getAllByLabelText('Rol')).toHaveLength(3)
+    expect(enAna().getAllByLabelText('Rol')[2]).toHaveDisplayValue(ETIQUETAS_ROL.direccion)
+    expect(cargasDeMembresias()).toBe(1)
+  })
+
+  describe('aviso antes de dar un rol reservado', () => {
+    const AVISO = 'Esta persona ya tenía cuenta. Antes de darle este rol, dale tú una contraseña temporal nueva y espera a que la cambie.'
+
+    it.each([ETIQUETAS_ROL.direccion, ETIQUETAS_ROL.administracion, ETIQUETAS_ROL.admin_app])(
+      'aparece al elegir %s, se anuncia sin mover el foco y no impide guardar',
+      async (etiqueta) => {
+        const { user, ultimoCuerpo } = await abrirCambiarRoles({ puedeReservados: true })
+        const region = enAna().getByRole('status')
+        expect(region).toBeEmptyDOMElement()
+        await agregarRol(user, etiqueta)
+        expect(region).toHaveTextContent(AVISO)
+        expect(region.querySelector('svg')).not.toBeNull()
+        expect(enAna().getAllByLabelText('Rol')[2]).toHaveFocus()
+        await guardar(user)
+        expect(ultimoCuerpo()).toMatchObject({ accion: 'membresias' })
+      },
+    )
+
+    it('se quita con el renglón reservado', async () => {
+      const { user } = await abrirCambiarRoles({ puedeReservados: true })
+      await agregarRol(user, ETIQUETAS_ROL.direccion)
+      expect(screen.getByText(AVISO)).toBeVisible()
+      await user.click(enAna().getByRole('button', { name: `Quitar ${ETIQUETAS_ROL.direccion} en Toda la red` }))
+      expect(screen.queryByText(AVISO)).toBeNull()
+    })
+
+    it('no aparece si la persona ya tiene un rol reservado', async () => {
+      const { user } = await abrirCambiarRoles({ puedeReservados: true, extra: [fila_(ANA, 'administracion', null)] })
+      await agregarRol(user, ETIQUETAS_ROL.direccion)
+      expect(screen.queryByText(AVISO)).toBeNull()
+    })
+
+    it('no aparece al crear una persona', async () => {
+      const { user } = await montar({ puedeReservados: true })
+      const nueva = within(screen.getByRole('heading', { name: 'Nueva cuenta' }).closest('section')!)
+      await user.selectOptions(nueva.getByLabelText('Rol'), ETIQUETAS_ROL.direccion)
+      expect(screen.queryByText(AVISO)).toBeNull()
+    })
+  })
+
   it('sin Dirección, una cuenta reservada se ve pero no se puede cambiar', async () => {
     await montar()
     expect(within(fila('Lucía Prueba')).queryByRole('button')).toBeNull()

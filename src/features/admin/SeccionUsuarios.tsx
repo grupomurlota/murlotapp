@@ -163,6 +163,9 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
   )
 }
 
+const AVISO_RESERVADO =
+  'Esta persona ya tenía cuenta. Antes de darle este rol, dale tú una contraseña temporal nueva y espera a que la cambie.'
+
 const FILAS_INICIALES: FilaRol[] = [{ rol: 'campo', centro_id: null }]
 
 function FormularioAlta({ centros, puedeReservados, alCrear }: {
@@ -354,6 +357,14 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
                 setEdicion({ ...edicion, filas })
               }}
             />
+            {/* La región existe desde antes para que el lector de pantalla anuncie el aviso. */}
+            <div role="status">
+              <MensajeCampo
+                id={`${id}-reservado`}
+                tipo="aviso"
+                mensajes={!reservada && edicion.filas.some((f) => ROLES_RESERVADOS.includes(f.rol)) ? [AVISO_RESERVADO] : []}
+              />
+            </div>
             <div className="flex flex-wrap gap-2">
               <Boton onClick={() => void guardar()}>{ocupado ? 'Guardando…' : 'Guardar roles'}</Boton>
               <Boton variante="secundario" onClick={cerrar}>

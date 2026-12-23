@@ -7,6 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   ErrorSolicitud,
   exigirPoderAdministrar,
+  exigirPoderEntregar,
   generarContrasenaTemporal,
   guardarMembresias,
   guardarPersona,
@@ -16,6 +17,7 @@ import {
   type ClientePersonas,
   type ClienteRpc,
 } from '../../../supabase/functions/_shared/usuarios'
+import type { EjecutorSql } from './baseLocal'
 import { ErrorFuncionDemo, registrarFuncionDemo, type ManejadorFuncionDemo } from './funcionesDemo'
 
 const temporal = () => generarContrasenaTemporal((b) => globalThis.crypto.getRandomValues(b))
@@ -35,6 +37,13 @@ async function atender(
     throw new ErrorSolicitud('Solo quien administra la app puede dar de alta o cambiar cuentas.', 403)
   }
   const s = validarSolicitud(cuerpo)
+
+  const ponerContrasena = (db: EjecutorSql, id: string, contrasena: string) =>
+    db.query(`update auth.users set encrypted_password = md5(id::text || ':' || $2::text) where id = $1`, [id, contrasena])
+  /** Pone otra contraseña, que no se devuelve a nadie. */
+  const anularContrasena = (id: string) => async () => {
+    await comoServicio((db) => ponerContrasena(db, id, temporal()))
+  }
 
   switch (s.accion) {
     case 'crear': {
@@ -62,6 +71,7 @@ async function atender(
         throw e
       }
       await comoServicio((db) => db.query('select public.exigir_cambio_de_contrasena($1::uuid)', [id]))
+      await exigirPoderEntregar(comoPersona, id, anularContrasena(id), s.membresias)
       return { persona_id: id, usuario: s.usuario, contrasena_temporal: contrasena }
     }
     case 'membresias':
@@ -79,9 +89,10 @@ async function atender(
       await exigirPoderAdministrar(comoPersona, s.persona_id)
       const contrasena = temporal()
       await comoServicio(async (db) => {
-        await db.query(`update auth.users set encrypted_password = md5(id::text || ':' || $2::text) where id = $1`, [s.persona_id, contrasena])
+        await ponerContrasena(db, s.persona_id, contrasena)
         await db.query('select public.exigir_cambio_de_contrasena($1::uuid)', [s.persona_id])
       })
+      await exigirPoderEntregar(comoPersona, s.persona_id, anularContrasena(s.persona_id))
       return { persona_id: s.persona_id, contrasena_temporal: contrasena }
     }
   }
