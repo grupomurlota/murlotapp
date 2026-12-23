@@ -308,8 +308,23 @@ it('Incubación: si la versión del lote no está en el celular, lo dice y no cr
   await guardar({ lotes: [lote('l1', { plantilla_id: 'incubacion-v3' })] })
   montar(<PaginaIncubacion />)
   await userEvent.setup().click(await screen.findByRole('button', { name: /Pasar a nacedora/ }))
-  expect(await screen.findByText('No pudimos abrir el lote en tu celular')).toBeVisible()
+  expect(await screen.findByText('Conéctate a internet para descargar la rutina de este lote y vuelve a abrirlo.')).toBeVisible()
+  expect(screen.queryByText('No pudimos abrir el lote en tu celular')).not.toBeInTheDocument()
   expect(await db.capturas.count()).toBe(0)
+})
+
+it('Incubación: si el celular no pudo guardar, lo dice sin pedir internet', async () => {
+  await guardar({ lotes: [lote('l1', {})] })
+  await db.plantillas.put({ ...PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!, id: 'r04' } as unknown as PlantillaRutinaFila)
+  const guardarFalla = vi.spyOn(db.capturas, 'put').mockRejectedValue(new Error('Sin espacio'))
+  try {
+    montar(<PaginaIncubacion />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Pasar a nacedora/ }))
+    expect(await screen.findByText('No pudimos abrir el lote en tu celular')).toBeVisible()
+    expect(screen.queryByText(/Conéctate a internet/)).not.toBeInTheDocument()
+  } finally {
+    guardarFalla.mockRestore()
+  }
 })
 
 it('Más: renglones con palabras simples, sin anuncios de lo que falta', async () => {

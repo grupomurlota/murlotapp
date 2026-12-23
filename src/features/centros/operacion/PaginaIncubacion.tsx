@@ -33,7 +33,7 @@ export function PaginaIncubacion() {
   const { roles, sesion } = useSesion()
   const navegar = useNavigate()
   const [abriendo, setAbriendo] = useState<string | null>(null)
-  const [fallo, setFallo] = useState(false)
+  const [fallo, setFallo] = useState<'version' | 'celular' | null>(null)
   if (aviso || !catalogo || !centro) return <>{aviso}</>
   const tieneIncubacion = catalogo.modulos.some((m) => m.tipo === 'incubacion' && m.activo)
   if (!tieneIncubacion) return <EstadoVacio nota="Este centro no tiene incubación" />
@@ -49,13 +49,16 @@ export function PaginaIncubacion() {
   /** Abre el lote para completarlo: lo pone como borrador en el celular con lo que ya tiene el servidor. */
   const continuar = async (lote: LoteIncubacion) => {
     setAbriendo(lote.id)
-    setFallo(false)
+    setFallo(null)
     try {
       const local = await leerCapturaLocal(lote.id)
       // Si en este celular hay una versión sin enviar del lote, se retoma esa.
       if (!local || (local.estado !== 'borrador' && local.estado !== 'error' && local.estado !== 'pendiente')) {
         const plantilla = plantillaDelLote(catalogo, lote)
-        if (!plantilla) throw new Error('La versión de la rutina de este lote no está en el celular.')
+        if (!plantilla) {
+          setFallo('version')
+          return
+        }
         await guardarBorrador({
           id: lote.id,
           tareaId: null,
@@ -76,7 +79,7 @@ export function PaginaIncubacion() {
       }
       navegar(`/centros/capturas/${lote.id}`)
     } catch {
-      setFallo(true)
+      setFallo('celular')
     } finally {
       setAbriendo(null)
     }
@@ -135,8 +138,12 @@ export function PaginaIncubacion() {
   return (
     <div className="flex flex-col gap-8">
       {captura ? nuevaCarga : null}
-      {fallo ? (
-        <Aviso tipo="error" titulo="No pudimos abrir el lote en tu celular" onCerrar={() => setFallo(false)}>
+      {fallo === 'version' ? (
+        <Aviso tipo="error" titulo="Falta la rutina de este lote en tu celular" onCerrar={() => setFallo(null)}>
+          Conéctate a internet para descargar la rutina de este lote y vuelve a abrirlo.
+        </Aviso>
+      ) : fallo === 'celular' ? (
+        <Aviso tipo="error" titulo="No pudimos abrir el lote en tu celular" onCerrar={() => setFallo(null)}>
           Inténtalo de nuevo.
         </Aviso>
       ) : null}
