@@ -91,14 +91,21 @@ export function PasoCaptura({ numero, total, titulo, refTitulo, avisos, children
         data-pie-captura
         className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-linea bg-costal pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="mx-auto flex max-w-xl gap-3 px-4 pt-3 pb-4">
+        {/*
+          Lado a lado mientras quepan las palabras completas del botón principal; con letra grande o
+          pantalla angosta se apilan (Atrás arriba) y el pie crece. El texto nunca se sale de su botón.
+          Poco aire a los lados: a 320 px con letra de 115 % todavía caben juntos.
+        */}
+        <div className="mx-auto flex max-w-xl flex-wrap gap-x-2 gap-y-3 px-4 pt-3 pb-4">
           {onAtras ? (
-            <Boton variante="secundario" tamano="captura" onClick={onAtras} className="shrink-0">
+            <Boton variante="secundario" tamano="captura" onClick={onAtras} className="max-w-full shrink-0 px-3!">
               <Icono nombre="atras" className="size-6" />
               Atrás
             </Boton>
           ) : null}
-          <div className="flex min-w-0 flex-1 flex-col">{accion}</div>
+          <div data-accion-paso className="flex min-w-0 grow basis-[min-content] flex-col [&>*]:px-1">
+            {accion}
+          </div>
         </div>
       </div>
     </section>
