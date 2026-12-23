@@ -31,12 +31,19 @@ import { PaginaRed } from './features/mando/PaginaRed'
 import { PaginaReportes } from './features/mando/PaginaReportes'
 import { ROLES_ADMINISTRACION } from './lib/supabase/roles'
 import type { ManejoRuta } from './lib/useTituloRuta'
+import { Raiz } from './Raiz'
 
-const titulo = (t: string): ManejoRuta => ({ titulo: t })
+const titulo = (t: string, extra: Omit<ManejoRuta, 'titulo'> = {}): ManejoRuta => ({ titulo: t, ...extra })
+
+// A dónde regresa la flecha si no se sabe de dónde se llegó (useRegreso).
+const A_MAS = { volver: { a: '/centros/mas', nombre: 'Más' } }
+const A_PARVADAS = { volver: { a: '/centros/parvadas', nombre: 'Parvadas' } }
+const A_PARVADA = { volver: { a: '/centros/parvadas/:id', nombre: 'Parvada' } }
 
 /** Rutas de la app (modo data router). Las pruebas las montan con createMemoryRouter. */
 export const rutas: RouteObject[] = [
   {
+    element: <Raiz />,
     errorElement: <PantallaError />,
     children: [
       { path: '/entrar', element: <PantallaEntrar /> },
@@ -56,24 +63,24 @@ export const rutas: RouteObject[] = [
             ),
             children: [
               { index: true, element: <Navigate to="hoy" replace /> },
-              { path: 'hoy', element: <PaginaHoy />, handle: titulo('Hoy') },
+              { path: 'hoy', element: <PaginaHoy />, handle: titulo('Hoy', { tituloPropio: true }) },
               { path: 'capturar', element: <PaginaCapturar />, handle: titulo('Capturar') },
-              { path: 'capturar/nueva/:codigo', element: <PaginaCapturaNueva />, handle: titulo('Capturar') },
-              { path: 'capturar/:tareaId', element: <PaginaCapturaTarea />, handle: titulo('Capturar') },
-              { path: 'capturas/:capturaId', element: <PaginaCapturaGuardada />, handle: titulo('Capturar') },
+              { path: 'capturar/nueva/:codigo', element: <PaginaCapturaNueva />, handle: titulo('Capturar', { volver: { a: '/centros/capturar', nombre: 'Capturar' }, sinBarra: true }) },
+              { path: 'capturar/:tareaId', element: <PaginaCapturaTarea />, handle: titulo('Capturar', { volver: { a: '/centros/hoy', nombre: 'Hoy' }, sinBarra: true }) },
+              { path: 'capturas/:capturaId', element: <PaginaCapturaGuardada />, handle: titulo('Capturar', { volver: { a: '/centros/pendientes', nombre: 'Por enviar' }, sinBarra: true }) },
               { path: 'parvadas', element: <PaginaParvadas />, handle: titulo('Parvadas') },
-              { path: 'parvadas/nueva', element: <PaginaFormularioParvada />, handle: titulo('Nueva parvada') },
-              { path: 'parvadas/:id', element: <PaginaDetalleParvada />, handle: titulo('Parvada') },
-              { path: 'parvadas/:id/editar', element: <PaginaFormularioParvada />, handle: titulo('Editar parvada') },
-              { path: 'vacunas', element: <PaginaVacunas />, handle: titulo('Vacunas') },
-              { path: 'incubacion', element: <PaginaIncubacion />, handle: titulo('Incubación') },
-              { path: 'vehiculos', element: <PaginaVehiculos />, handle: titulo('Vehículos') },
-              { path: 'entregas', element: <PaginaEntregas />, handle: titulo('Entregas') },
-              { path: 'acopio', element: <PaginaAcopio />, handle: titulo('Acopio') },
-              { path: 'caja', element: <PaginaCajaChica />, handle: titulo('Caja chica') },
+              { path: 'parvadas/nueva', element: <PaginaFormularioParvada />, handle: titulo('Nueva parvada', A_PARVADAS) },
+              { path: 'parvadas/:id', element: <PaginaDetalleParvada />, handle: titulo('Parvada', A_PARVADAS) },
+              { path: 'parvadas/:id/editar', element: <PaginaFormularioParvada />, handle: titulo('Editar parvada', A_PARVADA) },
+              { path: 'vacunas', element: <PaginaVacunas />, handle: titulo('Vacunas', A_MAS) },
+              { path: 'incubacion', element: <PaginaIncubacion />, handle: titulo('Incubación', A_MAS) },
+              { path: 'vehiculos', element: <PaginaVehiculos />, handle: titulo('Vehículos', A_MAS) },
+              { path: 'entregas', element: <PaginaEntregas />, handle: titulo('Entregas', A_MAS) },
+              { path: 'acopio', element: <PaginaAcopio />, handle: titulo('Acopio', A_MAS) },
+              { path: 'caja', element: <PaginaCajaChica />, handle: titulo('Caja chica', A_MAS) },
               { path: 'inventario', element: <PaginaInventario />, handle: titulo('Inventario') },
               { path: 'mas', element: <PaginaMas />, handle: titulo('Más') },
-              { path: 'pendientes', element: <PaginaPendientes />, handle: titulo('Por enviar') },
+              { path: 'pendientes', element: <PaginaPendientes />, handle: titulo('Por enviar', A_MAS) },
               {
                 path: 'choques',
                 element: (
@@ -81,7 +88,7 @@ export const rutas: RouteObject[] = [
                     <PaginaConflictos />
                   </RequiereRol>
                 ),
-                handle: titulo('Choques de datos'),
+                handle: titulo('Datos distintos', A_MAS),
               },
               { path: '*', element: <Navigate to="/centros/hoy" replace /> },
             ],
@@ -95,7 +102,7 @@ export const rutas: RouteObject[] = [
             ),
             children: [
               { index: true, element: <Navigate to="red" replace /> },
-              { path: 'red', element: <PaginaRed />, handle: titulo('Red') },
+              { path: 'red', element: <PaginaRed />, handle: titulo('Red', { tituloPropio: true }) },
               { path: 'indicadores', element: <PaginaIndicadores />, handle: titulo('Indicadores') },
               { path: 'alertas', element: <PaginaAlertas />, handle: titulo('Alertas') },
               { path: 'abasto', element: <PaginaAbasto />, handle: titulo('Abasto') },

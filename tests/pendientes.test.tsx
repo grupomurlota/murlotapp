@@ -373,29 +373,34 @@ describe('Pendientes: descartar y celular compartido', () => {
   })
 })
 
-describe('Barra de conexión con la cola', () => {
-  it('muestra «Sin señal · 3 por enviar», lleva a Pendientes y arranca el envío automático una vez', async () => {
+describe('Conexión con la cola, en la barra de arriba', () => {
+  const enlace = () => screen.getByRole('link', { name: /Ver pendientes por enviar/ })
+  const anuncio = () => screen.getAllByRole('status').find((s) => /En línea|Sin señal/.test(s.textContent ?? '')) as HTMLElement
+
+  it('sin señal lo dice con el conteo, lleva a Pendientes y arranca el envío automático una vez', async () => {
     estadoCola.valor = { porEnviar: 3, conError: 0, enviando: false, deOtraPersona: 0, borradores: 0, contado: true, enLinea: false }
     montar('/centros/hoy')
     expect(await screen.findByText('Pantalla Hoy')).toBeInTheDocument()
-    const barra = screen.getAllByRole('status').find((s) => s.textContent?.includes('por enviar')) as HTMLElement
-    expect(barra).toHaveTextContent('Sin señal · 3 por enviar')
-    expect(within(barra).getByRole('link')).toHaveAttribute('href', '/centros/pendientes')
+    expect(anuncio()).toHaveTextContent('Sin señal. Lo que captures se guarda aquí y se envía solo. 3 por enviar.')
+    expect(enlace()).toHaveTextContent('Sin señal')
+    expect(enlace()).toHaveAttribute('href', '/centros/pendientes')
     expect(sincronizar.iniciarSincronizacion).toHaveBeenCalledTimes(1)
   })
 
-  it('en línea y enviando dice «enviando…»', async () => {
+  it('en línea y enviando dice «Enviando»', async () => {
     fijarEnLinea(true)
     estadoCola.valor = { porEnviar: 2, conError: 0, enviando: true, deOtraPersona: 0, borradores: 0, contado: true, enLinea: true }
     montar('/centros/hoy')
     expect(await screen.findByText('Pantalla Hoy')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /pendientes por enviar/ })).toHaveTextContent('En línea · enviando…')
+    expect(enlace()).toHaveTextContent('Enviando')
+    expect(anuncio()).toHaveTextContent('En línea. Enviando.')
   })
 
-  it('en línea y sin pendientes dice «todo enviado»', async () => {
+  it('en línea y sin pendientes dice «En línea» y anuncia que nada está en espera', async () => {
     fijarEnLinea(true)
     montar('/centros/hoy')
     expect(await screen.findByText('Pantalla Hoy')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /pendientes por enviar/ })).toHaveTextContent('En línea · todo enviado')
+    expect(enlace()).toHaveTextContent('En línea')
+    expect(anuncio()).toHaveTextContent('En línea. Nada en espera.')
   })
 })

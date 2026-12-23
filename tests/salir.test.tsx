@@ -377,7 +377,7 @@ describe('Salir', () => {
 
   it('abierta desde Mando, al quedarse no deja el envío encendido', async () => {
     const { router, user } = abrirSalir({ rol: 'direccion', ruta: '/mando/red' })
-    await screen.findByRole('heading', { name: 'Red', level: 1 })
+    await screen.findByRole('link', { name: 'Red', current: 'page' })
     await act(() => router.navigate('/salir'))
     await titulo()
     expect(obtenerMotor().iniciado).toBe(true)

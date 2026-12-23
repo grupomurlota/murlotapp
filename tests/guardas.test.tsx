@@ -69,7 +69,7 @@ describe('Guardas de ruta', () => {
       tablas: { membresias: [membresia('campo', CENTRO_A)], centros: [centros[0]] },
     })
     const { router } = montarApp(comoSupabase, '/mando/red')
-    expect(await screen.findByRole('heading', { name: 'Hoy', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Hoy', current: 'page' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/centros/hoy')
     expect(screen.getByRole('navigation', { name: 'Secciones de Centros' })).toBeInTheDocument()
   })
@@ -80,7 +80,7 @@ describe('Guardas de ruta', () => {
       tablas: { membresias: [membresia('direccion')], centros },
     })
     const { router } = montarApp(comoSupabase, '/')
-    expect(await screen.findByRole('heading', { name: 'Red', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/mando/red')
   })
 
@@ -170,7 +170,7 @@ function montar({ sesion = crearSesionFalsa(), estadoAcceso, vencida, tablas = c
 
 const reposo = () => act(async () => void (await new Promise((r) => setTimeout(r, 60))))
 const volverALaApp = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')))
-const enHoy = async () => expect(await screen.findByRole('heading', { name: 'Hoy', level: 1 })).toBeVisible()
+const enHoy = async () => expect(await screen.findByRole('link', { name: 'Hoy', current: 'page' })).toBeVisible()
 const revisarOtraVez = () => screen.findByRole('button', { name: 'Revisar otra vez' })
 
 describe('Cuenta en pausa', () => {

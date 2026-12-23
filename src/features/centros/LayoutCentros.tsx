@@ -1,22 +1,32 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
-import { BarraConexion } from '../../components/BarraConexion'
-import { Encabezado } from '../../components/Encabezado'
+import { FranjaConexion } from '../../components/BarraConexion'
 import { SaltarAlContenido } from '../../components/SaltarAlContenido'
 import { detenerSincronizacion, iniciarSincronizacion, reanudarEnvios } from '../../lib/offline/sincronizar'
 import { useEstadoCola } from '../../lib/offline/useEstadoCola'
 import { useSesion } from '../../lib/supabase/sesionContexto'
-import { useTituloRuta } from '../../lib/useTituloRuta'
+import { useFocoAlNavegar } from '../../lib/useFocoAlNavegar'
+import { ContextoPantalla, type DatosPantalla } from '../../lib/usePantalla'
+import { useRegreso } from '../../lib/useRegreso'
+import { useManejoRuta } from '../../lib/useTituloRuta'
 import { AvisoAccesoEnPausa, DetalleAccesoEnPausa } from '../acceso/AvisoAccesoEnPausa'
 import { AvisoDemo, ExplicacionDemo } from '../demo/AvisoDemo'
 import { useExplicacionDemo } from '../demo/explicacionDemo'
 import { useModoDemo } from '../demo/contextoDemo'
 import { BarraInferior } from './BarraInferior'
-import { SelectorCentro } from './SelectorCentro'
+import { BarraSuperior } from './BarraSuperior'
 
-/** Espacio Centros (celular): conexión siempre visible, encabezado, centro activo y barra inferior. */
+/**
+ * Espacio Centros (celular): una sola barra arriba (sello, centro y conexión, o flecha y título) y las
+ * secciones abajo. El título de cada pantalla es un solo h1: en la barra si tiene flecha, o en el contenido.
+ */
 export function LayoutCentros() {
-  const titulo = useTituloRuta('Centros')
+  const manejo = useManejoRuta()
+  const regreso = useRegreso()
+  const [pantalla, setPantalla] = useState<DatosPantalla | null>(null)
+  const titulo = pantalla?.titulo ?? manejo.titulo ?? 'Centros'
+  const tituloPropio = pantalla?.tituloPropio ?? manejo.tituloPropio ?? false
+  const contenido = useFocoAlNavegar()
   const modoDemo = useModoDemo()
   const explicacionDemo = useExplicacionDemo()
   const { sesion, estadoAcceso } = useSesion()
@@ -38,25 +48,32 @@ export function LayoutCentros() {
     if (cuentaActiva) void reanudarEnvios()
   }, [cuentaActiva])
   return (
-    <div className="flex min-h-dvh flex-col bg-costal text-tinta">
+    <div className="flex min-h-dvh flex-col bg-costal pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-tinta">
       <title>{`${titulo} · MurlotApp`}</title>
       <SaltarAlContenido />
-      {/* Fija arriba: la conexión y los pendientes por enviar se ven aunque se baje en la página (docs/05 §2.4). */}
-      <div className="sticky top-0 z-30">
+      {/* Fija arriba: la conexión y los pendientes por enviar se ven aunque se baje en la página (docs/05 §2.4).
+          SUPUESTO: con el celular acostado (menos de 416 px de alto) no se fija; no dejaría lugar para capturar. */}
+      <div className="sticky top-0 z-30 [@media(max-height:26rem)]:static">
         {/* En la franja fija solo va la línea corta del aviso; la explicación va abajo y se desplaza con la página. */}
         {modoDemo ? <AvisoDemo explicacionAparte={explicacionDemo} /> : null}
-        {/* Tocarla lleva a Pendientes por enviar. */}
-        <BarraConexion porEnviar={cola.porEnviar} conError={cola.conError} enviando={cola.enviando} a="/centros/pendientes" />
+        <BarraSuperior titulo={titulo} regreso={regreso} cola={cola} estado={pantalla?.estado} tono={pantalla?.tono} />
+        <FranjaConexion porEnviar={cola.porEnviar} conError={cola.conError} enviando={cola.enviando} />
         <AvisoAccesoEnPausa />
       </div>
       <DetalleAccesoEnPausa />
       {modoDemo ? <ExplicacionDemo control={explicacionDemo} aparte /> : null}
-      <Encabezado titulo={titulo} />
-      <SelectorCentro />
-      <main id="contenido" tabIndex={-1} className="mx-auto w-full max-w-xl flex-1 px-4 pb-28 pt-4 focus:outline-none">
-        <Outlet />
+      <main
+        ref={contenido}
+        id="contenido"
+        tabIndex={-1}
+        className={`mx-auto w-full max-w-xl flex-1 px-4 pt-4 focus:outline-none ${manejo.sinBarra ? 'pb-8' : 'pb-28'}`}
+      >
+        {regreso || tituloPropio ? null : <h1 className="mb-4 text-[1.75rem]">{titulo}</h1>}
+        <ContextoPantalla value={setPantalla}>
+          <Outlet />
+        </ContextoPantalla>
       </main>
-      <BarraInferior />
+      {manejo.sinBarra ? null : <BarraInferior />}
     </div>
   )
 }

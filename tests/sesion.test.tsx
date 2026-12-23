@@ -62,7 +62,7 @@ describe('Sesión sin señal', () => {
     simularSinSenal()
     const { comoSupabase } = crearClienteFalso({ errorGetSession: ERROR_SIN_SENAL, errorConsultas: ERROR_SIN_SENAL })
     const { router } = montarApp(comoSupabase, '/centros/hoy')
-    expect(await screen.findByRole('heading', { name: 'Hoy', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Hoy', current: 'page' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/centros/hoy')
     expect(screen.getByText('Centro Prueba Veranda')).toBeInTheDocument()
   })
@@ -90,7 +90,7 @@ describe('Error al cargar el perfil', () => {
 
     control.errorConsultas = null
     await userEvent.setup().click(screen.getByRole('button', { name: 'Reintentar' }))
-    expect(await screen.findByRole('heading', { name: 'Hoy', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Hoy', current: 'page' })).toBeInTheDocument()
   })
 })
 
@@ -101,7 +101,7 @@ describe('Centros de trabajo', () => {
       tablas: { membresias: [membresia('direccion'), membresia('responsable_centro', VERANDA)], centros },
     })
     montarApp(comoSupabase, '/centros/hoy')
-    expect(await screen.findByRole('heading', { name: 'Hoy', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Hoy', current: 'page' })).toBeInTheDocument()
     // Un solo centro de trabajo: no hay selector, se muestra el nombre.
     expect(screen.queryByLabelText('Centro')).not.toBeInTheDocument()
     expect(screen.getByText('Centro Prueba Veranda')).toBeInTheDocument()
@@ -286,7 +286,7 @@ async function salirDeLaApp(router: ReturnType<typeof montar>['router']) {
 }
 
 async function enHoy() {
-  expect(await screen.findByRole('heading', { name: 'Hoy', level: 1 })).toBeVisible()
+  expect(await screen.findByRole('link', { name: 'Hoy', current: 'page' })).toBeVisible()
   expect(screen.queryByText('Cargando…')).toBeNull()
   expect(screen.queryByRole('button', { name: /^(Cambiar contraseña|Ver mi acceso)$/ })).toBeNull()
 }

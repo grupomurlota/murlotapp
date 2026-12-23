@@ -89,7 +89,7 @@ describe('Entrar en modo demostración', () => {
 
     await usuario.click(await screen.findByRole('button', { name: `Entrar como ${primerNombre(PERSONAS_DEMO[4]!)}` }))
 
-    expect(await screen.findByRole('heading', { name: 'Hoy', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Hoy', current: 'page' })).toBeInTheDocument()
   })
 
   it('sin modo demostración, Entrar no muestra personas ni el aviso', async () => {
@@ -187,7 +187,7 @@ describe('Aviso de modo demostración', () => {
       tablas: { ...tablas, membresias: [membresia('direccion', null)] },
     })
     montar(comoSupabase, '/mando/red', true)
-    expect(await screen.findByRole('heading', { name: 'Red', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Modo demostración' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Reiniciar datos de demostración' }).length).toBeGreaterThan(0)
   })
@@ -198,7 +198,7 @@ describe('Aviso de modo demostración', () => {
       tablas: { ...tablas, membresias: [membresia('direccion', null)] },
     })
     montar(comoSupabase, '/mando/red', false)
-    expect(await screen.findByRole('heading', { name: 'Red', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Modo demostración' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Reiniciar datos de demostración' })).not.toBeInTheDocument()
   })
