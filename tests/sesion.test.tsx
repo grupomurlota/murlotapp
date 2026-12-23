@@ -787,6 +787,85 @@ describe('Salir sin esperar a la red', () => {
   })
 })
 
+describe('Pasos del cambio de contraseña', () => {
+  const guardarOtraVez = () => userEvent.setup().click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+  const errorDeAuth = (code: string) => ({ data: { user: null }, error: { name: 'AuthApiError', code, status: 422, message: code } })
+  const sinRed = { data: { user: null }, error: ERROR_SIN_SENAL }
+
+  it.each([
+    ['antes de guardar', 1],
+    ['después de guardar', 2],
+  ])('si la sesión ya no está %s y la pantalla sigue abierta, lo dice', async (_caso, vez) => {
+    const { cliente } = montar({ estadoAcceso: 'contrasena_temporal' })
+    await screen.findByLabelText('Contraseña nueva')
+    const leer = cliente.auth.getSession.getMockImplementation()!
+    for (let i = 1; i < vez; i++) cliente.auth.getSession.mockImplementationOnce(leer)
+    cliente.auth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null })
+    await cambiarContrasena()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tu sesión ya no está abierta. Sal y vuelve a entrar.')
+    expect(cliente.auth.updateUser).toHaveBeenCalledTimes(vez - 1)
+    expect(cliente.rpc).not.toHaveBeenCalledWith('marcar_contrasena_cambiada')
+  })
+
+  it('si el intento anterior se quedó sin respuesta y ahora es la misma contraseña, ya estaba guardada', async () => {
+    const { cliente, control } = montar({ estadoAcceso: 'contrasena_temporal' })
+    control.alMarcar = () => void (control.estadoAcceso = 'activa')
+    cliente.auth.updateUser.mockResolvedValueOnce(sinRed as never).mockResolvedValueOnce(errorDeAuth('same_password') as never)
+    await cambiarContrasena()
+    expect(await screen.findByText(/No hay señal/)).toBeVisible()
+    await guardarOtraVez()
+    await enHoy()
+    expect(cliente.rpc).toHaveBeenCalledWith('marcar_contrasena_cambiada')
+  })
+
+  it('sin un intento anterior sin respuesta, la misma contraseña no se acepta', async () => {
+    const { cliente } = montar({ estadoAcceso: 'contrasena_temporal' })
+    cliente.auth.updateUser.mockResolvedValueOnce(errorDeAuth('same_password') as never)
+    await cambiarContrasena()
+    expect(await screen.findByText('La nueva contraseña debe ser distinta a la temporal.')).toBeVisible()
+    expect(cliente.rpc).not.toHaveBeenCalledWith('marcar_contrasena_cambiada')
+  })
+
+  it('si lo que se escribió era la temporal, la base no lo acepta y se vuelve a pedir', async () => {
+    const { cliente, control } = montar({ estadoAcceso: 'contrasena_temporal' })
+    control.respuestasRpc.marcar_contrasena_cambiada = { data: null, error: { code: 'MU001', message: 'sigue temporal' } }
+    cliente.auth.updateUser.mockResolvedValueOnce(sinRed as never).mockResolvedValueOnce(errorDeAuth('same_password') as never)
+    await cambiarContrasena()
+    await screen.findByText(/No hay señal/)
+    await guardarOtraVez()
+    expect(await screen.findByText(/sigue siendo la temporal/)).toBeVisible()
+    expect(screen.getByLabelText('Contraseña nueva')).toBeVisible()
+  })
+
+  it.each([
+    ['activa', 'entra'],
+    ['desactivada', 'queda en pausa'],
+  ])('si no se pudo renovar la sesión, igual revisa el acceso (%s: %s)', async (estado) => {
+    const { cliente, control, router } = montar({ estadoAcceso: 'contrasena_temporal', sesion: crearSesionFalsa({ mustChangePassword: true }) })
+    control.alMarcar = () => void (control.estadoAcceso = estado)
+    cliente.auth.refreshSession.mockResolvedValueOnce({ data: { session: null, user: null }, error: ERROR_SIN_SENAL } as never)
+    await cambiarContrasena()
+    if (estado === 'activa') await enHoy()
+    else await waitFor(() => expect(router.state.location.pathname).toBe('/sin-acceso'))
+  })
+
+  it('dice que la contraseña es temporal y hasta cuándo sirve, con la hora de México', async () => {
+    const { comoSupabase, control } = preparar()
+    control.respuestasRpc.mi_estado_de_acceso = respuestaEstado('contrasena_temporal', { contrasena_vence_en: '2027-01-10T03:30:00+00:00' })
+    montarApp(comoSupabase)
+    expect(await screen.findByText('Tu contraseña es temporal. Elige una nueva que solo tú conozcas.')).toBeVisible()
+    // 03:30 UTC del 10 de enero son las 21:30 del 9 en la Ciudad de México.
+    expect(screen.getByText('Cámbiala antes del 9 de enero de 2027 a las 21:30.')).toBeVisible()
+    expect(screen.queryByText(/primer acceso/)).toBeNull()
+  })
+
+  it('sin fecha de vencimiento no menciona ninguna', async () => {
+    montar({ estadoAcceso: 'contrasena_temporal' })
+    await screen.findByText(/Tu contraseña es temporal/)
+    expect(screen.queryByText(/Cámbiala antes/)).toBeNull()
+  })
+})
+
 describe('Cambio de contraseña con la señal lenta', () => {
   /** La app con supabase-js real. El servidor inventado reconoce a la persona por su token. */
   function conServidor(guardada: Partial<Session> = {}) {

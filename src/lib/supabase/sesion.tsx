@@ -9,7 +9,7 @@ import { esMembresiaVigente, fechaHoyMexico, type CentroResumen, type Membresia,
 
 /** Llaves de localStorage de la sesión (también las borra «Reiniciar datos de demostración»). */
 export const PREFIJO_CENTRO_ACTIVO = 'murlotapp.centroActivo.'
-/** Llave de versiones anteriores, sin persona: no se usa y se borra al abrir. */
+/** Llave de versiones anteriores, sin persona: pasa una sola vez a quien tenía la sesión al abrir la app. */
 export const CLAVE_CENTRO_ANTERIOR = 'murlotapp.centroActivo'
 export const PREFIJO_PERFIL = 'murlotapp.perfil.'
 
@@ -186,6 +186,10 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   const sesionEnUso = useRef<Session | null>(null)
   const entradas = useRef(0)
   const [centroElegido, setCentroElegido] = useState<{ uid: string; centroId: string } | null>(null)
+  // Quién tenía la sesión al abrir la app (nulo: nadie; sin definir: todavía se revisa) y el centro que
+  // había elegido con una versión anterior.
+  const [uidAlAbrir, setUidAlAbrir] = useState<string | null | undefined>(undefined)
+  const [centroAnterior] = useState(() => leerLocal(CLAVE_CENTRO_ANTERIOR))
 
   const usarSesion = useCallback((nueva: Session | null, sinConexion = false) => {
     if (nueva && nueva.user.id !== sesionEnUso.current?.user.id) entradas.current += 1
@@ -193,8 +197,6 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
     setSesion(nueva)
     setSesionSinConexion(sinConexion && nueva !== null)
   }, [])
-
-  useEffect(() => escribirLocal(CLAVE_CENTRO_ANTERIOR, null), [])
 
   // 1. Sesión guardada y cambios de sesión.
   useEffect(() => {
@@ -247,6 +249,7 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   }, [cliente, usarSesion])
 
   const uid = sesion?.user?.id ?? null
+  if (uidAlAbrir === undefined && !revisandoSesion) setUidAlAbrir(uid)
 
   const aplicar = useCallback((nueva: Carga | null) => {
     const actual = cargaAplicada.current
@@ -357,8 +360,25 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   )
   // Lo que eligió esta persona, ahora o la última vez que usó este celular.
   const centroGuardado = useMemo(() => (uid ? leerLocal(PREFIJO_CENTRO_ACTIVO + uid) : null), [uid])
-  const idElegido = centroElegido && centroElegido.uid === uid ? centroElegido.centroId : centroGuardado
+  const deAntes = uid !== null && uid === uidAlAbrir ? centroAnterior : null
+  const idElegido = centroElegido && centroElegido.uid === uid ? centroElegido.centroId : (centroGuardado ?? deAntes)
   const centroActivo = centrosDeTrabajo.find((c) => c.id === idElegido) ?? centrosDeTrabajo[0] ?? null
+
+  // Lo elegido con una versión anterior se copia a la llave de la persona y solo entonces se borra. Si aún no
+  // se sabe cuáles son sus centros (el perfil no cargó, es la copia del celular o hay una pausa), se espera.
+  const seSabenSusCentros =
+    cargaActual?.origen === 'servidor' && (estadoAcceso === null || estadoAcceso.estado === 'activa')
+  useEffect(() => {
+    if (uidAlAbrir === undefined || leerLocal(CLAVE_CENTRO_ANTERIOR) === null) return
+    if (uidAlAbrir !== null && (uid === null || uid === uidAlAbrir)) {
+      if (uid === null) return
+      const propia = PREFIJO_CENTRO_ACTIVO + uid
+      const esSuyo = centrosDeTrabajo.some((c) => c.id === centroAnterior)
+      if (esSuyo && leerLocal(propia) === null) escribirLocal(propia, centroAnterior)
+      if (leerLocal(propia) === null && (esSuyo || !seSabenSusCentros)) return
+    }
+    escribirLocal(CLAVE_CENTRO_ANTERIOR, null)
+  }, [uid, uidAlAbrir, centroAnterior, centrosDeTrabajo, seSabenSusCentros])
 
   const destinoAcceso = destinoDeAcceso({
     estado: estadoAcceso?.estado ?? null,

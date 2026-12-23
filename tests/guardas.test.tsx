@@ -147,24 +147,25 @@ const sinRoles = { ...conRoles, membresias: [], centros: [] }
 const perfilBueno = { persona: conRoles.personas[0], membresias: conRoles.membresias, centros: conRoles.centros }
 
 interface OpcionesMontar {
-  sesion?: Session
+  sesion?: Session | null
   estadoAcceso?: string
   vencida?: boolean
   tablas?: Record<string, unknown[]>
   perfilGuardado?: unknown
   sinFuncion?: boolean
+  sinRed?: boolean
   ruta?: string
 }
 
-function montar({ sesion = crearSesionFalsa(), estadoAcceso, vencida, tablas = conRoles, perfilGuardado, sinFuncion, ruta = '/' }: OpcionesMontar = {}) {
+function montar({ sesion = crearSesionFalsa(), estadoAcceso, vencida, tablas = conRoles, perfilGuardado, sinFuncion, sinRed, ruta = '/' }: OpcionesMontar = {}) {
   if (perfilGuardado) localStorage.setItem(PREFIJO_PERFIL + UID_PRUEBA, JSON.stringify(perfilGuardado))
-  const falso = crearClienteFalso({ sesion, tablas, estadoAcceso })
+  const falso = crearClienteFalso({ sesion, tablas, estadoAcceso, errorConsultas: sinRed ? ERROR_SIN_SENAL : undefined })
   if (vencida) falso.control.respuestasRpc.mi_estado_de_acceso = respuestaEstado('contrasena_temporal', { contrasena_vencida: true })
   if (sinFuncion) falso.control.respuestasRpc.mi_estado_de_acceso = RESPUESTA_SIN_FUNCION
-  const { router } = montarApp(falso.comoSupabase, ruta)
+  const { router, unmount } = montarApp(falso.comoSupabase, ruta)
   let cuenta = 0
   router.subscribe(() => void (cuenta += 1))
-  return { ...falso, router, ruta: () => router.state.location.pathname, navegaciones: () => cuenta, user: userEvent.setup() }
+  return { ...falso, router, unmount, ruta: () => router.state.location.pathname, navegaciones: () => cuenta, user: userEvent.setup() }
 }
 
 const reposo = () => act(async () => void (await new Promise((r) => setTimeout(r, 60))))
@@ -585,12 +586,104 @@ describe('Centro en uso', () => {
       expect(centroEnPantalla()).toBe('Centro Prueba Dos')
     })
 
-    it('la llave anterior, sin persona, no se usa y se borra', async () => {
-      localStorage.setItem('murlotapp.centroActivo', CENTRO_B)
-      montar({ tablas: losDos('campo') })
-      await enHoy()
-      expect(centroEnPantalla()).toBe('Centro Prueba Uno')
-      expect(localStorage.getItem('murlotapp.centroActivo')).toBeNull()
+    describe('lo que se eligió antes de actualizar la app (llave sin persona)', () => {
+      const ANTERIOR = 'murlotapp.centroActivo'
+      const propia = (uid = UID_PRUEBA) => localStorage.getItem(`${ANTERIOR}.${uid}`)
+      const anterior = () => localStorage.getItem(ANTERIOR)
+      beforeEach(() => localStorage.setItem(ANTERIOR, CENTRO_B))
+
+      it('pasa a la persona que tenía la sesión, y su movimiento queda en ese centro también al volver a abrir', async () => {
+        const primera = montar({ tablas: losDos('campo') })
+        await enHoy()
+        expect(centroEnPantalla()).toBe('Centro Prueba Dos')
+        expect(propia()).toBe(CENTRO_B)
+        expect(anterior()).toBeNull()
+        primera.unmount()
+
+        const { user } = montar({ ruta: '/centros/caja', tablas: losDos('campo') })
+        await user.type(await screen.findByLabelText('Concepto'), 'Escobas (inventado)')
+        expect(await guardarMovimiento(user)).toBe(CENTRO_B)
+      })
+
+      it('si nadie tenía la sesión, se borra y quien entra no la hereda', async () => {
+        const { entrarComo } = montar({ sesion: null, tablas: losDos('campo') })
+        await screen.findByRole('heading', { name: 'Entrar' })
+        expect(anterior()).toBeNull()
+        await act(async () => entrarComo(crearSesionFalsa()))
+        await enHoy()
+        expect(centroEnPantalla()).toBe('Centro Prueba Uno')
+        expect(propia()).toBeNull()
+      })
+
+      it('no cambia la elección propia', async () => {
+        localStorage.setItem(`${ANTERIOR}.${UID_PRUEBA}`, CENTRO_A)
+        montar({ tablas: losDos('campo') })
+        await enHoy()
+        expect(centroEnPantalla()).toBe('Centro Prueba Uno')
+        expect(propia()).toBe(CENTRO_A)
+        expect(anterior()).toBeNull()
+      })
+
+      it('si ese centro ya no es suyo, se borra', async () => {
+        montar({ tablas: con([uno], membresia('campo', CENTRO_A)) })
+        await enHoy()
+        expect(centroEnPantalla()).toBe('Centro Prueba Uno')
+        expect(propia()).toBeNull()
+        expect(anterior()).toBeNull()
+      })
+
+      it('si el perfil no carga, espera a que cargue', async () => {
+        const { control, user } = montar({ tablas: losDos('campo'), sinRed: true })
+        const reintentar = await screen.findByRole('button', { name: 'Reintentar' })
+        expect(anterior()).toBe(CENTRO_B)
+        control.errorConsultas = null
+        await user.click(reintentar)
+        await enHoy()
+        expect(centroEnPantalla()).toBe('Centro Prueba Dos')
+        expect(propia()).toBe(CENTRO_B)
+        expect(anterior()).toBeNull()
+      })
+
+      it('con la copia del celular sirve igual, y si la copia no trae ese centro no se pierde', async () => {
+        const copia = (t: ReturnType<typeof losDos>) => ({ persona: conRoles.personas[0], membresias: t.membresias, centros: t.centros })
+        const primera = montar({ perfilGuardado: copia(con([uno], membresia('campo', CENTRO_A))), sinRed: true })
+        await enHoy()
+        expect(propia()).toBeNull()
+        expect(anterior()).toBe(CENTRO_B)
+        primera.unmount()
+
+        montar({ perfilGuardado: copia(losDos('campo')), sinRed: true })
+        await enHoy()
+        expect(centroEnPantalla()).toBe('Centro Prueba Dos')
+        expect(propia()).toBe(CENTRO_B)
+        expect(anterior()).toBeNull()
+      })
+
+      it('con la cuenta en pausa no se pierde', async () => {
+        const { control } = montar({ estadoAcceso: 'desactivada', tablas: sinRoles })
+        await revisarOtraVez()
+        expect(anterior()).toBe(CENTRO_B)
+        control.estadoAcceso = 'activa'
+        control.tablas = losDos('campo')
+        await volverALaApp()
+        await enHoy()
+        expect(centroEnPantalla()).toBe('Centro Prueba Dos')
+      })
+
+      it('si antes de resolverse entra otra persona, no la hereda', async () => {
+        const { control, router, user, entrarComo } = montar({ tablas: losDos('campo'), sinRed: true })
+        await screen.findByRole('button', { name: 'Reintentar' })
+        await act(() => router.navigate('/salir'))
+        await user.click(await screen.findByRole('button', { name: 'Salir' }))
+        await screen.findByRole('heading', { name: 'Entrar' })
+        control.errorConsultas = null
+        control.tablas = deBeto
+        await act(async () => entrarComo(crearSesionFalsa({ uid: UID_B })))
+        await enHoy()
+        expect(centroEnPantalla()).toBe('Centro Prueba Uno')
+        expect(propia(UID_B)).toBeNull()
+        expect(anterior()).toBeNull()
+      })
     })
   })
 })
