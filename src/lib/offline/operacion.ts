@@ -151,6 +151,7 @@ export interface Insumo {
 
 export interface Operacion {
   centroId: string
+  /** Cuándo empezó la descarga: lo que se envió después puede no venir aquí. Nulo si nunca se descargó. */
   sincronizadoEn: string | null
   aves: AvesParvada[]
   movimientos: MovimientoParvada[]
@@ -221,6 +222,8 @@ function haceDias(hoy: string, dias: number): string {
  * en pausa, no toca lo guardado (sigue la copia anterior).
  */
 export async function sincronizarOperacion(centroId: string, cliente: SupabaseClient, hoy: string): Promise<Operacion> {
+  // La hora de antes de preguntar: algo puede enviarse a media descarga y no alcanzar a venir en ella.
+  const sincronizadoEn = new Date().toISOString()
   const desde = haceDias(hoy, DIAS_HISTORIAL_OPERACION)
   const [aves, movimientos, calendario, lotes, existencias, dias, inventario, vehiculos, ultimoKm, salidas, entregas, acopio, insumos] =
     await descargarParaCelular(cliente, () => Promise.all([
@@ -240,7 +243,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
     ]))
   const operacion: Operacion = {
     centroId,
-    sincronizadoEn: new Date().toISOString(),
+    sincronizadoEn,
     aves: conNumeros(aves, ['hembras_actuales', 'machos_actuales', 'mortalidad_hembras_acumulada', 'mortalidad_machos_acumulada', 'salidas_acumuladas']),
     movimientos: conNumeros(movimientos, ['aves']),
     calendario: conNumeros(calendario, ['semana_edad']),
@@ -255,7 +258,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
     acopio: conNumeros(acopio, ['total_piezas', 'merma', 'porcentaje_merma']),
     insumos: insumos as Insumo[],
   }
-  await db.operacion.put({ ...operacion, sincronizadoEn: operacion.sincronizadoEn ?? new Date().toISOString() })
+  await db.operacion.put({ ...operacion, sincronizadoEn })
   return operacion
 }
 

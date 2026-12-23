@@ -83,6 +83,7 @@ export async function guardarBorrador(c: CapturaNueva): Promise<void> {
       intentos: actual?.intentos ?? 0,
       ultimoIntento: actual?.ultimoIntento,
       resultado: actual?.resultado,
+      enviadaEn: actual?.enviadaEn,
       revision: (actual?.revision ?? 0) + 1,
     })
     await ligarFotos(c)
@@ -105,6 +106,7 @@ export async function encolarCaptura(c: CapturaNueva): Promise<void> {
       intentos: 0,
       ultimoIntento: actual?.ultimoIntento,
       resultado: actual?.resultado,
+      enviadaEn: actual?.enviadaEn,
       revision: (actual?.revision ?? 0) + 1,
     })
     await ligarFotos(c)
@@ -128,6 +130,11 @@ export async function leerCapturaLocal(id: string): Promise<CapturaLocal | undef
 export async function listarCapturasDeTarea(tareaId: string): Promise<CapturaLocal[]> {
   const filas = await db.capturas.filter((c) => c.tareaId === tareaId).toArray()
   return filas.sort((a, b) => b.capturadoEn.localeCompare(a.capturadoEn))
+}
+
+/** Capturas del celular de una rutina, por su clave (R-04), en cualquier estado. */
+export async function listarCapturasDeRutina(codigo: string): Promise<CapturaLocal[]> {
+  return db.capturas.where('plantillaCodigo').equals(codigo).toArray()
 }
 
 /** Lo que falta por enviar (pendientes, enviando y con error), de la más antigua a la más nueva. */

@@ -8,8 +8,9 @@ import { TarjetaRutina } from '../../components/TarjetaRutina'
 import { Trentera } from '../../components/Trentera'
 import type { EstadoHuevoDia } from '../../components/trenteraConteo'
 import { diaDeLaSemana, fechaLarga } from '../../lib/dominio/fechas'
-import { loteAlEnviar, lotesPorAtender } from '../../lib/dominio/incubacion'
+import { loteEnElCelular, lotesPorAtender } from '../../lib/dominio/incubacion'
 import { plantillaPorId } from '../../lib/offline/cache'
+import { esDe } from '../../lib/offline/db'
 import type { ValoresCaptura } from '../../lib/routines/tipos'
 import { validarCaptura } from '../../lib/routines/validar'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
@@ -24,7 +25,7 @@ import { useCatalogoActivo } from './useCatalogoActivo'
 import { useOperacionCentro, type Operacion } from '../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { avisosLotes } from './operacion/textos'
-import { useLotesPorEnviar } from './operacion/useLotesPorEnviar'
+import { useCapturasDeLotes } from './operacion/useCapturasDeLotes'
 import { ROLES_INCUBACION, ROLES_VACUNA } from './permisosCentros'
 
 /** La charola se va llenando de izquierda a derecha: lo enviado, lo que sigue en el celular, lo empezado y lo que falta. */
@@ -42,11 +43,11 @@ interface RutinaVista extends RutinaDeHoy {
  */
 export function PaginaHoy() {
   const { centro, catalogo, aviso } = useCatalogoActivo()
-  const { roles } = useSesion()
+  const { roles, sesion } = useSesion()
   const hoy = fechaHoyMexico()
   // Lo capturado en este celular hoy (borradores, por enviar y enviadas), en vivo.
   const locales = useCapturasDelDia(centro?.id ?? null, hoy)
-  const lotesPorEnviar = useLotesPorEnviar()
+  const capturasDeLotes = useCapturasDeLotes()
   const { operacion } = useOperacionCentro(centro?.id ?? null, hoy)
 
   const dia = diaDeLaSemana(hoy)
@@ -67,7 +68,7 @@ export function PaginaHoy() {
     )
   }
   // Sin saber qué hay en el celular no se dice qué sigue: mandaría a empezar algo ya capturado.
-  if (locales === null || lotesPorEnviar === null) {
+  if (locales === null || capturasDeLotes === null) {
     return (
       <>
         {encabezado}
@@ -108,12 +109,17 @@ export function PaginaHoy() {
   const faltan = rutinas.filter((r) => faltaCapturar(r.estadoTarjeta)).length
   const porEnviar = rutinas.filter((r) => r.estadoTarjeta === 'por_enviar').length
   const conError = rutinas.filter((r) => r.estadoTarjeta === 'con_error').length
+  // Otra área que quedó a medias no le baja el estado a su rutina, pero no se envía sola: se dice aparte.
+  const aMedias = rutinas
+    .filter((r) => r.estadoTarjeta !== 'borrador')
+    .flatMap((r) => (porTarea.get(r.id) ?? []).map((l) => l.captura))
+    .filter((c) => c.estado === 'borrador' && esDe(c, sesion?.user?.id))
   // El botón lleva a lo que sigue por capturar; sin nada pendiente, a lo que no se pudo enviar.
   const sigue = rutinas.find((r) => faltaCapturar(r.estadoTarjeta)) ?? rutinas.find((r) => r.estadoTarjeta === 'con_error')
 
   const tieneIncubacion = catalogo.modulos.some((m) => m.tipo === 'incubacion' && m.activo)
-  // Lo que ya se capturó en este celular no se vuelve a pedir, aunque falte que se envíe.
-  const lotes = (operacion?.lotes ?? []).map((l) => loteAlEnviar(l, lotesPorEnviar.get(l.id)))
+  // Lo que ya se capturó en este celular no se vuelve a pedir, aunque falte enviarlo o descargarlo de vuelta.
+  const lotes = (operacion?.lotes ?? []).map((l) => loteEnElCelular(l, capturasDeLotes.get(l.id), operacion?.sincronizadoEn ?? null).alEnviar)
   const avisos = (
     <AvisosHoy
       avisos={[
@@ -151,10 +157,10 @@ export function PaginaHoy() {
       <section aria-labelledby="titulo-trentera" className="-mx-4 mt-3 flex flex-col gap-3 bg-pulpa px-4 pt-3.5 pb-4">
         {/* Lo que señala el recorrido, de orilla a orilla de la franja: sus márgenes no mueven nada. */}
         <div data-recorrido="hoy-trentera" className="-mx-4 -mt-3.5 flex flex-col gap-3 px-4 pt-3.5">
-          <Trentera variante="dia" huevos={huevos} charola={false} resumen={false} />
+          <Trentera variante="dia" huevos={huevos} charola={false} resumen={false} celebrar={aMedias.length === 0} />
           <div className="flex flex-col gap-1">
             <h2 id="titulo-trentera" className="text-xl">
-              {tituloAvance(faltan, rutinas.length, porEnviar, conError)}
+              {tituloAvance(faltan, rutinas.length, porEnviar, conError, aMedias.length)}
             </h2>
             {conError > 0 ? (
               <p className="flex items-start gap-1.5 text-base leading-snug font-bold text-tinta">
@@ -168,6 +174,19 @@ export function PaginaHoy() {
                   ? '1 guardada en tu celular, se envía sola.'
                   : `${porEnviar} guardadas en tu celular, se envían solas.`}
               </p>
+            ) : null}
+            {aMedias.length > 0 ? (
+              <EnlaceBoton
+                to={aMedias.length === 1 ? `/centros/capturas/${encodeURIComponent(aMedias[0].id)}` : '/centros/pendientes'}
+                variante="enlace"
+                sobre="pulpa"
+                className="self-start"
+              >
+                <Icono nombre="capturar" className="size-5" />
+                {aMedias.length === 1
+                  ? '1 a medias en tu celular. Termínala para que se envíe.'
+                  : `${aMedias.length} a medias en tu celular. Termínalas para que se envíen.`}
+              </EnlaceBoton>
             ) : null}
           </div>
         </div>
@@ -213,12 +232,13 @@ export function PaginaHoy() {
 const VERBO_BOTON: Partial<Record<EstadoTarjeta, string>> = { borrador: 'Seguir con ', con_error: 'Revisar ' }
 
 /** «Te faltan 4 de 5 rutinas»; sin nada por capturar, lo dice sin confundirlo con que ya llegó todo. */
-function tituloAvance(faltan: number, total: number, porEnviar: number, conError: number): string {
+function tituloAvance(faltan: number, total: number, porEnviar: number, conError: number, aMedias: number): string {
   if (faltan > 0) {
     if (total === 1) return 'Te falta 1 rutina'
     return faltan === 1 ? `Te falta 1 de ${total} rutinas` : `Te faltan ${faltan} de ${total} rutinas`
   }
   if (conError > 0) return conError === 1 ? 'Te falta revisar 1 rutina' : `Te falta revisar ${conError} rutinas`
+  if (aMedias > 0) return aMedias === 1 ? 'Te falta terminar 1 captura' : `Te falta terminar ${aMedias} capturas`
   return porEnviar > 0 ? 'Todo lo de hoy ya está capturado' : 'Todo lo de hoy ya se envió'
 }
 

@@ -9,7 +9,8 @@ import { Icono } from '../../../components/Icono'
 import { Insignia } from '../../../components/Insignia'
 import { Seccion } from '../../../components/Seccion'
 import { diasEntreFechas } from '../../../lib/dominio/fechas'
-import { etiquetaLinea, loteAlEnviar, pasoSiguiente, plantillaDelLote, type PasoLote } from '../../../lib/dominio/incubacion'
+import { datosSinDescargar, etiquetaLinea, loteEnElCelular, pasoSiguiente, plantillaDelLote, type PasoLote } from '../../../lib/dominio/incubacion'
+import { plantillaPorId } from '../../../lib/offline/cache'
 import { guardarBorrador, leerCapturaLocal } from '../../../lib/offline/cola'
 import type { LoteIncubacion } from '../../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../../lib/supabase/roles'
@@ -20,7 +21,7 @@ import { Cifra } from './Cifra'
 import { numero, porciento } from './formato'
 import { ListaCorta } from './ListaCorta'
 import { fechaCorta, textoPasoLote, textoPorEnviar, unir } from './textos'
-import { useLotesPorEnviar } from './useLotesPorEnviar'
+import { useCapturasDeLotes } from './useCapturasDeLotes'
 import { useOperacionActiva } from './useOperacionActiva'
 
 /** Primero el que lleva más días: es el siguiente que hay que mover. */
@@ -33,7 +34,7 @@ const masViejoPrimero = (lotes: LoteIncubacion[]) => [...lotes].sort((a, b) => (
  */
 export function PaginaIncubacion() {
   const { catalogo, centro, aviso, avisoOperacion, operacion, hoy } = useOperacionActiva()
-  const porEnviar = useLotesPorEnviar()
+  const capturas = useCapturasDeLotes()
   const { roles, sesion } = useSesion()
   const navegar = useNavigate()
   const [abriendo, setAbriendo] = useState<string | null>(null)
@@ -42,17 +43,22 @@ export function PaginaIncubacion() {
   const tieneIncubacion = catalogo.modulos.some((m) => m.tipo === 'incubacion' && m.activo)
   if (!tieneIncubacion) return <EstadoVacio nota="Este centro no tiene incubación" />
   // Sin saber qué hay en el celular no se dice qué falta: pediría algo ya capturado.
-  if (!porEnviar) return <Cargando texto="Leyendo lo guardado en tu celular…" />
+  if (!capturas) return <Cargando texto="Leyendo lo guardado en tu celular…" />
   const captura = tieneAlgunRol(roles, ROLES_INCUBACION)
   const areas = new Map(catalogo.areas.map((a) => [a.id, a.nombre]))
-  const lotes = operacion?.lotes ?? []
+  const sincronizadoEn = operacion?.sincronizadoEn ?? null
+  const enCelular = new Map((operacion?.lotes ?? []).map((l) => [l.id, loteEnElCelular(l, capturas.get(l.id), sincronizadoEn)]))
+  const lotes = [...enCelular.values()].map((l) => l.actual)
   const grupos = [
     { titulo: 'En nacedora', lotes: masViejoPrimero(lotes.filter((l) => l.estado === 'en_nacedora')) },
     { titulo: 'En incubadora', lotes: masViejoPrimero(lotes.filter((l) => l.estado === 'cargado')) },
   ].filter((g) => g.lotes.length > 0)
   const cerrados = lotes.filter((l) => l.estado === 'eclosionado').slice(0, 12)
 
-  /** Abre el lote para completarlo: lo pone como borrador en el celular con lo que ya tiene el servidor. */
+  /**
+   * Abre el lote para completarlo: lo pone como borrador en el celular con lo que ya tiene el servidor. Si lo
+   * último se envió desde aquí después de la última descarga, eso es lo de este celular, no lo descargado.
+   */
   const continuar = async (lote: LoteIncubacion) => {
     setAbriendo(lote.id)
     setFallo(null)
@@ -60,7 +66,8 @@ export function PaginaIncubacion() {
       const local = await leerCapturaLocal(lote.id)
       // Si en este celular hay una versión sin enviar del lote (también a medio envío), se retoma esa.
       if (!local || local.estado === 'enviada') {
-        const plantilla = plantillaDelLote(catalogo, lote)
+        const reciente = local && datosSinDescargar(local, sincronizadoEn) ? local : null
+        const plantilla = reciente ? plantillaPorId(catalogo, reciente.plantillaId) : plantillaDelLote(catalogo, lote)
         if (!plantilla) {
           setFallo('version')
           return
@@ -72,13 +79,13 @@ export function PaginaIncubacion() {
           plantillaId: plantilla.id,
           plantillaVersion: plantilla.version,
           plantillaCodigo: 'R-04',
-          fecha: lote.fecha,
+          fecha: reciente?.fecha ?? lote.fecha,
           areaId: null,
           parvadaId: null,
-          datos: lote.datos,
-          // Sin marcas: solo viaja lo que cambies ahora; lo demás se queda como está en el servidor.
-          camposActualizadosEn: {},
-          fotoIds: [],
+          datos: reciente?.datos ?? lote.datos,
+          // Lo descargado no trae la hora de cada campo; lo de este celular conserva la suya.
+          camposActualizadosEn: reciente?.camposActualizadosEn ?? {},
+          fotoIds: reciente?.fotoIds ?? [],
           autorId: sesion?.user?.id ?? null,
           capturadoEn: new Date().toISOString(),
         })
@@ -122,7 +129,7 @@ export function PaginaIncubacion() {
     const dias = l.fecha_ingreso ? diasEntreFechas(l.fecha_ingreso, hoy) : null
     const area = areas.get((l.estado === 'en_nacedora' ? l.nacedora_area_id : l.incubadora_area_id) ?? '')
     const carga = fechaCorta(l.fecha_ingreso ?? l.fecha)
-    const alEnviar = loteAlEnviar(l, porEnviar.get(l.id))
+    const alEnviar = enCelular.get(l.id)?.alEnviar ?? l
     const espera = alEnviar.estado !== l.estado
     const paso = pasoSiguiente(alEnviar, hoy)
     const [accion, deCual] = espera

@@ -146,6 +146,19 @@ const estado = async (id: string) => (await leerCapturaLocal(id))?.estado
 const esperarA = (revisar: () => void | Promise<void>) => vi.waitFor(revisar, { timeout: 5_000 })
 
 describe('Cola sin señal', () => {
+  it('volver a abrir algo ya enviado conserva la hora en que llegó', async () => {
+    const c = nuevaCaptura()
+    await encolarCaptura(c)
+    await esperarA(async () => expect(await estado(c.id)).toBe('enviada'))
+    const enviadaEn = (await leerCapturaLocal(c.id))?.enviadaEn
+    expect(enviadaEn).toBeTruthy()
+    senal = false
+    await guardarBorrador(c)
+    expect(await leerCapturaLocal(c.id)).toMatchObject({ estado: 'borrador', enviadaEn })
+    await encolarCaptura({ ...c, datos: { hembras: 119 } })
+    expect(await leerCapturaLocal(c.id)).toMatchObject({ estado: 'pendiente', enviadaEn })
+  })
+
   it('sin señal se guarda en el celular y el conteo sube; al volver la señal se envía y baja', async () => {
     senal = false
     motor.iniciar()

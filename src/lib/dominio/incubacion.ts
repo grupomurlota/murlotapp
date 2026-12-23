@@ -2,7 +2,7 @@
  * Lógica pura de incubación (sin React ni base de datos): sirve igual en el celular sin señal.
  */
 import { plantillaPorId, type CatalogoCentro } from '../offline/cache'
-import type { PlantillaGuardada } from '../offline/db'
+import type { CapturaLocal, PlantillaGuardada } from '../offline/db'
 import type { LoteIncubacion } from '../offline/operacion'
 import { diasEntreFechas, sumarDiasFecha } from './fechas'
 
@@ -55,15 +55,51 @@ export function pasoSiguiente(lote: LoteIncubacion, hoy: string): PasoLote | nul
   return { paso, fecha, faltan: diasEntreFechas(hoy, fecha) }
 }
 
+/** Lo que cambia del lote al pasar de paso: el campo de la captura y su columna en `v_lotes_incubacion`. */
+const COLUMNAS_DEL_PASO = {
+  nacedora: 'nacedora_area_id',
+  fecha_nacedora: 'fecha_nacedora',
+  fecha_eclosion: 'fecha_eclosion',
+  nacidos_vivos: 'nacidos_vivos',
+  porcentaje_nacimiento: 'porcentaje_nacimiento',
+} as const satisfies Record<string, keyof LoteIncubacion>
+
 /**
- * Cómo queda el lote cuando se envíe lo que ya se capturó en este celular (`datos`). Mismas reglas que la
- * base: con nacidos vivos ya eclosionó; con nacedora o su fecha está en la nacedora. Nunca regresa de paso.
+ * Cómo queda el lote con lo capturado en este celular (`datos`). Mismas reglas que la base: con nacidos
+ * vivos ya eclosionó; con nacedora o su fecha está en la nacedora. Nunca regresa de paso.
  */
 export function loteAlEnviar(lote: LoteIncubacion, datos: Readonly<Record<string, unknown>> | undefined): LoteIncubacion {
   if (!datos) return lote
-  if ('nacidos_vivos' in datos) return { ...lote, estado: 'eclosionado' }
-  if (lote.estado === 'cargado' && ('nacedora' in datos || 'fecha_nacedora' in datos)) return { ...lote, estado: 'en_nacedora' }
-  return lote
+  const columnas = Object.fromEntries(
+    Object.entries(COLUMNAS_DEL_PASO).flatMap(([campo, columna]) => (campo in datos ? [[columna, datos[campo]]] : [])),
+  ) as Partial<LoteIncubacion>
+  const enNacedora = lote.estado === 'cargado' && ('nacedora' in datos || 'fecha_nacedora' in datos)
+  return { ...lote, ...columnas, estado: 'nacidos_vivos' in datos ? 'eclosionado' : enNacedora ? 'en_nacedora' : lote.estado }
+}
+
+/**
+ * Lo de una captura que el servidor ya confirmó y que la última descarga (`sincronizadoEn`) puede no traer.
+ * Si después de enviarla se volvió a abrir, lo que se cambió desde entonces no cuenta.
+ */
+export function datosSinDescargar(captura: CapturaLocal | undefined, sincronizadoEn: string | null): Record<string, unknown> | undefined {
+  const enviadaEn = captura?.enviadaEn
+  if (!captura || !enviadaEn || !sincronizadoEn || enviadaEn < sincronizadoEn) return undefined
+  return Object.fromEntries(Object.entries(captura.datos).filter(([campo]) => (captura.camposActualizadosEn[campo] ?? '') <= enviadaEn))
+}
+
+/**
+ * El lote según este celular: `actual` es lo que ya tiene el servidor, aunque falte descargarlo, y `alEnviar`,
+ * cómo queda cuando se envíe lo que espera. Lo que está a medias o con error no cuenta: alguien tiene que
+ * terminarlo.
+ */
+export function loteEnElCelular(
+  lote: LoteIncubacion,
+  captura: CapturaLocal | undefined,
+  sincronizadoEn: string | null,
+): { actual: LoteIncubacion; alEnviar: LoteIncubacion } {
+  const actual = loteAlEnviar(lote, datosSinDescargar(captura, sincronizadoEn))
+  const espera = captura?.estado === 'pendiente' || captura?.estado === 'enviando'
+  return { actual, alEnviar: loteAlEnviar(actual, espera ? captura.datos : undefined) }
 }
 
 export interface LotesPorAtender {

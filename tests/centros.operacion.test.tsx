@@ -261,9 +261,9 @@ it.each([
 })
 
 describe('Incubación: línea y fechas de cada lote', () => {
-  async function abrir(hoy: string, datos: Partial<LoteIncubacion> = {}) {
+  async function abrir(hoy: string, datos: Partial<LoteIncubacion> = {}, operacion: Partial<Operacion> = {}) {
     vi.setSystemTime(new Date(`${hoy}T18:00:00Z`))
-    await guardar({ lotes: [lote('l1', { fecha: '2026-03-05', fecha_ingreso: '2026-03-05', linea: 'domi', ...datos })] })
+    await guardar({ lotes: [lote('l1', { fecha: '2026-03-05', fecha_ingreso: '2026-03-05', linea: 'domi', ...datos })], ...operacion })
     await db.areas.put({ id: 'a1', centro_id: CENTRO.id, modulo_id: 'm1', nombre: 'Incubadora Ejemplo', tipo_area: 'incubadora', capacidad: 5000, activa: true })
     // La etiqueta no se parece al valor guardado: con «Domi» y «domi» no se notaría si la página enseña el valor.
     const r04 = PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!
@@ -298,10 +298,10 @@ describe('Incubación: línea y fechas de cada lote', () => {
   })
 
   /** Guarda en el celular la captura del lote: lleva su mismo id. */
-  const enElCelular = (estado: CapturaLocal['estado'], datos: Record<string, unknown>) =>
+  const enElCelular = (estado: CapturaLocal['estado'], datos: Record<string, unknown>, cambios: Partial<CapturaLocal> = {}) =>
     db.capturas.put({
       id: 'l1', tareaId: null, centroId: CENTRO.id, plantillaId: 'r04', plantillaVersion: 1, plantillaCodigo: 'R-04', fecha: '2026-03-05',
-      areaId: null, parvadaId: null, datos, camposActualizadosEn: {}, fotoIds: [], capturadoEn: '2026-03-24T16:00:00.000Z', estado, intentos: 0,
+      areaId: null, parvadaId: null, datos, camposActualizadosEn: {}, fotoIds: [], capturadoEn: '2026-03-24T16:00:00.000Z', estado, intentos: 0, ...cambios,
     })
 
   it.each([
@@ -346,6 +346,54 @@ describe('Incubación: línea y fechas de cada lote', () => {
     await userEvent.setup().click(await fila.findByRole('button', { name: /Ver lo guardado/ }))
     await waitFor(() => expect(screen.queryByText(/^Carga del/)).not.toBeInTheDocument())
     expect(await db.capturas.get('l1')).toEqual(antes)
+  })
+
+  describe('lo que se envió después de la última descarga', () => {
+    const DESCARGA = { sincronizadoEn: '2026-03-24T12:00:00.000Z' }
+    const PASO = { incubadora: 'a1', huevos_ingresados: 900, nacedora: 'a1', fecha_nacedora: '2026-03-24' }
+    const MARCAS = { nacedora: '2026-03-24T16:00:00.000Z', fecha_nacedora: '2026-03-24T16:00:00.000Z' }
+    const ENVIADA = { enviadaEn: '2026-03-24T17:00:00.000Z', camposActualizadosEn: MARCAS }
+    const DEL_SERVIDOR = { datos: { incubadora: 'a1', huevos_ingresados: 900 } }
+
+    it('el lote ya sale en su paso nuevo, sin «Por enviar» y sin pedirlo otra vez', async () => {
+      await enElCelular('enviada', PASO, ENVIADA)
+      const fila = within(await abrir('2026-03-24', DEL_SERVIDOR, DESCARGA))
+      expect(fila.getByText('Nace el 26 mar')).toBeVisible()
+      expect(fila.getByText('Ponedora Ejemplo, 900 huevos en Incubadora Ejemplo')).toBeVisible()
+      expect(screen.getByRole('region', { name: 'En nacedora' })).toBeVisible()
+      expect(screen.queryByText(/Por enviar|Pasa hoy/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Pasar a nacedora/ })).not.toBeInTheDocument()
+    })
+
+    it('al abrirlo se sigue con lo enviado y su versión, no con lo descargado', async () => {
+      await enElCelular('enviada', PASO, ENVIADA)
+      const fila = within(await abrir('2026-03-24', { ...DEL_SERVIDOR, plantilla_id: 'no-esta' }, DESCARGA))
+      await userEvent.setup().click(fila.getByRole('button', { name: /Registrar eclosión/ }))
+      await waitFor(async () => expect((await db.capturas.get('l1'))?.estado).toBe('borrador'))
+      expect(await db.capturas.get('l1')).toMatchObject({ datos: PASO, camposActualizadosEn: MARCAS, plantillaId: 'r04', fecha: '2026-03-05' })
+    })
+
+    it('si se abrió y se dejó a medias, sigue en su paso; lo cambiado desde entonces no cuenta', async () => {
+      await enElCelular('borrador', { ...PASO, nacidos_vivos: 700 }, { ...ENVIADA, camposActualizadosEn: { ...MARCAS, nacidos_vivos: '2026-03-24T17:30:00.000Z' } })
+      const fila = within(await abrir('2026-03-24', DEL_SERVIDOR, DESCARGA))
+      expect(fila.getByText('Nace el 26 mar')).toBeVisible()
+      expect(fila.getByRole('button', { name: /Registrar eclosión/ })).toBeVisible()
+    })
+
+    it('con la eclosión enviada, pasa a los eclosionados con sus números', async () => {
+      await enElCelular('enviada', { ...PASO, nacidos_vivos: 700, porcentaje_nacimiento: 77.8 }, ENVIADA)
+      const fila = within(await abrir('2026-03-26', { ...DEL_SERVIDOR, estado: 'en_nacedora' }, DESCARGA))
+      expect(fila.getByText('Ponedora Ejemplo, 700 vivos de 900 huevos')).toBeVisible()
+      expect(fila.getByText(/77\.8/)).toBeVisible()
+    })
+
+    it('si la descarga es más nueva que el envío, manda lo descargado', async () => {
+      await enElCelular('enviada', PASO, ENVIADA)
+      const fila = within(await abrir('2026-03-25', DEL_SERVIDOR, { sincronizadoEn: '2026-03-25T12:00:00.000Z' }))
+      await userEvent.setup().click(fila.getByRole('button', { name: /Pasar a nacedora/ }))
+      await waitFor(async () => expect((await db.capturas.get('l1'))?.estado).toBe('borrador'))
+      expect((await db.capturas.get('l1'))?.datos).toEqual(DEL_SERVIDOR.datos)
+    })
   })
 
   it('el lote que ya nació dice su línea y no lo que sigue', async () => {

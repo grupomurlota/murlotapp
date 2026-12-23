@@ -86,6 +86,23 @@ describe('Caché del catálogo del centro', () => {
   })
 })
 
+it('la operación se guarda con la hora en que empezó la descarga: lo enviado a la mitad puede no venir en ella', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(new Date('2026-12-18T12:00:00.000Z'))
+    const { cliente, comoSupabase } = crearClienteFalso({ tablas })
+    const consultar = cliente.from.getMockImplementation()!
+    cliente.from.mockImplementation((tabla) => {
+      vi.setSystemTime(new Date('2026-12-18T12:00:20.000Z'))
+      return consultar(tabla)
+    })
+    await sincronizarOperacion(CENTRO, comoSupabase, HOY)
+    expect((await leerOperacion(CENTRO)).sincronizadoEn).toBe('2026-12-18T12:00:00.000Z')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 describe('Cuenta en pausa', () => {
   let avisos: ReturnType<typeof vi.fn<() => void>>
   let dejarDeEscuchar: () => void

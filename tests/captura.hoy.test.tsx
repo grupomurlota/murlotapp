@@ -17,13 +17,13 @@ import { crearClienteFalso } from './apoyo/clienteFalso'
 
 const cola = vi.hoisted(() => ({
   delDia: [] as CapturaLocal[],
-  sinEnviar: [] as CapturaLocal[],
+  deLotes: [] as CapturaLocal[],
   ayer: null as Record<string, unknown> | null,
 }))
 
 vi.mock('../src/lib/offline/cola', () => ({
   listarCapturasDelDia: vi.fn(async () => cola.delDia),
-  listarPendientes: vi.fn(async () => cola.sinEnviar),
+  listarCapturasDeRutina: vi.fn(async () => cola.deLotes),
   capturaAnterior: vi.fn(async () => cola.ayer),
 }))
 
@@ -78,12 +78,12 @@ function captura(areaId: string, estado: CapturaLocal['estado'], datos: Record<s
   }
 }
 
-function sesion(roles: RolApp[]): EstadoSesion {
+function sesion(roles: RolApp[], uid?: string): EstadoSesion {
   const { comoSupabase } = crearClienteFalso({ errorConsultas: { message: 'Failed to fetch' } })
   return {
     cliente: comoSupabase,
     cargando: false,
-    sesion: null,
+    sesion: uid ? ({ user: { id: uid } } as EstadoSesion['sesion']) : null,
     sesionSinConexion: true,
     persona: null,
     errorPerfil: false,
@@ -113,7 +113,7 @@ async function guardarCatalogo(validaciones: unknown[] = []) {
   await db.sincronizaciones.put({ centroId: CENTRO.id, sincronizadoEn: '2026-12-18T12:00:00.000Z', fechaTareas: HOY })
 }
 
-function montar(ruta = '/centros/hoy', roles: RolApp[] = ['campo']) {
+function montar(ruta = '/centros/hoy', roles: RolApp[] = ['campo'], uid?: string) {
   const router = createMemoryRouter(
     [
       { path: '/centros/hoy', element: <PaginaHoy /> },
@@ -122,7 +122,7 @@ function montar(ruta = '/centros/hoy', roles: RolApp[] = ['campo']) {
     { initialEntries: [ruta] },
   )
   return render(
-    <SesionContexto.Provider value={sesion(roles)}>
+    <SesionContexto.Provider value={sesion(roles, uid)}>
       <RouterProvider router={router} />
     </SesionContexto.Provider>,
   )
@@ -138,7 +138,7 @@ beforeEach(async () => {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false })
   await Promise.all(db.tables.map((t) => t.clear()))
   cola.delDia = []
-  cola.sinEnviar = []
+  cola.deLotes = []
   cola.ayer = null
 })
 
@@ -302,13 +302,40 @@ describe('Varias áreas de limpieza el mismo día', () => {
     expect(elegida()).toBeUndefined()
   })
 
-  it('un borrador de otra área no le quita lo enviado a la rutina ni resta del avance', async () => {
+  it('un borrador de otra área no le quita lo enviado a la rutina ni resta del avance, pero se dice y se puede abrir', async () => {
     await guardarLimpieza()
     cola.delDia = [limpieza('l-1', HOY, 'enviada'), limpieza('l-2', HOY, 'borrador')]
     montar()
-    expect(await screen.findByRole('heading', { name: 'Todo lo de hoy ya se envió' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Te falta terminar 1 captura' })).toBeInTheDocument()
     expect(within(tarjeta('Limpieza y desinfección')).getByText('Enviada')).toBeInTheDocument()
-    expect(screen.queryByText('A medias')).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '1 de 1 rutina enviada' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '1 a medias en tu celular. Termínala para que se envíe.' })).toHaveAttribute('href', '/centros/capturas/l-2')
+    // Queda algo por terminar: ni se dice que todo se envió ni se celebra.
+    expect(screen.queryByText('Todo lo de hoy ya se envió')).not.toBeInTheDocument()
+    expect(screen.queryByText('¡Trentera llena!')).not.toBeInTheDocument()
+  })
+
+  it('si son varias a medias, lleva a Por enviar; las de otra persona no cuentan', async () => {
+    await guardarLimpieza()
+    cola.delDia = [limpieza('l-1', HOY, 'pendiente'), limpieza('l-2', HOY, 'borrador'), limpieza('l-3', HOY, 'borrador')]
+    const { unmount } = montar()
+    expect(await screen.findByRole('heading', { name: 'Te falta terminar 2 capturas' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '2 a medias en tu celular. Termínalas para que se envíen.' })).toHaveAttribute('href', '/centros/pendientes')
+    unmount()
+
+    cola.delDia = [limpieza('l-1', HOY, 'enviada'), { ...limpieza('l-2', HOY, 'borrador'), autorId: 'otra-persona' }]
+    montar('/centros/hoy', ['campo'], 'yo')
+    expect(await screen.findByRole('heading', { name: 'Todo lo de hoy ya se envió' })).toBeInTheDocument()
+    expect(screen.queryByText(/a medias en tu celular/)).not.toBeInTheDocument()
+  })
+
+  it('si el renglón ya dice «A medias», no se repite arriba', async () => {
+    await guardarLimpieza()
+    cola.delDia = [limpieza('l-1', HOY, 'borrador')]
+    montar()
+    expect(await screen.findByRole('heading', { name: 'Te falta 1 rutina' })).toBeInTheDocument()
+    expect(within(tarjeta('Limpieza y desinfección')).getByText('A medias')).toBeInTheDocument()
+    expect(screen.queryByText(/a medias en tu celular/)).not.toBeInTheDocument()
   })
 
   /** Como queda el catálogo al volver la señal: el servidor ya tiene la limpieza del día. */
@@ -355,15 +382,15 @@ describe('Varias áreas de limpieza el mismo día', () => {
   })
 
   it.each([
-    ['enviada', 'borrador', 'Enviada'],
-    ['revisada', 'borrador', 'Revisada'],
-    ['revisada', 'enviada', 'Revisada'],
-  ] as const)('con la tarea %s en el servidor, otra área %s en el celular no le baja el estado', async (servidor, local, texto) => {
+    ['enviada', 'borrador', 'Enviada', 'Te falta terminar 1 captura'],
+    ['revisada', 'borrador', 'Revisada', 'Te falta terminar 1 captura'],
+    ['revisada', 'enviada', 'Revisada', 'Todo lo de hoy ya se envió'],
+  ] as const)('con la tarea %s en el servidor, otra área %s en el celular no le baja el estado', async (servidor, local, texto, titulo) => {
     await guardarLimpieza()
     await guardarTareaDelServidor(HOY, servidor)
     cola.delDia = [limpieza('l-2', HOY, local)]
     montar()
-    expect(await screen.findByRole('heading', { name: 'Todo lo de hoy ya se envió' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: titulo })).toBeInTheDocument()
     expect(within(tarjeta('Limpieza y desinfección')).getByText(texto)).toBeInTheDocument()
   })
 
@@ -388,8 +415,8 @@ describe('Varias áreas de limpieza el mismo día', () => {
     expect(await enlaceLimpieza()).toHaveAttribute('href', ruta)
     unmount()
 
-    // También sin señal: lo que está por enviar ya está capturado.
-    for (const estado of ['enviada', 'pendiente'] as const) {
+    // También sin señal: lo que está por enviar ya está capturado. Lo que tiene error se revisa desde Hoy.
+    for (const estado of ['enviada', 'pendiente', 'error'] as const) {
       cola.delDia = [limpieza('l-1', lunes, estado)]
       const vista = montar('/centros/capturar')
       await waitFor(async () => expect(await enlaceLimpieza()).toHaveAttribute('href', `${ruta}?otra=1`))
@@ -480,7 +507,7 @@ describe('Aviso de incubación en Hoy', () => {
     ['la eclosión', 'pendiente', NACE_HOY, { nacedora: 'a1', nacidos_vivos: 700 }],
   ] as const)('ya no avisa si %s ya se capturó y espera enviarse (%s)', async (_, estado, elLote, datos) => {
     await guardarLotes([elLote], true, VACUNA_HOY)
-    cola.sinEnviar = [delLote(elLote, estado, datos)]
+    cola.deLotes = [delLote(elLote, estado, datos)]
     montar()
     expect(await screen.findByText('1 vacuna toca hoy')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Avisos' })).getAllByRole('link')).toHaveLength(1)
@@ -492,7 +519,26 @@ describe('Aviso de incubación en Hoy', () => {
     ['si lo que espera no lo pasa a nacedora', 'pendiente', { huevos_ingresados: 900 }],
   ] as const)('sigue avisando %s', async (_, estado, datos) => {
     await guardarLotes([PASA_HOY])
-    cola.sinEnviar = [delLote(PASA_HOY, estado, datos)]
+    cola.deLotes = [delLote(PASA_HOY, estado, datos)]
+    montar()
+    expect(await screen.findByText('1 lote pasa hoy a nacedora')).toBeInTheDocument()
+  })
+
+  // La operación se descargó a las 12:00.
+  it.each([
+    ['ya enviado', {}],
+    ['enviado y vuelto a abrir sin terminar', { estado: 'borrador' }],
+  ] as const)('tampoco avisa con el paso a nacedora %s, si se envió después de la última descarga', async (_, cambios) => {
+    await guardarLotes([PASA_HOY], true, VACUNA_HOY)
+    cola.deLotes = [{ ...delLote(PASA_HOY, 'enviada', { nacedora: 'a1', fecha_nacedora: HOY }), enviadaEn: '2026-12-18T17:00:00.000Z', ...cambios }]
+    montar()
+    expect(await screen.findByText('1 vacuna toca hoy')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Avisos' })).getAllByRole('link')).toHaveLength(1)
+  })
+
+  it('si se envió antes de la última descarga, manda lo descargado', async () => {
+    await guardarLotes([PASA_HOY])
+    cola.deLotes = [{ ...delLote(PASA_HOY, 'enviada', { nacedora: 'a1' }), enviadaEn: '2026-12-18T11:00:00.000Z' }]
     montar()
     expect(await screen.findByText('1 lote pasa hoy a nacedora')).toBeInTheDocument()
   })
@@ -500,7 +546,7 @@ describe('Aviso de incubación en Hoy', () => {
   it('con el paso a nacedora por enviar, avisa el nacimiento si ya toca', async () => {
     const elLote = lote('l5', '2026-11-27', 'cargado')
     await guardarLotes([elLote])
-    cola.sinEnviar = [delLote(elLote, 'pendiente', { nacedora: 'a1' })]
+    cola.deLotes = [delLote(elLote, 'pendiente', { nacedora: 'a1' })]
     montar()
     expect(await screen.findByText('1 lote nace hoy')).toBeInTheDocument()
     expect(screen.queryByText(/nacedora/)).not.toBeInTheDocument()
