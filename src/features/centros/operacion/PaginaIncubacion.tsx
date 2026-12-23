@@ -7,19 +7,18 @@ import { FilaLista, ListaFilas } from '../../../components/FilaLista'
 import { Icono } from '../../../components/Icono'
 import { Seccion } from '../../../components/Seccion'
 import { diasEntreFechas } from '../../../lib/dominio/fechas'
-import { plantillaDelLote } from '../../../lib/dominio/incubacion'
+import { etiquetaLinea, pasoSiguiente, plantillaDelLote, type PasoLote } from '../../../lib/dominio/incubacion'
 import { guardarBorrador, leerCapturaLocal } from '../../../lib/offline/cola'
 import type { LoteIncubacion } from '../../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../../lib/supabase/roles'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { urlCaptura } from '../captura/logica'
+import { ROLES_INCUBACION } from '../permisosCentros'
 import { Cifra } from './Cifra'
 import { numero, porciento } from './formato'
 import { ListaCorta } from './ListaCorta'
-import { fechaCorta } from './textos'
+import { fechaCorta, textoPasoLote, unir } from './textos'
 import { useOperacionActiva } from './useOperacionActiva'
-
-const ROLES_INCUBACION = ['responsable_centro', 'campo'] as const
 
 /** Primero el que lleva más días: es el siguiente que hay que mover. */
 const masViejoPrimero = (lotes: LoteIncubacion[]) => [...lotes].sort((a, b) => (a.fecha_ingreso ?? a.fecha).localeCompare(b.fecha_ingreso ?? b.fecha))
@@ -114,11 +113,13 @@ export function PaginaIncubacion() {
     const dias = l.fecha_ingreso ? diasEntreFechas(l.fecha_ingreso, hoy) : null
     const area = areas.get((l.estado === 'en_nacedora' ? l.nacedora_area_id : l.incubadora_area_id) ?? '')
     const carga = fechaCorta(l.fecha_ingreso ?? l.fecha)
+    const paso = pasoSiguiente(l, hoy)
     return (
       <FilaLista
         key={l.id}
         titulo={`Carga del ${carga}`}
-        detalle={`${l.huevos_ingresados === null ? 'Huevos sin dato' : `${numero(l.huevos_ingresados)} huevos`}${area ? ` en ${area}` : ''}`}
+        detalle={`${unir(etiquetaLinea(catalogo, l), l.huevos_ingresados === null ? 'huevos sin dato' : `${numero(l.huevos_ingresados)} huevos`)}${area ? ` en ${area}` : ''}`}
+        masDetalle={paso ? <TextoPaso paso={paso} /> : undefined}
         valor={dias !== null ? `Día ${dias}` : undefined}
       >
         {captura ? (
@@ -153,7 +154,7 @@ export function PaginaIncubacion() {
               <FilaLista
                 key={l.id}
                 titulo={`Carga del ${fechaCorta(l.fecha_ingreso ?? l.fecha)}`}
-                detalle={`${numero(l.nacidos_vivos)} vivos de ${numero(l.huevos_ingresados)} huevos`}
+                detalle={unir(etiquetaLinea(catalogo, l), `${numero(l.nacidos_vivos)} vivos de ${numero(l.huevos_ingresados)} huevos`)}
                 valor={<Cifra numero={porciento(l.porcentaje_nacimiento)} unidad="nacimiento" />}
               />
             ))}
@@ -161,5 +162,16 @@ export function PaginaIncubacion() {
         </Seccion>
       ) : null}
     </div>
+  )
+}
+
+/** Cuándo toca lo que sigue. Si ya pasó, con ícono y en negritas; no en rojo, porque los días son un supuesto. */
+function TextoPaso({ paso }: { paso: PasoLote }) {
+  if (paso.faltan >= 0) return textoPasoLote(paso)
+  return (
+    <span className="flex items-start gap-1.5 font-bold text-tinta">
+      <Icono nombre="alertas" className="size-5 shrink-0" />
+      {textoPasoLote(paso)}
+    </span>
   )
 }

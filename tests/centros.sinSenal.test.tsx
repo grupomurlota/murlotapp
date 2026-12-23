@@ -309,13 +309,13 @@ describe('Hoy sin señal', () => {
       sincronizadoEn: '2026-12-18T12:00:00.000Z',
     })
     montar('/centros/hoy', ['campo'])
-    const aviso = await screen.findByRole('region', { name: 'Vacunas' })
+    const aviso = await screen.findByRole('region', { name: 'Avisos' })
     expect(aviso).toHaveTextContent('1 vacuna vencida')
     expect(aviso).toHaveTextContent('1 vacuna toca hoy')
     expect(within(aviso).getByRole('link', { name: /Ver$/ })).toHaveAttribute('href', '/centros/vacunas')
     cleanup()
     montar('/centros/hoy', ['campo', 'responsable_centro'])
-    expect(within(await screen.findByRole('region', { name: 'Vacunas' })).getByRole('link', { name: /Registrar$/ })).toBeInTheDocument()
+    expect(within(await screen.findByRole('region', { name: 'Avisos' })).getByRole('link', { name: /Registrar$/ })).toBeInTheDocument()
   })
 
   it('sin tareas guardadas, todas las rutinas quedan pendientes', async () => {

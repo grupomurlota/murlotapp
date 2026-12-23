@@ -4,6 +4,7 @@
 import { plantillaPorId, type CatalogoCentro } from '../offline/cache'
 import type { PlantillaGuardada } from '../offline/db'
 import type { LoteIncubacion } from '../offline/operacion'
+import { diasEntreFechas, sumarDiasFecha } from './fechas'
 
 /**
  * Versión de R-04 con la que se completa un lote: la misma con la que se creó, porque la base no acepta
@@ -16,4 +17,58 @@ export function plantillaDelLote(catalogo: CatalogoCentro, lote: LoteIncubacion)
   return [...catalogo.plantillas, ...catalogo.plantillasAnteriores]
     .filter((p) => p.codigo === 'R-04')
     .reduce<PlantillaGuardada | null>((primera, p) => (primera && primera.version <= p.version ? primera : p), null)
+}
+
+/** Nombre de la línea del lote («Domi»), con las opciones de su versión de R-04. Nulo si no se sabe: el valor guardado no se enseña. */
+export function etiquetaLinea(catalogo: CatalogoCentro, lote: LoteIncubacion): string | null {
+  if (!lote.linea) return null
+  const opciones = plantillaDelLote(catalogo, lote)?.campos?.find((c) => c.id === 'linea')?.opciones
+  const elegida = opciones?.find((o) => (typeof o === 'string' ? o : o.valor) === lote.linea)
+  return (typeof elegida === 'string' ? elegida : elegida?.etiqueta) ?? null
+}
+
+/** SUPUESTO: día en que el lote pasa a nacedora, contado desde el ingreso. Práctica común en gallina; falta que lo confirmen el centro y el MVZ. */
+export const DIA_NACEDORA = 18
+/** SUPUESTO: día en que nacen los pollitos. Falta confirmarlo igual que el anterior. */
+export const DIA_NACIMIENTO = 21
+/** SUPUESTO: después de este día el lote ya no avisa en Hoy; lo más probable es que nadie lo cerró en la app. */
+export const DIA_LIMITE_AVISO = 30
+
+export interface PasoLote {
+  paso: 'nacedora' | 'nacimiento'
+  /** Cuándo toca, `AAAA-MM-DD`. */
+  fecha: string
+  /** Días que faltan: 0 es hoy y negativo es que ya pasó. */
+  faltan: number
+}
+
+const fechaBase = (lote: LoteIncubacion) => lote.fecha_ingreso ?? lote.fecha
+
+/** Lo que sigue para el lote y cuándo; nulo si ya nació. */
+export function pasoSiguiente(lote: LoteIncubacion, hoy: string): PasoLote | null {
+  if (lote.estado === 'eclosionado') return null
+  const paso = lote.estado === 'cargado' ? 'nacedora' : 'nacimiento'
+  const fecha = sumarDiasFecha(fechaBase(lote), paso === 'nacedora' ? DIA_NACEDORA : DIA_NACIMIENTO)
+  return { paso, fecha, faltan: diasEntreFechas(hoy, fecha) }
+}
+
+export interface LotesPorAtender {
+  /** Lotes a los que ya les tocó pasar a nacedora, hoy o antes. */
+  nacedora: number
+  /** Lotes a los que ya les tocó nacer, hoy o antes. */
+  nacimiento: number
+  /** De los anteriores, los que tocaban antes de hoy. */
+  atrasados: { nacedora: number; nacimiento: number }
+}
+
+/** Cuántos lotes hay que atender hoy. No cuenta los que pasan de `DIA_LIMITE_AVISO`. */
+export function lotesPorAtender(lotes: readonly LoteIncubacion[], hoy: string): LotesPorAtender {
+  const cuenta: LotesPorAtender = { nacedora: 0, nacimiento: 0, atrasados: { nacedora: 0, nacimiento: 0 } }
+  for (const lote of lotes) {
+    const siguiente = pasoSiguiente(lote, hoy)
+    if (!siguiente || siguiente.faltan > 0 || diasEntreFechas(fechaBase(lote), hoy) > DIA_LIMITE_AVISO) continue
+    cuenta[siguiente.paso] += 1
+    if (siguiente.faltan < 0) cuenta.atrasados[siguiente.paso] += 1
+  }
+  return cuenta
 }

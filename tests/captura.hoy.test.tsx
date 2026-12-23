@@ -6,7 +6,9 @@ import { PaginaHoy } from '../src/features/centros/PaginaHoy'
 import { elegirCapturaDeTarea, momentoCorto, ordenarRutinas, type EstadoTarjeta } from '../src/features/centros/estadoHoy'
 import type { CapturaLocal } from '../src/lib/offline/db'
 import { db } from '../src/lib/offline/db'
+import { operacionVacia, type LoteIncubacion } from '../src/lib/offline/operacion'
 import { idTarea } from '../src/lib/routines/tareas'
+import type { RolApp } from '../src/lib/supabase/roles'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import type { CentroResumen, EstadoTareaRutina, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
 import { crearClienteFalso } from './apoyo/clienteFalso'
@@ -74,7 +76,7 @@ function captura(areaId: string, estado: CapturaLocal['estado'], datos: Record<s
   }
 }
 
-function sesion(): EstadoSesion {
+function sesion(roles: RolApp[]): EstadoSesion {
   const { comoSupabase } = crearClienteFalso({ errorConsultas: { message: 'Failed to fetch' } })
   return {
     cliente: comoSupabase,
@@ -85,7 +87,7 @@ function sesion(): EstadoSesion {
     errorPerfil: false,
     reintentarPerfil: () => undefined,
     membresias: [],
-    roles: ['campo'],
+    roles,
     esRolDeRed: false,
     mustChangePassword: false,
     estadoAcceso: null,
@@ -109,7 +111,7 @@ async function guardarCatalogo(validaciones: unknown[] = []) {
   await db.sincronizaciones.put({ centroId: CENTRO.id, sincronizadoEn: '2026-12-18T12:00:00.000Z', fechaTareas: HOY })
 }
 
-function montar(ruta = '/centros/hoy') {
+function montar(ruta = '/centros/hoy', roles: RolApp[] = ['campo']) {
   const router = createMemoryRouter(
     [
       { path: '/centros/hoy', element: <PaginaHoy /> },
@@ -118,7 +120,7 @@ function montar(ruta = '/centros/hoy') {
     { initialEntries: [ruta] },
   )
   return render(
-    <SesionContexto.Provider value={sesion()}>
+    <SesionContexto.Provider value={sesion(roles)}>
       <RouterProvider router={router} />
     </SesionContexto.Provider>,
   )
@@ -408,5 +410,64 @@ describe('Varias áreas de limpieza el mismo día', () => {
     await db.plantillas.put({ ...LIMPIEZA, roles_captura: ['logistica'] })
     montar('/centros/capturar')
     expect(await screen.findByText('Tu centro no tiene rutinas por evento')).toBeInTheDocument()
+  })
+})
+
+describe('Aviso de incubación en Hoy', () => {
+  const lote = (id: string, fecha: string, estado: LoteIncubacion['estado']) => ({ id, fecha, fecha_ingreso: fecha, estado }) as LoteIncubacion
+  // Hoy es 18 de diciembre: el día 18 de lo cargado el 30 de noviembre y el 21 de lo del 27.
+  const PASA_HOY = lote('l1', '2026-11-30', 'cargado')
+  const NACE_HOY = lote('l2', '2026-11-27', 'en_nacedora')
+
+  async function guardarLotes(lotes: LoteIncubacion[], activo = true, calendario: unknown[] = []) {
+    await guardarCatalogo()
+    await db.modulos.put({ id: 'm1', centro_id: CENTRO.id, tipo: 'incubacion', activo })
+    await db.operacion.put({ ...operacionVacia(CENTRO.id), lotes, calendario, sincronizadoEn: '2026-12-18T12:00:00.000Z' })
+  }
+
+  it('dice cuántos lotes pasan hoy a nacedora y lleva a Incubación', async () => {
+    await guardarLotes([PASA_HOY, lote('l3', '2026-12-10', 'cargado')])
+    montar()
+    const aviso = await screen.findByRole('link', { name: /1 lote pasa hoy a nacedora.*Registrar$/ })
+    expect(aviso).toHaveAttribute('href', '/centros/incubacion')
+    expect(aviso).not.toHaveClass('bg-yema')
+    // Debajo de la trentera y antes de las rutinas.
+    expect(screen.getByRole('img', { name: /rutinas enviadas/ }).compareDocumentPosition(aviso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(aviso.compareDocumentPosition(tarjeta('Corral Prueba 1')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('a quien no captura incubación le dice «Ver», también sin rutinas de hoy', async () => {
+    await guardarLotes([PASA_HOY])
+    montar('/centros/hoy', ['mvz'])
+    expect(await screen.findByRole('link', { name: /1 lote pasa hoy a nacedora.*Ver$/ })).toHaveAttribute('href', '/centros/incubacion')
+    expect(screen.getByText('Hoy no tienes rutinas programadas')).toBeInTheDocument()
+  })
+
+  it('todos los lotes van en un solo renglón: primero lo atrasado, que no dice «hoy»', async () => {
+    await guardarLotes([PASA_HOY, NACE_HOY, lote('l3', '2026-11-28', 'cargado'), lote('l4', '2026-11-28', 'cargado')])
+    montar()
+    const aviso = await screen.findByRole('link', { name: /nacedora/ })
+    expect(within(aviso).getByText('2 lotes ya debían pasar a nacedora')).toBeInTheDocument()
+    expect(within(aviso).getByText('1 lote pasa hoy a nacedora, 1 lote nace hoy')).toBeInTheDocument()
+  })
+
+  it('va después de las vacunas', async () => {
+    await guardarLotes([NACE_HOY], true, [{ parvada_id: 'p1', vacuna: 'gumboro', estado: 'hoy' }])
+    montar()
+    const renglones = within(await screen.findByRole('region', { name: 'Avisos' })).getAllByRole('link')
+    expect(renglones.map((r) => r.getAttribute('href'))).toEqual(['/centros/vacunas', '/centros/incubacion'])
+    expect(renglones[0]).toHaveTextContent('1 vacuna toca hoy')
+    expect(renglones[1]).toHaveTextContent('1 lote nace hoy')
+  })
+
+  it.each([
+    ['sin el módulo de incubación activo', PASA_HOY, false],
+    ['si a ningún lote le toca', lote('l3', '2026-12-10', 'cargado'), true],
+  ] as const)('no sale %s', async (_, elLote, activo) => {
+    // La vacuna confirma que la operación ya se leyó del celular.
+    await guardarLotes([elLote], activo, [{ parvada_id: 'p1', vacuna: 'gumboro', estado: 'hoy' }])
+    montar()
+    expect(await screen.findByText('1 vacuna toca hoy')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Avisos' })).getAllByRole('link')).toHaveLength(1)
   })
 })

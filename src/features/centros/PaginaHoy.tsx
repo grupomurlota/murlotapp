@@ -1,27 +1,30 @@
 import { EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
-import { FilaLista, ListaFilas } from '../../components/FilaLista'
+import { ListaFilas } from '../../components/FilaLista'
 import { Icono } from '../../components/Icono'
 import { SinCortar } from '../../components/SinCortar'
 import { TarjetaRutina } from '../../components/TarjetaRutina'
 import { Trentera } from '../../components/Trentera'
 import type { EstadoHuevoDia } from '../../components/trenteraConteo'
 import { diaDeLaSemana, fechaLarga } from '../../lib/dominio/fechas'
+import { lotesPorAtender } from '../../lib/dominio/incubacion'
 import { plantillaPorId } from '../../lib/offline/cache'
 import type { ValoresCaptura } from '../../lib/routines/tipos'
 import { validarCaptura } from '../../lib/routines/validar'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { AvisosHoy, type AvisoHoy } from './AvisosHoy'
 import { aPlantillaMotor, valoresDesdeDatos } from './captura/logica'
 import { combinarEstado, elegirCapturaDeTarea, faltaCapturar, huevoDe, momentoCorto, ordenarRutinas, type EstadoTarjeta } from './estadoHoy'
 import { horaDe } from './formatoHora'
 import { rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
 import { useCapturasDelDia, type CapturaDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
-import { useOperacionCentro } from '../../lib/offline/operacion'
+import { useOperacionCentro, type Operacion } from '../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
-import { ROLES_VACUNA } from './permisosCentros'
+import { avisosLotes } from './operacion/textos'
+import { ROLES_INCUBACION, ROLES_VACUNA } from './permisosCentros'
 
 /** La charola se va llenando de izquierda a derecha: lo enviado, lo que sigue en el celular, lo empezado y lo que falta. */
 const ORDEN_HUEVO: Record<EstadoHuevoDia, number> = { alerta: 0, enviado: 1, por_enviar: 2, con_error: 3, borrador: 4, vacio: 5 }
@@ -106,11 +109,13 @@ export function PaginaHoy() {
   // El botón lleva a lo que sigue por capturar; sin nada pendiente, a lo que no se pudo enviar.
   const sigue = rutinas.find((r) => faltaCapturar(r.estadoTarjeta)) ?? rutinas.find((r) => r.estadoTarjeta === 'con_error')
 
-  const vacunas = (
-    <AvisoVacunas
-      vencidas={(operacion?.calendario ?? []).filter((v) => v.estado === 'vencida').length}
-      hoy={(operacion?.calendario ?? []).filter((v) => v.estado === 'hoy').length}
-      registra={tieneAlgunRol(roles, ROLES_VACUNA)}
+  const tieneIncubacion = catalogo.modulos.some((m) => m.tipo === 'incubacion' && m.activo)
+  const avisos = (
+    <AvisosHoy
+      avisos={[
+        avisoVacunas(operacion?.calendario ?? [], tieneAlgunRol(roles, ROLES_VACUNA)),
+        tieneIncubacion ? avisoIncubacion(operacion?.lotes ?? [], hoy, tieneAlgunRol(roles, ROLES_INCUBACION)) : null,
+      ].filter((a) => a !== null)}
     />
   )
 
@@ -118,7 +123,7 @@ export function PaginaHoy() {
     return (
       <div data-recorrido-lista="hoy" className="flex flex-col gap-2">
         {encabezado}
-        {vacunas}
+        {avisos}
         <EstadoVacio
           vacia
           nota="Hoy no tienes rutinas programadas"
@@ -174,7 +179,7 @@ export function PaginaHoy() {
         ) : null}
       </section>
 
-      {vacunas}
+      {avisos}
 
       <section aria-labelledby="titulo-rutinas">
         <h2 id="titulo-rutinas" className="sr-only">
@@ -225,22 +230,35 @@ function enMinuscula(texto: string): string {
 }
 
 /** Vacunas vencidas o de hoy (RF-CEN-09): un renglón con ícono y palabra, no solo color. */
-function AvisoVacunas({ vencidas, hoy, registra }: { vencidas: number; hoy: number; registra: boolean }) {
+function avisoVacunas(calendario: Operacion['calendario'], registra: boolean): AvisoHoy | null {
+  const vencidas = calendario.filter((v) => v.estado === 'vencida').length
+  const hoy = calendario.filter((v) => v.estado === 'hoy').length
   if (vencidas === 0 && hoy === 0) return null
   const textoHoy = hoy === 1 ? '1 vacuna toca hoy' : `${hoy} vacunas tocan hoy`
   const textoVencidas = vencidas === 1 ? '1 vacuna vencida' : `${vencidas} vacunas vencidas`
-  return (
-    <section aria-label="Vacunas">
-      <FilaLista
-        como="div"
-        sinLinea
-        a="/centros/vacunas"
-        icono={vencidas > 0 ? 'alertas' : 'jeringa'}
-        tono={vencidas > 0 ? 'error' : 'normal'}
-        titulo={vencidas > 0 ? textoVencidas : textoHoy}
-        detalle={vencidas > 0 && hoy > 0 ? textoHoy : undefined}
-        textoAccion={registra ? 'Registrar' : 'Ver'}
-      />
-    </section>
-  )
+  return {
+    id: 'vacunas',
+    icono: vencidas > 0 ? 'alertas' : 'jeringa',
+    tono: vencidas > 0 ? 'error' : 'normal',
+    titulo: vencidas > 0 ? textoVencidas : textoHoy,
+    detalle: vencidas > 0 && hoy > 0 ? textoHoy : undefined,
+    a: '/centros/vacunas',
+    textoAccion: registra ? 'Registrar' : 'Ver',
+  }
+}
+
+/** Lotes que hoy pasan a nacedora o nacen, y los atrasados (RF-CEN-11). Nunca en rojo: los días son un supuesto. */
+function avisoIncubacion(lotes: Operacion['lotes'], hoy: string, registra: boolean): AvisoHoy | null {
+  const cuenta = lotesPorAtender(lotes, hoy)
+  const [titulo, ...demas] = avisosLotes(cuenta)
+  if (!titulo) return null
+  return {
+    id: 'incubacion',
+    icono: cuenta.atrasados.nacedora + cuenta.atrasados.nacimiento > 0 ? 'alertas' : 'incubadora',
+    tono: 'normal',
+    titulo,
+    detalle: demas.join(', ') || undefined,
+    a: '/centros/incubacion',
+    textoAccion: registra ? 'Registrar' : 'Ver',
+  }
 }

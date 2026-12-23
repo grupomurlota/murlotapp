@@ -259,6 +259,47 @@ it.each([
   await waitFor(async () => expect(await db.capturas.get('l1')).toMatchObject({ estado: 'borrador', plantillaId: 'b-anterior', plantillaVersion: 1 }))
 })
 
+describe('Incubación: línea y fechas de cada lote', () => {
+  async function abrir(hoy: string, datos: Partial<LoteIncubacion> = {}) {
+    vi.setSystemTime(new Date(`${hoy}T18:00:00Z`))
+    await guardar({ lotes: [lote('l1', { fecha: '2026-03-05', fecha_ingreso: '2026-03-05', linea: 'domi', ...datos })] })
+    await db.areas.put({ id: 'a1', centro_id: CENTRO.id, modulo_id: 'm1', nombre: 'Incubadora Ejemplo', tipo_area: 'incubadora', capacidad: 5000, activa: true })
+    await db.plantillas.put({ ...PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!, id: 'r04' } as unknown as PlantillaRutinaFila)
+    montar(<PaginaIncubacion />)
+    return (await screen.findByText(/^Carga del/)).closest('li')!
+  }
+
+  it('dice la línea con su nombre, los huevos, el lugar y cuándo pasa a nacedora', async () => {
+    const fila = within(await abrir('2026-03-22'))
+    expect(fila.getByText('Domi, 900 huevos en Incubadora Ejemplo')).toBeVisible()
+    expect(fila.getByText('Pasa a nacedora el 23 mar')).toBeVisible()
+    expect(fila.queryByText(/domi/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['2026-03-23', {}, 'Pasa hoy a nacedora'],
+    ['2026-03-24', { estado: 'en_nacedora' }, 'Nace el 26 mar'],
+    ['2026-03-26', { estado: 'en_nacedora' }, 'Nace hoy'],
+  ] as const)('el %s, con %o, dice «%s»', async (hoy, datos, texto) => {
+    expect(within(await abrir(hoy, datos)).getByText(texto)).toBeVisible()
+  })
+
+  it.each([
+    [{}, 'Debía pasar a nacedora el 23 mar'],
+    [{ estado: 'en_nacedora' }, 'Debía nacer el 26 mar'],
+  ] as const)('lo atrasado, con %o, lleva ícono y palabra', async (datos, texto) => {
+    const aviso = within(await abrir('2026-03-28', datos)).getByText(texto)
+    expect(aviso).toBeVisible()
+    expect(aviso.querySelector('svg')).toBeInTheDocument()
+  })
+
+  it('el lote que ya nació dice su línea y no lo que sigue', async () => {
+    const fila = within(await abrir('2026-03-28', { estado: 'eclosionado', nacidos_vivos: 700, porcentaje_nacimiento: 77.8 }))
+    expect(fila.getByText('Domi, 700 vivos de 900 huevos')).toBeVisible()
+    expect(fila.queryByText(/nacedora|Nace /)).not.toBeInTheDocument()
+  })
+})
+
 it('Incubación: si la versión del lote no está en el celular, lo dice y no crea nada', async () => {
   await guardar({ lotes: [lote('l1', { plantilla_id: 'incubacion-v3' })] })
   montar(<PaginaIncubacion />)

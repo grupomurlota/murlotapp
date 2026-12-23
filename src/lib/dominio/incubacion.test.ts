@@ -1,7 +1,7 @@
 import type { CatalogoCentro } from '../offline/cache'
 import type { PlantillaGuardada } from '../offline/db'
 import type { LoteIncubacion } from '../offline/operacion'
-import { plantillaDelLote } from './incubacion'
+import { etiquetaLinea, lotesPorAtender, pasoSiguiente, plantillaDelLote } from './incubacion'
 
 /* Datos INVENTADOS. */
 const version = (codigo: string, numero: number) => ({ id: `${codigo}-v${numero}`, codigo, version: numero }) as PlantillaGuardada
@@ -25,5 +25,56 @@ describe('Versión de R-04 con la que se completa un lote', () => {
   it('no se abre con otra: nulo si su versión no está en el celular o no hay R-04', () => {
     expect(plantillaDelLote(conTres, lote({ plantilla_id: 'R-04-v9' }))).toBeNull()
     expect(plantillaDelLote(catalogo([version('R-01', 1)]), lote())).toBeNull()
+  })
+})
+
+describe('Línea del lote', () => {
+  const conLineas = (id: string, version: number, opciones: unknown) =>
+    ({ id, codigo: 'R-04', version, campos: [{ id: 'linea', etiqueta: 'Línea', tipo: 'opcion', opciones }] }) as unknown as PlantillaGuardada
+  const conDos = catalogo([conLineas('v2', 2, [{ valor: 'domi', etiqueta: 'Domi nueva' }])], [conLineas('v1', 1, [{ valor: 'domi', etiqueta: 'Domi' }, 'Suelta'])])
+
+  it('sale con la etiqueta de la versión del lote', () => {
+    expect(etiquetaLinea(conDos, lote({ linea: 'domi' }))).toBe('Domi')
+    expect(etiquetaLinea(conDos, lote({ linea: 'domi', plantilla_id: 'v2' }))).toBe('Domi nueva')
+    expect(etiquetaLinea(conDos, lote({ linea: 'Suelta' }))).toBe('Suelta')
+  })
+
+  it('nunca enseña el valor guardado: sin etiqueta, nulo', () => {
+    expect(etiquetaLinea(conDos, lote({ linea: 'coral' }))).toBeNull()
+    expect(etiquetaLinea(conDos, lote({ linea: null }))).toBeNull()
+    expect(etiquetaLinea(catalogo([]), lote({ linea: 'domi' }))).toBeNull()
+  })
+})
+
+describe('Lo que sigue para cada lote', () => {
+  const cargado = lote({ fecha: '2026-03-06', fecha_ingreso: '2026-03-05', estado: 'cargado' })
+
+  it('de la incubadora pasa a nacedora el día 18', () => {
+    expect(pasoSiguiente(cargado, '2026-03-22')).toEqual({ paso: 'nacedora', fecha: '2026-03-23', faltan: 1 })
+    expect(pasoSiguiente(cargado, '2026-03-23')?.faltan).toBe(0)
+    expect(pasoSiguiente(cargado, '2026-03-25')?.faltan).toBe(-2)
+  })
+
+  it('de la nacedora sigue el nacimiento, el día 21; ya eclosionado no sigue nada', () => {
+    expect(pasoSiguiente({ ...cargado, estado: 'en_nacedora' }, '2026-03-25')).toEqual({ paso: 'nacimiento', fecha: '2026-03-26', faltan: 1 })
+    expect(pasoSiguiente({ ...cargado, estado: 'eclosionado' }, '2026-03-25')).toBeNull()
+  })
+
+  it('sin fecha de ingreso cuenta desde la fecha de la captura', () => {
+    expect(pasoSiguiente({ ...cargado, fecha_ingreso: null }, '2026-03-22')?.fecha).toBe('2026-03-24')
+  })
+
+  it('cuenta los que ya tocan y, de esos, los atrasados', () => {
+    const nada = { nacedora: 0, nacimiento: 0, atrasados: { nacedora: 0, nacimiento: 0 } }
+    const enNacedora = { ...cargado, estado: 'en_nacedora' as const }
+    expect(lotesPorAtender([cargado, enNacedora], '2026-03-22')).toEqual(nada)
+    expect(lotesPorAtender([cargado, enNacedora], '2026-03-23')).toEqual({ ...nada, nacedora: 1 })
+    expect(lotesPorAtender([cargado, enNacedora], '2026-03-26')).toEqual({ nacedora: 1, nacimiento: 1, atrasados: { nacedora: 1, nacimiento: 0 } })
+    expect(lotesPorAtender([{ ...cargado, estado: 'eclosionado' }], '2026-03-26')).toEqual(nada)
+  })
+
+  it('después de 30 días un lote ya no cuenta', () => {
+    expect(lotesPorAtender([cargado], '2026-04-04').nacedora).toBe(1)
+    expect(lotesPorAtender([cargado, { ...cargado, estado: 'en_nacedora' }], '2026-04-05')).toMatchObject({ nacedora: 0, nacimiento: 0 })
   })
 })
