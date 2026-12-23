@@ -99,6 +99,12 @@ const desactivar = (yo: string, persona: string) =>
   base.comoUsuario(yo, (tx) => tx.query('update public.personas set activa = false where id = $1 returning id', [persona]))
 const cambiarCorreo = (yo: string, persona: string, correo: string) =>
   base.comoUsuario(yo, (tx) => tx.query('update public.personas set correo = $2 where id = $1', [persona, correo]))
+/** Turnos (candados de aviso) que ocupa una acción hasta que termina su transacción. */
+const turnos = (yo: string, accion: (tx: Parameters<Parameters<BaseDePrueba['comoUsuario']>[1]>[0]) => Promise<unknown>) =>
+  base.comoUsuario(yo, async (tx) => {
+    await accion(tx)
+    return (await tx.query(`select classid::text, objid::text from pg_locks where locktype = 'advisory' order by 1, 2`)).rows
+  })
 /** Cuántas filas cambió. */
 const filas = async (accion: Promise<{ rows: unknown[] }>) => (await accion).rows.length
 /**
@@ -459,14 +465,30 @@ describe('cuentas protegidas: cambios directos en las tablas', () => {
     expect(await activa(jefa2)).toBe(true)
   })
 
-  it('los cambios de roles directos también van uno a la vez', async () => {
-    const candados = (yo: string) =>
-      base.comoUsuario(yo, async (tx) => {
-        await tx.query('delete from public.membresias where persona_id is null')
-        return (await tx.query(`select 1 from pg_locks where locktype = 'advisory'`)).rows.length
-      })
-    expect(await candados(admin)).toBe(1)
-    expect(await candados(ana)).toBe(0)
+  it('los cambios de roles y de cuentas reservadas toman el mismo turno que guardar_membresias()', async () => {
+    const deLaApp = await turnos(admin, (tx) =>
+      tx.query('select public.guardar_membresias($1, $2::text::jsonb, $2::text::jsonb)', [ana, JSON.stringify(deAna)]),
+    )
+    expect(deLaApp).toHaveLength(1)
+    const directos: [string, string, string, string][] = [
+      ['alta de rol', admin, `insert into public.membresias (persona_id, rol) values ($1, 'mvz')`, ana],
+      ['cambio de rol', admin, `update public.membresias set hasta = public.hoy_mx() where persona_id = $1 and rol = 'campo'`, ana],
+      ['baja de rol', admin, `delete from public.membresias where persona_id = $1 and rol = 'campo'`, ana],
+      ['cuenta reservada', jefa, `update public.personas set nombre = 'Dirección Inventada' where id = $1`, dir],
+    ]
+    for (const [caso, yo, cambio, persona] of directos) {
+      expect(await turnos(yo, (tx) => tx.query(cambio, [persona])), caso).toEqual(deLaApp)
+    }
+  })
+
+  it('una cuenta sin rol reservado, o quien no administra, no ocupa el turno', async () => {
+    expect(await turnos(admin, (tx) => tx.query(`update public.personas set nombre = 'Ana Inventada' where id = $1`, [ana]))).toEqual([])
+    expect(await turnos(ana, (tx) => tx.query('delete from public.membresias where persona_id = $1', [ana]))).toEqual([])
+  })
+
+  it('la revisión final lee lo último guardado: su función es volatile', async () => {
+    const { rows } = await base.db.query(`select provolatile::text as v from pg_proc where oid = 'public.revisar_cuenta_reservada()'::regprocedure`)
+    expect(rows).toEqual([{ v: 'v' }])
   })
 
   it('quien administra con fecha de fin no quita a quien administra sin ella', async () => {
@@ -476,6 +498,18 @@ describe('cuentas protegidas: cambios directos en las tablas', () => {
     expect(await guardar(jefa2, ana, [...deAna, red('direccion')], deAna)).toBe('42501')
     // Las cuentas sin rol reservado sí.
     expect(await guardar(jefa2, ana, [...deAna, red('mvz')], deAna)).toBe('ok')
+  })
+
+  it('Dirección sin fin, pero de un centro o que empieza después, no cuenta como Dirección de red sin fin', async () => {
+    const deUnCentro = await crear('jefa.centro', 'admin_app', null)
+    await agregarMembresia(deUnCentro, 'direccion', 'VER')
+    const empiezaDespues = await crear('jefa.despues', 'admin_app', null)
+    await conPeriodo(empiezaDespues, 'direccion', 31, null)
+    for (const yo of [deUnCentro, empiezaDespues]) {
+      await conPeriodo(yo, 'direccion', 0, 30)
+      expect(await codigo(insertar(yo, ana, 'direccion'))).toBe('42501')
+    }
+    expect(await vigentes(ana)).toEqual([`campo|${VER}`, `logistica|${CDMX}`])
   })
 
   it('no se da un rol reservado a una cuenta con contraseña temporal pendiente', async () => {
@@ -489,6 +523,18 @@ describe('cuentas protegidas: cambios directos en las tablas', () => {
     expect(await codigo(insertar(jefa, ana, 'direccion'))).toBe('ok')
   })
 
+  it('con contraseña temporal pendiente tampoco se reabre un rol reservado ni se da por un tiempo', async () => {
+    const terminada = await conPeriodo(ana, 'direccion', -9, -1)
+    await temporal(ana)
+    const conJefa = (sql: string, datos: unknown[]) => codigo(base.comoUsuario(jefa, (tx) => tx.query(sql, datos)))
+    const reabrir = 'update public.membresias set hasta = public.hoy_mx() + $2::int where id = $1'
+    for (const dias of [null, 0, 30]) expect(await conJefa(reabrir, [terminada, dias]), `hasta ${dias}`).toBe('MU012')
+    const porUnTiempo = `insert into public.membresias (persona_id, rol, hasta) values ($1, 'direccion', public.hoy_mx() + 30)`
+    expect(await conJefa(porUnTiempo, [ana])).toBe('MU012')
+    expect(await codigo(insertar(jefa, ana, 'administracion'))).toBe('MU012')
+    expect(await vigentes(ana)).toEqual([`campo|${VER}`, `logistica|${CDMX}`])
+  })
+
   it('a una cuenta reservada con contraseña temporal sí se le quita el rol', async () => {
     await temporal(dir)
     expect(await guardar(jefa, dir, [red('mvz')], [red('direccion')])).toBe('ok')
@@ -499,6 +545,17 @@ describe('cuentas protegidas: cambios directos en las tablas', () => {
     expect(await codigo(cambiarCorreo(jefa, ana, 'otro@ejemplo.test'))).toBe('42501')
     // Los demás datos sí.
     expect(await codigo(base.comoUsuario(admin, (tx) => tx.query(`update public.personas set nombre = 'Ana Inventada' where id = $1`, [ana])))).toBe('ok')
+  })
+
+  it('el id de una persona no se cambia con sesión', async () => {
+    // Sin roles, para que solo lo detenga esta regla y no las llaves foráneas.
+    const { rows } = await base.db.query<{ id: string }>('insert into auth.users (email) values ($1), ($2) returning id', [
+      `sin.roles.${ronda}@ejemplo.test`,
+      `otra.cuenta.${ronda}@ejemplo.test`,
+    ])
+    const [persona, otra] = [rows[0]!.id, rows[1]!.id]
+    await base.db.query(`insert into public.personas (id, nombre) values ($1, 'Sin Roles')`, [persona])
+    expect(await codigo(base.comoUsuario(jefa, (tx) => tx.query('update public.personas set id = $2 where id = $1', [persona, otra])))).toBe('42501')
   })
 
   it('el SQL Editor conserva el plan de emergencia', async () => {
