@@ -349,6 +349,47 @@ describe('la base decide quién administra cada cuenta', () => {
       await comprobarQueNoAbre(`rosa${altas}.prueba@ejemplo.test`)
     })
 
+    /** La primera marca de contraseña temporal falla; las siguientes no. */
+    async function conLaMarcaFallando(prueba: () => Promise<void>): Promise<void> {
+      await base.db.exec(`
+        create sequence public.prueba_fallos;
+        create function public.prueba_falla_marca() returns trigger language plpgsql security definer as $f$
+        begin
+          if nextval('public.prueba_fallos') = 1 then raise exception 'falla de prueba'; end if;
+          return new;
+        end $f$;
+        create trigger prueba_falla_marca before insert or update on public.contrasenas_temporales
+          for each row execute function public.prueba_falla_marca();`)
+      try {
+        await prueba()
+      } finally {
+        await base.db.exec(
+          'drop trigger prueba_falla_marca on public.contrasenas_temporales; drop function public.prueba_falla_marca(); drop sequence public.prueba_fallos;',
+        )
+      }
+    }
+
+    it.each([
+      ['restablecer', 'La contraseña cambió, pero no se pudo confirmar tu permiso. Vuelve a tocar «Nueva contraseña temporal».'],
+      ['crear', 'La cuenta se creó, pero no se pudo entregar su contraseña. Búscala en la lista y toca «Nueva contraseña temporal».'],
+    ])('si falla la marca al %s, responde 500 y queda otra contraseña, marcada', async (accion, texto) => {
+      const correo = accion === 'crear' ? 'sin.marca@ejemplo.test' : `rosa${altas}.prueba@ejemplo.test`
+      await conLaMarcaFallando(async () => {
+        fijarPrimera()
+        const r = await invocar(ernesto, accion === 'crear' ? alta(correo, 'campo', VER) : { accion, persona_id: rosa })
+        expect(r.data).toBeNull()
+        expect(estado(r.error)).toBe(500)
+        expect(await mensaje(r.error)).toBe(texto)
+      })
+      const r = await base.db.query<{ marcada: boolean; conocida: boolean }>(
+        `select t.huella = md5(u.encrypted_password) as marcada, u.encrypted_password = md5(u.id::text || ':' || $2::text) as conocida
+           from auth.users u join public.contrasenas_temporales t on t.persona_id = u.id where u.id = $1::uuid`,
+        [await idDe(correo), conocida()],
+      )
+      expect(r.rows).toEqual([{ marcada: true, conocida: false }])
+      await expect(entrarComo(correo, conocida())).rejects.toThrow()
+    })
+
     it('si se pierde el permiso durante el alta, responde 403 sin contraseña', async () => {
       const correo = 'tarde.prueba@ejemplo.test'
       try {

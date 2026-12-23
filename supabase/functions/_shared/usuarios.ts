@@ -230,6 +230,32 @@ const SIN_ENTREGA = {
   },
 }
 
+async function intentarAnular(personaId: string, anular: () => Promise<void>): Promise<void> {
+  try {
+    await anular()
+  } catch (causa) {
+    console.error('admin-usuarios: no se pudo anular la contraseña temporal', personaId, causa)
+  }
+}
+
+/**
+ * Marca como temporal la contraseña recién puesta. Si falla, la cuenta ya existe o ya cambió: `anular`
+ * intenta poner otra, que no se devuelve, y la respuesta (500) dice qué pasó.
+ */
+export async function exigirMarcaTemporal(
+  personaId: string,
+  marcar: () => Promise<void>,
+  anular: () => Promise<void>,
+  accion: keyof typeof SIN_ENTREGA,
+): Promise<void> {
+  try {
+    await marcar()
+  } catch (causa) {
+    await intentarAnular(personaId, anular)
+    throw new ErrorSolicitud(SIN_ENTREGA[accion].sinRespuesta, 500, { cause: causa })
+  }
+}
+
 /**
  * Se llama después de marcar la contraseña como temporal y antes de entregarla: se vuelve a preguntar,
  * y si no se pudo preguntar, una vez más. Con «no» (403) o sin respuesta (500), `anular` pone otra
@@ -255,11 +281,7 @@ export async function exigirPoderEntregar(
     sinRespuesta = e as ErrorSolicitud
   }
   if (puede) return
-  try {
-    await anular()
-  } catch (causa) {
-    console.error('admin-usuarios: no se pudo anular la contraseña temporal', personaId, causa)
-  }
+  await intentarAnular(personaId, anular)
   const texto = SIN_ENTREGA[alta ? 'crear' : 'restablecer']
   if (sinRespuesta) throw new ErrorSolicitud(texto.sinRespuesta, 500, { cause: sinRespuesta.cause })
   throw new ErrorSolicitud(texto.no, 403)

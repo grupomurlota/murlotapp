@@ -468,6 +468,104 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     })
   })
 
+  describe('cuando la persona sale de la lista al recargar', () => {
+    const CAMBIO = 'La contraseña de esta cuenta cambió, pero ya no puedes administrarla.'
+    const nueva = () => enAna().getByRole('button', { name: 'Nueva contraseña temporal' })
+    /** Como la base cuando quien administra deja de ver a la persona. */
+    const ocultarAna = (tablas: Record<string, unknown[]>) =>
+      void (tablas.personas = tablas.personas!.filter((p) => (p as { id: string }).id !== ANA))
+
+    it.each([403, 500, 409])('con %i el aviso pasa arriba, con su nombre y con el foco', async (status) => {
+      const { user, tablas, invoke } = await abrirCambiarRoles()
+      invoke.mockImplementationOnce(async () => {
+        ocultarAna(tablas)
+        return { data: null, error: { context: new Response(JSON.stringify({ error: CAMBIO }), { status }) } }
+      })
+      // El 409 llega al guardar roles; 403 y 500, al pedir otra contraseña.
+      if (status === 409) await guardar(user)
+      else {
+        await user.click(enAna().getByRole('button', { name: 'Cancelar' }))
+        await user.click(nueva())
+      }
+      const aviso = await screen.findByRole('alert')
+      expect(screen.queryByText('Ana Prueba')).toBeNull()
+      expect(aviso).toHaveTextContent('Ana Prueba')
+      expect(aviso).toHaveTextContent(CAMBIO)
+      expect(aviso.parentElement).toHaveFocus()
+    })
+
+    it('si la persona sigue, el aviso queda en su renglón y no se repite', async () => {
+      const { user, responderCon } = await montar()
+      responderCon(403, CAMBIO)
+      await user.click(nueva())
+      await screen.findByRole('alert')
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      expect(enAna().getByRole('alert')).toHaveTextContent(CAMBIO)
+      expect(screen.getAllByText(CAMBIO)).toHaveLength(1)
+    })
+
+    it('el aviso de arriba se quita al hacer otra cosa', async () => {
+      const { user, tablas, invoke } = await montar({ puedeReservados: true })
+      invoke.mockImplementationOnce(async () => {
+        ocultarAna(tablas)
+        return { data: null, error: { context: new Response(JSON.stringify({ error: CAMBIO }), { status: 403 }) } }
+      })
+      await user.click(nueva())
+      await screen.findByRole('alert')
+      await user.click(within(fila('Lucía Prueba')).getByRole('button', { name: 'Desactivar' }))
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('la contraseña entregada se muestra aunque la persona ya no esté', async () => {
+      const { user, tablas, invoke } = await montar()
+      invoke.mockImplementationOnce(async () => {
+        ocultarAna(tablas)
+        return { data: { persona_id: ANA, contrasena_temporal: 'Temporal2026ab' }, error: null }
+      })
+      await user.click(nueva())
+      expect(await screen.findByText('Temporal2026ab')).toBeVisible()
+      expect(screen.queryByText('Ana Prueba')).toBeNull()
+    })
+  })
+
+  describe('la contraseña que estaba a la vista', () => {
+    const nueva = () => enAna().getByRole('button', { name: 'Nueva contraseña temporal' })
+
+    it.each([403, 500])('se quita si pedir otra para la misma persona falla con %i', async (status) => {
+      const { user, invoke, responderCon } = await montar()
+      invoke.mockResolvedValueOnce({ data: { persona_id: ANA, contrasena_temporal: 'Temporal2026ab' }, error: null })
+      await user.click(nueva())
+      expect(await screen.findByText('Temporal2026ab')).toBeVisible()
+      responderCon(status, 'La contraseña cambió.')
+      await user.click(nueva())
+      await screen.findByRole('alert')
+      expect(screen.queryByText('Temporal2026ab')).toBeNull()
+    })
+
+    it('también la del alta de esa persona', async () => {
+      const { user, invoke, responderCon } = await montar()
+      invoke.mockResolvedValueOnce({ data: { persona_id: ANA, usuario: 'ana@ejemplo.test', contrasena_temporal: 'Temporal2026ab' }, error: null })
+      await llenarAlta(user)
+      await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
+      expect(await screen.findByText('Temporal2026ab')).toBeVisible()
+      responderCon(500, 'La contraseña cambió.')
+      await user.click(nueva())
+      await screen.findByRole('alert')
+      expect(screen.queryByText('Temporal2026ab')).toBeNull()
+    })
+
+    it('la de otra persona se queda', async () => {
+      const { user, invoke, responderCon } = await montar({ puedeReservados: true })
+      invoke.mockResolvedValueOnce({ data: { persona_id: ANA, contrasena_temporal: 'Temporal2026ab' }, error: null })
+      await user.click(nueva())
+      expect(await screen.findByText('Temporal2026ab')).toBeVisible()
+      responderCon(500, 'La contraseña cambió.')
+      await user.click(within(fila('Lucía Prueba')).getByRole('button', { name: 'Nueva contraseña temporal' }))
+      await screen.findByRole('alert')
+      expect(screen.getByText('Temporal2026ab')).toBeVisible()
+    })
+  })
+
   describe('cuando no se puede cargar la lista', () => {
     const NO_CARGO = 'No se pudo cargar la lista. Revisa tu conexión.'
     const volverACargar = () => screen.getByRole('button', { name: 'Volver a cargar' })

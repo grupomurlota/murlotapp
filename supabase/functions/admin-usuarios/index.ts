@@ -8,6 +8,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { llavePublica, llaveServicio } from '../_shared/llaves.ts'
 import {
   ErrorSolicitud,
+  exigirMarcaTemporal,
   exigirPoderAdministrar,
   exigirPoderEntregar,
   generarContrasenaTemporal,
@@ -66,12 +67,15 @@ Deno.serve(async (req) => {
   // Llave de servicio: solo para las cuentas de Auth y sus marcas, después de que la base dijo que sí.
   const admin = createClient(url, servicio, { auth: { persistSession: false } })
 
+  const marcarTemporal = (id: string) => async () => {
+    const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: id })
+    if (marca.error) throw marca.error
+  }
   /** Pone otra contraseña, que no se devuelve a nadie, y la marca como temporal. */
   const anularContrasena = (id: string) => async () => {
     const r = await admin.auth.admin.updateUserById(id, { password: contrasena() })
     if (r.error) throw r.error
-    const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: id })
-    if (marca.error) throw marca.error
+    await marcarTemporal(id)()
   }
 
   try {
@@ -103,8 +107,7 @@ Deno.serve(async (req) => {
           if (perfil.error || cuenta.error) console.error('admin-usuarios: no se pudo deshacer el alta', id, perfil.error, cuenta.error)
           throw e
         }
-        const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: id })
-        if (marca.error) throw marca.error
+        await exigirMarcaTemporal(id, marcarTemporal(id), anularContrasena(id), 'crear')
         await exigirPoderEntregar(comoPersona, id, anularContrasena(id), s.membresias)
         return respuesta({ persona_id: id, usuario: s.usuario, contrasena_temporal: temporal })
       }
@@ -127,8 +130,7 @@ Deno.serve(async (req) => {
         const temporal = contrasena()
         const r = await admin.auth.admin.updateUserById(s.persona_id, { password: temporal })
         if (r.error) throw r.error
-        const marca = await admin.rpc('exigir_cambio_de_contrasena', { usuario: s.persona_id })
-        if (marca.error) throw marca.error
+        await exigirMarcaTemporal(s.persona_id, marcarTemporal(s.persona_id), anularContrasena(s.persona_id), 'restablecer')
         await exigirPoderEntregar(comoPersona, s.persona_id, anularContrasena(s.persona_id))
         return respuesta({ persona_id: s.persona_id, contrasena_temporal: temporal })
       }

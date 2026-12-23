@@ -152,6 +152,16 @@ describe.each(CASOS)('$nombre: la contraseña temporal', ({ pedirlo, id, antes, 
     sinContrasenas(r.texto)
   })
 
+  it('si falla la marca, cambia la contraseña y responde 500 con lo que pasó', async () => {
+    falso.falla = { exigir_cambio_de_contrasena: 1 }
+    const r = await pedirlo()
+    expect([r.status, JSON.parse(r.texto)]).toEqual([500, { error: sinConfirmar }])
+    expect(falso.llamadas).toEqual([...antes, ...anulacion])
+    expect(new Set(falso.contrasenas).size).toBe(2)
+    expect(registro).toHaveBeenCalledWith('admin-usuarios', { message: 'falló exigir_cambio_de_contrasena' })
+    sinContrasenas(r.texto)
+  })
+
   it('si el reintento responde «sí», se entrega', async () => {
     falso.puedo = [...previas, sinRespuesta, si]
     const r = await pedirlo()

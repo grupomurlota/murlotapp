@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   ErrorSolicitud,
+  exigirMarcaTemporal,
   exigirPoderAdministrar,
   exigirPoderEntregar,
   generarContrasenaTemporal,
@@ -40,13 +41,13 @@ async function atender(
 
   const ponerContrasena = (db: EjecutorSql, id: string, contrasena: string) =>
     db.query(`update auth.users set encrypted_password = md5(id::text || ':' || $2::text) where id = $1`, [id, contrasena])
-  const marcarTemporal = (db: EjecutorSql, id: string) => db.query('select public.exigir_cambio_de_contrasena($1::uuid)', [id])
+  const marcarTemporal = (id: string) => async () => {
+    await comoServicio((db) => db.query('select public.exigir_cambio_de_contrasena($1::uuid)', [id]))
+  }
   /** Pone otra contraseña, que no se devuelve a nadie, y la marca como temporal. */
   const anularContrasena = (id: string) => async () => {
-    await comoServicio(async (db) => {
-      await ponerContrasena(db, id, temporal())
-      await marcarTemporal(db, id)
-    })
+    await comoServicio((db) => ponerContrasena(db, id, temporal()))
+    await marcarTemporal(id)()
   }
 
   switch (s.accion) {
@@ -74,7 +75,7 @@ async function atender(
         })
         throw e
       }
-      await comoServicio((db) => marcarTemporal(db, id))
+      await exigirMarcaTemporal(id, marcarTemporal(id), anularContrasena(id), 'crear')
       await exigirPoderEntregar(comoPersona, id, anularContrasena(id), s.membresias)
       return { persona_id: id, usuario: s.usuario, contrasena_temporal: contrasena }
     }
@@ -92,10 +93,8 @@ async function atender(
     case 'restablecer': {
       await exigirPoderAdministrar(comoPersona, s.persona_id)
       const contrasena = temporal()
-      await comoServicio(async (db) => {
-        await ponerContrasena(db, s.persona_id, contrasena)
-        await marcarTemporal(db, s.persona_id)
-      })
+      await comoServicio((db) => ponerContrasena(db, s.persona_id, contrasena))
+      await exigirMarcaTemporal(s.persona_id, marcarTemporal(s.persona_id), anularContrasena(s.persona_id), 'restablecer')
       await exigirPoderEntregar(comoPersona, s.persona_id, anularContrasena(s.persona_id))
       return { persona_id: s.persona_id, contrasena_temporal: contrasena }
     }

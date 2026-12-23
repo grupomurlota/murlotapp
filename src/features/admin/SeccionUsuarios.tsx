@@ -68,13 +68,23 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
 }) {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [temporal, setTemporal] = useState<{ usuario: string; contrasena: string } | null>(null)
+  const [temporal, setTemporal] = useState<{ personaId: string; usuario: string; contrasena: string } | null>(null)
+  /** El error de una persona que ya no aparece en la lista: su renglón no puede mostrarlo. */
+  const [sinRenglon, setSinRenglon] = useState<{ nombre: string; mensaje: string } | null>(null)
+  const avisoSinRenglon = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (sinRenglon) avisoSinRenglon.current?.focus()
+  }, [sinRenglon])
 
   const aplicar = useCallback((r: Datos | string) => {
     // Si ya había una lista, se conserva junto con el aviso.
-    if (typeof r === 'string') return setError(r)
-    setError(null)
-    setDatos(r)
+    if (typeof r === 'string') setError(r)
+    else {
+      setError(null)
+      setDatos(r)
+    }
+    return r
   }, [])
   const cargar = useCallback(() => leerDatos(cliente).then(aplicar), [cliente, aplicar])
 
@@ -87,6 +97,9 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
   }, [cliente, aplicar])
 
   const invocar: Invocar = async (cuerpo) => {
+    setSinRenglon(null)
+    // La contraseña que estaba a la vista deja de servir en cuanto se pide otra para esa persona.
+    if (cuerpo.accion === 'restablecer') setTemporal((t) => (t?.personaId === cuerpo.persona_id ? null : t))
     const { data, error: e } = await cliente.functions.invoke('admin-usuarios', { body: cuerpo })
     if (e) {
       const status = (e as { context?: { status?: number } }).context?.status ?? 0
@@ -95,7 +108,13 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
       // En el alta y en la contraseña, un 403 o un 500 puede llegar con la cuenta ya creada o cambiada.
       const pudoCambiar = (cuerpo.accion === 'crear' || cuerpo.accion === 'restablecer') && (status === 403 || status >= 500)
       // 409: lo que se ve en pantalla ya no es lo que hay.
-      if (conflicto || pudoCambiar) await cargar()
+      if (conflicto || pudoCambiar) {
+        const nuevos = await cargar()
+        const antes = datos?.personas.find((p) => p.id === cuerpo.persona_id)
+        if (antes && typeof nuevos !== 'string' && !nuevos.personas.some((p) => p.id === antes.id)) {
+          setSinRenglon({ nombre: antes.nombre, mensaje })
+        }
+      }
       return { ok: false, mensaje, conflicto }
     }
     await cargar()
@@ -118,6 +137,11 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
   return (
     <div className="flex flex-col gap-6">
       {errorDeCarga}
+      {sinRenglon ? (
+        <div ref={avisoSinRenglon} tabIndex={-1}>
+          <MensajeCampo id="usuarios-sin-renglon" tipo="error" mensajes={[`Cuenta de ${sinRenglon.nombre}:`, sinRenglon.mensaje]} />
+        </div>
+      ) : null}
       {temporal ? (
         <div role="status" className="flex flex-col gap-2 rounded-2xl border-4 border-yema bg-white p-4">
           <p className="text-lg font-semibold">Contraseña temporal de {temporal.usuario}</p>
@@ -137,7 +161,7 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
         <FormularioAlta centros={datos.centros} puedeReservados={puedeReservados} alCrear={async (cuerpo) => {
           const r = await invocar({ accion: 'crear', ...cuerpo })
           if (!r.ok) return r.mensaje
-          setTemporal({ usuario: String(r.datos.usuario), contrasena: String(r.datos.contrasena_temporal) })
+          setTemporal({ personaId: String(r.datos.persona_id), usuario: String(r.datos.usuario), contrasena: String(r.datos.contrasena_temporal) })
           return null
         }} />
       ) : (
@@ -157,7 +181,7 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
               puedeReservados={puedeReservados}
               esPropia={p.id === miId}
               invocar={invocar}
-              alRestablecer={(contrasena) => setTemporal({ usuario: p.correo ?? p.nombre, contrasena })}
+              alRestablecer={(contrasena) => setTemporal({ personaId: p.id, usuario: p.correo ?? p.nombre, contrasena })}
             />
           ))}
         </ul>
