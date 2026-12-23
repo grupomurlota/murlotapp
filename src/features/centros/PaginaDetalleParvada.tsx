@@ -19,7 +19,7 @@ import { NOMBRE_MOVIMIENTO, numero } from './operacion/formato'
 import { ListaCorta } from './operacion/ListaCorta'
 import { cuandoToca, fechaCorta, numerosPegados, unir } from './operacion/textos'
 import { useOperacionActiva } from './operacion/useOperacionActiva'
-import { FilaVacuna } from './operacion/VacunasFilas'
+import { FilaVacuna, VacunasSinRegistro } from './operacion/VacunasFilas'
 import { ROLES_MOVIMIENTO, ROLES_PARVADA, ROLES_VACUNA } from './permisosCentros'
 
 /** Detalle de una parvada (RF-CEN-08): aves de hoy, la vacuna que toca, movimientos y datos. */
@@ -55,10 +55,12 @@ export function PaginaDetalleParvada() {
   }
   const aves = operacion?.aves.find((a) => a.parvada_id === parvada.id) ?? null
   const movimientos = (operacion?.movimientos ?? []).filter((m) => m.parvada_id === parvada.id)
-  const vacunas = (operacion?.calendario ?? []).filter((v) => v.parvada_id === parvada.id && v.estado !== 'sin_registro')
+  const registraVacuna = tieneAlgunRol(roles, ROLES_VACUNA)
+  const vacunas = (operacion?.calendario ?? []).filter((v) => v.parvada_id === parvada.id && (registraVacuna || v.estado !== 'sin_registro'))
   const pendientes = vacunas.filter((v) => v.estado === 'vencida' || v.estado === 'hoy' || v.estado === 'proxima')
   const aplicadas = vacunas.filter((v) => v.estado === 'aplicada').slice(-4).reverse()
-  const registraVacuna = tieneAlgunRol(roles, ROLES_VACUNA)
+  const sinRegistro = vacunas.filter((v) => v.estado === 'sin_registro')
+  const conRenglon = [...pendientes, ...aplicadas]
   // Lo que toca ahora: la vencida más vieja o, si no hay, la de hoy.
   const urgente = pendientes.find((v) => v.estado === 'vencida') ?? pendientes.find((v) => v.estado === 'hoy') ?? null
 
@@ -91,13 +93,14 @@ export function PaginaDetalleParvada() {
       <Seccion titulo="Vacunas">
         {vacunas.length === 0 ? (
           <p className="text-base text-tinta-2">{operacion?.sincronizadoEn ? 'Sin vacunas en el plan para esta parvada.' : 'Con señal verás aquí sus vacunas.'}</p>
-        ) : (
+        ) : conRenglon.length > 0 ? (
           <ListaFilas>
-            {[...pendientes, ...aplicadas].map((v) => (
+            {conRenglon.map((v) => (
               <FilaVacuna key={v.plan_id} vacuna={v} registra={registraVacuna} />
             ))}
           </ListaFilas>
-        )}
+        ) : null}
+        <VacunasSinRegistro vacunas={sinRegistro} nivel={3} />
         {registraVacuna ? (
           <EnlaceBoton to={urlCaptura('R-05', { parvada: parvada.id })} variante="secundario" tamano="captura" ancho>
             <Icono nombre="jeringa" className="size-6" />

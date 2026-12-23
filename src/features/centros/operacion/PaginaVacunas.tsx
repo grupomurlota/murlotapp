@@ -9,18 +9,19 @@ import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { ROLES_VACUNA } from '../permisosCentros'
 import { ListaCorta } from './ListaCorta'
 import { useOperacionActiva } from './useOperacionActiva'
-import { FilaVacuna } from './VacunasFilas'
+import { FilaVacuna, VacunasSinRegistro } from './VacunasFilas'
 
 /**
  * Calendario de vacunación del centro (RF-CEN-09): lo vencido primero, luego hoy y esta semana y lo
- * que sigue en el mes. «Registrar» abre la captura de R-05 con la parvada y la vacuna ya elegidas.
+ * que sigue en el mes, y al final lo que pasó sin registro. «Registrar» abre la captura de
+ * R-05 con la parvada y la vacuna ya elegidas.
  */
 export function PaginaVacunas() {
   const { catalogo, aviso, avisoOperacion, operacion, hoy } = useOperacionActiva()
   const { roles } = useSesion()
   if (aviso || !catalogo) return <>{aviso}</>
   const registra = tieneAlgunRol(roles, ROLES_VACUNA)
-  const calendario = (operacion?.calendario ?? []).filter((v) => v.estado !== 'sin_registro')
+  const calendario = (operacion?.calendario ?? []).filter((v) => registra || v.estado !== 'sin_registro')
   if (avisoOperacion && calendario.length === 0) return <>{avisoOperacion}</>
   if (calendario.length === 0) {
     return <EstadoVacio vacia nota="Aún no hay vacunas" detalle="Aparecen cuando una parvada activa tiene vacunas en el plan." />
@@ -55,6 +56,7 @@ export function PaginaVacunas() {
           <ListaFilas>{filas(futuras)}</ListaFilas>
         </Seccion>
       ) : null}
+      <VacunasSinRegistro vacunas={calendario.filter((v) => v.estado === 'sin_registro')} conParvada />
       {aplicadas.length > 0 ? (
         <Seccion titulo="Últimas aplicadas">
           <ListaCorta nombre="vacunas aplicadas" filas={filas(aplicadas)} />
