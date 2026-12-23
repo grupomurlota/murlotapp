@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { crearClienteDiferido } from '../demo/clienteDiferido'
+import { redDeSupabase } from './red'
 
 /**
  * Cliente único de Supabase para la app.
@@ -38,4 +39,6 @@ export const supabase: SupabaseClient | null = modoDemo
         detectSessionInUrl: false,
         storageKey: CLAVE_SESION,
       },
+      // Para que «Salir» pueda cortar una renovación de la sesión que no contesta (`red.ts`).
+      global: { fetch: redDeSupabase() },
     })
