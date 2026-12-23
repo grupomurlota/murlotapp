@@ -77,10 +77,10 @@ function prepararHoy() {
   return crearClienteFalso({ sesion: crearSesionFalsa(), tablas: { membresias: [membresia('campo', UNO.id)], centros: [UNO] } })
 }
 
-function prepararRed({ centros = [UNO, DOS], arranques = {} as Record<string, string | null>, alertas = [] as unknown[] } = {}) {
+function prepararRed({ rol = 'direccion', centros = [UNO, DOS], arranques = {} as Record<string, string | null>, alertas = [] as unknown[] } = {}) {
   const falso = crearClienteFalso({
     sesion: crearSesionFalsa(),
-    tablas: { membresias: [membresia('direccion')], centros, v_alertas: alertas },
+    tablas: { membresias: [membresia(rol)], centros, v_alertas: alertas },
   })
   falso.control.respuestasRpc.arranque_centros = {
     data: centros.map((c) => ({ centro_id: c.id, ve_rutinas: true, arranque: c.id in arranques ? arranques[c.id] : sumarDiasFecha(HOY, -20) })),
@@ -599,5 +599,44 @@ describe('Recorrido inicial', () => {
     }
     expect(resalta()).toBe('menu-boton')
     expect(await enPaso('Paso 4 de 5')).toHaveTextContent('Toca «Menú»')
+  })
+
+  describe.each(['con los botones', 'tocando lo señalado'])('De principio a fin, %s', (como) => {
+    it.each([
+      ['centros.responsable', 'responsable_centro'],
+      ['centros.campo', 'campo'],
+      ['centros.logistica', 'logistica'],
+      ['centros.formacion', 'formacion'],
+      ['mando.direccion', 'direccion'],
+      ['mando.mvz', 'mvz'],
+      ['mando.red', 'compras'],
+    ])('el recorrido de %s termina sin dejar registros en el celular', async (clave, rol) => {
+      const def = RECORRIDOS[clave]!
+      const enCentros = def.espacio === 'centros'
+      // Con rutinas para todos y una alerta abierta: cada paso tiene qué señalar.
+      const paraTodos = { ...APERTURA, roles_captura: ['responsable_centro', 'campo', 'logistica', 'formacion'] }
+      const { comoSupabase, cliente, control } = enCentros
+        ? preparar({ rol, plantillas: [paraTodos] })
+        : prepararRed({ rol, alertas: [ALERTA] })
+      const { router } = montarApp(comoSupabase, def.ruta, SOLO)
+      const user = userEvent.setup()
+
+      const total = def.pasos.length
+      for (const [i, paso] of def.pasos.entries()) {
+        await enPaso(`Paso ${i + 1} de ${total}`)
+        expect(hueco() !== null).toBe(paso.anclas.length > 0)
+        const principal = boton(i + 1 < total ? 'Siguiente' : 'Terminar')
+        await user.click(como === 'tocando lo señalado' && hueco() ? hueco() : principal)
+        expect(router.state.location.pathname).toBe(def.ruta)
+      }
+      expect(dialogo()).toBeNull()
+      await waitFor(() => expect(subidos(control)).toEqual([{ persona_id: UID_PRUEBA, recorrido: clave, version: def.version }]))
+      await obtenerMotor().esperarInactivo()
+
+      expect(await Promise.all([db.capturas, db.fotos, db.cola].map((t) => t.count()))).toEqual([0, 0, 0])
+      expect(control.escritos.map((e) => e.tabla)).toEqual(['recorridos_vistos'])
+      expect(cliente.rpc.mock.calls.map(([nombre]) => nombre)).not.toContain('enviar_captura')
+      expect(router.state.location.pathname).toBe(def.ruta)
+    })
   })
 })
