@@ -7,6 +7,7 @@ import { MensajeCampo } from '../../components/MensajeCampo'
 import { Tarjeta } from '../../components/Tarjeta'
 import { ETIQUETAS_ROL, type RolApp } from '../../lib/supabase/roles'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
+import { useSinGuardar } from '../../lib/useSinGuardar'
 import { ROLES_INTERNOS, ROLES_RESERVADOS, normalizarUsuario, type RolInterno } from '../../../supabase/functions/_shared/usuarios'
 import { EditorRoles } from './EditorRoles'
 import { nombreCentro, revisarFilas, sinRepetir, type Centro, type FilaRol } from './filasRol'
@@ -119,6 +120,10 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
   const [error, setError] = useState<string | null>(null)
   /** Una por persona: la de alguien no quita la de otro que quizá aún no se ha visto. */
   const [temporales, setTemporales] = useState<Temporal[]>([])
+  /** Peticiones sin respuesta: la que viene puede traer una contraseña temporal. */
+  const [enCamino, setEnCamino] = useState(0)
+  // Una contraseña temporal no se vuelve a mostrar: la versión nueva de la app espera a que se entregue.
+  useSinGuardar(temporales.length > 0 || enCamino > 0)
   /** El error de una persona que ya no aparece en la lista: su renglón no puede mostrarlo. */
   const [sinRenglon, setSinRenglon] = useState<{ nombre: string; mensaje: string; inicio: Element | null } | null>(null)
   const avisoSinRenglon = useRef<HTMLDivElement>(null)
@@ -181,6 +186,15 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
   }
 
   const invocar: Invocar = async (cuerpo) => {
+    setEnCamino((n) => n + 1)
+    try {
+      return await pedir(cuerpo)
+    } finally {
+      setEnCamino((n) => n - 1)
+    }
+  }
+
+  const pedir: Invocar = async (cuerpo) => {
     setSinRenglon(null)
     const inicio = document.activeElement
     // La contraseña que estaba a la vista deja de servir en cuanto se pide otra para esa persona.
@@ -309,6 +323,8 @@ function FormularioAlta({ centros, puedeReservados, alCrear }: {
   const [filas, setFilas] = useState(FILAS_INICIALES)
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [tocado, setTocado] = useState(false)
+  useSinGuardar(tocado)
   const formulario = useRef<HTMLFormElement>(null)
   /** Lo que tenía el foco al enviar: deshabilitarlo lo suelta. */
   const conFoco = useRef<HTMLElement | null>(null)
@@ -335,11 +351,12 @@ function FormularioAlta({ centros, puedeReservados, alCrear }: {
     setUsuario('')
     setNombre('')
     setFilas(FILAS_INICIALES)
+    setTocado(false)
   }
 
   return (
     <Tarjeta titulo="Nueva cuenta">
-      <form ref={formulario} noValidate onSubmit={(e) => void enviar(e)}>
+      <form ref={formulario} noValidate onSubmit={(e) => void enviar(e)} onChange={() => setTocado(true)}>
         <fieldset disabled={enviando} className="flex min-w-0 flex-col gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
@@ -364,6 +381,7 @@ function FormularioAlta({ centros, puedeReservados, alCrear }: {
             puedeReservados={puedeReservados}
             alCambiar={(f) => {
               setError(null)
+              setTocado(true)
               setFilas(f)
             }}
           />
@@ -394,6 +412,7 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
   const id = useId()
   /** Nulo = sin editar. `mostradas`: los roles internos que había al abrir el editor. */
   const [edicion, setEdicion] = useState<{ mostradas: FilaRol[]; filas: FilaRol[] } | null>(null)
+  useSinGuardar(edicion !== null)
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
   /** Desactivar o reactivar que pudo quedarse a medias: se ofrece repetirlo aunque el botón ya sea el contrario. */

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { comprimirFoto, fotoAceptable, guardarFoto, urlLocalFoto } from '../lib/offline/fotos'
+import { useSinGuardar } from '../lib/useSinGuardar'
 import { Icono } from './Icono'
 import { MensajeCampo } from './MensajeCampo'
 import { describirCon } from './describirCon'
@@ -34,10 +35,21 @@ interface Props {
  * Sin señal funciona igual: la foto sube sola con la captura.
  */
 export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, onCambio, datos, errores = [] }: Props) {
+  // La cámara está abierta: la foto que se tome llega a esta página, que no debe recargarse.
+  const [tomando, setTomando] = useState(false)
   const [procesando, setProcesando] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
   const [url, setUrl] = useState<{ de: string; url: string | null } | null>(null)
   const entrada = useRef<HTMLInputElement>(null)
+  useSinGuardar(tomando || procesando)
+
+  // Cerrar la cámara sin tomar foto solo se sabe por el aviso `cancel` del navegador.
+  useEffect(() => {
+    const control = entrada.current
+    const alCancelar = () => setTomando(false)
+    control?.addEventListener('cancel', alCancelar)
+    return () => control?.removeEventListener('cancel', alCancelar)
+  }, [])
 
   useEffect(() => {
     if (!fotoId) return
@@ -58,6 +70,7 @@ export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, on
     const archivo = e.target.files?.[0]
     // Se limpia para que «Repetir foto» con el mismo archivo vuelva a disparar el cambio.
     e.target.value = ''
+    setTomando(false)
     if (!archivo) return
     setProcesando(true)
     setFallo(null)
@@ -134,6 +147,7 @@ export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, on
           capture="environment"
           className="sr-only"
           disabled={procesando}
+          onClick={() => setTomando(true)}
           onChange={alElegir}
           aria-describedby={describirCon(idGuia, idAyuda, idError)}
           aria-invalid={errores.length > 0 || undefined}

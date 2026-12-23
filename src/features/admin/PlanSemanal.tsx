@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Boton } from '../../components/Boton'
 import { Tarjeta } from '../../components/Tarjeta'
+import { useSinGuardar } from '../../lib/useSinGuardar'
 import { AvisoError, AvisoExito } from './Avisos'
 import { CampoTexto } from './Campos'
 import { guardarPlanSemanal, listarPlanSemanal } from './datosCatalogos'
@@ -26,6 +27,8 @@ export function PlanSemanal({ cliente, centroId, plan, alGuardar }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [exito, setExito] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
+  const [tocado, setTocado] = useState(false)
+  useSinGuardar(tocado)
 
   async function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -38,6 +41,7 @@ export function PlanSemanal({ cliente, centroId, plan, alGuardar }: Props) {
       const nuevo = await listarPlanSemanal(cliente, centroId)
       alGuardar(nuevo)
       setValores(valoresIniciales(nuevo))
+      setTocado(false)
       setExito('Guardamos el plan semanal.')
     } catch (e) {
       // Los días se guardan uno por uno: si uno falla, los anteriores ya quedaron. Se vuelve a leer
@@ -56,7 +60,7 @@ export function PlanSemanal({ cliente, centroId, plan, alGuardar }: Props) {
 
   return (
     <Tarjeta titulo="Plan semanal">
-      <form onSubmit={guardar} noValidate aria-label="Plan semanal" className="flex flex-col gap-4">
+      <form onSubmit={guardar} onChange={() => setTocado(true)} noValidate aria-label="Plan semanal" className="flex flex-col gap-4">
         <p className="text-base text-tinta-2">Escribe la actividad principal de cada día. Deja el día vacío si no tiene una actividad fija.</p>
         <datalist id={idSugerencias}>
           {ACTIVIDADES_SUGERIDAS.map((a) => (
