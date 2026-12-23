@@ -21,7 +21,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 11. `supabase/migrations/0011_acceso_funciones.sql`: estado de cada cuenta (`mi_estado_de_acceso()`), quién puede cambiar a quién y el guardado completo de roles. Solo agrega funciones. Necesita 0003. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
 12. `supabase/migrations/0012_cuentas_protegidas.sql`: `admin_app` siempre es de toda la red, y Dirección, Administración y Administrador de la app solo los da o quita Dirección. Necesita 0011. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
 13. `supabase/migrations/0013_envios_en_pausa.sql`: con contraseña temporal no se ven datos ni se envía hasta cambiarla, y cada envío debe ser de la persona que tiene la sesión. Necesita 0011 y va después de 0012. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
-14. Las migraciones que vengan después (`0014_...`), siempre en orden numérico.
+14. `supabase/migrations/0014_entrar_con_codigo.sql`: quien entra con un código enviado a su correo crea su contraseña aunque la temporal ya haya vencido; la base lleva el tope de 10 correos al día por dirección (`apartar_correo()`), y completa la huella y el correo que falten. Agrega una tabla y dos funciones, y cambia dos funciones; no cambia políticas. Necesita 0013. Sus pasos están en la [sección 12](#12-entrar-con-código-0014-y-correos).
+15. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -29,7 +30,7 @@ Reglas:
 
 - Cada migración se aplica **una sola vez**. Si aparece un error de SQL, no se aplicó nada de ese archivo: corrige la causa y vuelve a pegar el archivo **completo**. Si lo que falla es la conexión, primero revisa si sus tablas o funciones ya existen.
 - No dejes texto seleccionado al presionar **Run**: el editor ejecuta solo la selección.
-- En `0003`, `0007`, `0012` y `0013` el editor puede avisar «This query includes destructive operations». Es esperado: presiona **Run query**.
+- En `0003`, `0007`, `0012`, `0013` y `0014` el editor puede avisar «This query includes destructive operations». Es esperado: presiona **Run query**.
 - Nunca se edita una migración ya aplicada; los cambios van en una migración nueva.
 
 ## 2. Datos base (seed)
@@ -631,3 +632,109 @@ Después de usarlo, la consulta del inicio de la sección 11 dice `false` en «p
 **Para volver a poner la pausa**, ya corregida la falla, repite la revisión 2 de 11.3 y pega completo `supabase/emergencia/volver_a_0013.sql`. «pausa activa» debe volver a decir `true`.
 
 Los dos archivos se pueden aplicar más de una vez. Si falta `0013`, se detienen y no cambian nada. **No vuelvas a aplicar `0013`:** solo se aplica una vez.
+
+## 12. Entrar con código: 0014 y `correos`
+
+Con esto, Supabase Auth genera un código de 8 números para entrar y la función `correos` lo manda al correo de la persona. Son tres piezas, en este orden:
+
+- **La migración `0014`.** Quien entra con un código crea su contraseña aunque la temporal ya haya vencido, y la base lleva el tope de 10 correos al día por dirección.
+- **La función `correos`.** Es la única que manda correos. Solo manda el código para entrar: en español, sin enlaces ni imágenes. El código vence en 15 minutos.
+- **El «Send Email hook» de Supabase Auth.** Hace que Auth le pida cada correo a `correos`. Se enciende al final.
+
+Las cuentas `@equipo.grupomurlota.com` no tienen buzón: nunca reciben correos y siguen entrando con su usuario y su contraseña.
+
+**Para saber en qué punto vas**, pega esto en el SQL Editor. Solo lee; se puede repetir cuando quieras:
+
+```sql
+select '0014' as revision, to_regprocedure('public.apartar_correo(text)') is not null as listo;
+```
+
+### 12.1 Antes de empezar
+
+**Quién envía.** `correos` envía con Resend. Hace falta una cuenta con un dominio de envío verificado y una llave con permiso solo de envío, solo para ese dominio.
+
+- En el DNS agrega **solo** los registros que muestre Resend para ese dominio de envío. No cambies los demás registros de correo del dominio principal.
+- En Resend deja apagados el seguimiento de clics y el de aperturas: agregan enlaces e imágenes al correo.
+- La llave va directo a los secretos de Supabase (12.4). Nunca a un chat, a un documento ni al repositorio.
+
+**Ajustes de Supabase.** En **Authentication → Sign In / Providers**, proveedor **Email**:
+
+| Ajuste | Valor |
+|---|---|
+| Enable magic links and email OTP | Encendido |
+| Email OTP length | `8`. Con otro valor, `correos` no manda ningún código |
+| Email OTP expiration | `900` (15 minutos, lo que dice el correo). Nunca `0`: Supabase lo toma como 24 horas |
+
+En la misma pantalla, el proveedor **Phone** va apagado: los códigos solo se mandan por correo.
+
+### 12.2 Migración 0014
+
+1. La consulta de arriba debe decir `false`. Si dice `true`, ya está aplicada: pasa a 12.3.
+2. Aplica `supabase/migrations/0014_entrar_con_codigo.sql` como dice la sección 1. El editor avisa de operaciones destructivas: es esperado, presiona **Run query**.
+3. Repite la consulta: debe decir `true`.
+
+Se puede aplicar con la app en uso: no cambia políticas ni quita permisos a nadie. Al aplicarse completa dos datos, sin tocar a quien ya los tiene:
+
+- Cada cuenta marcada para cambiar su contraseña queda con su huella. Su temporal vence 7 días después de aplicar la migración.
+- Cada persona sin correo escrito queda con el de su cuenta, en minúsculas.
+
+### 12.3 Función `correos`
+
+Supabase Auth la llama con un pedido firmado, no con la sesión de una persona. Por eso se despliega **sin** verificación de JWT; la función revisa la firma de cada pedido y rechaza los demás.
+
+Con la CLI (después de `login` y `link`, como en la sección 9): `npx supabase functions deploy correos --no-verify-jwt`.
+
+**Sin la CLI**, desde el panel:
+
+1. En la carpeta del proyecto, corre `npm run funcion:unir -- correos --salida ../correos.ts`. El archivo queda fuera del proyecto y no se sube a GitHub.
+2. En Supabase, abre **Edge Functions** y crea una función nueva desde el editor. Su nombre es `correos`, tal cual. Reemplaza **todo** el código por el contenido de ese archivo.
+3. Apaga la verificación de JWT de la función (**Verify JWT**; en algunos paneles, «Verify JWT with legacy secret») y despliega. Si el panel no muestra esa opción, detente y despliégala con la CLI.
+
+Mientras no tenga sus tres secretos, la función responde que no está configurada y no envía nada.
+
+### 12.4 Secretos y hook
+
+Hazlo en este orden. El hook se guarda hasta el final: desde que se enciende, **todos** los correos de Auth pasan por `correos`.
+
+1. **Authentication → Hooks → Send Email hook.** Tipo HTTPS, con la dirección `https://TU_PROJECT_REF.supabase.co/functions/v1/correos` (el ref está en Project Settings → General). Genera el secreto y cópialo, **sin guardar todavía** el hook.
+2. **Edge Functions → Secrets.** Agrega los tres. Los valores los escribe una persona, ahí mismo:
+   - `SEND_EMAIL_HOOK_SECRET`: el secreto del hook, completo, con `v1,whsec_` al inicio.
+   - `RESEND_API_KEY`: la llave de Resend.
+   - `CORREO_REMITENTE`: quién firma el correo, con la forma `Nombre <direccion@dominio>`. El dominio es el que verificaste en Resend.
+
+   La dirección del proyecto y la llave de servicio las pone Supabase: no se agregan.
+3. Repasa los ajustes de 12.1.
+4. Regresa al hook, **guárdalo y enciéndelo**.
+5. **En seguida, Authentication → Rate Limits → «Rate limit for sending emails»: `2000`.** Es el límite por hora de todo el proyecto y cuenta cada pedido que llega a `correos`, también los que no envía. No salen más correos por subirlo: cada dirección conserva su tope de 10 al día. Si el panel no te deja cambiarlo, detente y pide ayuda.
+
+### 12.5 Prueba
+
+Con una cuenta inventada. El buzón lo controla quien hace la prueba.
+
+1. En **Mando → Administración → Usuarios**, crea una cuenta con un nombre inventado y el correo de ese buzón de prueba.
+2. En Supabase, **Authentication → Users**, abre el menú de esa cuenta y toca *Send magic link*. Debe llegar un correo en español, sin enlaces, con un código de 8 números y con `CORREO_REMITENTE` como remitente, y no debe caer en correo no deseado. Aquí solo se comprueba que el correo llega: el código no se usa.
+3. En **Edge Functions → correos → Invocations**, revisa la llamada: respondió `200` en menos de 3 segundos, también la primera vez. Auth espera 5 segundos en total.
+4. En la misma cuenta, toca *Send password recovery*. Debe fallar y no debe llegar nada: `correos` solo manda códigos para entrar.
+5. Cuando ya no la necesites, desactiva la cuenta en Usuarios.
+
+**Si el correo no llega,** mira el registro de la función (**Edge Functions → correos → Logs**). Cada falla deja un renglón que empieza con `correos` y termina con lo que falló. El registro nunca lleva el código, la dirección ni una llave.
+
+| El renglón termina en | Qué revisar |
+|---|---|
+| `sin configurar` | Falta alguno de los tres secretos |
+| `firma` | `SEND_EMAIL_HOOK_SECRET` no es el secreto del hook, o no está completo |
+| `CORREO_NO_ENVIADO` | «Email OTP length» no dice `8`, o el pedido llegó incompleto |
+| `CORREO_NO_DISPONIBLE` | Se pidió otro tipo de correo (recuperación, invitación, cambio de correo). Es lo esperado: no se manda |
+| `base` y un código, o `base sin respuesta` | Falta `0014` (12.2), o la base tardó en contestar |
+| `tope` | Esa dirección ya llegó a 10 correos hoy. Mañana, hora de México, vuelve a empezar |
+| `resend` y un número, o `resend sin respuesta` | Resend no aceptó el envío. Revisa la llave, el remitente y el dominio; `429` es el límite de envíos de tu plan de Resend |
+| No hay renglón, y la llamada respondió `200` | La cuenta es `@equipo.grupomurlota.com` o está desactivada: no se le manda. Si no es eso, Resend sí recibió el correo: búscalo en Resend y en correo no deseado |
+| No hay renglón ni llamada | El hook no está encendido o su dirección no es la de la función. Si sí lo está, mira los registros de Auth: «email rate limit exceeded» pide subir el límite por hora (12.4) |
+
+### 12.6 Para detener los correos
+
+Apaga **Enable magic links and email OTP** (Authentication → Sign In / Providers → Email). Auth deja de pedir códigos para entrar, y `correos` no manda ningún otro tipo de correo. La contraseña sigue sirviendo.
+
+**No apagues el hook para esto:** Supabase volvería a mandar sus propios correos, en inglés y con enlace.
+
+Para reanudarlos, vuelve a encender ese ajuste.
