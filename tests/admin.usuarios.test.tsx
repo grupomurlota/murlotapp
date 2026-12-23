@@ -19,7 +19,14 @@ const logisticaInactivo = { rol: 'logistica', centro_id: INACTIVO }
 const mvzRed = { rol: 'mvz', centro_id: null }
 
 const CAMBIARON = 'Los roles de esta persona cambiaron. Actualiza la lista y vuelve a intentarlo.'
-const SIN_CONEXION = 'No se pudo completar. Revisa tu conexión e inténtalo de nuevo.'
+/** Cuando la respuesta se pierde: qué se le dice a quien administra, según lo que pidió. */
+const PERDIDA = {
+  restablecer: 'No supimos si la contraseña cambió. La anterior puede ya no servir: vuelve a tocar «Nueva contraseña temporal» cuando tengas señal.',
+  crear: 'Quizá la cuenta sí se creó: búscala en la lista antes de repetir.',
+  membresias: 'No supimos si los roles se guardaron. Revísalos en la lista cuando tengas señal antes de repetir.',
+  desactivar: 'No supimos si la cuenta se desactivó. Revísala en la lista cuando tengas señal antes de repetir.',
+  reactivar: 'No supimos si la cuenta se reactivó. Revísala en la lista cuando tengas señal antes de repetir.',
+}
 const SOLO_DIRECCION = 'Solo Dirección que administra cuentas puede cambiar esta cuenta.'
 
 const fila_ = (persona_id: string, rol: string, centro_id: string | null, extra: Record<string, unknown> = {}) => ({
@@ -411,9 +418,9 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
 
   it.each([
     ['403', new FunctionsHttpError(new Response(JSON.stringify({ error: 'No puedes hacer ese cambio.' }), { status: 403 })), 'No puedes hacer ese cambio.'],
-    ['sin señal', new FunctionsFetchError({}), SIN_CONEXION],
-    ['del intermediario', new FunctionsRelayError({}), SIN_CONEXION],
-    ['sin mensaje en la respuesta', new FunctionsHttpError(new Response('Bad Gateway', { status: 502 })), SIN_CONEXION],
+    ['sin señal', new FunctionsFetchError({}), PERDIDA.membresias],
+    ['del intermediario', new FunctionsRelayError({}), PERDIDA.membresias],
+    ['sin mensaje en la respuesta', new FunctionsHttpError(new Response('Bad Gateway', { status: 502 })), PERDIDA.membresias],
   ])('error %s: mensaje en español y foco en él', async (_caso, error, mensaje) => {
     const { user, fallarCon } = await abrirCambiarRoles()
     fallarCon(error)
@@ -448,7 +455,8 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     // El navegador suelta el foco de un botón deshabilitado; jsdom no, así que se imita.
     act(() => (document.activeElement as HTMLElement).blur())
     await responder()
-    expect(alta().getByRole('button', { name: 'Crear cuenta' })).toHaveFocus()
+    // El foco va a la contraseña recién creada.
+    expect(screen.getByText('Temporal2026ab').closest('[role="status"]')).toHaveFocus()
     expect(alta().getAllByLabelText('Rol')).toHaveLength(1)
     expect(alta().getByLabelText('Rol')).toHaveDisplayValue(ETIQUETAS_ROL.campo)
     expect(alta().getByLabelText('Centro')).toHaveDisplayValue('Elige un centro')
@@ -480,13 +488,6 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
       expect(cargasDeMembresias()).toBe(2)
     })
 
-    it('sin conexión no vuelve a cargar', async () => {
-      const { user, fallarCon, cargasDeMembresias } = await montar()
-      fallarCon(new FunctionsFetchError({}))
-      await user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))
-      expect(await enAna().findByRole('alert')).toHaveTextContent(SIN_CONEXION)
-      expect(cargasDeMembresias()).toBe(1)
-    })
   })
 
   describe('cuando la persona sale de la lista al recargar', () => {
@@ -751,6 +752,173 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     await user.click(screen.getByRole('button', { name: 'Cerrar' }))
     expect(screen.queryByText('Cuenta de Ana Prueba:')).toBeNull()
     expect(screen.getByRole('list', { name: 'Personas' })).toHaveFocus()
+  })
+
+  describe('cuando se pierde la respuesta', () => {
+    const PERDIDAS = [
+      ['sin señal', () => new FunctionsFetchError({})],
+      ['un 502 sin mensaje', () => new FunctionsHttpError(new Response('Bad Gateway', { status: 502 }))],
+    ] as const
+
+    it.each(PERDIDAS)('con %s, la contraseña: dice que quizá cambió y vuelve a cargar', async (_caso, error) => {
+      const { user, fallarCon, cargasDeMembresias } = await montar()
+      fallarCon(error())
+      await user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))
+      expect(await enAna().findByRole('alert')).toHaveTextContent(PERDIDA.restablecer)
+      expect(cargasDeMembresias()).toBe(2)
+    })
+
+    it.each(PERDIDAS)('con %s, el alta: dice que quizá se creó, vuelve a cargar y conserva lo escrito', async (_caso, error) => {
+      const { user, fallarCon, cargasDeMembresias } = await montar()
+      await llenarAlta(user)
+      fallarCon(error())
+      await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(PERDIDA.crear)
+      expect(cargasDeMembresias()).toBe(2)
+      expect(alta().getByLabelText('Nombre completo')).toHaveValue('Nueva Prueba')
+    })
+
+    it.each(['desactivar', 'reactivar'] as const)('%s: dice que no se sabe y vuelve a cargar', async (accion) => {
+      const { user, tablas, fallarCon, cargasDeMembresias } = await montar()
+      if (accion === 'reactivar') {
+        tablas.personas = tablas.personas!.map((p) => ({ ...(p as object), activa: false }))
+        await user.click(enAna().getByRole('button', { name: 'Desactivar' }))
+      }
+      const antes = cargasDeMembresias()
+      fallarCon(new FunctionsFetchError({}))
+      await user.click(enAna().getByRole('button', { name: accion === 'desactivar' ? 'Desactivar' : 'Reactivar' }))
+      expect(await enAna().findByRole('alert')).toHaveTextContent(PERDIDA[accion])
+      expect(cargasDeMembresias()).toBe(antes + 1)
+    })
+  })
+
+  describe('desactivar o reactivar que se queda a medias', () => {
+    it.each([
+      ['desactivar', 'Desactivar', false, 'Reactivar', 'Reintentar el bloqueo'],
+      ['reactivar', 'Reactivar', true, 'Desactivar', 'Reintentar el desbloqueo'],
+    ])('%s: vuelve a cargar y deja repetir el paso que falta', async (accion, boton, queda, contrario, reintento) => {
+      const m = await montar()
+      const ponerActiva = (activa: boolean) =>
+        void (m.tablas.personas = m.tablas.personas!.map((p) => ((p as { id: string }).id === ANA ? { ...(p as object), activa } : p)))
+      if (!queda) ponerActiva(true)
+      else {
+        ponerActiva(false)
+        await m.user.click(enAna().getByRole('button', { name: 'Desactivar' }))
+      }
+      m.invoke.mockImplementationOnce(async () => {
+        ponerActiva(queda)
+        return { data: null, error: { context: new Response(JSON.stringify({ error: 'Falta un paso.' }), { status: 500 }) } }
+      })
+      await m.user.click(enAna().getByRole('button', { name: boton }))
+      expect(await enAna().findByRole('alert')).toHaveTextContent('Falta un paso.')
+      expect(enAna().getByRole('button', { name: contrario })).toBeVisible()
+      await m.user.click(enAna().getByRole('button', { name: reintento }))
+      expect(m.ultimoCuerpo()).toEqual({ accion, persona_id: ANA })
+      expect(enAna().queryByRole('button', { name: reintento })).toBeNull()
+      expect(enAna().queryByRole('alert')).toBeNull()
+      expect(enAna().getByRole('button', { name: 'Cambiar roles' })).toHaveFocus()
+    })
+
+    it('si no cambió nada, el botón de siempre basta', async () => {
+      const { user, responderCon } = await montar()
+      responderCon(500, 'No se pudo completar.')
+      await user.click(enAna().getByRole('button', { name: 'Desactivar' }))
+      await enAna().findByRole('alert')
+      expect(enAna().queryByRole('button', { name: /^Reintentar/ })).toBeNull()
+    })
+  })
+
+  describe('las contraseñas temporales a la vista', () => {
+    const nueva = (nombre = 'Ana Prueba') => within(fila(nombre)).getByRole('button', { name: 'Nueva contraseña temporal' })
+    const caja = (clave: string) => screen.getByText(clave).closest<HTMLElement>('[role="status"]')!
+    const entregar = (clave: string) => within(caja(clave)).getByRole('button', { name: 'Ya la entregué' })
+    const contesta = (persona_id: string, clave: string) => ({ data: { persona_id, contrasena_temporal: clave }, error: null })
+
+    it('aparece en cuanto responde la función, sin esperar la lista ni bloquear el renglón', async () => {
+      const { user, control, invoke, soltarCarga } = await montar()
+      invoke.mockResolvedValueOnce(contesta(ANA, 'Temporal2026ab'))
+      control.retener = true
+      await user.click(nueva())
+      expect(screen.getByText('Temporal2026ab')).toBeVisible()
+      expect(nueva()).toBeEnabled()
+      await soltarCarga(0)
+      expect(screen.getByText('Temporal2026ab')).toBeVisible()
+    })
+
+    it('la del alta tampoco espera la lista', async () => {
+      const { user, control, invoke } = await montar()
+      invoke.mockResolvedValueOnce({ data: { persona_id: 'nueva', usuario: 'nueva@ejemplo.test', contrasena_temporal: 'Temporal2026ab' }, error: null })
+      await llenarAlta(user)
+      control.retener = true
+      await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
+      expect(screen.getByText('Temporal2026ab')).toBeVisible()
+      expect(alta().getByRole('button', { name: 'Crear cuenta' })).toBeEnabled()
+    })
+
+    it('cada persona tiene la suya y se quita por separado', async () => {
+      const { user, invoke } = await montar({ puedeReservados: true })
+      invoke.mockResolvedValueOnce(contesta(ANA, 'ClaveDeAna1'))
+      await user.click(nueva())
+      invoke.mockResolvedValueOnce(contesta(LUCIA, 'ClaveDeLucia2'))
+      await user.click(nueva('Lucía Prueba'))
+      expect(caja('ClaveDeAna1')).toHaveTextContent('ana@ejemplo.test')
+      expect(entregar('ClaveDeAna1')).toHaveAccessibleDescription('Contraseña temporal de ana@ejemplo.test')
+      await user.click(entregar('ClaveDeAna1'))
+      expect(screen.queryByText('ClaveDeAna1')).toBeNull()
+      expect(screen.getByText('ClaveDeLucia2')).toBeVisible()
+    })
+
+    it('otra para la misma persona reemplaza la suya', async () => {
+      const { user, invoke } = await montar()
+      invoke.mockResolvedValueOnce(contesta(ANA, 'ClaveDeAna1'))
+      await user.click(nueva())
+      invoke.mockResolvedValueOnce(contesta(ANA, 'ClaveDeAna2'))
+      await user.click(nueva())
+      expect(screen.queryByText('ClaveDeAna1')).toBeNull()
+      expect(screen.getAllByRole('button', { name: 'Ya la entregué' })).toHaveLength(1)
+    })
+
+    it('al aparecer recibe el foco', async () => {
+      const { user, invoke } = await montar()
+      invoke.mockResolvedValueOnce(contesta(ANA, 'ClaveDeAna1'))
+      await user.click(nueva())
+      expect(caja('ClaveDeAna1')).toHaveFocus()
+    })
+
+    it('la del alta recibe el foco', async () => {
+      const { user, invoke } = await montar()
+      invoke.mockResolvedValueOnce({ data: { persona_id: 'nueva', usuario: 'nueva@ejemplo.test', contrasena_temporal: 'Temporal2026ab' }, error: null })
+      await llenarAlta(user)
+      await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
+      expect(caja('Temporal2026ab')).toHaveFocus()
+    })
+
+    it('no le quita el foco a quien ya está escribiendo', async () => {
+      const { user, dejarPendiente } = await montar()
+      const responder = dejarPendiente()
+      await user.click(nueva())
+      await user.type(alta().getByLabelText('Nombre completo'), 'Nue')
+      await responder()
+      expect(screen.getByText('Temporal2026ab')).toBeVisible()
+      expect(alta().getByLabelText('Nombre completo')).toHaveFocus()
+    })
+
+    it('dice que vence en 7 días', async () => {
+      const { user, invoke } = await montar()
+      invoke.mockResolvedValueOnce(contesta(ANA, 'ClaveDeAna1'))
+      await user.click(nueva())
+      expect(caja('ClaveDeAna1')).toHaveTextContent('Vence en 7 días')
+    })
+  })
+
+  it('si el alta falla, el foco vuelve a «Crear cuenta»', async () => {
+    const { user, fallarDespues } = await montar()
+    await llenarAlta(user)
+    const responder = fallarDespues(400, 'No se pudo crear la cuenta.')
+    await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
+    act(() => (document.activeElement as HTMLElement).blur())
+    await responder()
+    expect(alta().getByRole('button', { name: 'Crear cuenta' })).toHaveFocus()
   })
 
   describe('cuando no se puede cargar la lista', () => {

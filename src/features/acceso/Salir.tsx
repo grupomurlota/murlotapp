@@ -39,7 +39,7 @@ function resumen(conteo: Conteo): string {
  * confirmación. Salir no borra nada; al quedar sin sesión, la guarda lleva a /entrar.
  */
 export function Salir() {
-  const { sesion, salir } = useSesion()
+  const { sesion, salir, destinoAcceso, centroActivo } = useSesion()
   const navigate = useNavigate()
   const { key } = useLocation()
   const personaId = sesion?.user?.id ?? null
@@ -54,20 +54,22 @@ export function Salir() {
   // arrancar al abrirse.
   useEffect(() => () => detenerSincronizacion(), [])
 
-  // Si «Enviar ahora» desaparece teniendo el foco, el foco pasa a «Salir».
-  const zonaSalir = useRef<HTMLDivElement>(null)
+  // Si «Enviar ahora» desaparece teniendo el foco, el foco pasa a «Quedarme», que no cierra nada.
+  const zonaQuedarme = useRef<HTMLDivElement>(null)
   const zonaEnviar = useCallback((zona: HTMLDivElement | null) => {
     if (!zona) return
     return () => {
-      if (zona.contains(document.activeElement)) zonaSalir.current?.querySelector('button')?.focus()
+      if (zona.contains(document.activeElement)) zonaQuedarme.current?.querySelector('button')?.focus()
     }
   }, [])
 
   const lista = renglones(cola)
   const enCurso = enviando || cola.enviando
   const hayPorEnviarSolo = cola.porEnviar - cola.conError > 0
-  const ofreceEnviar = cola.enLinea && cola.porEnviar > 0
-  const noSalio = anuncio === NO_SALIO && cola.porEnviar > 0
+  // Con la cuenta en pausa o la contraseña temporal, la base no recibe envíos.
+  const ofreceEnviar = cola.enLinea && cola.porEnviar > 0 && !destinoAcceso
+  const abreCentros = !destinoAcceso && Boolean(centroActivo)
+  const noSalio = anuncio === NO_SALIO && cola.porEnviar > 0 && !enCurso
   const mensaje = cola.errorLectura ? NO_LEIDO : anuncio === NO_SALIO && !noSalio ? '' : (anuncio ?? '')
 
   async function enviar() {
@@ -118,12 +120,19 @@ export function Salir() {
           </ul>
         )}
         {hayPorEnviarSolo ? (
-          <p className="mt-3 text-base">Se quedan guardadas en este celular y se envían cuando vuelvas a entrar aquí.</p>
+          <p className="mt-3 text-base">
+            {destinoAcceso === '/cambiar-contrasena'
+              ? 'Se quedan guardadas en este celular. Se envían cuando cambies tu contraseña.'
+              : destinoAcceso
+                ? 'Se quedan guardadas en este celular. Se envían cuando tu cuenta esté activa otra vez.'
+                : 'Se quedan guardadas en este celular y se envían cuando vuelvas a entrar aquí.'}
+          </p>
         ) : null}
         {cola.conError > 0 ? (
           <p className="mt-3 text-base">
-            Lo que tiene error se queda guardado, pero no se envía solo: revísalo en Pendientes por enviar
-            {cola.enLinea ? ' o toca «Enviar ahora»' : ''}.
+            Lo que tiene error se queda guardado, pero no se envía solo:{' '}
+            {abreCentros ? 'revísalo en Pendientes por enviar' : 'pide ayuda a tu responsable'}
+            {ofreceEnviar ? ' o toca «Enviar ahora»' : ''}.
           </p>
         ) : null}
         {/* Las regiones vivas están siempre: así se anuncia lo que aparece después. */}
@@ -149,14 +158,14 @@ export function Salir() {
             </Boton>
           </div>
         ) : null}
-        <div ref={zonaSalir}>
-          <Boton variante="peligro" ancho onClick={confirmar} disabled={saliendo}>
-            {saliendo ? 'Saliendo…' : 'Salir'}
+        <Boton variante="peligro" ancho onClick={confirmar} disabled={saliendo}>
+          {saliendo ? 'Saliendo…' : 'Salir'}
+        </Boton>
+        <div ref={zonaQuedarme}>
+          <Boton variante="secundario" ancho onClick={quedarme} disabled={saliendo}>
+            Quedarme
           </Boton>
         </div>
-        <Boton variante="secundario" ancho onClick={quedarme} disabled={saliendo}>
-          Quedarme
-        </Boton>
       </div>
     </MarcoAcceso>
   )

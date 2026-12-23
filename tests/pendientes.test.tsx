@@ -4,8 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { LayoutCentros } from '../src/features/centros/LayoutCentros'
 import { PaginaPendientes } from '../src/features/centros/PaginaPendientes'
-import type { CapturaLocal } from '../src/lib/offline/db'
-import { db } from '../src/lib/offline/db'
+import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EnvioCola } from '../src/lib/offline/db'
 import type { EstadoCola } from '../src/lib/offline/useEstadoCola'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
@@ -195,7 +194,7 @@ describe('Pendientes por enviar', () => {
     expect(await screen.findByRole('heading', { name: '3 capturas por enviar' })).toBeInTheDocument()
     // Nombres y lugares salen de lo guardado en el celular.
     expect((await screen.findAllByText('R-01 · REP-DEMO-01 · Caseta Prueba 1')).length).toBe(3)
-    expect(screen.getByText(/No hay señal\. Están guardadas en tu celular/)).toBeInTheDocument()
+    expect(screen.getByText(/No hay señal\. Todo está guardado en tu celular/)).toBeInTheDocument()
     const tarjetas = screen.getAllByRole('article')
     expect(tarjetas).toHaveLength(3)
     expect(tarjetas[0]).toHaveTextContent('Bitácora diaria de reproductoras')
@@ -221,6 +220,114 @@ describe('Pendientes por enviar', () => {
     expect(await screen.findByText('¡Todo enviado!')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'En borrador' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Seguir capturando/ })).toHaveAttribute('href', '/centros/capturas/b1')
+  })
+})
+
+describe('Pendientes: caja chica', () => {
+  const OTRO: CentroResumen = { id: 'c0000000-0000-4000-8000-000000000002', codigo: 'OTR', nombre: 'Otro Centro Prueba', activo: true }
+  function movimiento(id: string, centroId: string, cambios: Partial<EnvioCola> = {}, autorId: string | null = 'persona-b'): EnvioCola {
+    return {
+      id,
+      tipo: TIPO_CAJA_CHICA,
+      payload: {
+        movimiento: { id, centro_id: centroId, fecha: '2026-12-17', concepto: `Escobas ${id}`, categoria: 'limpieza', tipo: 'gasto', monto: 85.5 },
+        fotoId: `foto-${id}`,
+        autorId,
+      },
+      intentos: 0,
+      estado: 'pendiente',
+      ultimoError: null,
+      siguienteIntento: null,
+      creadoEn: '2026-12-18T16:05:00.000Z',
+      ...cambios,
+    }
+  }
+  const tarjeta = async (concepto: string) => (await screen.findByRole('heading', { name: concepto })).closest('article') as HTMLElement
+
+  beforeEach(async () => {
+    personaSesion = 'persona-b'
+    await db.centros.put(OTRO)
+  })
+
+  it('lista los movimientos de todos los centros, sin decir que todo está enviado y sin el monto', async () => {
+    await db.cola.bulkPut([
+      movimiento('m1', OTRO.id),
+      movimiento('m2', CENTRO.id),
+      movimiento('m3', CENTRO.id, { estado: 'enviado' }),
+      movimiento('m4', CENTRO.id, {}, 'persona-a'),
+    ])
+    const user = userEvent.setup()
+    montar()
+    expect(await screen.findByRole('heading', { name: '2 movimientos de caja chica por enviar' })).toBeInTheDocument()
+    const enOtro = await tarjeta('Escobas m1')
+    expect(enOtro).toHaveTextContent('Otro Centro Prueba · 17 de diciembre de 2026')
+    expect(within(enOtro).getByText('Pendiente')).toBeInTheDocument()
+    expect(await tarjeta('Escobas m2')).toHaveTextContent('CIIDENNA Prueba')
+    expect(screen.queryByText('¡Todo enviado!')).toBeNull()
+    expect(screen.queryByText(/85/)).toBeNull()
+    expect(screen.queryByText(/Escobas m[34]/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(cola.reintentarAhora).toHaveBeenCalledTimes(1)
+  })
+
+  it('uno rechazado muestra su error, su comprobante y a quién pedir ayuda', async () => {
+    const crear = vi.fn(() => 'blob:comprobante')
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: crear, revokeObjectURL: vi.fn() }))
+    try {
+      await db.cola.put(movimiento('m1', OTRO.id, { estado: 'error', ultimoError: 'No tienes permiso para enviar.' }))
+      await db.fotos.put({
+        id: 'foto-m1',
+        colaId: 'm1',
+        centroId: OTRO.id,
+        blob: new Blob(['imagen'], { type: 'image/jpeg' }),
+        tipoMime: 'image/jpeg',
+        tamanoBytes: 6,
+        tomadaEn: '2026-12-18T16:05:00.000Z',
+        autorId: 'persona-b',
+        ruta: null,
+        estado: 'pendiente',
+      })
+      const user = userEvent.setup()
+      montar()
+      const suya = await tarjeta('Escobas m1')
+      expect(within(suya).getByText('Con error')).toBeInTheDocument()
+      expect(suya).toHaveTextContent('No tienes permiso para enviar.')
+      expect(suya).toHaveTextContent('Enséñale este aviso y el comprobante a tu responsable o a Administración.')
+      const boton = within(suya).getByRole('button', { name: /Ver comprobante/ })
+      expect(boton).toHaveAttribute('aria-expanded', 'false')
+      await user.click(boton)
+      expect(await within(suya).findByRole('img', { name: 'Comprobante de Escobas m1' })).toHaveAttribute('src', 'blob:comprobante')
+      await user.click(within(suya).getByRole('button', { name: /Ocultar comprobante/ }))
+      expect(within(suya).queryByRole('img', { name: /Comprobante/ })).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+      Reflect.deleteProperty(URL, 'createObjectURL')
+      Reflect.deleteProperty(URL, 'revokeObjectURL')
+    }
+  })
+
+  it('si la foto ya no está en el celular, lo dice', async () => {
+    await db.cola.put(movimiento('m1', OTRO.id, { estado: 'error', ultimoError: 'El servidor lo rechazó.' }))
+    const user = userEvent.setup()
+    montar()
+    await user.click(await screen.findByRole('button', { name: /Ver comprobante/ }))
+    expect(await screen.findByText('La foto del comprobante ya no está en este celular.')).toBeInTheDocument()
+  })
+
+  it('con todo enviado, incluida la caja chica, lo dice', async () => {
+    await db.cola.put(movimiento('m1', OTRO.id, { estado: 'enviado' }))
+    montar()
+    expect(await screen.findByText('¡Todo enviado!')).toBeInTheDocument()
+  })
+
+  it('si no se puede leer lo guardado, no dice que todo está enviado', async () => {
+    vi.spyOn(db.cola, 'where').mockImplementation(() => {
+      throw new Error('base cerrada')
+    })
+    montar()
+    expect(await screen.findByText(/No pudimos leer lo guardado en tu celular/)).toBeInTheDocument()
+    expect(screen.queryByText('¡Todo enviado!')).toBeNull()
+    vi.mocked(db.cola.where).mockRestore()
   })
 })
 

@@ -55,6 +55,7 @@ export const MENSAJES_CONTRASENA = {
   debil: 'Esa contraseña es fácil de adivinar. Prueba con una más larga o con varias palabras.',
   sinSenal: 'No hay señal. Conéctate a internet para cambiar tu contraseña.',
   vencida: 'Tu sesión venció. Sal y vuelve a entrar con tu contraseña temporal.',
+  sesionCerrada: 'Tu sesión ya no está abierta. Sal y vuelve a entrar.',
   sigueTemporal: 'Tu contraseña sigue siendo la temporal. Escribe una nueva y guárdala otra vez.',
   temporalVencida: 'Tu contraseña temporal ya venció. Pide otra temporal a quien administra la app.',
   sinRevisar: 'No pudimos revisar tu acceso. Revisa tu señal y toca «Guardar contraseña» otra vez.',

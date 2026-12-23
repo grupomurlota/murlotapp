@@ -44,17 +44,63 @@ async function leerDatos(cliente: SupabaseClient): Promise<Datos | string> {
 /** Verdadero si el foco sigue en el control que empezó la acción, o nadie lo tiene (desapareció o se deshabilitó). */
 const focoLibre = (inicio: Element | null) => document.activeElement === document.body || document.activeElement === inicio
 
-type Resultado = { ok: true; datos: Record<string, unknown> } | { ok: false; mensaje: string; conflicto: boolean }
-type Invocar = (cuerpo: Record<string, unknown>) => Promise<Resultado>
+type Accion = 'crear' | 'membresias' | 'desactivar' | 'reactivar' | 'restablecer'
+type Cuerpo = { accion: Accion } & Record<string, unknown>
+/** `enDuda`: el cambio pudo hacerse, completo o en parte. */
+type Resultado = { ok: true } | { ok: false; mensaje: string; conflicto: boolean; enDuda: boolean }
+type Invocar = (cuerpo: Cuerpo) => Promise<Resultado>
 
-/** El mensaje de la función (su cuerpo trae `error`) o uno general. El texto de la librería viene en inglés: no se muestra. */
-async function mensajeDeError(error: unknown): Promise<string> {
+/** Cuando la respuesta se pierde no se sabe si el cambio se hizo. */
+const SIN_RESPUESTA: Record<Accion, string> = {
+  restablecer: 'No supimos si la contraseña cambió. La anterior puede ya no servir: vuelve a tocar «Nueva contraseña temporal» cuando tengas señal.',
+  crear: 'Quizá la cuenta sí se creó: búscala en la lista antes de repetir.',
+  membresias: 'No supimos si los roles se guardaron. Revísalos en la lista cuando tengas señal antes de repetir.',
+  desactivar: 'No supimos si la cuenta se desactivó. Revísala en la lista cuando tengas señal antes de repetir.',
+  reactivar: 'No supimos si la cuenta se reactivó. Revísala en la lista cuando tengas señal antes de repetir.',
+}
+
+/** El mensaje de la función (su cuerpo trae `error`), o nulo. El texto de la librería viene en inglés: no se muestra. */
+async function textoDeLaFuncion(error: unknown): Promise<string | null> {
   const contexto = (error as { context?: unknown })?.context as Response | undefined
-  if (typeof contexto?.json === 'function') {
-    const cuerpo = (await contexto.json().catch(() => null)) as { error?: string } | null
-    if (cuerpo?.error) return cuerpo.error
-  }
-  return 'No se pudo completar. Revisa tu conexión e inténtalo de nuevo.'
+  if (typeof contexto?.json !== 'function') return null
+  const cuerpo = (await contexto.json().catch(() => null)) as { error?: string } | null
+  return cuerpo?.error || null
+}
+
+/** Una contraseña temporal a la vista. `inicio`: lo que tenía el foco al pedirla. */
+interface Temporal {
+  personaId: string
+  usuario: string
+  contrasena: string
+  inicio: Element | null
+}
+
+function CajaContrasena({ temporal: t, alEntregar }: { temporal: Temporal; alEntregar: () => void }) {
+  const id = useId()
+  const caja = useRef<HTMLDivElement>(null)
+
+  // Sale arriba del formulario, fuera de la pantalla en un celular: el foco la trae a la vista.
+  useEffect(() => {
+    if (focoLibre(t.inicio)) caja.current?.focus()
+  }, [t.inicio])
+
+  return (
+    <div ref={caja} tabIndex={-1} role="status" className="flex flex-col gap-2 rounded-2xl border-4 border-yema bg-white p-4">
+      <p id={id} className="text-lg font-semibold">
+        Contraseña temporal de {t.usuario}
+      </p>
+      <p className="font-titulo text-3xl font-extrabold tracking-wider select-all">{t.contrasena}</p>
+      <p className="text-base">
+        Vence en 7 días. Entrégala en persona o por WhatsApp directo, nunca en un grupo. No se vuelve a mostrar; la app le pedirá cambiarla al
+        entrar.
+      </p>
+      <div>
+        <Boton variante="secundario" aria-describedby={id} onClick={alEntregar}>
+          Ya la entregué
+        </Boton>
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -71,7 +117,8 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
 }) {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [temporal, setTemporal] = useState<{ personaId: string; usuario: string; contrasena: string } | null>(null)
+  /** Una por persona: la de alguien no quita la de otro que quizá aún no se ha visto. */
+  const [temporales, setTemporales] = useState<Temporal[]>([])
   /** El error de una persona que ya no aparece en la lista: su renglón no puede mostrarlo. */
   const [sinRenglon, setSinRenglon] = useState<{ nombre: string; mensaje: string; inicio: Element | null } | null>(null)
   const avisoSinRenglon = useRef<HTMLDivElement>(null)
@@ -137,26 +184,44 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
     setSinRenglon(null)
     const inicio = document.activeElement
     // La contraseña que estaba a la vista deja de servir en cuanto se pide otra para esa persona.
-    if (cuerpo.accion === 'restablecer') setTemporal((t) => (t?.personaId === cuerpo.persona_id ? null : t))
+    if (cuerpo.accion === 'restablecer') setTemporales((t) => t.filter((x) => x.personaId !== cuerpo.persona_id))
     const { data, error: e } = await cliente.functions.invoke('admin-usuarios', { body: cuerpo })
+    const antes = datos?.personas.find((p) => p.id === cuerpo.persona_id)
+    const daContrasena = cuerpo.accion === 'crear' || cuerpo.accion === 'restablecer'
     if (e) {
       const status = (e as { context?: { status?: number } }).context?.status ?? 0
+      const texto = await textoDeLaFuncion(e)
+      const perdida = status === 0 || !texto
+      const mensaje = perdida ? SIN_RESPUESTA[cuerpo.accion] : texto
       const conflicto = status === 409
-      const mensaje = await mensajeDeError(e)
-      // En el alta y en la contraseña, un 403 o un 500 puede llegar con la cuenta ya creada o cambiada.
-      const pudoCambiar = (cuerpo.accion === 'crear' || cuerpo.accion === 'restablecer') && (status === 403 || status >= 500)
-      // 409: lo que se ve en pantalla ya no es lo que hay.
-      if (conflicto || pudoCambiar) {
+      const bloqueo = cuerpo.accion === 'desactivar' || cuerpo.accion === 'reactivar'
+      // Se vuelve a cargar si lo que se ve puede no ser lo que hay: 409, respuesta perdida, un 403 o 500
+      // en el alta o en la contraseña (la cuenta ya pudo cambiar) y un 500 a medias al desactivar o reactivar.
+      if (conflicto || perdida || (daContrasena && (status === 403 || status >= 500)) || (bloqueo && status >= 500)) {
         const nuevos = await cargar()
-        const antes = datos?.personas.find((p) => p.id === cuerpo.persona_id)
         if (antes && typeof nuevos !== 'string' && !nuevos.personas.some((p) => p.id === antes.id)) {
           setSinRenglon({ nombre: antes.nombre, mensaje, inicio })
         }
       }
-      return { ok: false, mensaje, conflicto }
+      return { ok: false, mensaje, conflicto, enDuda: perdida || status >= 500 }
     }
-    await cargar()
-    return { ok: true, datos: (data ?? {}) as Record<string, unknown> }
+    if (!daContrasena) {
+      await cargar()
+      return { ok: true }
+    }
+    // La contraseña se muestra ya: la lista se pone al día aparte, sin detener la pantalla.
+    const r = (data ?? {}) as Record<string, unknown>
+    if (r.contrasena_temporal) {
+      const nueva: Temporal = {
+        personaId: String(cuerpo.persona_id ?? r.persona_id),
+        usuario: antes ? (antes.correo ?? antes.nombre) : String(r.usuario),
+        contrasena: String(r.contrasena_temporal),
+        inicio,
+      }
+      setTemporales((t) => [...t, nueva])
+    }
+    void cargar()
+    return { ok: true }
   }
 
   const errorDeCarga = error ? (
@@ -190,27 +255,18 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
           </Boton>
         </div>
       ) : null}
-      {temporal ? (
-        <div role="status" className="flex flex-col gap-2 rounded-2xl border-4 border-yema bg-white p-4">
-          <p className="text-lg font-semibold">Contraseña temporal de {temporal.usuario}</p>
-          <p className="font-titulo text-3xl font-extrabold tracking-wider select-all">{temporal.contrasena}</p>
-          <p className="text-base">
-            Entrégala en persona o por WhatsApp directo, nunca en un grupo. No se vuelve a mostrar; la app le pedirá cambiarla al entrar.
-          </p>
-          <div>
-            <Boton variante="secundario" onClick={() => setTemporal(null)}>
-              Ya la entregué
-            </Boton>
-          </div>
-        </div>
-      ) : null}
+      {temporales.map((t) => (
+        <CajaContrasena
+          key={t.personaId}
+          temporal={t}
+          alEntregar={() => setTemporales((lista) => lista.filter((x) => x.personaId !== t.personaId))}
+        />
+      ))}
 
       {puedeEditar ? (
         <FormularioAlta centros={datos.centros} puedeReservados={puedeReservados} alCrear={async (cuerpo) => {
           const r = await invocar({ accion: 'crear', ...cuerpo })
-          if (!r.ok) return r.mensaje
-          setTemporal({ personaId: String(r.datos.persona_id), usuario: String(r.datos.usuario), contrasena: String(r.datos.contrasena_temporal) })
-          return null
+          return r.ok ? null : r.mensaje
         }} />
       ) : (
         <p className="text-base text-tinta-2">Solo quien administra la app (admin_app) da de alta o cambia cuentas.</p>
@@ -229,7 +285,6 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
               puedeReservados={puedeReservados}
               esPropia={p.id === miId}
               invocar={invocar}
-              alRestablecer={(contrasena) => setTemporal({ personaId: p.id, usuario: p.correo ?? p.nombre, contrasena })}
             />
           ))}
         </ul>
@@ -325,7 +380,7 @@ function FormularioAlta({ centros, puedeReservados, alCrear }: {
   )
 }
 
-function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEditar, puedeReservados, esPropia, invocar, alRestablecer }: {
+function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEditar, puedeReservados, esPropia, invocar }: {
   persona: Persona
   /** Sin terminar: las de hoy y las que empiezan después. */
   membresias: Membresia[]
@@ -335,13 +390,14 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
   puedeReservados: boolean
   esPropia: boolean
   invocar: Invocar
-  alRestablecer: (contrasena: string) => void
 }) {
   const id = useId()
   /** Nulo = sin editar. `mostradas`: los roles internos que había al abrir el editor. */
   const [edicion, setEdicion] = useState<{ mostradas: FilaRol[]; filas: FilaRol[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  /** Desactivar o reactivar que pudo quedarse a medias: se ofrece repetirlo aunque el botón ya sea el contrario. */
+  const [pendiente, setPendiente] = useState<'desactivar' | 'reactivar' | null>(null)
   /** A dónde va el foco después del siguiente dibujo. */
   const enfocar = useRef<'boton' | 'aviso' | 'editor' | null>(null)
   /** Lo que tenía el foco al empezar la acción. */
@@ -362,7 +418,7 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
     else abrir.current?.querySelector('button')?.focus()
   })
 
-  const hacer = async (cuerpo: Record<string, unknown>) => {
+  const hacer = async (cuerpo: Cuerpo) => {
     inicio.current = document.activeElement
     setOcupado(true)
     setError(null)
@@ -373,9 +429,16 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
       if (r.conflicto) setEdicion(null)
       // El botón tocado se deshabilitó mientras respondía: el foco va al aviso.
       enfocar.current = 'aviso'
-      return null
     }
-    return r.datos
+    return r
+  }
+
+  const cambiarAcceso = async (accion: 'desactivar' | 'reactivar') => {
+    const repetido = accion === pendiente
+    const r = await hacer({ accion, persona_id: p.id })
+    setPendiente(!r.ok && r.enDuda ? accion : null)
+    // Al salir bien, el botón de reintento desaparece: el foco pasa al primero del renglón.
+    if (r.ok && repetido && focoLibre(inicio.current)) enfocar.current = 'boton'
   }
 
   const cerrar = () => {
@@ -397,7 +460,7 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
     if (!edicion) return
     const falta = revisarFilas(edicion.filas)
     if (falta) return setError(falta)
-    if (await hacer({ accion: 'membresias', persona_id: p.id, membresias: edicion.filas, mostradas: edicion.mostradas })) cerrar()
+    if ((await hacer({ accion: 'membresias', persona_id: p.id, membresias: edicion.filas, mostradas: edicion.mostradas })).ok) cerrar()
   }
 
   const textoRoles = [
@@ -459,16 +522,18 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
             <Boton
               variante="secundario"
               disabled={ocupado}
-              onClick={async () => {
-                const r = await hacer({ accion: 'restablecer', persona_id: p.id })
-                if (r?.contrasena_temporal) alRestablecer(String(r.contrasena_temporal))
-              }}
+              onClick={() => void hacer({ accion: 'restablecer', persona_id: p.id })}
             >
               Nueva contraseña temporal
             </Boton>
-            <Boton variante="secundario" disabled={ocupado} onClick={() => void hacer({ accion: p.activa ? 'desactivar' : 'reactivar', persona_id: p.id })}>
+            <Boton variante="secundario" disabled={ocupado} onClick={() => void cambiarAcceso(p.activa ? 'desactivar' : 'reactivar')}>
               {p.activa ? 'Desactivar' : 'Reactivar'}
             </Boton>
+            {pendiente && p.activa === (pendiente === 'reactivar') ? (
+              <Boton variante="secundario" disabled={ocupado} onClick={() => void cambiarAcceso(pendiente)}>
+                {pendiente === 'desactivar' ? 'Reintentar el bloqueo' : 'Reintentar el desbloqueo'}
+              </Boton>
+            ) : null}
           </div>
         )
       ) : null}

@@ -68,10 +68,11 @@ async function guardarLocal({ pendientes = 0, conError = 0, borradores = 0, deOt
   ])
 }
 
-function abrirSalir({ enLinea = true, rol = 'campo', ruta = '/salir' } = {}) {
+function abrirSalir({ enLinea = true, rol = 'campo', ruta = '/salir', estadoAcceso = 'activa' } = {}) {
   fijarEnLinea(enLinea)
   const falso = crearClienteFalso({
     sesion: crearSesionFalsa(),
+    estadoAcceso,
     tablas: {
       membresias: [membresia(rol, rol === 'campo' ? CENTRO : null)],
       centros: [{ id: CENTRO, codigo: 'VER', nombre: 'Centro Prueba', activo: true }],
@@ -274,7 +275,7 @@ describe('Salir', () => {
     expect(await screen.findByText(NO_SALIO)).toBeVisible()
   })
 
-  it('anuncia el primer conteo y el final del envío, no cada cambio; el foco pasa a «Salir»', async () => {
+  it('anuncia el primer conteo y el final del envío, no cada cambio; el foco pasa a «Quedarme»', async () => {
     await guardarLocal({ pendientes: 2 })
     const { user } = abrirSalir()
     await screen.findByText('2 por enviar')
@@ -286,7 +287,46 @@ describe('Salir', () => {
     await user.click(boton('Enviar ahora'))
     await waitFor(() => expect(anuncios()).toEqual(['Guardado en tu celular: 1 borrador.']))
     expect(screen.queryByRole('button', { name: 'Enviar ahora' })).toBeNull()
-    expect(boton('Salir')).toHaveFocus()
+    expect(boton('Quedarme')).toHaveFocus()
+  })
+
+  it.each([
+    ['contrasena_temporal', 'Se quedan guardadas en este celular. Se envían cuando cambies tu contraseña.'],
+    ['desactivada', 'Se quedan guardadas en este celular. Se envían cuando tu cuenta esté activa otra vez.'],
+  ])('con la cuenta en «%s» no ofrece «Enviar ahora» y dice cuándo se envían', async (estadoAcceso, texto) => {
+    await guardarLocal({ pendientes: 1, conError: 1 })
+    abrirSalir({ estadoAcceso })
+    expect(await screen.findByText(texto)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Enviar ahora' })).toBeNull()
+    expect(screen.queryByText(SE_QUEDAN)).toBeNull()
+    // No puede abrir Centros: no se le manda a «Pendientes por enviar».
+    expect(screen.getByText('Lo que tiene error se queda guardado, pero no se envía solo: pide ayuda a tu responsable.')).toBeVisible()
+  })
+
+  it('quien no trabaja en un centro no recibe la indicación de abrir «Pendientes por enviar»', async () => {
+    await guardarLocal({ conError: 1 })
+    abrirSalir({ rol: 'direccion' })
+    expect(
+      await screen.findByText('Lo que tiene error se queda guardado, pero no se envía solo: pide ayuda a tu responsable o toca «Enviar ahora».'),
+    ).toBeVisible()
+  })
+
+  it('mientras se vuelve a enviar por su cuenta no dice que no se pudo enviar', async () => {
+    await guardarLocal({ pendientes: 1 })
+    const { user } = abrirSalir()
+    await screen.findByText('1 por enviar')
+    usuarioEnvio = UID_PRUEBA
+    const soltar = detenerEnvio()
+    await user.click(boton('Enviar ahora'))
+    await waitFor(() => expect(transporte.enviarCaptura).toHaveBeenCalledTimes(1))
+    await soltar()
+    expect(await screen.findByText(NO_SALIO)).toBeVisible()
+    const [fila] = await db.capturas.toArray()
+    await act(async () => void (await db.capturas.update(fila!.id, { estado: 'enviando' })))
+    expect(await screen.findByRole('button', { name: 'Enviando…' })).toBeVisible()
+    expect(screen.queryByText(NO_SALIO)).toBeNull()
+    await act(async () => void (await db.capturas.update(fila!.id, { estado: 'pendiente' })))
+    expect(await screen.findByText(NO_SALIO)).toBeVisible()
   })
 
   it('anuncia que se fue la señal con la pantalla abierta', async () => {

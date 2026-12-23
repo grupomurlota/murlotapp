@@ -232,6 +232,18 @@ const SIN_ENTREGA = {
   },
 }
 
+/** Lo que se responde si la cuenta de acceso no contestó bien: el cambio pudo hacerse. */
+export const CAMBIO_EN_DUDA = {
+  restablecer: 'No supimos si la contraseña cambió. La anterior puede ya no servir: vuelve a tocar «Nueva contraseña temporal».',
+  crear: 'Quizá la cuenta sí se creó: búscala en la lista antes de repetir.',
+}
+
+/** Un error de Auth que no dice si el cambio se hizo: se puede reintentar, es del servidor o no se entiende. */
+export function authEnDuda(error: unknown): boolean {
+  const { name, status } = error as { name?: string; status?: number }
+  return name === 'AuthRetryableFetchError' || name === 'AuthUnknownError' || (status ?? 0) >= 500
+}
+
 async function intentarAnular(personaId: string, anular: () => Promise<void>): Promise<void> {
   try {
     await anular()

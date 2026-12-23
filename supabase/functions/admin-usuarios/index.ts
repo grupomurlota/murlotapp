@@ -7,6 +7,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { llavePublica, llaveServicio } from '../_shared/llaves.ts'
 import {
+  authEnDuda,
+  CAMBIO_EN_DUDA,
   ErrorSolicitud,
   exigirMarcaTemporal,
   exigirPoderAdministrar,
@@ -27,6 +29,12 @@ const CORS = {
 
 function respuesta(cuerpo: unknown, status = 200): Response {
   return new Response(JSON.stringify(cuerpo), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
+}
+
+/** La persona ya cambió y falta la cuenta de acceso: qué falta y cómo repetirlo desde la pantalla. */
+const SIN_BLOQUEO = {
+  desactivar: 'La cuenta quedó desactivada en la lista, pero falta bloquear su entrada. Toca «Reintentar el bloqueo».',
+  reactivar: 'La cuenta quedó activa en la lista, pero falta desbloquear su entrada: todavía no puede entrar. Toca «Reintentar el desbloqueo».',
 }
 
 const contrasena = () => generarContrasenaTemporal((b) => crypto.getRandomValues(b))
@@ -91,6 +99,7 @@ Deno.serve(async (req) => {
           user_metadata: { nombre: s.nombre },
           app_metadata: { must_change_password: true },
         })
+        if (error && authEnDuda(error)) throw new ErrorSolicitud(CAMBIO_EN_DUDA.crear, 500, { cause: error })
         if (error || !creado.user) {
           const ya = /already|registered|exists/i.test(error?.message ?? '')
           throw new ErrorSolicitud(ya ? 'Ya existe una cuenta con ese correo o usuario.' : 'No se pudo crear la cuenta.', ya ? 409 : 400)
@@ -122,14 +131,14 @@ Deno.serve(async (req) => {
         await guardarPersona(comoPersona, { id: s.persona_id, activa }, false)
         // Sin borrar: la cuenta queda bloqueada para entrar mientras esté desactivada.
         const b = await admin.auth.admin.updateUserById(s.persona_id, { ban_duration: activa ? 'none' : '876000h' })
-        if (b.error) throw b.error
+        if (b.error) throw new ErrorSolicitud(SIN_BLOQUEO[s.accion], 500, { cause: b.error })
         return respuesta({ persona_id: s.persona_id, activa })
       }
       case 'restablecer': {
         await exigirPoderAdministrar(comoPersona, s.persona_id)
         const temporal = contrasena()
         const r = await admin.auth.admin.updateUserById(s.persona_id, { password: temporal })
-        if (r.error) throw r.error
+        if (r.error) throw authEnDuda(r.error) ? new ErrorSolicitud(CAMBIO_EN_DUDA.restablecer, 500, { cause: r.error }) : r.error
         await exigirMarcaTemporal(s.persona_id, marcarTemporal(s.persona_id), anularContrasena(s.persona_id), 'restablecer')
         await exigirPoderEntregar(comoPersona, s.persona_id, anularContrasena(s.persona_id))
         return respuesta({ persona_id: s.persona_id, contrasena_temporal: temporal })

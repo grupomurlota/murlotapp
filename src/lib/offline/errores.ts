@@ -124,6 +124,13 @@ export function dependeDeLaSesion(error: unknown): boolean {
   return CODIGOS_DE_SESION.has(code) || status === 401 || status === 403 || status === 423
 }
 
+/** ¿El servidor respondió que la sesión se venció? (También pasa si la hora del celular está atrasada.) */
+export function esSesionVencida(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const { code, status } = codigoYStatus(error)
+  return status === 401 || code === 'PGRST301' || code === 'PGRST303'
+}
+
 /** Decide si un error del envío se reintenta solo y qué se le dice a la persona. */
 export function clasificarError(error: unknown): Clasificacion {
   if (error instanceof ErrorFotoFaltante) return { reintentar: false, mensaje: MENSAJES_ENVIO.fotoFaltante }
@@ -143,7 +150,7 @@ export function clasificarError(error: unknown): Clasificacion {
 
   // Sesión vencida: supabase-js la renueva sola al volver la señal. Va antes que el permiso: PostgREST
   // responde 42501 con 401 (no 403) cuando la petición llegó sin sesión.
-  if (status === 401 || code === 'PT401' || code === 'PGRST301' || code === 'PGRST303') {
+  if (code === 'PT401' || esSesionVencida(e)) {
     return { reintentar: true, mensaje: MENSAJES_ENVIO.sesion }
   }
   // Permiso.

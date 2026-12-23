@@ -390,6 +390,24 @@ describe('la base decide quién administra cada cuenta', () => {
       await expect(entrarComo(correo, conocida())).rejects.toThrow()
     })
 
+    it.each([
+      ['restablecer', 'update', 'No supimos si la contraseña cambió. La anterior puede ya no servir: vuelve a tocar «Nueva contraseña temporal».'],
+      ['crear', 'insert', 'Quizá la cuenta sí se creó: búscala en la lista antes de repetir.'],
+    ])('si falla el cambio en las cuentas al %s, admite la duda y no entrega nada', async (accion, operacion, texto) => {
+      await base.db.exec(`
+        create function public.prueba_auth() returns trigger language plpgsql security definer as $f$
+        begin raise exception 'falla de prueba'; end $f$;
+        create trigger prueba_auth before ${operacion} on auth.users for each row execute function public.prueba_auth();`)
+      try {
+        const r = await invocar(ernesto, accion === 'crear' ? alta('sin.auth@ejemplo.test', 'campo', VER) : { accion, persona_id: rosa })
+        expect(r.data).toBeNull()
+        expect(estado(r.error)).toBe(500)
+        expect(await mensaje(r.error)).toBe(texto)
+      } finally {
+        await base.db.exec('drop trigger prueba_auth on auth.users; drop function public.prueba_auth();')
+      }
+    })
+
     it('si se pierde el permiso durante el alta, responde 403 sin contraseña', async () => {
       const correo = 'tarde.prueba@ejemplo.test'
       try {
