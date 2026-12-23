@@ -3,7 +3,7 @@ import { Outlet } from 'react-router'
 import { BarraConexion } from '../../components/BarraConexion'
 import { Encabezado } from '../../components/Encabezado'
 import { SaltarAlContenido } from '../../components/SaltarAlContenido'
-import { detenerSincronizacion, iniciarSincronizacion, intentarEnviar } from '../../lib/offline/sincronizar'
+import { detenerSincronizacion, iniciarSincronizacion, reanudarEnvios } from '../../lib/offline/sincronizar'
 import { useEstadoCola } from '../../lib/offline/useEstadoCola'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useTituloRuta } from '../../lib/useTituloRuta'
@@ -19,7 +19,7 @@ export function LayoutCentros() {
   const titulo = useTituloRuta('Centros')
   const modoDemo = useModoDemo()
   const explicacionDemo = useExplicacionDemo()
-  const { sesion } = useSesion()
+  const { sesion, estadoAcceso } = useSesion()
   const personaId = sesion?.user?.id ?? null
   const cola = useEstadoCola(personaId)
   // Envío automático de lo guardado sin señal: se arranca al entrar al espacio Centros y se detiene
@@ -28,10 +28,15 @@ export function LayoutCentros() {
     iniciarSincronizacion()
     return () => detenerSincronizacion()
   }, [])
-  // Al entrar otra persona (o volver la misma), se intenta enviar lo suyo que quedó esperando.
+  // Al abrir Centros, al entrar otra persona (o volver la misma) y cuando la cuenta vuelve a estar
+  // activa, se envía ya lo suyo que quedó esperando.
+  const cuentaActiva = estadoAcceso?.estado === 'activa'
   useEffect(() => {
-    if (personaId) void intentarEnviar()
+    if (personaId) void reanudarEnvios()
   }, [personaId])
+  useEffect(() => {
+    if (cuentaActiva) void reanudarEnvios()
+  }, [cuentaActiva])
   return (
     <div className="flex min-h-dvh flex-col bg-costal text-tinta">
       <title>{`${titulo} · MurlotApp`}</title>

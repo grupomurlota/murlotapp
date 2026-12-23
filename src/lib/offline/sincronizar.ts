@@ -1,8 +1,17 @@
 import { supabase } from '../supabase/cliente'
+import { avisarPausa, ErrorAccesoPausado, type EstadoAcceso } from '../supabase/estadoAcceso'
 import { db as baseLocal, esDe, esDeCola, TIPO_CAJA_CHICA, type BaseMurlotApp, type CapturaLocal, type FotoLocal, type PayloadCajaLocal } from './db'
 import { guardarAnterior } from './anterior'
-import { clasificarError, esperaReintento, ErrorFotoFaltante, ErrorTiempoAgotado, ErrorTransporte } from './errores'
-import { crearTransporteSupabase, type PayloadCaptura, type Transporte } from './transporte'
+import {
+  clasificarError,
+  esperaReintento,
+  ErrorFotoFaltante,
+  ErrorSesionCambio,
+  ErrorTiempoAgotado,
+  ErrorTransporte,
+  esSinPermiso,
+} from './errores'
+import { crearTransporteSupabase, type MovimientoCajaEnvio, type PayloadCaptura, type Transporte } from './transporte'
 
 export { crearTransporteSupabase, BUCKET_EVIDENCIAS, type MovimientoCajaEnvio, type PayloadCaptura, type Transporte } from './transporte'
 export { capturaAnterior, type ConsultaAnterior } from './anterior'
@@ -27,6 +36,10 @@ export { clasificarError, esperaReintento, ErrorTransporte, MENSAJES_ENVIO } fro
  * - Celular compartido: cada captura guarda su autor (`autorId`). En cada vuelta se pregunta al
  *   transporte de quién es la sesión y solo se envían las de esa persona; las de otra esperan a que
  *   vuelva a entrar. Sin sesión (después de salir) no se envía nada y nada pasa a «error».
+ * - Justo antes de cada foto, captura y movimiento se revisa otra vez que la cuenta esté activa y que
+ *   la sesión siga siendo de quien capturó (`#exigirQuePuedaEnviar`). Si no, lo guardado sigue
+ *   «pendiente». Una captura sin autor (de una versión anterior) sale solo con la sesión con la que
+ *   empezó la vuelta.
  */
 
 const NOMBRE_CANDADO = 'murlotapp-envio-capturas'
@@ -58,7 +71,7 @@ export interface OpcionesMotor {
   dispositivo?: () => string | null
 }
 
-type ResultadoUno = 'enviada' | 'reintentar' | 'error' | 'omitida'
+type ResultadoUno = 'enviada' | 'reintentar' | 'error' | 'omitida' | 'sesion_cambio'
 
 function enLineaNavegador(): boolean {
   return typeof navigator === 'undefined' ? true : navigator.onLine !== false
@@ -132,6 +145,7 @@ export function construirPayload(c: CapturaLocal, fotos: FotoLocal[], dispositiv
     })),
     capturado_en: c.capturadoEn,
     dispositivo,
+    ...(c.autorId ? { autor_id: c.autorId } : {}),
   }
 }
 
@@ -149,6 +163,8 @@ export class MotorSincronizacion {
 
   #enCurso: Promise<void> | null = null
   #otraVuelta = false
+  /** Pidieron reanudar: la siguiente vuelta empieza olvidando las esperas. */
+  #sinEsperas = false
   #iniciado = false
   #temporizador: ReturnType<typeof setTimeout> | null = null
   #intervalo: ReturnType<typeof setInterval> | null = null
@@ -229,6 +245,7 @@ export class MotorSincronizacion {
       try {
         do {
           this.#otraVuelta = false
+          if (this.#sinEsperas) await this.#quitarEsperas()
           await this.#vueltaConCandado()
         } while (this.#otraVuelta)
       } catch {
@@ -242,8 +259,17 @@ export class MotorSincronizacion {
     return vuelta
   }
 
-  /** La señal volvió: se olvida la espera y se intenta de inmediato. */
-  async alVolverSenal(): Promise<void> {
+  /**
+   * La señal volvió o la cuenta se activó: se olvidan las esperas y se intenta de inmediato. Si hay una
+   * vuelta en curso, se olvidan al terminar, también las que esa vuelta haya puesto.
+   */
+  alVolverSenal(): Promise<void> {
+    this.#sinEsperas = true
+    return this.intentar()
+  }
+
+  async #quitarEsperas(): Promise<void> {
+    this.#sinEsperas = false
     this.#pausaHasta = 0
     await this.#base.capturas
       .where('estado')
@@ -259,7 +285,6 @@ export class MotorSincronizacion {
         e.siguienteIntento = null
       })
       .catch(() => undefined)
-    await this.intentar()
   }
 
   /** Botón «Reintentar»: las capturas con error y las que esperan (de quien tiene la sesión) vuelven a intentarse ya. */
@@ -345,6 +370,45 @@ export class MotorSincronizacion {
     }
   }
 
+  /** ¿La sesión sigue siendo de quien capturó? Sin autor, de la persona con la que empezó la vuelta. */
+  async #siguePersona(autorId: string | null | undefined): Promise<boolean> {
+    const actual = await this.#usuarioActual()
+    if (actual === undefined) return true
+    return actual !== null && actual === (autorId || this.#usuario)
+  }
+
+  /**
+   * Se llama justo antes de cada foto, captura y movimiento. El orden importa: primero el estado de la
+   * cuenta, que va a la red, y al final la persona, que se lee en el celular. Entre comprobar a la
+   * persona y enviar no debe quedar nada lento.
+   */
+  async #exigirQuePuedaEnviar(autorId: string | null | undefined): Promise<void> {
+    // Revisar alarga cada envío: se renueva la marca para que otra pestaña no la dé por caducada.
+    if (!this.#usarLocks) await this.#tomarMarca()
+    const leerEstado = this.#transporte.estadoAcceso
+    if (leerEstado) {
+      let acceso: EstadoAcceso | null
+      try {
+        acceso = await conTiempoLimite(leerEstado.call(this.#transporte), this.#limiteRpc)
+      } catch {
+        // No poder preguntar no dice nada de la cuenta ni de sus permisos: cuenta como sin señal.
+        throw new ErrorTransporte('No se pudo consultar el estado de la cuenta.', { status: 0 })
+      }
+      if (acceso && acceso.estado !== 'activa') throw new ErrorAccesoPausado(acceso)
+    }
+    if (!(await this.#siguePersona(autorId))) throw new ErrorSesionCambio()
+  }
+
+  /**
+   * Revisa un envío que falló. Un «sin permiso» con otra sesión (o sin ella) no es un rechazo de la
+   * captura: es un cambio de sesión. Si la cuenta está en pausa, avisa al resto de la app.
+   */
+  async #revisarFallo(error: unknown, autorId: string | null | undefined): Promise<unknown> {
+    if (error instanceof ErrorAccesoPausado) avisarPausa()
+    if (esSinPermiso(error) && !(await this.#siguePersona(autorId))) return new ErrorSesionCambio()
+    return error
+  }
+
   async #vuelta(): Promise<void> {
     await this.#recuperarHuerfanas()
     if (!this.#enLinea()) return
@@ -361,6 +425,11 @@ export class MotorSincronizacion {
       if (!captura) break
       intentadas.add(captura.id)
       const resultado = await this.#enviarUna(captura)
+      if (resultado === 'sesion_cambio') {
+        // La siguiente vuelta ya lee a la persona nueva y manda lo suyo.
+        this.#otraVuelta = true
+        return
+      }
       if (resultado === 'reintentar') break
       if (!this.#usarLocks) await this.#tomarMarca()
     }
@@ -401,10 +470,17 @@ export class MotorSincronizacion {
         if (foto.estado !== 'subida') {
           if (!foto.blob) throw new ErrorFotoFaltante(foto.id)
           if (!foto.ruta || foto.colaId !== tomado.id) await base.fotos.update(foto.id, { ruta, colaId: tomado.id })
-          await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob), this.#limiteFoto)
+          await this.#exigirQuePuedaEnviar(payload.autorId)
+          await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob, payload.autorId), this.#limiteFoto)
           await base.fotos.update(foto.id, { estado: 'subida' })
         }
-        await conTiempoLimite(this.#transporte.registrarCaja({ ...payload.movimiento, comprobante_ruta: ruta }), this.#limiteRpc)
+        const movimiento: MovimientoCajaEnvio = {
+          ...payload.movimiento,
+          comprobante_ruta: ruta,
+          ...(payload.autorId ? { creado_por: payload.autorId } : {}),
+        }
+        await this.#exigirQuePuedaEnviar(payload.autorId)
+        await conTiempoLimite(this.#transporte.registrarCaja(movimiento), this.#limiteRpc)
         await base.transaction('rw', [base.cola, base.fotos], async () => {
           // Enviado: el monto ya no se guarda en el celular (vive solo en finanzas).
           const { monto: _monto, ...sinMonto } = payload.movimiento
@@ -418,7 +494,13 @@ export class MotorSincronizacion {
           })
           await base.fotos.update(foto.id, { blob: null, estado: 'subida' })
         })
-      } catch (error) {
+      } catch (fallo) {
+        const error = await this.#revisarFallo(fallo, payload.autorId)
+        if (error instanceof ErrorSesionCambio) {
+          await base.cola.update(tomado.id, { estado: 'pendiente', siguienteIntento: null })
+          this.#otraVuelta = true
+          return
+        }
         const { reintentar, mensaje } = clasificarError(error)
         const intentos = tomado.intentos + 1
         const pausa = reintentar ? this.#ahora() + esperaReintento(intentos, this.#azar) : 0
@@ -495,13 +577,16 @@ export class MotorSincronizacion {
         // La ruta se decide una vez y se guarda: los reintentos suben al mismo lugar.
         const ruta = foto.ruta ?? rutaFoto(captura.centroId, captura.fecha, foto.id)
         if (!foto.ruta || foto.colaId !== captura.id) await base.fotos.update(foto.id, { ruta, colaId: captura.id })
-        await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob), this.#limiteFoto)
+        await this.#exigirQuePuedaEnviar(captura.autorId)
+        await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob, captura.autorId), this.#limiteFoto)
         await base.fotos.update(foto.id, { estado: 'subida' })
         fotos.push({ ...foto, ruta, estado: 'subida' })
       }
 
       // 3. La captura, con las rutas.
-      const respuesta = await conTiempoLimite(this.#transporte.enviarCaptura(construirPayload(captura, fotos, this.#dispositivo())), this.#limiteRpc)
+      const payload = construirPayload(captura, fotos, this.#dispositivo())
+      await this.#exigirQuePuedaEnviar(captura.autorId)
+      const respuesta = await conTiempoLimite(this.#transporte.enviarCaptura(payload), this.#limiteRpc)
 
       // 4. Éxito.
       const enviadaEn = new Date(this.#ahora()).toISOString()
@@ -530,7 +615,15 @@ export class MotorSincronizacion {
         await guardarAnterior(base, actual)
       })
       return 'enviada'
-    } catch (error) {
+    } catch (fallo) {
+      const error = await this.#revisarFallo(fallo, captura.autorId)
+      if (error instanceof ErrorSesionCambio) {
+        await base.transaction('rw', base.capturas, async () => {
+          const actual = await base.capturas.get(captura.id)
+          if (actual?.estado === 'enviando') await base.capturas.update(actual.id, { estado: 'pendiente', siguienteIntento: undefined })
+        })
+        return 'sesion_cambio'
+      }
       const { reintentar, mensaje } = clasificarError(error)
       const ahora = this.#ahora()
       let pausa = 0
@@ -678,6 +771,14 @@ export function detenerSincronizacion(): void {
 /** Pide un intento de envío (si hay señal). No espera a que termine. */
 export function intentarEnviar(): Promise<void> {
   return motorDeLaApp().intentar()
+}
+
+/**
+ * La cuenta se activó o la persona entró: quita las esperas e intenta ya. No toca lo que está en
+ * «error». Se puede llamar sin nada pendiente, sin señal, varias veces o a media vuelta.
+ */
+export function reanudarEnvios(): Promise<void> {
+  return motorDeLaApp().alVolverSenal()
 }
 
 /** Botón «Reintentar»: incluye las capturas con error. Espera a que termine la vuelta. */
