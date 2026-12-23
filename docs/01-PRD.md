@@ -1,6 +1,6 @@
 # MurlotApp · Documento de requisitos de producto (PRD)
 
-**Estado:** borrador v0.1 · **Fecha:** 18 de diciembre de 2026 · **Responsable de producto:** Jorge (equipo de producto) · **Confidencialidad:** interna
+**Estado:** borrador v0.2 · **Fecha:** 23 de diciembre de 2026 · **Responsable de producto:** Jorge (equipo de producto) · **Confidencialidad:** interna
 
 **Documentos relacionados:** Requisitos funcionales y no funcionales · Arquitectura técnica · Modelo de datos · Diseño UX/UI · Catálogo de rutinas por centro · Backlog · Guía de ejecución con Claude Code. Todos están en la carpeta 11_ESTRATEGIA_Y_PROYECTOS / MurlotApp del Brain.
 
@@ -101,6 +101,31 @@ Asistentes que leen datos con permisos limitados para preparar el borrador del r
 
 Usuarios y permisos, centros y sus módulos, catálogo de productos, plantillas de rutinas, biblioteca (publicar desde el Brain), plantillas de mensajes de WhatsApp y umbrales de alertas.
 
+### 5.5 Acceso y seguridad de las cuentas
+
+Se construye en la fase 1, antes de abrir la app al personal del piloto.
+
+- **Entrar con correo y código:** la persona escribe su correo, recibe un código de un solo uso y entra. Quien lo prefiera puede entrar con su contraseña.
+- **Contraseña olvidada:** se recupera desde la pantalla Entrar. La persona confirma que es ella con un código enviado a su correo y escribe una contraseña nueva.
+- **Personas sin correo:** entran con usuario y contraseña. Si la olvidan, un administrador les da una temporal, que la app obliga a cambiar.
+- **Sesión en el celular:** dura 30 días para no pedir un código cada día, y la captura sin señal sigue funcionando. Si el celular se pierde, un administrador cierra la sesión a distancia.
+- **Verificación en dos pasos** para Dirección, Administración y quien administra las cuentas, con una app de autenticación.
+- **Solo por invitación:** no hay registro público. Un administrador crea la cuenta con nombre, correo o usuario, uno o más roles y el centro o los centros asignados. La invitación vence si no se usa.
+- **Control de roles:** los roles de Dirección, Administración y administrador de la app (`admin_app`) son reservados. Solo los da o los quita alguien de Dirección de toda la red que también administre las cuentas, y solo esa persona puede desactivar o dar una contraseña temporal a quien tenga alguno. Nadie cambia sus propios permisos.
+- **Permisos a la vista:** antes de guardar, el administrador ve en palabras sencillas qué podrá ver y hacer esa persona con el rol y el centro elegidos.
+- **Historial de cuentas:** quién creó cada cuenta, quién cambió sus roles o su centro, quién la desactivó y cuándo.
+- **Baja inmediata:** al desactivar una cuenta se cierran sus sesiones. Las personas con registros nunca se borran.
+
+### 5.6 Primer uso y ayuda
+
+Se entrega junto con el acceso nuevo, para que cada persona aprenda a usar la app desde su primer día.
+
+- **Recorrido guiado:** en la primera entrada, la app señala paso a paso las partes de la pantalla real y explica para qué sirve cada una.
+- **Según el rol:** el personal de campo aprende a ver las rutinas de hoy, capturar, tomar la foto y revisar qué falta por enviar. La dirección aprende a leer la red, los indicadores y las alertas. Quien administra aprende a dar de alta personas y asignarles rol y centro.
+- **Corto y opcional:** menos de 2 minutos, se puede saltar y se repite cuando haga falta desde Ayuda.
+- **Instalar la app:** instrucciones con dibujos para agregarla a la pantalla de inicio en Android y en iPhone.
+- **Ayuda siempre a la mano:** una guía por pantalla con respuestas cortas, disponible también sin señal.
+
 ## 6. Lo que no hace la primera versión
 
 - Cobros o pagos en línea, facturación electrónica (CFDI), contabilidad o nómina.
@@ -158,3 +183,6 @@ Se registran también en la hoja Preguntas abiertas (P-027 en adelante):
 8. ¿Qué datos personales de beneficiarios pueden ver gobiernos y fundaciones?
 9. ¿Qué umbrales de mortalidad y postura disparan una alerta? (MVZ, P-015)
 10. Pendientes que ya existían y bloquean el portal: P-018 (correo comercial), P-020 (dominio y hosting), P-022 (asistencia veterinaria), P-021 (fotos nuevas).
+11. ¿Desde qué correo y con qué servicio se envían los códigos y las invitaciones? (Relacionada con P-018 y P-020.)
+12. ¿Quién puede crear cuentas además de Dirección, y puede un responsable de centro pedir el alta de su propio personal?
+13. Las personas sin correo, ¿recuperan su acceso solo con un administrador o también con un código por WhatsApp?

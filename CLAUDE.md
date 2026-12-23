@@ -15,6 +15,7 @@ App web progresiva (PWA) de Grupo Murlota para operar su red de centros avícola
 - `docs/05-Diseno-UX-UI.md`: navegación, pantallas, diseño Trentera
 - `docs/06-Guia-ejecucion-Claude-Code.md`: plan por bloques
 - `docs/07-Piloto-Cloudflare-Supabase.md`: **manda en el piloto** donde contradiga a 03 y 06
+- `docs/08-Diseno-acceso-y-recorrido.md`: acceso, cuentas y recorrido inicial; **manda en esos temas** sobre los demás documentos
 - `docs/AVANCE.md`: estado del trabajo, supuestos y preguntas (lo mantiene Claude Code)
 - `routines/catalogo.csv`: plantillas de rutinas por centro
 

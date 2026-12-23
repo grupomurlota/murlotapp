@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",
-    "rutinas:importar": "node scripts/importar-catalogo.ts"
+    "rutinas:importar": "node scripts/importar-catalogo.ts",
+    "funcion:unir": "node scripts/unirFuncion.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

@@ -25,6 +25,7 @@ MurlotApp es la aplicación de Grupo Murlota para operar la red. Es una sola app
 | 05 | Diseño UX/UI | Navegación, pantallas clave, flujos y cómo se aplica la dirección Trentera |
 | 06 | Guía de ejecución con Claude Code | Cuentas a preparar, cómo usar Claude Code, plan por bloques e instrucciones para copiar y pegar |
 | 07 | Piloto en Cloudflare y Supabase | Qué cambia para el piloto (D-021), cuentas, usuarios, alcance e instrucción de arranque para Claude Code |
+| 08 | Diseño del acceso, las cuentas y el recorrido inicial | Cómo se entra, quién administra cuentas y cómo aprende una persona nueva. En esos temas manda sobre los demás documentos |
 | Hoja | Usuarios (piloto) | Quién tiene acceso, con qué rol y centro. Sin contraseñas |
 | Hoja | Catálogo de rutinas por centro | Las 25 rutinas que la app convierte en formularios |
 | Hoja | Backlog | 46 historias de usuario con criterios de aceptación, prioridad, fase y bloque |

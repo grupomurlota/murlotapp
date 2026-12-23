@@ -1,0 +1,91 @@
+# MurlotApp · Diseño del acceso, las cuentas y el recorrido inicial
+
+**Estado:** aprobado el 23 de diciembre de 2026. Etapa 1 publicada; siguen las etapas 2 a 5 · **Fecha:** 23 de diciembre de 2026 · **Base:** PRD v0.2, secciones 5.5 y 5.6 · **Cubre:** RF-ACC-01, 04 a 06 y 08 a 13
+
+En acceso y cuentas, este documento manda sobre los demás. Es un resumen: el detalle de las etapas 2 a 5 y las tareas de Murlota están en la versión completa, que va en el Brain.
+
+## 1. Qué se busca
+
+- Que cada persona entre con su correo y un código, o con su contraseña, y que recupere el acceso sin esperar a nadie.
+- Que solo entre quien fue invitado, con el rol y el centro correctos, y que quede registro de quién dio cada permiso.
+- Que una persona nueva sepa usar la app en su primer día.
+
+Tres cosas no deben pasar nunca: perder capturas sin enviar, dejar a alguien de campo sin poder trabajar por falta de señal, o que Dirección se quede fuera de su propia app.
+
+## 2. Decisiones
+
+| Tema | Decisión |
+|---|---|
+| Entrar | Código o contraseña (elegido por Murlota el 23 de diciembre de 2026). Los roles reservados sumarán un segundo paso |
+| Contraseña olvidada | Se usará la misma entrada con código, y de ahí a «Crea tu contraseña nueva» |
+| Invitaciones | Tabla propia, con vencimiento de 7 días |
+| Reglas de acceso | Se exigen en la base de datos, no solo en la pantalla |
+| Recorrido | Componente propio y pequeño, de 5 pasos como máximo |
+
+## 3. Etapa 1: lo que se corrigió
+
+Se encontró al preparar este diseño, y cada punto tiene una prueba automática.
+
+1. **Cambiar un rol borraba los demás.** La pantalla ahora carga, muestra y guarda todos los roles y centros de la persona.
+2. **Un cambio de rol podía quedar a medias.** `guardar_membresias()` revisa primero todos los permisos y aplica todo o nada.
+3. **Un cambio podía decir que funcionó sin hacerlo.** Si algo no se pudo cambiar, la app lo dice.
+4. **Quien administraba podía desactivar a Dirección.** Las cuentas con un rol reservado solo las cambia Dirección de toda la red que también administre cuentas.
+5. **Un administrador limitado a un centro podía crear cuentas para toda la red.** `admin_app` siempre es de toda la red.
+6. **La contraseña temporal solo se exigía en la pantalla y no vencía.** Mientras no se cambie, la base no reconoce ningún rol, y vence a los 7 días.
+7. **«Salir» cerraba la sesión sin avisar.** Ahora dice qué falta por enviar y ofrece enviarlo.
+8. **En un celular compartido, un envío podía quedar a nombre de la siguiente persona.** Cada envío sale solo con la sesión de quien capturó, y la base también lo revisa.
+9. **Una persona desactivada podía seguir viendo sus propias fotos un tiempo.** La base exige una cuenta activa.
+10. **El comprobante de caja chica sin enviar se borraba del celular a los 7 días.** Se conserva hasta que el movimiento se envía.
+
+Reglas que quedaron:
+
+- **Roles reservados:** `direccion`, `administracion` y `admin_app`. Nadie cambia su propia cuenta. Quien cambia una cuenta reservada debe conservar `direccion` y `admin_app` de toda la red, sin fecha de fin; así siempre queda alguien que administre.
+- **Las mismas reglas valen al escribir directo en las tablas**, no solo desde la app.
+- **Una cuenta en pausa no pierde nada.** Con la cuenta desactivada o con una contraseña temporal, la app no reemplaza lo guardado en el celular y las capturas quedan pendientes. Los envíos quedan pendientes y la app los reintenta sola.
+
+| Entrega | Qué trajo | Estado |
+|---|---|---|
+| A | Conservar el comprobante de caja chica | Publicada el 22 de diciembre de 2026 |
+| B | Migración 0011, función `admin-usuarios` y la app que las usa | Publicada el 22 de diciembre de 2026 |
+| C | Migraciones 0012 y 0013: las mismas reglas dentro de la base | Aplicadas el 22 de diciembre de 2026 |
+
+Las funciones están en [docs/04, sección 1.1](04-Modelo-de-datos.md#11-reglas-de-cuentas-y-envíos) y los pasos para aplicarlas en [supabase/APLICAR.md, sección 11](../supabase/APLICAR.md#11-acceso-y-cuentas-0011-a-0013).
+
+## 4. Etapa 2: código y contraseña
+
+- Entrar con un código de 6 dígitos enviado al correo, o con contraseña.
+- «¿Olvidaste tu contraseña?» con el mismo código.
+- Correos en español, enviados por una función propia.
+- Quien no tiene correo entrará con usuario y contraseña, y un administrador le dará una temporal si la olvida.
+
+## 5. Etapa 3: cuentas
+
+- Invitar con uno o más roles y centros, con una vista previa de qué podrá ver y hacer la persona.
+- Invitaciones que vencen, se reenvían o se cancelan.
+- Cerrar a distancia las sesiones de una persona.
+- Historial de cada cuenta: quién la creó, quién cambió sus roles y quién la desactivó.
+
+## 6. Etapa 4: segundo paso
+
+- Una app de autenticación para Dirección, Administración y quien administra cuentas.
+- El segundo paso no detendrá la captura en los centros.
+
+## 7. Etapa 5: recorrido y ayuda
+
+- Un recorrido corto sobre la pantalla real, según el rol. Se podrá saltar y repetir desde Ayuda, y no creará capturas.
+- Ayuda por pantalla, también sin señal.
+- Instrucciones para instalar la app en Android y en iPhone.
+
+## 8. Orden de construcción
+
+| Etapa | Incluye |
+|---|---|
+| 1. Corregir | Sección 3 |
+| 2. Código y contraseña | Sección 4 |
+| 3. Cuentas | Sección 5 |
+| 4. Segundo paso | Sección 6 |
+| 5. Recorrido y ayuda | Sección 7 |
+
+Cada etapa se publica por separado, con pruebas y una rama propia. El personal entra cuando las cinco estén publicadas, para que todos tengan recorrido desde su primer día.
+
+Cada etapa que cambia permisos se publica en tres pasos: primero una migración que solo agrega funciones y tablas; después la app que las usa, y se espera a que los celulares se actualicen; al final, la migración que aplica las restricciones.

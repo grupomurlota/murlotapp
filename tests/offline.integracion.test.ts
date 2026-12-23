@@ -28,6 +28,147 @@ const hayRpc = readdirSync(carpetaMigraciones).some(
 // Parvada reproductora Domi de Veranda (supabase/seed/demo.sql, inventada).
 const PARVADA_VER = 'de000000-0000-4000-8000-000000000301'
 
+describe('cuenta en pausa contra la base de demostración', () => {
+  let base: BaseDemo
+  let cliente: SupabaseClient
+  let VER = ''
+  const efrain = PERSONAS_DEMO.find((p) => p.email === 'efrain.hernandez@ejemplo.test')!.id
+  let ids: { captura: string; caja: string; fotos: string[] }
+  let senal = false
+
+  beforeAll(async () => {
+    base = await abrirBaseDemo({ enMemoria: true, hoy: fechaHoyMexico() })
+    const demo = crearClienteDemo({ obtenerBase: async () => base })
+    expect((await demo.auth.signInWithPassword({ email: 'efrain.hernandez@ejemplo.test', password: CONTRASENA_DEMO })).error).toBeNull()
+    cliente = demo as unknown as SupabaseClient
+    VER = (await base.db.query<{ id: string }>(`select id from public.centros where codigo = 'VER'`)).rows[0]!.id
+  })
+  afterAll(async () => {
+    detenerSincronizacion()
+    await base?.cerrar()
+  })
+  beforeEach(async () => {
+    await Promise.all(db.tables.map((t) => t.clear()))
+    senal = false
+  })
+
+  const pausar = (causa: string) =>
+    base.db.query(causa === 'temporal' ? 'select public.exigir_cambio_de_contrasena($1)' : 'update public.personas set activa = false where id = $1', [efrain])
+  /** Reactivarla, o que la persona cambie su contraseña temporal desde la app. */
+  const reactivar = async (causa: string) => {
+    if (causa !== 'temporal') return base.db.query('update public.personas set activa = true where id = $1', [efrain])
+    expect((await cliente.auth.updateUser({ password: `Inventada-${crypto.randomUUID()}` })).error).toBeNull()
+    expect((await cliente.rpc('marcar_contrasena_cambiada')).error).toBeNull()
+  }
+  const motorCon = (transporte: Transporte) => configurarSincronizacion({ transporte, enLinea: () => senal, usarLocks: false })
+
+  /** Una captura con foto y un movimiento de caja con comprobante, guardados sin señal. */
+  async function encolarTodo(): Promise<void> {
+    const plantilla = (await base.db.query<{ id: string; version: number }>(`select id, version from public.plantillas_rutina where vigente and codigo = 'R-01'`)).rows[0]!
+    const ahora = new Date().toISOString()
+    const foto = (campoId: string) =>
+      guardarFoto(new Blob([new Uint8Array(1024).fill(7)], { type: 'image/jpeg' }), { centroId: VER, tomadaEn: ahora, tomadaPor: efrain, campoId })
+    ids = { captura: crypto.randomUUID(), caja: crypto.randomUUID(), fotos: [await foto('foto'), await foto('comprobante')] }
+    const datos = { parvada: PARVADA_VER, hembras_presentes: 410, machos_presentes: 41, mortalidad_hembras: 0, mortalidad_machos: 0 }
+    await encolarCaptura({
+      id: ids.captura,
+      tareaId: null,
+      centroId: VER,
+      plantillaId: plantilla.id,
+      plantillaVersion: plantilla.version,
+      plantillaCodigo: 'R-01',
+      fecha: fechaHoyMexico(),
+      areaId: null,
+      parvadaId: PARVADA_VER,
+      datos,
+      camposActualizadosEn: Object.fromEntries(Object.keys(datos).map((k) => [k, ahora])),
+      fotoIds: [ids.fotos[0]!],
+      capturadoEn: ahora,
+      autorId: efrain,
+    })
+    await encolarMovimientoCaja({ id: ids.caja, centroId: VER, fecha: fechaHoyMexico(), concepto: 'Escobas (inventado)', categoria: 'limpieza', tipo: 'gasto', monto: 1, fotoId: ids.fotos[1]!, autorId: efrain })
+  }
+  const estados = async () => [(await leerCapturaLocal(ids.captura))?.estado, (await db.cola.get(ids.caja))?.estado]
+  const enServidor = async () =>
+    (
+      await base.db.query(
+        `select (select count(*)::int from public.capturas where id = $1 and creado_por = $4) as capturas,
+                (select count(*)::int from finanzas.movimientos_caja where id = $2 and creado_por = $4) as caja,
+                (select count(*)::int from storage.objects where name like any (select '%' || f || '.jpg' from unnest($3::text[]) f)) as fotos`,
+        [ids.captura, ids.caja, ids.fotos, efrain],
+      )
+    ).rows[0]
+  /** Vuelve la cuenta: todo se envía, y otro intento no duplica. */
+  async function alVolverSeEnviaUnaSolaVez(motor: ReturnType<typeof motorCon>, causa: string): Promise<void> {
+    await reactivar(causa)
+    // Como mucho una vuelta por cada envío que quedaba; las dos últimas ya no tienen nada que mandar.
+    for (let i = 0; i < 4; i++) await motor.alVolverSenal()
+    expect(await estados()).toEqual(['enviada', 'enviado'])
+    expect(await enServidor()).toEqual({ capturas: 1, caja: 1, fotos: 2 })
+  }
+
+  it.each(['temporal', 'desactivada'])('%s con la app abierta: captura, foto y caja quedan pendientes y al volver se envían una sola vez', async (causa) => {
+    const motor = motorCon(crearTransporteSupabase(() => cliente))
+    await encolarTodo()
+    await pausar(causa)
+    senal = true
+    await motor.alVolverSenal()
+    expect(await estados()).toEqual(['pendiente', 'pendiente'])
+    expect(await enServidor()).toEqual({ capturas: 0, caja: 0, fotos: 0 })
+    await alVolverSeEnviaUnaSolaVez(motor, causa)
+  })
+
+  it.each(['temporal', 'desactivada'])('la versión anterior de la app (sin autor ni consulta de estado) tampoco termina en error con la cuenta %s', async (causa) => {
+    const real = crearTransporteSupabase(() => cliente)
+    const motor = motorCon({
+      usuarioActual: real.usuarioActual,
+      subirFoto: (ruta, blob) => real.subirFoto(ruta, blob),
+      enviarCaptura: ({ autor_id: _autor, ...payload }) => real.enviarCaptura(payload),
+      registrarCaja: ({ creado_por: _autor, ...movimiento }) => real.registrarCaja!(movimiento),
+    })
+    await encolarTodo()
+    await pausar(causa)
+    senal = true
+    // Cada vuelta se detiene en el primer envío que falla: en la segunda le toca al de menos intentos.
+    for (let i = 0; i < 2; i++) {
+      await motor.alVolverSenal()
+      expect(await estados()).toEqual(['pendiente', 'pendiente'])
+    }
+    expect(await enServidor()).toEqual({ capturas: 0, caja: 0, fotos: 0 })
+    await alVolverSeEnviaUnaSolaVez(motor, causa)
+  })
+
+  it.each([
+    ['subirFoto', 'temporal', ['pendiente', 'pendiente'], { capturas: 0, caja: 0, fotos: 0 }],
+    ['enviarCaptura', 'temporal', ['pendiente', 'pendiente'], { capturas: 0, caja: 0, fotos: 1 }],
+    ['registrarCaja', 'temporal', ['enviada', 'pendiente'], { capturas: 1, caja: 0, fotos: 2 }],
+    ['subirFoto', 'desactivada', ['pendiente', 'pendiente'], { capturas: 0, caja: 0, fotos: 0 }],
+    ['enviarCaptura', 'desactivada', ['pendiente', 'pendiente'], { capturas: 0, caja: 0, fotos: 1 }],
+    ['registrarCaja', 'desactivada', ['enviada', 'pendiente'], { capturas: 1, caja: 0, fotos: 2 }],
+  ] as const)('si la pausa llega entre la revisión y %s (%s), la base la detiene y queda pendiente', async (paso, causa, quedan, guardado) => {
+    const real = crearTransporteSupabase(() => cliente)
+    let falta = true
+    const antesDe = async (este: string) => {
+      if (este !== paso || !falta) return
+      falta = false
+      await pausar(causa)
+    }
+    const motor = motorCon({
+      ...real,
+      subirFoto: async (...datos) => (await antesDe('subirFoto'), real.subirFoto(...datos)),
+      enviarCaptura: async (payload) => (await antesDe('enviarCaptura'), real.enviarCaptura(payload)),
+      registrarCaja: async (movimiento) => (await antesDe('registrarCaja'), real.registrarCaja!(movimiento)),
+    })
+    await encolarTodo()
+    senal = true
+    await motor.alVolverSenal()
+    expect(falta).toBe(false)
+    expect(await estados()).toEqual(quedan)
+    expect(await enServidor()).toEqual(guardado)
+    await alVolverSeEnviaUnaSolaVez(motor, causa)
+  })
+})
+
 describe.skipIf(!hayRpc)('cola sin señal contra la base de demostración', () => {
   let base: BaseDemo
   let cliente: SupabaseClient
