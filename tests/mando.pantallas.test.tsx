@@ -9,6 +9,7 @@ import { PaginaRed } from '../src/features/mando/PaginaRed'
 import { sumarDiasFecha } from '../src/lib/dominio/fechas'
 import type { RolApp } from '../src/lib/supabase/roles'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
+import { recargarSinPerder } from '../src/lib/actualizacion'
 import { fechaHoyMexico } from '../src/lib/supabase/tipos'
 import { crearClienteFalso, ERROR_SIN_SENAL } from './apoyo/clienteFalso'
 
@@ -137,6 +138,11 @@ describe('Alertas', () => {
     const { user } = abrir('/mando/alertas')
     expect(await titulo('Dos parvadas en alerta crítica')).toBeInTheDocument()
     expect(screen.getAllByText(/provisional/i)).toHaveLength(1)
+    // Enlace con zona táctil de 48 px, en su propio renglón.
+    const limites = screen.getByRole('link', { name: 'Ver los límites' })
+    expect(limites).toHaveAttribute('href', '/mando/administracion/umbrales')
+    expect(limites.className.split(' ')).toEqual(expect.arrayContaining(['min-h-12', 'underline']))
+    expect(limites.closest('p')).toBeNull()
     const criticas = screen.getByRole('region', { name: 'Críticas' })
     expect(within(criticas).getAllByRole('button')).toHaveLength(2)
     expect(within(criticas).getByRole('button', { name: /^Atender REP-DOMI-01/ })).toHaveTextContent('Mortalidad alta, 2 díasDemo, desde hace 13 días3.28 %límite 1 %')
@@ -196,6 +202,97 @@ describe('Alertas', () => {
     expect(await fila()).toHaveFocus()
     await user.click(await fila())
     expect(screen.getByLabelText('Qué se hizo')).toHaveValue('A medio escribir')
+  })
+
+  it('tras cancelar y volver a abrir, lo escrito detiene otra vez una versión nueva de la app', async () => {
+    const { user } = abrir('/mando/alertas', { alertas: [CRE] })
+    const fila = () => screen.findByRole('button', { name: /^Atender REP-CRE-01/ })
+    await user.click(await fila())
+    await user.type(screen.getByLabelText('Qué se hizo'), 'Se cambió el agua')
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await user.click(await fila())
+    expect(screen.getByLabelText('Qué se hizo')).toHaveValue('Se cambió el agua')
+    const recargar = vi.fn()
+    try {
+      // Llega una versión nueva con ese texto a la vista: la página no se recarga.
+      act(() => recargarSinPerder(recargar))
+      expect(recargar).not.toHaveBeenCalled()
+      // Cancelado otra vez, ya no la detiene. La recarga espera unos segundos; aquí no se espera.
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(await fila()).not.toHaveTextContent('Texto sin guardar')
+    } finally {
+      recargarSinPerder(() => undefined)
+    }
+  })
+
+  describe('si se abre otra alerta mientras una se guarda', () => {
+    /** Escribe en REP-CRE-01, la manda a guardar sin que termine y se pone a escribir en un día de REP-DOMI-01. */
+    async function guardarYAbrirOtra(error: unknown) {
+      const montado = abrir('/mando/alertas')
+      const { user, upsert, guardado } = montado
+      await user.click(await screen.findByRole('button', { name: /^Atender REP-CRE-01/ }))
+      await user.type(screen.getByLabelText('Qué se hizo'), 'Se cambió el agua')
+      let terminar!: () => void
+      upsert.mockImplementationOnce(async () => {
+        await new Promise<void>((listo) => (terminar = listo))
+        return { error } as typeof guardado
+      })
+      await user.click(screen.getByRole('button', { name: 'Marcar atendida' }))
+      await user.click(screen.getByRole('button', { name: /^Atender REP-DOMI-01/, expanded: false }))
+      expect(screen.getByRole('button', { name: /^Atender REP-CRE-01/ })).toHaveTextContent('Guardando…')
+      await user.click(screen.getAllByRole('button', { name: /^Atender REP-DOMI-01, \d+ \w+$/ })[0]!)
+      await user.type(screen.getByLabelText('Qué se hizo'), 'Escribiendo la otra')
+      await act(async () => terminar())
+      return montado
+    }
+
+    it('y sale bien: lo dice sin cerrar la que se está escribiendo ni quitarle el foco', async () => {
+      await guardarYAbrirOtra(null)
+      expect(await screen.findByText(/^REP-CRE-01, .+: alerta atendida\.$/)).toBeInTheDocument()
+      expect(screen.getByLabelText('Qué se hizo')).toHaveValue('Escribiendo la otra')
+      expect(screen.getByLabelText('Qué se hizo')).toHaveFocus()
+    })
+
+    it('y falla: se avisa, el renglón lo marca y al abrirlo están el error y el texto', async () => {
+      const { user, upsert } = await guardarYAbrirOtra({ code: 'XX', message: 'sin red' })
+      // No se interrumpe lo que se está escribiendo.
+      expect(screen.getByLabelText('Qué se hizo')).toHaveValue('Escribiendo la otra')
+      expect(screen.getByLabelText('Qué se hizo')).toHaveFocus()
+      expect(screen.getByRole('alert')).toHaveTextContent(/^No se pudo guardar lo que escribiste en REP-CRE-01, .+\. Tu texto sigue ahí\.$/)
+      const fila = screen.getByRole('button', { name: /^Atender REP-CRE-01/ })
+      expect(fila).toHaveTextContent('No se guardó')
+      expect(screen.queryByText(/alerta atendida/)).not.toBeInTheDocument()
+
+      await user.click(fila)
+      expect(screen.getByLabelText('Qué se hizo')).toHaveValue('Se cambió el agua')
+      expect(screen.getByRole('alert')).toHaveTextContent('No se pudo guardarRevisa tu conexión e inténtalo de nuevo. Tu texto sigue aquí.')
+      // Se puede volver a intentar, y entonces sí queda.
+      await user.click(screen.getByRole('button', { name: 'Marcar atendida' }))
+      expect(upsert).toHaveBeenCalledTimes(2)
+      expect(await screen.findByText(/^REP-CRE-01, .+: alerta atendida\.$/)).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('en otro día de la misma parvada, el error se queda junto a su día', async () => {
+      const { user, upsert, guardado } = abrir('/mando/alertas')
+      await user.click(await screen.findByRole('button', { name: /^Atender REP-DOMI-01/ }))
+      const dias = () => screen.getAllByRole('button', { name: /^Atender REP-DOMI-01, \d+ \w+$/ })
+      await user.click(dias()[0]!)
+      await user.type(screen.getByLabelText('Qué se hizo'), 'Primer día')
+      let terminar!: () => void
+      upsert.mockImplementationOnce(async () => {
+        await new Promise<void>((listo) => (terminar = listo))
+        return { error: { code: '42501' } } as unknown as typeof guardado
+      })
+      await user.click(screen.getByRole('button', { name: 'Marcar atendida' }))
+      // El otro día sigue con su botón «Atender»: el primero cambió por el formulario.
+      await user.click(dias()[0]!)
+      await user.type(screen.getByLabelText('Qué se hizo'), 'Segundo día')
+      await act(async () => terminar())
+      expect(screen.getByRole('alert')).toHaveTextContent('No se pudo guardar lo que escribisteNo tienes permiso para atender alertas de este centro.')
+      expect(screen.getByLabelText('Qué se hizo')).toHaveValue('Segundo día')
+      expect(screen.getByLabelText('Qué se hizo')).toHaveFocus()
+    })
   })
 
   it('filtra por centro (también desde Red) y por las que le tocan', async () => {

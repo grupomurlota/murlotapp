@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { Aviso } from '../../components/Aviso'
-import { Boton } from '../../components/Boton'
+import { Boton, EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Icono } from '../../components/Icono'
@@ -18,7 +18,7 @@ import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { usePantalla } from '../../lib/usePantalla'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { ROLES_ATIENDEN } from './atencion'
-import { AtenderAlerta, type EstadoAtencion } from './AtenderAlerta'
+import { AtenderAlerta, type Envio, type EstadoAtencion } from './AtenderAlerta'
 import { DatosDeLas } from './DatosDeLas'
 import { FilaAlerta } from './FilaAlerta'
 import { textoMedicion } from './formatoAlertas'
@@ -35,7 +35,10 @@ interface Borrador {
   cancelado?: boolean
 }
 
-const sin = (borradores: Record<string, Borrador>, clave: string) => Object.fromEntries(Object.entries(borradores).filter(([c]) => c !== clave))
+const SIN_ENVIO: Envio = { guardando: null, error: null }
+
+const sin = <T,>(porClave: Record<string, T>, clave: string): Record<string, T> =>
+  Object.fromEntries(Object.entries(porClave).filter(([c]) => c !== clave))
 
 /**
  * Mando → Alertas (RF-MAN-04): lo crítico primero, un renglón por parvada e indicador aunque pase
@@ -80,10 +83,17 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
   const [grupoAbierto, setGrupoAbierto] = useState<string | null>(null)
   const [atendiendo, setAtendiendo] = useState<string | null>(null)
   const [borradores, setBorradores] = useState<Record<string, Borrador>>({})
+  // Guardados en curso o que fallaron, por alerta: se puede abrir otra antes de que uno termine.
+  const [envios, setEnvios] = useState<Record<string, Envio>>({})
   const [guardada, setGuardada] = useState<string | null>(null)
   // Lo recién guardado se ve desde ya; al llegar datos nuevos mandan esos.
   const [recientes, setRecientes] = useState<{ de: DatosMando; cambios: Record<string, Partial<Alerta>> }>({ de: datos, cambios: {} })
   const enfocar = useRef<string | null>(null)
+  // Un guardado termina cuando termina: para entonces la pantalla pudo cambiar.
+  const ahora = useRef({ datos, atendiendo })
+  useLayoutEffect(() => {
+    ahora.current = { datos, atendiendo }
+  })
 
   const cambios = recientes.de === datos ? recientes.cambios : {}
   const alertas = datos.alertas.map((a) => (cambios[a.clave] ? { ...a, ...cambios[a.clave] } : a))
@@ -120,13 +130,18 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
   const idBoton = (clave: string) => `${base}-atender-${clave}`
   const idAviso = `${base}-guardada`
 
+  /** Volver a abrir lo que se había cancelado: su texto cuenta otra vez como sin guardar. */
+  const retomar = (clave: string) => setBorradores((b) => (b[clave]?.cancelado ? { ...b, [clave]: { texto: b[clave].texto } } : b))
+
   /** `clave`: la alerta que se quiere atender ya; sin ella, se abre el formulario solo si no hay que escoger día. */
   const abrir = (g: GrupoAlertas, clave?: string) => {
     setGrupoAbierto(g.id)
     const unica = g.alertas.length === 1 && g.alertas[0]!.estado === 'abierta' ? g.alertas[0]!.clave : null
     // Con varios días se abre el que ya tenía algo escrito.
     const conTexto = g.alertas.find((a) => a.estado !== 'cerrada' && borradores[a.clave] && !borradores[a.clave]!.cancelado)?.clave
-    setAtendiendo(atiende ? (clave ?? conTexto ?? unica) : null)
+    const elegida = atiende ? (clave ?? conTexto ?? unica) : null
+    setAtendiendo(elegida)
+    if (elegida) retomar(elegida)
     setGuardada(null)
   }
   const alternar = (g: GrupoAlertas) => {
@@ -148,14 +163,26 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
   }, [])
 
   const alGuardar = (a: Alerta, estado: EstadoAtencion, accion: string) => {
-    setRecientes({ de: datos, cambios: { ...cambios, [a.clave]: { estado, accion, atendida_por: null, atendio: null, atendida_en: new Date().toISOString() } } })
+    const { datos: vigentes, atendiendo: abiertaAhora } = ahora.current
+    const cambio = { estado, accion, atendida_por: null, atendio: null, atendida_en: new Date().toISOString() }
+    setRecientes((r) => ({ de: vigentes, cambios: { ...(r.de === vigentes ? r.cambios : {}), [a.clave]: cambio } }))
     setBorradores((b) => sin(b, a.clave))
-    setAtendiendo(null)
+    setEnvios((e) => sin(e, a.clave))
     const [g] = agruparAlertas([a])
     setGuardada(`${asuntoDe(g!)}, ${fechaCorta(a.fecha)}: ${estado === 'cerrada' ? 'alerta cerrada' : 'alerta atendida'}.`)
-    enfocar.current = idAviso
+    // Si mientras tanto se abrió otra alerta, no se le cierra ni se le quita el foco: el aviso se lee solo.
+    if (abiertaAhora === a.clave) {
+      setAtendiendo(null)
+      enfocar.current = idAviso
+    }
     recargar()
   }
+
+  // Guardados que fallaron en un renglón cerrado: el renglón lo marca y aquí se le dice al lector de pantalla.
+  const fallosOcultos = alertas
+    .filter((a) => envios[a.clave]?.error && a.clave !== atendiendo)
+    .map((a) => ({ alerta: a, grupo: agruparAlertas([a])[0]! }))
+    .filter(({ grupo }) => grupo.id !== grupoAbierto)
 
   const masAntigua = gruposCriticos
     .flatMap((grupo) => grupo.alertas.filter((a) => a.estado === 'abierta').map((alerta) => ({ grupo, alerta })))
@@ -167,6 +194,8 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
         const abierta = grupoAbierto === g.id
         const cifra = cifraGrupo(g)
         const sinGuardar = g.alertas.some((a) => borradores[a.clave] && !borradores[a.clave]!.cancelado)
+        const noSeGuardo = g.alertas.some((a) => envios[a.clave]?.error)
+        const guardando = g.alertas.some((a) => envios[a.clave]?.guardando)
         return (
           <FilaAlerta
             key={g.id}
@@ -177,7 +206,19 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
             titulo={asuntoDe(g)}
             detalle={detalleGrupo(g, datos.hoy)}
             masDetalle={antiguedadGrupo(g, nombres.get(g.centro_id) ?? 'Centro', datos.hoy)}
-            estado={sinGuardar && !abierta ? <Insignia estado="pendiente" texto="Texto sin guardar" icono="lapiz" /> : estadoGrupo(g.alertas)}
+            estado={
+              abierta ? (
+                estadoGrupo(g.alertas)
+              ) : noSeGuardo ? (
+                <Insignia estado="alerta" texto="No se guardó" />
+              ) : guardando ? (
+                <Insignia estado="pendiente" texto="Guardando…" />
+              ) : sinGuardar ? (
+                <Insignia estado="pendiente" texto="Texto sin guardar" icono="lapiz" />
+              ) : (
+                estadoGrupo(g.alertas)
+              )
+            }
             {...cifra}
           >
             <ul role="list" className="flex flex-col gap-4">
@@ -189,8 +230,10 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
                   provisional={a.por_definir && !todasProvisionales}
                   atiende={atiende}
                   idBoton={idBoton(a.clave)}
+                  error={envios[a.clave]?.error ?? null}
                   alAtender={() => {
                     setAtendiendo(a.clave)
+                    retomar(a.clave)
                     setGuardada(null)
                     enfocar.current = idCampo(a.clave)
                   }}
@@ -203,9 +246,12 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
                       onTexto={(texto) =>
                         setBorradores((b) => (texto === (a.accion ?? '') ? sin(b, a.clave) : { ...b, [a.clave]: { texto } }))
                       }
+                      envio={envios[a.clave] ?? SIN_ENVIO}
+                      onEnvio={(envio) => setEnvios((e) => ({ ...e, [a.clave]: envio }))}
                       alGuardar={(estado, accion) => alGuardar(a, estado, accion)}
                       alCancelar={() => {
                         setBorradores((b) => (b[a.clave] ? { ...b, [a.clave]: { texto: b[a.clave]!.texto, cancelado: true } } : b))
+                        setEnvios((e) => sin(e, a.clave))
                         setAtendiendo(null)
                         if (g.alertas.length === 1) setGrupoAbierto(null)
                         enfocar.current = g.alertas.length === 1 ? idFila(g.id) : idBoton(a.clave)
@@ -237,20 +283,15 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
       <div className="-mt-3 flex flex-col text-base text-tinta-2">
         {visibles.length > 0 ? <p>{`${cuentaAlertas(visibles)}${filtro === 'abiertas' ? ' por atender' : ''}.`}</p> : null}
         {todasProvisionales ? (
-          <p>
-            Los límites son provisionales hasta que el MVZ los confirme.
+          <>
+            <p>Los límites son provisionales hasta que el MVZ los confirme.</p>
+            {/* En su propio renglón, no dentro de la frase: así mide 48 px de alto. */}
             {tieneAlgunRol(roles, ROLES_ADMINISTRACION) ? (
-              <>
-                {' '}
-                <Link
-                  to="/mando/administracion/umbrales"
-                  className="font-semibold text-enlace underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
-                >
-                  Ver los límites
-                </Link>
-              </>
+              <EnlaceBoton to="/mando/administracion/umbrales" variante="enlace" className="self-start">
+                Ver los límites
+              </EnlaceBoton>
             ) : null}
-          </p>
+          </>
         ) : null}
       </div>
 
@@ -302,6 +343,14 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
           </p>
         ) : null}
       </div>
+
+      {fallosOcultos.length > 0 ? (
+        <p role="alert" className="sr-only">
+          {fallosOcultos
+            .map(({ alerta, grupo }) => `No se pudo guardar lo que escribiste en ${asuntoDe(grupo)}, ${fechaCorta(alerta.fecha)}. Tu texto sigue ahí.`)
+            .join(' ')}
+        </p>
+      ) : null}
 
       {guardada ? (
         <div id={idAviso} tabIndex={-1} className="scroll-mt-2 focus:outline-none">
@@ -385,12 +434,14 @@ interface PropsDetalle {
   provisional: boolean
   atiende: boolean
   idBoton: string
+  /** El último guardado falló y el formulario ya no está abierto: se dice aquí. */
+  error: string | null
   alAtender: () => void
   /** El formulario, si se está atendiendo. */
   children: ReactNode
 }
 
-function DetalleAlerta({ alerta: a, asunto, provisional, atiende, idBoton, alAtender, children }: PropsDetalle) {
+function DetalleAlerta({ alerta: a, asunto, provisional, atiende, idBoton, error, alAtender, children }: PropsDetalle) {
   const atendida = a.estado !== 'abierta'
   const boton =
     atiende && a.estado !== 'cerrada' && !children ? (
@@ -402,7 +453,7 @@ function DetalleAlerta({ alerta: a, asunto, provisional, atiende, idBoton, alAte
       </Boton>
     ) : null
   return (
-    <li className="flex flex-col gap-2 border-l-4 border-pulpa pl-3">
+    <li className="flex flex-col gap-2 border-l-4 border-linea pl-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <p className="text-base">
           <span className="font-bold">{fechaCorta(a.fecha)}</span>: {textoMedicion(a)}
@@ -424,6 +475,11 @@ function DetalleAlerta({ alerta: a, asunto, provisional, atiende, idBoton, alAte
         </p>
       ) : null}
       {atendida ? boton : null}
+      {error && !children ? (
+        <Aviso tipo="error" titulo="No se pudo guardar lo que escribiste">
+          {error}
+        </Aviso>
+      ) : null}
       {children}
     </li>
   )
