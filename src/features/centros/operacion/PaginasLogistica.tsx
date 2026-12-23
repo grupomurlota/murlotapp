@@ -1,197 +1,207 @@
+import type { ReactNode } from 'react'
 import { EnlaceBoton } from '../../../components/Boton'
 import { EstadoVacio } from '../../../components/EstadoVacio'
+import { FilaLista, ListaFilas } from '../../../components/FilaLista'
 import { Icono } from '../../../components/Icono'
 import { Insignia } from '../../../components/Insignia'
-import { Tarjeta } from '../../../components/Tarjeta'
-import { fechaCorta } from '../../../lib/dominio/fechas'
+import { Seccion } from '../../../components/Seccion'
+import { DIAS_HISTORIAL_OPERACION } from '../../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../../lib/supabase/roles'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { urlCaptura } from '../captura/logica'
-import { numero, numero1 } from './formato'
+import { Cifra } from './Cifra'
+import { numero, porciento } from './formato'
+import { ListaCorta } from './ListaCorta'
+import { fechaCorta, unir } from './textos'
 import { useOperacionActiva } from './useOperacionActiva'
 
 /** Quién captura vehículos, entregas y acopio (roles_captura de R-14, R-15 y R-16). */
 const ROLES_LOGISTICA = ['logistica'] as const
 
-function SinSenal() {
-  return <EstadoVacio nota="Necesitas señal la primera vez" detalle="Abre esta pantalla con señal para guardar los datos en tu celular." />
+const EN_EL_PERIODO = `Últimos ${DIAS_HISTORIAL_OPERACION} días.`
+
+/** «Registrar …»: lo principal de estas pantallas, solo para logística. */
+function BotonRegistrar({ codigo, ancho = true, children }: { codigo: string; ancho?: boolean; children: ReactNode }) {
+  return (
+    <EnlaceBoton to={urlCaptura(codigo)} tamano="captura" ancho={ancho}>
+      <Icono nombre="sumar" className="size-6" />
+      {children}
+    </EnlaceBoton>
+  )
 }
 
 /** Vehículos del centro con su último kilometraje y las salidas recientes (RF-CEN-12). */
 export function PaginaVehiculos() {
-  const { catalogo, aviso, operacion } = useOperacionActiva()
+  const { catalogo, aviso, avisoOperacion, operacion } = useOperacionActiva()
   const { roles } = useSesion()
   if (aviso || !catalogo) return <>{aviso}</>
-  if (operacion?.sincronizadoEn === null) return <SinSenal />
+  if (avisoOperacion || !operacion) return <>{avisoOperacion}</>
   const registra = tieneAlgunRol(roles, ROLES_LOGISTICA)
-  const vehiculos = (operacion?.vehiculos ?? []).filter((v) => v.activo)
-  const km = new Map((operacion?.ultimoKm ?? []).map((k) => [k.vehiculo.trim().toLowerCase(), k]))
-  const salidas = (operacion?.salidas ?? []).slice(0, 20)
-  if (vehiculos.length === 0 && salidas.length === 0) return <EstadoVacio nota="Este centro no tiene vehículos registrados" />
+  const vehiculos = operacion.vehiculos.filter((v) => v.activo)
+  const km = new Map(operacion.ultimoKm.map((k) => [k.vehiculo.trim().toLowerCase(), k]))
+  const salidas = operacion.salidas.slice(0, 20)
+  if (vehiculos.length === 0 && salidas.length === 0) {
+    return <EstadoVacio vacia nota="Aún no hay vehículos" detalle="Pide a quien administra la app que agregue los de tu centro." />
+  }
 
   return (
-    <div className="flex flex-col gap-4">
-      <ul className="flex flex-col gap-3">
-        {vehiculos.map((v) => {
-          const ultimo = km.get(v.nombre.trim().toLowerCase())
-          const abierta = salidas.find((s) => s.vehiculo?.trim().toLowerCase() === v.nombre.trim().toLowerCase() && s.km_final === null)
-          return (
-            <li key={v.id}>
-              <Tarjeta>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h2 className="font-titulo text-xl font-semibold">{v.nombre}</h2>
-                    <p className="text-base text-tinta-2">{v.placas ?? 'Sin placas'}</p>
-                  </div>
-                  {abierta ? <Insignia estado="pendiente" texto="En ruta" /> : null}
-                </div>
-                <p className="mt-2 text-base">
-                  Último kilometraje: <span className="font-titulo text-lg font-semibold">{ultimo ? `${numero(ultimo.km)} km` : 'Sin registro'}</span>
-                  {ultimo ? <span className="text-tinta-2"> · {fechaCorta(ultimo.fecha)}</span> : null}
-                </p>
-                {registra ? (
-                  <EnlaceBoton
-                    to={urlCaptura('R-14', { vehiculo: v.nombre, ...(abierta ? {} : { km_inicial: ultimo ? String(ultimo.km) : undefined }) })}
-                    variante="secundario"
-                    tamano="captura"
-                    ancho
-                    className="mt-3"
-                  >
-                    <Icono nombre="capturar" className="size-5" />
-                    Registrar salida de {v.nombre}
-                  </EnlaceBoton>
-                ) : null}
-              </Tarjeta>
-            </li>
-          )
-        })}
-      </ul>
-      <Tarjeta titulo="Salidas recientes">
+    <div className="flex flex-col gap-8">
+      {vehiculos.length > 0 ? (
+        <Seccion titulo={vehiculos.length === 1 ? '1 vehículo' : `${vehiculos.length} vehículos`} detalle={registra ? 'Toca uno para registrar su salida.' : undefined}>
+          <ListaFilas>
+            {vehiculos.map((v) => {
+              const ultimo = km.get(v.nombre.trim().toLowerCase())
+              const abierta = salidas.find((s) => s.vehiculo?.trim().toLowerCase() === v.nombre.trim().toLowerCase() && s.km_final === null)
+              return (
+                <FilaLista
+                  key={v.id}
+                  a={registra ? urlCaptura('R-14', { vehiculo: v.nombre, ...(abierta ? {} : { km_inicial: ultimo ? String(ultimo.km) : undefined }) }) : undefined}
+                  verbo={registra ? 'Registrar salida de' : undefined}
+                  titulo={v.nombre}
+                  detalle={v.placas ?? 'Sin placas'}
+                  masDetalle={
+                    <>
+                      <span className="block">{ultimo ? `Kilometraje del ${fechaCorta(ultimo.fecha)}` : 'Sin kilometraje'}</span>
+                      {abierta ? (
+                        <span className="mt-1 block">
+                          <Insignia estado="pendiente" icono="abasto" texto="En ruta" />
+                        </span>
+                      ) : null}
+                    </>
+                  }
+                  valor={ultimo ? <Cifra numero={numero(ultimo.km)} unidad="km" /> : undefined}
+                />
+              )
+            })}
+          </ListaFilas>
+        </Seccion>
+      ) : null}
+      <Seccion titulo="Salidas recientes" detalle={EN_EL_PERIODO}>
         {salidas.length === 0 ? (
           <p className="text-base text-tinta-2">Sin salidas registradas.</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-costal">
-            {salidas.map((s) => (
-              <li key={s.id} className="flex flex-wrap justify-between gap-2 py-2 text-base">
-                <span>
-                  <span className="font-semibold">{s.vehiculo ?? 'Vehículo'}</span> · {s.destino ?? 'Sin destino'}
-                </span>
-                <span className="text-tinta-2">
-                  {s.km_recorridos !== null ? `${numero(s.km_recorridos)} km` : 'Sin regreso'} · {fechaCorta(s.fecha)}
-                </span>
-              </li>
+          <ListaCorta
+            nombre="salidas"
+            filas={salidas.map((s) => (
+              <FilaLista
+                key={s.id}
+                titulo={s.destino ?? 'Sin destino'}
+                detalle={unir(s.vehiculo ?? 'vehículo sin nombre', fechaCorta(s.fecha))}
+                masDetalle={s.km_recorridos === null ? 'Falta registrar el regreso' : undefined}
+                valor={s.km_recorridos === null ? undefined : <Cifra numero={numero(s.km_recorridos)} unidad="km" />}
+              />
             ))}
-          </ul>
+          />
         )}
-      </Tarjeta>
+      </Seccion>
     </div>
   )
 }
 
 /** Entregas a clientes, CEDIS u otros centros (RF-CEN-12). */
 export function PaginaEntregas() {
-  const { catalogo, aviso, operacion } = useOperacionActiva()
+  const { catalogo, aviso, avisoOperacion, operacion } = useOperacionActiva()
   const { roles } = useSesion()
   if (aviso || !catalogo) return <>{aviso}</>
-  if (operacion?.sincronizadoEn === null) return <SinSenal />
+  if (avisoOperacion || !operacion) return <>{avisoOperacion}</>
   const registra = tieneAlgunRol(roles, ROLES_LOGISTICA)
-  const entregas = (operacion?.entregas ?? []).slice(0, 30)
+  const entregas = operacion.entregas.slice(0, 30)
+  if (entregas.length === 0) {
+    return (
+      <EstadoVacio
+        vacia
+        nota="Aún no hay entregas"
+        detalle={registra ? 'Registra la primera al entregar.' : 'Las registra logística.'}
+        accion={registra ? <BotonRegistrar codigo="R-15" ancho={false}>Registrar entrega</BotonRegistrar> : undefined}
+      />
+    )
+  }
   return (
-    <div className="flex flex-col gap-4">
-      {registra ? (
-        <EnlaceBoton to={urlCaptura('R-15')} tamano="captura" ancho>
-          <Icono nombre="sumar" className="size-6" />
-          Registrar entrega
-        </EnlaceBoton>
-      ) : null}
-      <Tarjeta titulo="Entregas recientes">
-        {entregas.length === 0 ? (
-          <p className="text-base text-tinta-2">Sin entregas registradas.</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-costal">
-            {entregas.map((e) => (
-              <li key={e.id} className="flex flex-col gap-1 py-2 text-base">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <span className="font-semibold">{e.destino ?? 'Sin destino'}</span>
-                  <span className="text-tinta-2">{fechaCorta(e.fecha)}</span>
-                </div>
-                <span className="text-tinta-2">
-                  {e.productos ?? ''} · recibió {e.recibio ?? 'sin dato'}
-                </span>
-                {e.incidencias ? <Insignia estado="alerta" texto={`Incidencia: ${e.incidencias}`} /> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Tarjeta>
+    <div className="flex flex-col gap-8">
+      {registra ? <BotonRegistrar codigo="R-15">Registrar entrega</BotonRegistrar> : null}
+      <Seccion titulo="Entregas recientes" detalle={EN_EL_PERIODO}>
+        <ListaCorta
+          nombre="entregas"
+          visibles={8}
+          filas={entregas.map((e) => (
+            <FilaLista
+              key={e.id}
+              titulo={e.destino ?? 'Sin destino'}
+              detalle={e.productos ?? 'Productos sin dato'}
+              masDetalle={
+                <>
+                  <span className="block">{unir(fechaCorta(e.fecha), e.recibio ? `recibió ${e.recibio}` : 'sin nombre de quien recibió')}</span>
+                  {e.incidencias ? (
+                    <span className="mt-1 block">
+                      <Insignia estado="alerta" texto={`Incidencia: ${e.incidencias}`} />
+                    </span>
+                  ) : null}
+                </>
+              }
+            />
+          ))}
+        />
+      </Seccion>
     </div>
   )
 }
 
 /** Recepciones de acopio por productor, con su % de merma (RF-CEN-13). */
 export function PaginaAcopio() {
-  const { catalogo, aviso, operacion } = useOperacionActiva()
+  const { catalogo, aviso, avisoOperacion, operacion } = useOperacionActiva()
   const { roles } = useSesion()
   if (aviso || !catalogo) return <>{aviso}</>
-  if (operacion?.sincronizadoEn === null) return <SinSenal />
+  if (avisoOperacion || !operacion) return <>{avisoOperacion}</>
   const registra = tieneAlgunRol(roles, ROLES_LOGISTICA)
-  const recepciones = operacion?.acopio ?? []
-  const porProductor = new Map<string, { piezas: number; merma: number; ultima: string; veces: number }>()
+  const recepciones = operacion.acopio
+  if (recepciones.length === 0) {
+    return (
+      <EstadoVacio
+        vacia
+        nota="Aún no hay recepciones"
+        detalle={registra ? 'Registra la primera al recibir huevo de un productor.' : 'Las registra logística.'}
+        accion={registra ? <BotonRegistrar codigo="R-16" ancho={false}>Registrar recepción</BotonRegistrar> : undefined}
+      />
+    )
+  }
+  const porProductor = new Map<string, { piezas: number; merma: number; veces: number }>()
   for (const r of recepciones) {
     const clave = r.productor ?? 'Sin productor'
-    const p = porProductor.get(clave) ?? { piezas: 0, merma: 0, ultima: r.fecha, veces: 0 }
+    const p = porProductor.get(clave) ?? { piezas: 0, merma: 0, veces: 0 }
     p.piezas += r.total_piezas ?? 0
     p.merma += r.merma ?? 0
     p.veces += 1
-    if (r.fecha > p.ultima) p.ultima = r.fecha
     porProductor.set(clave, p)
   }
   const productores = [...porProductor.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es-MX'))
   return (
-    <div className="flex flex-col gap-4">
-      {registra ? (
-        <EnlaceBoton to={urlCaptura('R-16')} tamano="captura" ancho>
-          <Icono nombre="sumar" className="size-6" />
-          Registrar recepción
-        </EnlaceBoton>
-      ) : null}
-      <Tarjeta titulo="Por productor (últimas semanas)">
-        {productores.length === 0 ? (
-          <p className="text-base text-tinta-2">Sin recepciones registradas.</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-costal">
-            {productores.map(([nombre, p]) => {
-              const pct = p.piezas > 0 ? (p.merma / p.piezas) * 100 : null
-              return (
-                <li key={nombre} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-base">
-                  <span>
-                    <span className="font-semibold">{nombre}</span>
-                    <span className="text-tinta-2">
-                      {' '}
-                      · {p.veces} {p.veces === 1 ? 'entrega' : 'entregas'} · {numero(p.piezas)} piezas
-                    </span>
-                  </span>
-                  <span className="font-titulo text-lg font-semibold">{numero1(pct)} % merma</span>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </Tarjeta>
-      <Tarjeta titulo="Recepciones recientes">
-        <ul className="flex flex-col divide-y divide-costal">
-          {recepciones.slice(0, 15).map((r) => (
-            <li key={r.id} className="flex flex-wrap justify-between gap-2 py-2 text-base">
-              <span>
-                <span className="font-semibold">{r.productor ?? 'Sin productor'}</span> · {numero(r.total_piezas)} piezas
-              </span>
-              <span className="text-tinta-2">
-                {numero1(r.porcentaje_merma)} % merma · {fechaCorta(r.fecha)}
-              </span>
-            </li>
+    <div className="flex flex-col gap-8">
+      {registra ? <BotonRegistrar codigo="R-16">Registrar recepción</BotonRegistrar> : null}
+      <Seccion titulo="Por productor" detalle={`${EN_EL_PERIODO} La merma es el huevo roto, picado o frágil.`}>
+        <ListaFilas>
+          {productores.map(([nombre, p]) => (
+            <FilaLista
+              key={nombre}
+              titulo={nombre}
+              detalle={`${numero(p.piezas)} piezas en ${p.veces} ${p.veces === 1 ? 'entrega' : 'entregas'}`}
+              valor={<Cifra numero={porciento(p.piezas > 0 ? (p.merma / p.piezas) * 100 : null)} unidad="merma" />}
+            />
           ))}
-        </ul>
-      </Tarjeta>
+        </ListaFilas>
+      </Seccion>
+      <Seccion titulo="Recepciones recientes">
+        <ListaCorta
+          nombre="recepciones"
+          filas={recepciones.slice(0, 15).map((r) => (
+            <FilaLista
+              key={r.id}
+              titulo={r.productor ?? 'Sin productor'}
+              detalle={`${r.total_piezas === null ? 'Piezas sin dato' : `${numero(r.total_piezas)} piezas`}, ${fechaCorta(r.fecha)}`}
+              valor={<Cifra numero={porciento(r.porcentaje_merma)} unidad="merma" />}
+            />
+          ))}
+        />
+      </Seccion>
     </div>
   )
 }

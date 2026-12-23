@@ -1,11 +1,11 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { Aviso } from '../../../components/Aviso'
 import { Boton, EnlaceBoton } from '../../../components/Boton'
 import { CampoEleccion } from '../../../components/CampoEleccion'
 import { CampoNumero } from '../../../components/CampoNumero'
+import { CampoTexto } from '../../../components/CampoTexto'
 import { EstadoVacio } from '../../../components/EstadoVacio'
-import { Icono } from '../../../components/Icono'
-import { MensajeCampo } from '../../../components/MensajeCampo'
 import { ETIQUETAS_ETAPA } from '../../../lib/dominio/parvadas'
 import { sincronizarCatalogo } from '../../../lib/offline/cache'
 import { useEnLinea } from '../../../lib/offline/useEnLinea'
@@ -13,6 +13,7 @@ import { aNumero } from '../../../lib/routines/calcular'
 import { tieneAlgunRol } from '../../../lib/supabase/roles'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen, type Parvada } from '../../../lib/supabase/tipos'
+import { usePantalla } from '../../../lib/usePantalla'
 import { useSinGuardar } from '../../../lib/useSinGuardar'
 import { ROLES_PARVADA } from '../permisosCentros'
 import { useCatalogoActivo } from '../useCatalogoActivo'
@@ -32,7 +33,7 @@ export function PaginaFormularioParvada() {
   const { roles } = useSesion()
   if (aviso || !catalogo || !centro) return <>{aviso}</>
   if (!tieneAlgunRol(roles, ROLES_PARVADA)) {
-    return <EstadoVacio nota="Solo el responsable del centro y el MVZ dan de alta parvadas" />
+    return <EstadoVacio nota="Aquí no puedes dar de alta parvadas" detalle="Las dan de alta y las editan el responsable del centro y el MVZ." />
   }
   const existente = id ? (catalogo.parvadas.find((p) => p.id === id) ?? null) : null
   if (id && !existente) return <EstadoVacio nota="No encontramos esta parvada en tu centro" />
@@ -51,6 +52,8 @@ function FormularioParvada({ catalogo, centro, existente }: PropsFormulario) {
   const enLinea = useEnLinea()
   const navegar = useNavigate()
   const base = useId()
+  // Al editar, la barra dice cuál es.
+  usePantalla({ titulo: existente ? `Editar ${existente.codigo}` : undefined })
   const [valores, setValores] = useState<ValoresParvada>(() => ({
     codigo: existente?.codigo ?? '',
     linea_id: existente?.linea_id ?? '',
@@ -128,23 +131,21 @@ function FormularioParvada({ catalogo, centro, existente }: PropsFormulario) {
   }
 
   return (
-    <form noValidate onSubmit={(e) => void guardar(e)} className="flex flex-col gap-5">
-      <h2 className="font-titulo text-3xl font-extrabold">{existente ? `Editar ${existente.codigo}` : 'Nueva parvada'}</h2>
+    <form noValidate onSubmit={(e) => void guardar(e)} className="flex flex-col gap-6">
       {!enLinea ? (
-        <p role="status" className="flex items-center gap-2 rounded-xl bg-yema p-3 text-base font-semibold text-yema-texto">
-          <Icono nombre="sinSenal" className="size-6 shrink-0" />
-          Necesitas señal para {existente ? 'guardar los cambios' : 'dar de alta una parvada'}.
-        </p>
+        <Aviso tipo="atencion" icono="sinSenal" anunciar tamano="captura" titulo={`Necesitas señal para ${existente ? 'guardar los cambios' : 'dar de alta una parvada'}.`}>
+          Puedes ir llenando los datos. No cierres esta pantalla hasta guardarlos.
+        </Aviso>
       ) : null}
 
-      <CampoTexto id={`${base}-codigo`} etiqueta="Código" ayuda="Por ejemplo CRE-2027-03" valor={valores.codigo} onCambio={poner('codigo')} errores={ver('codigo')} />
+      <CampoTexto id={`${base}-codigo`} etiqueta="Código" obligatorio autoCapitalize="characters" autoComplete="off" ayuda="Por ejemplo CRE-2027-03" valor={valores.codigo} onCambio={poner('codigo')} errores={ver('codigo')} />
       <CampoEleccion
         id={`${base}-linea`}
         etiqueta="Línea genética"
         modo="una"
         obligatorio={false}
         enLinea
-        opciones={catalogo.lineas.map((l) => ({ valor: l.id, etiqueta: l.nombre }))}
+        opciones={[...catalogo.lineas].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX')).map((l) => ({ valor: l.id, etiqueta: l.nombre }))}
         valor={valores.linea_id}
         onCambio={poner('linea_id')}
       />
@@ -161,7 +162,8 @@ function FormularioParvada({ catalogo, centro, existente }: PropsFormulario) {
       <CampoTexto
         id={`${base}-fecha_nacimiento`}
         etiqueta="Fecha de nacimiento"
-        tipo="date"
+        tipo="fecha"
+        obligatorio
         valor={valores.fecha_nacimiento}
         onCambio={poner('fecha_nacimiento')}
         errores={ver('fecha_nacimiento')}
@@ -174,7 +176,6 @@ function FormularioParvada({ catalogo, centro, existente }: PropsFormulario) {
         etiqueta="Etapa"
         modo="una"
         obligatorio
-        enLinea
         opciones={Object.entries(ETIQUETAS_ETAPA).map(([valor, etiqueta]) => ({ valor, etiqueta }))}
         valor={valores.etapa}
         onCambio={poner('etapa')}
@@ -193,56 +194,18 @@ function FormularioParvada({ catalogo, centro, existente }: PropsFormulario) {
         valor={valores.destino}
         onCambio={poner('destino')}
       />
-      <CampoTexto id={`${base}-lote`} etiqueta="Lote de origen" obligatorio={false} valor={valores.lote_origen} onCambio={poner('lote_origen')} />
+      <CampoTexto id={`${base}-lote`} etiqueta="Lote de origen" valor={valores.lote_origen} onCambio={poner('lote_origen')} />
 
-      {errorServidor ? <MensajeCampo id={`${base}-servidor`} tipo="error" mensajes={[errorServidor]} /> : null}
-      <Boton type="submit" tamano="captura" ancho disabled={guardando || !enLinea}>
-        <Icono nombre="completo" className="size-6" />
-        {guardando ? 'Guardando…' : existente ? 'Guardar cambios' : 'Dar de alta'}
-      </Boton>
-      <EnlaceBoton to={existente ? `/centros/parvadas/${existente.id}` : '/centros/parvadas'} variante="secundario" tamano="captura" ancho>
-        <Icono nombre="atras" className="size-6" />
-        Cancelar
-      </EnlaceBoton>
+      {errorServidor ? <Aviso tipo="error" tamano="captura" titulo={errorServidor} /> : null}
+      <div className="flex flex-col gap-3">
+        <Boton type="submit" tamano="captura" ancho disabled={!enLinea} ocupado={guardando} textoOcupado="Guardando…">
+          {existente ? 'Guardar cambios' : 'Dar de alta'}
+        </Boton>
+        {/* `replace`: la flecha de la pantalla a la que llega no regresa a este formulario. */}
+        <EnlaceBoton to={existente ? `/centros/parvadas/${existente.id}` : '/centros/parvadas'} replace variante="secundario" tamano="captura" ancho>
+          Cancelar
+        </EnlaceBoton>
+      </div>
     </form>
-  )
-}
-
-interface PropsTexto {
-  id: string
-  etiqueta: string
-  valor: string
-  onCambio: (v: string) => void
-  ayuda?: string
-  errores?: string[]
-  obligatorio?: boolean
-  tipo?: 'text' | 'date'
-  max?: string
-}
-
-function CampoTexto({ id, etiqueta, valor, onCambio, ayuda, errores = [], obligatorio = true, tipo = 'text', max }: PropsTexto) {
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-xl font-semibold">
-        {etiqueta}
-        {obligatorio ? null : <span className="font-normal text-tinta-2"> (opcional)</span>}
-      </label>
-      {ayuda ? (
-        <p id={`${id}-ayuda`} className="text-lg text-tinta-2">
-          {ayuda}
-        </p>
-      ) : null}
-      <input
-        id={id}
-        type={tipo}
-        value={valor}
-        max={max}
-        onChange={(e) => onCambio(e.target.value)}
-        aria-invalid={errores.length > 0 || undefined}
-        aria-describedby={[ayuda ? `${id}-ayuda` : '', errores.length ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined}
-        className={`min-h-14 rounded-xl border-2 bg-white px-4 text-lg ${errores.length ? 'border-granate' : 'border-tinta-2'}`}
-      />
-      <MensajeCampo id={`${id}-error`} tipo="error" mensajes={errores} />
-    </div>
   )
 }

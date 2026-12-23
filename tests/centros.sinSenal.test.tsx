@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { PaginaCapturar } from '../src/features/centros/PaginaCapturar'
@@ -14,6 +15,7 @@ import { idTarea } from '../src/lib/routines/tareas'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import type { RolApp } from '../src/lib/supabase/roles'
 import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
+import { ContextoPantalla, type DatosPantalla } from '../src/lib/usePantalla'
 import { crearClienteFalso } from './apoyo/clienteFalso'
 
 /* Datos INVENTADOS (no corresponden a ningún centro, corral ni parvada real). */
@@ -195,6 +197,17 @@ function sesion(roles: RolApp[] = ['campo']): EstadoSesion {
   }
 }
 
+/** Pone el título que pide la pantalla, como la barra de LayoutCentros. */
+function ConTitulo({ children }: { children: ReactNode }) {
+  const [pantalla, setPantalla] = useState<DatosPantalla | null>(null)
+  return (
+    <ContextoPantalla value={setPantalla}>
+      <h1>{pantalla?.titulo}</h1>
+      {children}
+    </ContextoPantalla>
+  )
+}
+
 function montar(ruta: string, roles?: RolApp[]) {
   const router = createMemoryRouter(
     [
@@ -202,7 +215,7 @@ function montar(ruta: string, roles?: RolApp[]) {
       { path: '/centros/capturar', element: <PaginaCapturar /> },
       { path: '/centros/parvadas', element: <PaginaParvadas /> },
       { path: '/centros/parvadas/nueva', element: <PaginaFormularioParvada /> },
-      { path: '/centros/parvadas/:id', element: <PaginaDetalleParvada /> },
+      { path: '/centros/parvadas/:id', element: <ConTitulo><PaginaDetalleParvada /></ConTitulo> },
       { path: '/centros/caja', element: <PaginaCajaChica /> },
     ],
     { initialEntries: [ruta] },
@@ -382,7 +395,9 @@ describe('Operación sin señal (bloque 3)', () => {
     expect(await screen.findByText('Foto guardada en tu celular')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Guardar movimiento/ }))
 
-    expect(await screen.findByText(/Guardado en tu celular. Se enviará solo cuando haya señal./)).toBeInTheDocument()
+    const confirmacion = await screen.findByRole('region', { name: 'Guardado en tu celular' })
+    expect(confirmacion).toHaveTextContent('Escobas (inventado)')
+    expect(confirmacion).toHaveTextContent('Se enviará solo cuando haya señal.')
     await waitFor(async () => expect(await db.cola.count()).toBe(1))
     const [envio] = await db.cola.toArray()
     expect(envio).toMatchObject({ tipo: 'caja_chica', estado: 'pendiente' })

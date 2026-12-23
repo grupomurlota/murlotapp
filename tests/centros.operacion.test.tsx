@@ -1,0 +1,270 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { vi } from 'vitest'
+import { PaginaDetalleParvada } from '../src/features/centros/PaginaDetalleParvada'
+import { PaginaInventario } from '../src/features/centros/PaginaInventario'
+import { PaginaMas } from '../src/features/centros/PaginaMas'
+import { PaginaParvadas } from '../src/features/centros/PaginaParvadas'
+import { cuentaDeAlimento, semaforoDias } from '../src/features/centros/operacion/alimento'
+import { PaginaCajaChica } from '../src/features/centros/operacion/PaginaCajaChica'
+import { PaginaIncubacion } from '../src/features/centros/operacion/PaginaIncubacion'
+import { PaginaVacunas } from '../src/features/centros/operacion/PaginaVacunas'
+import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from '../src/features/centros/operacion/PaginasLogistica'
+import { db } from '../src/lib/offline/db'
+import { operacionVacia, type Existencia, type LoteIncubacion, type Operacion, type VacunaCalendario } from '../src/lib/offline/operacion'
+import type { RolApp } from '../src/lib/supabase/roles'
+import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
+import type { CentroResumen, Parvada } from '../src/lib/supabase/tipos'
+import { crearClienteFalso } from './apoyo/clienteFalso'
+
+/* Pantallas de operación de Centros con lo guardado en el celular, sin señal. Datos INVENTADOS. */
+const CENTRO: CentroResumen = { id: 'c0000000-0000-4000-8000-000000000001', codigo: 'VER', nombre: 'Prueba', activo: true }
+const P1 = 'p0000000-0000-4000-8000-000000000001'
+const P2 = 'p0000000-0000-4000-8000-000000000002'
+
+const parvada = (id: string, codigo: string): Parvada => ({
+  id, centro_id: CENTRO.id, area_id: 'a1', linea_id: null, codigo, lote_origen: null, fecha_nacimiento: '2026-10-19',
+  hembras_iniciales: 560, machos_iniciales: 0, etapa: 'crecimiento', destino: 'propia', activa: true,
+})
+const vacuna = (datos: Partial<VacunaCalendario>): VacunaCalendario => ({
+  parvada_id: P1, parvada_codigo: 'CRE-DEMO-01', plan_id: 'v1', vacuna: 'viruela', nombre: 'Viruela', via: 'puncion_ala',
+  semana_edad: 8, fecha_programada: '2026-12-14', fecha_aplicada: null, estado: 'vencida', ...datos,
+})
+const existencia = (datos: Partial<Existencia>): Existencia => ({
+  producto_clave: 'alimento', producto: 'Alimento crecimiento', unidad_base: 'kg', categoria: 'alimento', existencia: 3101,
+  ultimo_conteo_fecha: '2026-12-21', ultimo_movimiento_fecha: null, ...datos,
+})
+const movimiento = (id: string, tipo: string, cantidad: number, fecha = '2026-12-16') => ({
+  id, fecha, producto: 'Alimento crecimiento', tipo, cantidad, unidad: 'kg', cantidad_base: cantidad, unidad_base: 'kg',
+})
+const lote = (id: string, datos: Partial<LoteIncubacion>): LoteIncubacion => ({
+  id, fecha: '2026-12-17', incubadora_area_id: 'a1', fecha_ingreso: '2026-12-17', linea: null, huevos_ingresados: 900, descartados: 0,
+  nacedora_area_id: null, fecha_nacedora: null, fecha_eclosion: null, nacidos_vivos: null, porcentaje_nacimiento: null, estado: 'cargado', datos: {}, ...datos,
+})
+
+async function guardar(operacion: Partial<Operacion> = {}, parvadas = [parvada(P1, 'CRE-DEMO-01'), parvada(P2, 'CRE-DEMO-02')]) {
+  await db.centros.put(CENTRO)
+  await db.modulos.put({ id: 'm1', centro_id: CENTRO.id, tipo: 'incubacion', activo: true })
+  await db.areas.put({ id: 'a1', centro_id: CENTRO.id, modulo_id: 'm1', nombre: 'Corral Prueba', tipo_area: 'corral', capacidad: 500, activa: true })
+  await db.parvadas.bulkPut(parvadas)
+  await db.sincronizaciones.put({ centroId: CENTRO.id, sincronizadoEn: '2026-12-22T12:00:00.000Z', fechaTareas: '2026-12-22' })
+  await db.operacion.put({ ...operacionVacia(CENTRO.id), sincronizadoEn: '2026-12-22T12:00:00.000Z', ...operacion })
+}
+
+function montar(pantalla: ReactElement, roles: RolApp[] = ['responsable_centro'], ruta = '/') {
+  const sesion: EstadoSesion = {
+    cliente: crearClienteFalso({ errorConsultas: { message: 'Failed to fetch' } }).comoSupabase,
+    cargando: false, sesion: null, sesionSinConexion: true, persona: null, errorPerfil: false, reintentarPerfil: () => undefined,
+    membresias: [], roles, esRolDeRed: false, mustChangePassword: false, estadoAcceso: null, destinoAcceso: null,
+    revisarAcceso: async () => undefined, centros: [CENTRO], centrosDeTrabajo: [CENTRO], centroActivo: CENTRO,
+    elegirCentro: () => undefined, refrescarSesion: async () => undefined, salir: async () => undefined,
+  }
+  const router = createMemoryRouter([{ path: '/', element: pantalla }, { path: '/parvadas/:id', element: pantalla }], { initialEntries: [ruta] })
+  render(
+    <SesionContexto value={sesion}>
+      <RouterProvider router={router} />
+    </SesionContexto>,
+  )
+}
+
+const amarillos = () => [...document.querySelectorAll('main, body')].flatMap((m) => [...m.querySelectorAll('a.bg-yema, button.bg-yema')])
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-22T18:00:00Z')) // martes
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+  await Promise.all(db.tables.map((t) => t.clear()))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  Reflect.deleteProperty(navigator, 'onLine')
+})
+
+describe('Parvadas', () => {
+  it('avisa la vacuna vencida en el renglón de su parvada y solo en ese', async () => {
+    await guardar({ calendario: [vacuna({}), vacuna({ parvada_id: P2, plan_id: 'v2', estado: 'proxima' })] })
+    montar(<PaginaParvadas />)
+    expect(await screen.findByText('Vacuna vencida: Viruela')).toBeVisible()
+    expect(screen.getByRole('link', { name: /CRE-DEMO-01/ })).toHaveTextContent('Vacuna vencida: Viruela')
+    expect(screen.getByRole('link', { name: /CRE-DEMO-02/ })).not.toHaveTextContent('vencida')
+  })
+
+  it('«Nueva parvada» va después de la lista y no es el botón amarillo', async () => {
+    await guardar()
+    montar(<PaginaParvadas />)
+    const nueva = await screen.findByRole('link', { name: 'Nueva parvada' })
+    const ultima = screen.getByRole('link', { name: /CRE-DEMO-02/ })
+    expect(ultima.compareDocumentPosition(nueva) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(amarillos()).toHaveLength(0)
+  })
+
+  it('sin parvadas dice quién las da de alta; a quien puede, le da el botón', async () => {
+    await guardar({}, [])
+    montar(<PaginaParvadas />, ['campo'])
+    expect(await screen.findByText('Aún no hay parvadas')).toBeVisible()
+    expect(screen.getByText(/Las da de alta el responsable del centro o el MVZ/)).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Nueva parvada' })).not.toBeInTheDocument()
+  })
+
+  it('el detalle ofrece como lo primero la vacuna vencida, ya elegida', async () => {
+    await guardar({ calendario: [vacuna({})] })
+    montar(<PaginaDetalleParvada />, ['responsable_centro'], `/parvadas/${P1}`)
+    const registrar = await screen.findByRole('link', { name: 'Registrar Viruela' })
+    expect(registrar).toHaveAttribute('href', expect.stringContaining('R-05?v.parvada=' + P1 + '&v.vacuna=viruela'))
+    expect(amarillos()).toEqual([registrar])
+    expect(screen.getByText(/Viruela: vencida desde el 14 dic/)).toBeVisible()
+  })
+
+  it('el detalle no ofrece registrar a quien no puede y no inventa bajas si faltan las aves de hoy', async () => {
+    await guardar({ calendario: [vacuna({})] })
+    montar(<PaginaDetalleParvada />, ['campo'], `/parvadas/${P1}`)
+    expect(await screen.findByText(/Viruela: vencida desde el 14 dic/)).toBeVisible()
+    expect(screen.queryByRole('link', { name: /Registrar/ })).not.toBeInTheDocument()
+    expect(screen.getByText('hembras al inicio')).toBeVisible()
+    expect(screen.queryByText('muertas desde el inicio')).not.toBeInTheDocument()
+    expect(screen.getByText('Con señal se calculan las aves de hoy.')).toBeVisible()
+  })
+})
+
+describe('Inventario', () => {
+  const conAlimento = {
+    existencias: [existencia({}), existencia({ producto_clave: 'cal', producto: 'Cal hidratada', categoria: 'limpieza', existencia: -12 })],
+    diasAlimento: { existencia_kg: 3050.6, consumo_diario_kg: 138.7, ultimo_conteo: '2026-12-21' },
+    inventario: Array.from({ length: 9 }, (_, i) => movimiento(`m${i}`, i % 2 ? 'salida' : 'entrada', 100 + i)),
+  }
+
+  it('explica por qué lo que queda no es lo que dice Existencias, y la resta cuadra', async () => {
+    await guardar(conAlimento)
+    montar(<PaginaInventario />)
+    const alimento = await screen.findByRole('region', { name: '21 días de alimento' })
+    expect(alimento).toHaveTextContent('Suficiente')
+    expect(alimento).toHaveTextContent('En existencias3,101 kg')
+    expect(alimento).toHaveTextContent('Servido desde el conteo del 21 dic− 50 kg')
+    expect(alimento).toHaveTextContent('Quedan3,051 kg')
+  })
+
+  it('una existencia negativa lleva palabra, no solo color', async () => {
+    await guardar(conAlimento)
+    montar(<PaginaInventario />)
+    const fila = (await screen.findByText('Cal hidratada')).closest('li')!
+    expect(fila).toHaveTextContent('−12 kg')
+    expect(fila).toHaveTextContent('Salió más de lo que había')
+  })
+
+  it('muestra 5 movimientos y el resto al pedirlo', async () => {
+    await guardar(conAlimento)
+    montar(<PaginaInventario />)
+    const lista = within(await screen.findByRole('region', { name: 'Movimientos recientes' }))
+    expect(lista.getAllByRole('listitem')).toHaveLength(5)
+    await userEvent.setup().click(lista.getByRole('button', { name: 'Ver 4 más movimientos' }))
+    expect(lista.getAllByRole('listitem')).toHaveLength(9)
+    expect(lista.getByRole('button', { name: 'Ver menos movimientos' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('el conteo es lo principal solo el lunes y hasta que se hace', async () => {
+    vi.setSystemTime(new Date('2026-12-21T18:00:00Z')) // lunes
+    await guardar(conAlimento)
+    montar(<PaginaInventario />)
+    expect(await screen.findByText(/Hoy es lunes/)).toBeVisible()
+    expect(amarillos()).toEqual([screen.getByRole('link', { name: 'Hacer conteo' })])
+    await db.operacion.put({ ...operacionVacia(CENTRO.id), sincronizadoEn: '2026-12-21T12:00:00.000Z', ...conAlimento, inventario: [movimiento('m1', 'conteo', 3101, '2026-12-21')] })
+    await waitFor(() => expect(screen.queryByText(/Hoy es lunes/)).not.toBeInTheDocument())
+    expect(amarillos()).toEqual([screen.getByRole('link', { name: 'Registrar entrada' })])
+  })
+
+  it('a quien no ve las bitácoras no le dice que «quedan» esos kilos', async () => {
+    await guardar({ ...conAlimento, diasAlimento: { existencia_kg: 3101, consumo_diario_kg: null, ultimo_conteo: '2026-12-21' } })
+    montar(<PaginaInventario />, ['logistica'])
+    expect(await screen.findByText('Hay 3,101 kg, según el conteo del 21 dic, sin descontar lo que comen las aves.')).toBeVisible()
+    expect(screen.getByText('Sin dato')).toBeVisible()
+  })
+
+  it('la cuenta solo se muestra si cuadra', () => {
+    expect(cuentaDeAlimento([existencia({ existencia: 100.4 }), existencia({ categoria: 'limpieza', existencia: 900 })], 60.6)).toEqual({ enExistencias: 100, servido: 39, quedan: 61 })
+    expect(cuentaDeAlimento([existencia({ existencia: 100 })], 100)).toBeNull()
+    expect(cuentaDeAlimento([existencia({ existencia: 100 })], 0)).toBeNull()
+    expect([semaforoDias(14), semaforoDias(13), semaforoDias(6), semaforoDias(null)].map((s) => s.palabra)).toEqual(['Suficiente', 'Pocos días', 'Se acaba', 'Sin dato'])
+  })
+})
+
+describe('Un solo estado vacío por pantalla', () => {
+  it.each([
+    ['Inventario', () => <PaginaInventario />, 'Aún no hay inventario', 'Lo registran el responsable del centro, campo y logística.'],
+    ['Vehículos', () => <PaginaVehiculos />, 'Aún no hay vehículos', 'Pide a quien administra la app que agregue los de tu centro.'],
+    ['Entregas', () => <PaginaEntregas />, 'Aún no hay entregas', 'Las registra logística.'],
+    ['Acopio', () => <PaginaAcopio />, 'Aún no hay recepciones', 'Las registra logística.'],
+    ['Incubación', () => <PaginaIncubacion />, 'Aún no hay lotes', 'Los registran el responsable del centro y campo.'],
+  ])('%s: dice que no hay y quién lo hace, sin secciones huecas', async (_, Pantalla, nota, detalle) => {
+    await guardar()
+    montar(<Pantalla />, ['mvz'])
+    expect(await screen.findByText(nota)).toBeVisible()
+    expect(screen.getByText(detalle)).toBeVisible()
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('si nunca se descargó, no dice que está vacío', async () => {
+    await guardar({ sincronizadoEn: null })
+    montar(<PaginaAcopio />, ['logistica'])
+    expect(await screen.findByText('Necesitas señal la primera vez')).toBeVisible()
+    expect(screen.queryByText(/Aún no hay/)).not.toBeInTheDocument()
+  })
+
+  it('en Incubación, aunque nunca se haya descargado, se puede capturar una carga', async () => {
+    await guardar({ sincronizadoEn: null })
+    montar(<PaginaIncubacion />)
+    expect(await screen.findByText('Necesitas señal la primera vez')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Nueva carga' })).toHaveAttribute('href', '/centros/capturar/nueva/R-04')
+  })
+})
+
+it('Vacunas: el renglón vencido abre la captura con todo elegido', async () => {
+  await guardar({ calendario: [vacuna({}), vacuna({ plan_id: 'v2', nombre: 'Marek', estado: 'aplicada', fecha_aplicada: '2026-10-19' })] })
+  montar(<PaginaVacunas />)
+  const vencidas = within(await screen.findByRole('region', { name: '1 vacuna vencida' }))
+  expect(vencidas.getByRole('link', { name: /Viruela.*CRE-DEMO-01.*Registrar/ })).toHaveAttribute('href', `/centros/capturar/nueva/R-05?v.parvada=${P1}&v.vacuna=viruela&v.via=puncion_ala`)
+  expect(within(screen.getByRole('region', { name: 'Últimas aplicadas' })).queryByRole('link')).not.toBeInTheDocument()
+})
+
+it('Incubación: el lote con más días va primero y cada botón dice de qué carga es', async () => {
+  await guardar({ lotes: [lote('l1', {}), lote('l2', { fecha: '2026-12-10', fecha_ingreso: '2026-12-10' }), lote('l3', { fecha: '2026-12-03', fecha_ingreso: '2026-12-03', estado: 'en_nacedora' })] })
+  montar(<PaginaIncubacion />)
+  const botones = await screen.findAllByRole('button')
+  ;['Registrar eclosión de la carga del 3 dic', 'Pasar a nacedora la carga del 10 dic', 'Pasar a nacedora la carga del 17 dic'].forEach((nombre, i) =>
+    expect(botones[i]).toHaveAccessibleName(nombre.replace(/ dic$/, '\u00a0dic')),
+  )
+})
+
+it('Más: renglones con palabras simples, sin anuncios de lo que falta', async () => {
+  await guardar()
+  montar(<PaginaMas />)
+  expect(await screen.findByRole('link', { name: /Por enviar/ })).toHaveTextContent('Nada en espera')
+  expect(screen.getByRole('link', { name: /Datos distintos/ })).toHaveAttribute('href', '/centros/choques')
+  expect(screen.getByRole('link', { name: 'Salir' })).toHaveAttribute('href', '/salir')
+  expect(screen.queryByText(/muy pronto/)).not.toBeInTheDocument()
+})
+
+it('Caja chica: al guardar, la confirmación toma el lugar del formulario y «Registrar otro» lo regresa vacío', async () => {
+  await guardar()
+  montar(<PaginaCajaChica />, ['campo'])
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('Concepto'), 'Escobas (inventado)')
+  await user.click(screen.getByRole('radio', { name: 'Limpieza' }))
+  await user.type(screen.getByLabelText('Monto'), '85.50')
+  await user.upload(screen.getByLabelText(/Tomar foto/), new File(['imagen'], 'ticket.jpg', { type: 'image/jpeg' }))
+  await screen.findByText('Foto guardada en tu celular')
+  await user.click(screen.getByRole('button', { name: 'Guardar movimiento' }))
+
+  expect(await screen.findByRole('heading', { name: 'Guardado en tu celular' })).toHaveFocus()
+  expect(screen.queryByLabelText('Concepto')).not.toBeInTheDocument()
+  // La confirmación no repite el monto.
+  expect(screen.getByRole('region', { name: 'Guardado en tu celular' })).not.toHaveTextContent('85.50')
+
+  await user.click(screen.getByRole('button', { name: 'Registrar otro' }))
+  expect(screen.getByRole('heading', { name: 'Nuevo movimiento' })).toHaveFocus()
+  expect(screen.getByLabelText('Concepto')).toHaveValue('')
+  expect(screen.getByLabelText('Monto')).toHaveValue('')
+  expect(await db.cola.count()).toBe(1)
+})
