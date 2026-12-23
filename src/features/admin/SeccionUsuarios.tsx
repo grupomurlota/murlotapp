@@ -44,15 +44,14 @@ async function leerDatos(cliente: SupabaseClient): Promise<Datos | string> {
 type Resultado = { ok: true; datos: Record<string, unknown> } | { ok: false; mensaje: string; conflicto: boolean }
 type Invocar = (cuerpo: Record<string, unknown>) => Promise<Resultado>
 
-/** Mensaje de la función (su cuerpo trae `error`) o uno general. */
+/** El mensaje de la función (su cuerpo trae `error`) o uno general. El texto de la librería viene en inglés: no se muestra. */
 async function mensajeDeError(error: unknown): Promise<string> {
-  const contexto = (error as { context?: Response | { status?: number } })?.context
-  if (contexto && 'json' in contexto && typeof contexto.json === 'function') {
+  const contexto = (error as { context?: unknown })?.context as Response | undefined
+  if (typeof contexto?.json === 'function') {
     const cuerpo = (await contexto.json().catch(() => null)) as { error?: string } | null
     if (cuerpo?.error) return cuerpo.error
   }
-  const mensaje = (error as { message?: string })?.message
-  return mensaje && !/fetch|network/i.test(mensaje) ? mensaje : 'No se pudo completar. Revisa tu conexión e inténtalo de nuevo.'
+  return 'No se pudo completar. Revisa tu conexión e inténtalo de nuevo.'
 }
 
 /**
@@ -72,8 +71,10 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
   const [temporal, setTemporal] = useState<{ usuario: string; contrasena: string } | null>(null)
 
   const aplicar = useCallback((r: Datos | string) => {
-    if (typeof r === 'string') setError(r)
-    else setDatos(r)
+    // Si ya había una lista, se conserva junto con el aviso.
+    if (typeof r === 'string') return setError(r)
+    setError(null)
+    setDatos(r)
   }, [])
   const cargar = useCallback(() => leerDatos(cliente).then(aplicar), [cliente, aplicar])
 
@@ -98,14 +99,22 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
     return { ok: true, datos: (data ?? {}) as Record<string, unknown> }
   }
 
-  if (error) return <MensajeCampo id="usuarios-error" tipo="error" mensajes={[error]} />
-  if (!datos) return <Cargando texto="Cargando personas…" />
+  const errorDeCarga = error ? (
+    <div className="flex flex-col items-start gap-2">
+      <MensajeCampo id="usuarios-error" tipo="error" mensajes={[error]} />
+      <Boton variante="secundario" onClick={() => void cargar()}>
+        Volver a cargar
+      </Boton>
+    </div>
+  ) : null
+  if (!datos) return errorDeCarga ?? <Cargando texto="Cargando personas…" />
   const hoy = fechaHoyMexico()
   const centros = new Map(datos.centros.map((c) => [c.id, nombreCentro(c)]))
   const vigentes = (id: string) => datos.membresias.filter((m) => m.persona_id === id && (!m.hasta || m.hasta >= hoy))
 
   return (
     <div className="flex flex-col gap-6">
+      {errorDeCarga}
       {temporal ? (
         <div role="status" className="flex flex-col gap-2 rounded-2xl border-4 border-yema bg-white p-4">
           <p className="text-lg font-semibold">Contraseña temporal de {temporal.usuario}</p>
@@ -154,6 +163,8 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
   )
 }
 
+const FILAS_INICIALES: FilaRol[] = [{ rol: 'campo', centro_id: null }]
+
 function FormularioAlta({ centros, puedeReservados, alCrear }: {
   centros: Centro[]
   puedeReservados: boolean
@@ -162,9 +173,20 @@ function FormularioAlta({ centros, puedeReservados, alCrear }: {
   const id = useId()
   const [usuario, setUsuario] = useState('')
   const [nombre, setNombre] = useState('')
-  const [filas, setFilas] = useState<FilaRol[]>([{ rol: 'campo', centro_id: null }])
+  const [filas, setFilas] = useState(FILAS_INICIALES)
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const formulario = useRef<HTMLFormElement>(null)
+  /** Lo que tenía el foco al enviar: deshabilitarlo lo suelta. */
+  const conFoco = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    const antes = conFoco.current
+    if (enviando || !antes) return
+    conFoco.current = null
+    const actual = document.activeElement
+    if (actual === document.body || formulario.current?.contains(actual)) antes.focus()
+  }, [enviando])
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault()
@@ -172,50 +194,54 @@ function FormularioAlta({ centros, puedeReservados, alCrear }: {
     if (!usuario.trim() || nombre.trim().length < 3) return setError('Escribe el usuario o correo y el nombre completo.')
     const falta = revisarFilas(filas)
     if (falta) return setError(falta)
+    conFoco.current = document.activeElement as HTMLElement | null
     setEnviando(true)
     const r = await alCrear({ usuario, nombre, membresias: filas })
     setEnviando(false)
     if (r) return setError(r)
     setUsuario('')
     setNombre('')
+    setFilas(FILAS_INICIALES)
   }
 
   return (
     <Tarjeta titulo="Nueva cuenta">
-      <form noValidate onSubmit={(e) => void enviar(e)} className="flex flex-col gap-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${id}-usuario`} className="text-base font-semibold">
-              Correo o usuario
-            </label>
-            <input id={`${id}-usuario`} value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="off" aria-describedby={`${id}-usuario-ayuda`} className="min-h-12 rounded-xl border-2 border-tinta-2 bg-white px-3 text-base" />
-            <p id={`${id}-usuario-ayuda`} className="text-base text-tinta-2">
-              {usuario.trim() ? `Entrará como ${normalizarUsuario(usuario)}` : 'Sin @ se completa con @equipo.grupomurlota.com'}
-            </p>
+      <form ref={formulario} noValidate onSubmit={(e) => void enviar(e)}>
+        <fieldset disabled={enviando} className="flex min-w-0 flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor={`${id}-usuario`} className="text-base font-semibold">
+                Correo o usuario
+              </label>
+              <input id={`${id}-usuario`} value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="off" aria-describedby={`${id}-usuario-ayuda`} className="min-h-12 rounded-xl border-2 border-tinta-2 bg-white px-3 text-base" />
+              <p id={`${id}-usuario-ayuda`} className="text-base text-tinta-2">
+                {usuario.trim() ? `Entrará como ${normalizarUsuario(usuario)}` : 'Sin @ se completa con @equipo.grupomurlota.com'}
+              </p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor={`${id}-nombre`} className="text-base font-semibold">
+                Nombre completo
+              </label>
+              <input id={`${id}-nombre`} value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="off" className="min-h-12 rounded-xl border-2 border-tinta-2 bg-white px-3 text-base" />
+            </div>
           </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${id}-nombre`} className="text-base font-semibold">
-              Nombre completo
-            </label>
-            <input id={`${id}-nombre`} value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="off" className="min-h-12 rounded-xl border-2 border-tinta-2 bg-white px-3 text-base" />
+          <EditorRoles
+            filas={filas}
+            centros={centros}
+            puedeReservados={puedeReservados}
+            alCambiar={(f) => {
+              setError(null)
+              setFilas(f)
+            }}
+          />
+          <MensajeCampo id={`${id}-error`} tipo="error" mensajes={error ? [error] : []} />
+          <div>
+            <Boton type="submit">
+              <Icono nombre="sumar" className="size-5" />
+              {enviando ? 'Creando…' : 'Crear cuenta'}
+            </Boton>
           </div>
-        </div>
-        <EditorRoles
-          filas={filas}
-          centros={centros}
-          puedeReservados={puedeReservados}
-          alCambiar={(f) => {
-            setError(null)
-            setFilas(f)
-          }}
-        />
-        <MensajeCampo id={`${id}-error`} tipo="error" mensajes={error ? [error] : []} />
-        <div>
-          <Boton type="submit" disabled={enviando}>
-            <Icono nombre="sumar" className="size-5" />
-            {enviando ? 'Creando…' : 'Crear cuenta'}
-          </Boton>
-        </div>
+        </fieldset>
       </form>
     </Tarjeta>
   )
@@ -239,9 +265,10 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
   /** A dónde va el foco después del siguiente dibujo. */
-  const enfocar = useRef<'boton' | 'aviso' | null>(null)
+  const enfocar = useRef<'boton' | 'aviso' | 'editor' | null>(null)
   const abrir = useRef<HTMLDivElement>(null)
   const aviso = useRef<HTMLDivElement>(null)
+  const editor = useRef<HTMLFieldSetElement>(null)
   const reservada = membresias.some((m) => ROLES_RESERVADOS.includes(m.rol))
   const puedeCambiar = puedeEditar && !esPropia && (puedeReservados || !reservada)
 
@@ -250,6 +277,7 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
     if (!destino) return
     enfocar.current = null
     if (destino === 'aviso') aviso.current?.focus()
+    else if (destino === 'editor') editor.current?.querySelector<HTMLElement>('select, button')?.focus()
     else abrir.current?.querySelector('button')?.focus()
   })
 
@@ -260,10 +288,9 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
     setOcupado(false)
     if (!r.ok) {
       setError(r.mensaje)
-      if (r.conflicto) {
-        setEdicion(null)
-        enfocar.current = 'aviso'
-      }
+      if (r.conflicto) setEdicion(null)
+      // El botón tocado se deshabilitó mientras respondía: el foco va al aviso.
+      enfocar.current = 'aviso'
       return null
     }
     return r.datos
@@ -280,6 +307,7 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
       .filter((m) => !m.organizacion_id && (ROLES_INTERNOS as readonly string[]).includes(m.rol))
       .map((m) => ({ rol: m.rol as RolInterno, centro_id: m.centro_id }))
     setError(null)
+    enfocar.current = 'editor'
     setEdicion({ mostradas, filas: sinRepetir(mostradas.map((f) => (f.rol === 'admin_app' ? { ...f, centro_id: null } : f))) })
   }
 
@@ -316,7 +344,7 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
       ) : null}
       {puedeCambiar ? (
         edicion ? (
-          <div className="flex flex-col gap-2">
+          <fieldset ref={editor} disabled={ocupado} className="flex min-w-0 flex-col gap-2">
             <EditorRoles
               filas={edicion.filas}
               centros={listaCentros}
@@ -327,14 +355,12 @@ function FilaPersona({ persona: p, membresias, centros, listaCentros, puedeEdita
               }}
             />
             <div className="flex flex-wrap gap-2">
-              <Boton disabled={ocupado} onClick={() => void guardar()}>
-                Guardar roles
-              </Boton>
+              <Boton onClick={() => void guardar()}>{ocupado ? 'Guardando…' : 'Guardar roles'}</Boton>
               <Boton variante="secundario" onClick={cerrar}>
                 Cancelar
               </Boton>
             </div>
-          </div>
+          </fieldset>
         ) : (
           <div ref={abrir} className="flex flex-wrap gap-2">
             <Boton variante="secundario" onClick={abrirEditor} disabled={ocupado}>

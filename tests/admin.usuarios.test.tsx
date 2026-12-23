@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError, type SupabaseClient } from '@supabase/supabase-js'
 import { vi } from 'vitest'
 import { SeccionUsuarios } from '../src/features/admin/SeccionUsuarios'
 import { ETIQUETAS_ROL } from '../src/lib/supabase/roles'
@@ -19,6 +19,7 @@ const logisticaInactivo = { rol: 'logistica', centro_id: INACTIVO }
 const mvzRed = { rol: 'mvz', centro_id: null }
 
 const CAMBIARON = 'Los roles de esta persona cambiaron. Actualiza la lista y vuelve a intentarlo.'
+const SIN_CONEXION = 'No se pudo completar. Revisa tu conexión e inténtalo de nuevo.'
 const SOLO_DIRECCION = 'Solo Dirección que administra cuentas puede cambiar esta cuenta.'
 
 const fila_ = (persona_id: string, rol: string, centro_id: string | null, extra: Record<string, unknown> = {}) => ({
@@ -50,11 +51,21 @@ function crearCliente(extra: ReturnType<typeof fila_>[] = []) {
       { id: INACTIVO, nombre: 'Centro Viejo', activo: false },
     ],
   }
+  const control = { fallaCargas: false }
+  const columnasPedidas: Record<string, string[]> = {}
   const from = vi.fn((tabla: string) => {
+    let columnas: string[] = []
+    // Como la base: solo devuelve las columnas pedidas.
+    const filas = () => (tablas[tabla] ?? []).map((f) => Object.fromEntries(Object.entries(f as object).filter(([k]) => columnas.includes(k))))
     const consulta = {
-      select: () => consulta,
+      select: (texto: string) => {
+        columnas = texto.split(',').map((c) => c.trim())
+        columnasPedidas[tabla] = columnas
+        return consulta
+      },
       order: () => consulta,
-      then: (alResolver: (r: unknown) => unknown) => Promise.resolve({ data: tablas[tabla] ?? [], error: null }).then(alResolver),
+      then: (alResolver: (r: unknown) => unknown) =>
+        Promise.resolve(control.fallaCargas ? { data: null, error: { message: 'Failed to fetch' } } : { data: filas(), error: null }).then(alResolver),
     }
     return consulta
   })
@@ -66,6 +77,20 @@ function crearCliente(extra: ReturnType<typeof fila_>[] = []) {
   return {
     cliente,
     invoke,
+    tablas,
+    control,
+    columnasPedidas,
+    /** La siguiente llamada no responde hasta llamar a la función que regresa. */
+    dejarPendiente() {
+      let responder!: () => void
+      invoke.mockImplementationOnce(
+        () => new Promise((resolver) => (responder = () => resolver({ data: { usuario: 'x', contrasena_temporal: 'Temporal2026ab' }, error: null }))),
+      )
+      return () => act(async () => responder())
+    },
+    fallarCon(error: unknown) {
+      invoke.mockResolvedValue({ data: null, error })
+    },
     responderCon(status: number, mensaje: string) {
       invoke.mockResolvedValue({ data: null, error: { context: new Response(JSON.stringify({ error: mensaje }), { status }) } })
     },
@@ -223,6 +248,7 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
   })
 
   it.each([
+    ['con Dirección de un solo centro', [membresia('direccion', VERANDA), membresia('admin_app')], false],
     ['con Dirección y admin_app de red sin fin', [membresia('direccion'), membresia('admin_app')], true],
     ['con Dirección por un tiempo', [{ ...membresia('direccion'), hasta: '2099-01-01' }, membresia('admin_app')], false],
   ])('Administración, %s', async (_caso, mias, puede) => {
@@ -236,5 +262,159 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     montarApp(comoSupabase, '/mando/administracion/usuarios')
     await screen.findByText('Lucía Prueba')
     expect(within(fila('Lucía Prueba')).queryByRole('button', { name: 'Cambiar roles' }) !== null).toBe(puede)
+  })
+
+  describe('lo que se envía como mostrado', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('incluye el rol que termina hoy y el que termina después, con la fecha de México', async () => {
+      // 23:30 del 10 de marzo en Ciudad de México; en UTC ya es 11.
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-11T05:30:00Z') })
+      const { user, ultimoCuerpo } = await abrirCambiarRoles({
+        extra: [
+          fila_(ANA, 'formacion', VERANDA, { hasta: '2026-03-10' }),
+          fila_(ANA, 'responsable_centro', VERANDA, { hasta: '2026-04-01' }),
+          fila_(ANA, 'comercial', null, { hasta: '2026-03-09' }),
+        ],
+      })
+      await guardar(user)
+      expect(ultimoCuerpo()).toMatchObject({
+        mostradas: [campoVer, logisticaInactivo, { rol: 'formacion', centro_id: VERANDA }, { rol: 'responsable_centro', centro_id: VERANDA }],
+      })
+    })
+
+    it('es lo que había al abrir el editor, aunque la lista se recargue', async () => {
+      const { user, tablas, ultimoCuerpo, cargasDeMembresias } = await abrirCambiarRoles({ puedeReservados: true })
+      tablas.membresias!.push(fila_(ANA, 'formacion', VERANDA))
+      await user.click(within(fila('Lucía Prueba')).getByRole('button', { name: 'Desactivar' }))
+      expect(cargasDeMembresias()).toBe(2)
+      await guardar(user)
+      expect(ultimoCuerpo()).toMatchObject({ accion: 'membresias', mostradas: [campoVer, logisticaInactivo] })
+    })
+
+    it('no incluye roles internos ligados a una organización', async () => {
+      const { user, ultimoCuerpo, columnasPedidas } = await abrirCambiarRoles({
+        extra: [fila_(ANA, 'comercial', null, { organizacion_id: ORGANIZACION })],
+      })
+      expect(columnasPedidas.membresias).toEqual(['persona_id', 'rol', 'centro_id', 'organizacion_id', 'hasta'])
+      expect(enAna().getAllByLabelText('Rol')).toHaveLength(2)
+      await guardar(user)
+      expect(ultimoCuerpo()).toMatchObject({ mostradas: [campoVer, logisticaInactivo] })
+    })
+  })
+
+  it('al abrir el editor el foco pasa a su primer control', async () => {
+    await abrirCambiarRoles()
+    expect(enAna().getAllByLabelText('Rol')[0]).toHaveFocus()
+  })
+
+  it('mientras guarda no se puede editar ni cancelar', async () => {
+    const { user, dejarPendiente } = await abrirCambiarRoles()
+    const responder = dejarPendiente()
+    await guardar(user)
+    expect(enAna().getByRole('button', { name: 'Guardando…' })).toBeDisabled()
+    for (const nombre of ['Cancelar', 'Agregar rol', 'Quitar Personal de campo en Veranda']) {
+      expect(enAna().getByRole('button', { name: nombre })).toBeDisabled()
+    }
+    for (const control of [...enAna().getAllByLabelText('Rol'), ...enAna().getAllByLabelText('Centro')]) expect(control).toBeDisabled()
+    await responder()
+    expect(enAna().getByRole('button', { name: 'Cambiar roles' })).toHaveFocus()
+  })
+
+  it('al cancelar el foco vuelve a «Cambiar roles»', async () => {
+    const { user } = await abrirCambiarRoles()
+    await user.click(enAna().getByRole('button', { name: 'Cancelar' }))
+    expect(enAna().getByRole('button', { name: 'Cambiar roles' })).toHaveFocus()
+  })
+
+  it.each([
+    ['403', new FunctionsHttpError(new Response(JSON.stringify({ error: 'No puedes hacer ese cambio.' }), { status: 403 })), 'No puedes hacer ese cambio.'],
+    ['sin señal', new FunctionsFetchError({}), SIN_CONEXION],
+    ['del intermediario', new FunctionsRelayError({}), SIN_CONEXION],
+    ['sin mensaje en la respuesta', new FunctionsHttpError(new Response('Bad Gateway', { status: 502 })), SIN_CONEXION],
+  ])('error %s: mensaje en español y foco en él', async (_caso, error, mensaje) => {
+    const { user, fallarCon } = await abrirCambiarRoles()
+    fallarCon(error)
+    await guardar(user)
+    const aviso = await screen.findByRole('alert')
+    expect(aviso).toHaveTextContent(`Error: ${mensaje}`, { normalizeWhitespace: true })
+    expect(aviso).not.toHaveTextContent(/Edge Function|Relay/)
+    expect(aviso.parentElement).toHaveFocus()
+    expect(enAna().getAllByLabelText('Rol')).toHaveLength(2)
+  })
+
+  const alta = () => within(screen.getByRole('heading', { name: 'Nueva cuenta' }).closest('section')!)
+
+  async function llenarAlta(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(alta().getByLabelText('Correo o usuario'), 'nueva@ejemplo.test')
+    await user.type(alta().getByLabelText('Nombre completo'), 'Nueva Prueba')
+    await user.selectOptions(alta().getByLabelText('Centro'), 'Veranda')
+    await user.click(alta().getByRole('button', { name: 'Agregar rol' }))
+    await user.selectOptions(alta().getAllByLabelText('Rol')[1]!, ETIQUETAS_ROL.mvz)
+  }
+
+  it('el alta no se puede editar mientras se envía y al terminar vuelve al renglón inicial', async () => {
+    const { user, dejarPendiente } = await montar()
+    await llenarAlta(user)
+    const responder = dejarPendiente()
+    await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
+    expect(alta().getByRole('button', { name: 'Creando…' })).toBeDisabled()
+    expect(alta().getByLabelText('Correo o usuario')).toBeDisabled()
+    expect(alta().getByLabelText('Nombre completo')).toBeDisabled()
+    expect(alta().getByRole('button', { name: 'Agregar rol' })).toBeDisabled()
+    expect(alta().getAllByLabelText('Rol')[0]).toBeDisabled()
+    // El navegador suelta el foco de un botón deshabilitado; jsdom no, así que se imita.
+    act(() => (document.activeElement as HTMLElement).blur())
+    await responder()
+    expect(alta().getByRole('button', { name: 'Crear cuenta' })).toHaveFocus()
+    expect(alta().getAllByLabelText('Rol')).toHaveLength(1)
+    expect(alta().getByLabelText('Rol')).toHaveDisplayValue(ETIQUETAS_ROL.campo)
+    expect(alta().getByLabelText('Centro')).toHaveDisplayValue('Elige un centro')
+    expect(alta().getByLabelText('Correo o usuario')).toHaveValue('')
+  })
+
+  describe('cuando no se puede cargar la lista', () => {
+    const NO_CARGO = 'No se pudo cargar la lista. Revisa tu conexión.'
+    const volverACargar = () => screen.getByRole('button', { name: 'Volver a cargar' })
+
+    it('la primera vez ofrece volver a cargar', async () => {
+      const falso = crearCliente()
+      falso.control.fallaCargas = true
+      render(<SeccionUsuarios cliente={falso.cliente} puedeEditar puedeReservados={false} miId={UID_PRUEBA} />)
+      expect(await screen.findByRole('alert')).toHaveTextContent(NO_CARGO)
+      falso.control.fallaCargas = false
+      await userEvent.setup().click(volverACargar())
+      expect(await screen.findByText('Ana Prueba')).toBeVisible()
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('después de un 409 conserva la lista y el aviso', async () => {
+      const { user, control, responderCon } = await abrirCambiarRoles()
+      responderCon(409, CAMBIARON)
+      control.fallaCargas = true
+      await guardar(user)
+      expect(enAna().getByRole('alert')).toHaveTextContent(CAMBIARON)
+      expect(screen.getByText(NO_CARGO)).toBeVisible()
+      control.fallaCargas = false
+      await user.click(volverACargar())
+      expect(screen.queryByText(NO_CARGO)).toBeNull()
+      expect(enAna().getByRole('alert')).toHaveTextContent(CAMBIARON)
+    })
+
+    it.each([
+      ['crear una cuenta', async (user: ReturnType<typeof userEvent.setup>) => {
+        await llenarAlta(user)
+        await user.click(alta().getByRole('button', { name: 'Crear cuenta' }))
+      }],
+      ['dar otra contraseña', (user: ReturnType<typeof userEvent.setup>) => user.click(enAna().getByRole('button', { name: 'Nueva contraseña temporal' }))],
+    ])('después de %s la contraseña temporal sigue a la vista', async (_caso, hacer) => {
+      const { user, control, invoke } = await montar()
+      invoke.mockResolvedValue({ data: { usuario: 'nueva@ejemplo.test', contrasena_temporal: 'Temporal2026ab' }, error: null })
+      control.fallaCargas = true
+      await hacer(user)
+      expect(await screen.findByText('Temporal2026ab')).toBeVisible()
+      expect(screen.getByText(NO_CARGO)).toBeVisible()
+      expect(screen.getByText('Ana Prueba')).toBeVisible()
+    })
   })
 })
