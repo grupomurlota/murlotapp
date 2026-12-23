@@ -56,7 +56,7 @@ function ListaMenu({ id }: { id?: string }) {
       <ul className="flex flex-col">
         {visibles.map((s) => (
           <li key={s.a}>
-            <NavLink to={s.a} className={({ isActive }) => (isActive ? CLASE_ACTIVA : CLASE_NOCHE)}>
+            <NavLink to={s.a} data-recorrido={`menu-${s.icono}`} className={({ isActive }) => (isActive ? CLASE_ACTIVA : CLASE_NOCHE)}>
               <Icono nombre={s.icono} className="size-6 shrink-0" />
               <span>
                 {s.etiqueta}
@@ -118,6 +118,7 @@ export function MenuMando() {
           <p className="flex-1 font-titulo text-[1.1875rem] font-extrabold">MurlotApp</p>
           <button
             type="button"
+            data-recorrido="menu-boton"
             onClick={() => setAbiertoEn(abierto ? null : pathname)}
             aria-expanded={abierto}
             aria-controls="menu-mando-celular"

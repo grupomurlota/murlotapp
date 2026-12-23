@@ -40,6 +40,7 @@ export function BarraInferior() {
             <li key={s.a} className="flex min-w-12 flex-auto">
               <Link
                 to={s.a}
+                data-recorrido={`pestana-${s.icono}`}
                 aria-current={pathname === s.a ? 'page' : activa ? 'true' : undefined}
                 className={`flex min-h-16 w-full min-w-0 flex-col items-center justify-center gap-0.5 border-t-4 px-0.5 pb-1 text-base leading-tight tracking-tight no-underline focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-tinta ${
                   activa ? 'border-noche font-bold text-noche' : 'border-transparent font-semibold text-tinta-2 hover:text-tinta'

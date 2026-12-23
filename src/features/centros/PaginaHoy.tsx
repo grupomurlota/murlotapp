@@ -115,7 +115,7 @@ export function PaginaHoy() {
 
   if (rutinas.length === 0) {
     return (
-      <div className="flex flex-col gap-2">
+      <div data-recorrido-lista="hoy" className="flex flex-col gap-2">
         {encabezado}
         {vacunas}
         <EstadoVacio
@@ -134,32 +134,35 @@ export function PaginaHoy() {
   }
 
   return (
-    <div className="flex flex-col">
+    <div data-recorrido-lista="hoy" className="flex flex-col">
       {encabezado}
 
       {/* De orilla a orilla en el celular (el contenido lleva 16 px de margen). */}
       <section aria-labelledby="titulo-trentera" className="-mx-4 mt-3 flex flex-col gap-3 bg-pulpa px-4 pt-3.5 pb-4">
-        <Trentera variante="dia" huevos={huevos} charola={false} resumen={false} />
-        <div className="flex flex-col gap-1">
-          <h2 id="titulo-trentera" className="text-xl">
-            {tituloAvance(faltan, rutinas.length, porEnviar, conError)}
-          </h2>
-          {conError > 0 ? (
-            <p className="flex items-start gap-1.5 text-base leading-snug font-bold text-tinta">
-              <Icono nombre="alertas" className="size-5 shrink-0" />
-              {conError === 1 ? '1 no se pudo enviar. Revísala en la lista.' : `${conError} no se pudieron enviar. Revísalas en la lista.`}
-            </p>
-          ) : null}
-          {porEnviar > 0 ? (
-            <p className="text-base leading-snug text-tinta">
-              {porEnviar === 1
-                ? '1 guardada en tu celular, se envía sola.'
-                : `${porEnviar} guardadas en tu celular, se envían solas.`}
-            </p>
-          ) : null}
+        {/* Lo que señala el recorrido, de orilla a orilla de la franja: sus márgenes no mueven nada. */}
+        <div data-recorrido="hoy-trentera" className="-mx-4 -mt-3.5 flex flex-col gap-3 px-4 pt-3.5">
+          <Trentera variante="dia" huevos={huevos} charola={false} resumen={false} />
+          <div className="flex flex-col gap-1">
+            <h2 id="titulo-trentera" className="text-xl">
+              {tituloAvance(faltan, rutinas.length, porEnviar, conError)}
+            </h2>
+            {conError > 0 ? (
+              <p className="flex items-start gap-1.5 text-base leading-snug font-bold text-tinta">
+                <Icono nombre="alertas" className="size-5 shrink-0" />
+                {conError === 1 ? '1 no se pudo enviar. Revísala en la lista.' : `${conError} no se pudieron enviar. Revísalas en la lista.`}
+              </p>
+            ) : null}
+            {porEnviar > 0 ? (
+              <p className="text-base leading-snug text-tinta">
+                {porEnviar === 1
+                  ? '1 guardada en tu celular, se envía sola.'
+                  : `${porEnviar} guardadas en tu celular, se envían solas.`}
+              </p>
+            ) : null}
+          </div>
         </div>
         {sigue ? (
-          <EnlaceBoton to={`/centros/capturar/${sigue.id}`} tamano="captura" ancho sobre="pulpa">
+          <EnlaceBoton to={`/centros/capturar/${sigue.id}`} data-recorrido="hoy-sigue" tamano="captura" ancho sobre="pulpa">
             <span className="min-w-0">
               {VERBO_BOTON[sigue.estadoTarjeta] ?? 'Capturar '}
               <SinCortar>{nombreCorto(sigue)}</SinCortar>

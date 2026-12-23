@@ -25,7 +25,7 @@ const COLOR = { neutro: 'text-tinta-2', exito: 'text-exito', error: 'text-error'
  */
 export function BarraSuperior({ titulo, regreso, cola, estado, tono = 'neutro' }: Props) {
   return (
-    <header className="border-b-2 border-noche bg-costal">
+    <header data-recorrido="barra" className="border-b-2 border-noche bg-costal">
       <div className={`mx-auto flex h-[3.375rem] max-w-xl items-center pr-4 ${regreso ? 'gap-1 pl-1' : 'gap-2.5 pl-4'}`}>
         {regreso ? (
           <Link
