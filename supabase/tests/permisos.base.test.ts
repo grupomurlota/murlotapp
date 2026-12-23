@@ -365,6 +365,7 @@ describe('anon (sin sesión) no ve nada', () => {
     'public.membresias',
     'public.dispositivos',
     'public.auditoria',
+    'public.correos_por_dia',
     'finanzas.movimientos_caja',
   ]
 

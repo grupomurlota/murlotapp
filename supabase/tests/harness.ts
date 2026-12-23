@@ -57,8 +57,16 @@ export interface OpcionesUsuarioDePrueba {
 export interface BaseDePrueba {
   /** Conexión directa como superusuario (postgres): sin RLS. Úsala solo para preparar y verificar. */
   db: PGlite
-  /** Ejecuta fn dentro de una transacción como el usuario uid (rol authenticated + claims del JWT). */
-  comoUsuario<T>(uid: string, fn: (tx: Transaction) => Promise<T>, appMetadata?: Record<string, unknown>): Promise<T>
+  /**
+   * Ejecuta fn dentro de una transacción como el usuario uid (rol authenticated + claims del JWT).
+   * «claims» agrega otros datos del token, por ejemplo amr (con qué se abrió la sesión).
+   */
+  comoUsuario<T>(
+    uid: string,
+    fn: (tx: Transaction) => Promise<T>,
+    appMetadata?: Record<string, unknown>,
+    claims?: Record<string, unknown>,
+  ): Promise<T>
   /** Ejecuta fn dentro de una transacción como visitante sin sesión (rol anon). */
   comoAnon<T>(fn: (tx: Transaction) => Promise<T>): Promise<T>
   /** Ejecuta fn como la llave de servicio (service_role, se salta RLS como en Supabase). */
@@ -203,9 +211,9 @@ export async function crearBaseDePrueba(opciones: OpcionesBaseDePrueba = {}): Pr
 
   return {
     db,
-    comoUsuario: (uid, fn, appMetadata = {}) =>
+    comoUsuario: (uid, fn, appMetadata = {}, claims = {}) =>
       db.transaction(async (tx) => {
-        await fijarSesion(tx, 'authenticated', { sub: uid, role: 'authenticated', app_metadata: appMetadata })
+        await fijarSesion(tx, 'authenticated', { ...claims, sub: uid, role: 'authenticated', app_metadata: appMetadata })
         return fn(tx)
       }),
     comoAnon: (fn) =>
