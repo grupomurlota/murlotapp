@@ -36,6 +36,7 @@ const sincronizar = vi.hoisted(() => ({
   iniciarSincronizacion: vi.fn(() => () => undefined),
   detenerSincronizacion: vi.fn(),
   intentarEnviar: vi.fn(async () => undefined),
+  reanudarEnvios: vi.fn(async () => undefined),
 }))
 vi.mock('../src/lib/offline/sincronizar', () => sincronizar)
 
