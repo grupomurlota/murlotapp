@@ -1,6 +1,6 @@
 /**
- * Reglas de los correos de acceso. Sin dependencias: lo usan la Edge Function `correos` (Deno) y
- * las pruebas.
+ * Reglas del correo con el código para entrar. Sin dependencias: lo usan la Edge Function `correos`
+ * (Deno) y las pruebas.
  *
  * - Supabase Auth genera el código y pide el envío con un pedido firmado (Standard Webhooks). Aquí
  *   se revisa la firma, se decide qué hacer según el tipo de correo y se escribe el texto.

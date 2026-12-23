@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** Reglas de los correos de acceso: firma del pedido, qué se manda según el tipo y el texto del código. */
+/** Reglas del correo con el código para entrar: firma del pedido, qué se manda según el tipo y el texto del código. */
 import { createHmac } from 'node:crypto'
 import {
   DOMINIO_SIN_CORREO,

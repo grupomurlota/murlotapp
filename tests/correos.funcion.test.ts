@@ -21,7 +21,7 @@ const ENTORNO: Record<string, string> = {
   SUPABASE_SERVICE_ROLE_KEY: 'llave-servicio-inventada',
   RESEND_API_KEY: 'llave-resend-inventada',
   SEND_EMAIL_HOOK_SECRET: `v1,whsec_${LLAVE_HOOK}`,
-  CORREO_REMITENTE: 'MurlotApp <acceso@avisos.ejemplo.test>',
+  CORREO_REMITENTE: 'MurlotApp <acceso@envios.ejemplo.test>',
 }
 const SECRETOS = ['RESEND_API_KEY', 'SEND_EMAIL_HOOK_SECRET', 'CORREO_REMITENTE'] as const
 
