@@ -103,6 +103,18 @@ describe('Lo visto en la cuenta', () => {
     expect(leerMemoria(ANA)).toEqual({ vistos: { [CAMPO]: 1 }, porSubir: [], enCurso: null })
   })
 
+  it('pide solo lo de esa persona y guarda un renglón por recorrido', async () => {
+    const { cliente, comoSupabase } = crearClienteFalso()
+    const consulta = cliente.from('recorridos_vistos')
+    const espias = { select: vi.spyOn(consulta, 'select'), eq: vi.spyOn(consulta, 'eq'), upsert: vi.spyOn(consulta, 'upsert') }
+    cliente.from.mockReturnValue(consulta)
+    marcarVisto(ANA, CAMPO, 1)
+    await sincronizarRecorridos(comoSupabase, ANA)
+    expect(espias.select).toHaveBeenCalledWith('recorrido, version')
+    expect(espias.eq).toHaveBeenCalledWith('persona_id', ANA)
+    expect(espias.upsert).toHaveBeenCalledWith(expect.anything(), { onConflict: 'persona_id,recorrido' })
+  })
+
   it('si la base no contesta, lo pendiente se queda y responde false', async () => {
     const { cliente, comoSupabase, control } = crearClienteFalso({ errorConsultas: ERROR_SIN_SENAL })
     const antes = marcarVisto(ANA, CAMPO, 1)
@@ -160,7 +172,7 @@ describe('Lo visto en la cuenta', () => {
   })
 
   // PGRST205: Supabase. 42P01: PostgreSQL, que es lo que responde la base de demostración.
-  it.each(['PGRST205', '42P01'])('si la tabla no existe todavía, no lanza y responde true (%s)', async (code) => {
+  it.each(['PGRST205', '42P01'])('si la base no tiene la tabla, no lanza y responde true (%s)', async (code) => {
     const { comoSupabase, control } = crearClienteFalso({ errorConsultas: { code, message: 'No existe la tabla' } })
     marcarVisto(ANA, CAMPO, 1)
     expect(await sincronizarRecorridos(comoSupabase, ANA)).toBe(true)
@@ -190,5 +202,27 @@ describe('Lo visto en la cuenta', () => {
     contestar()
     await sincronizando
     expect(leerMemoria(ANA)).toEqual({ vistos: { 'mando.mvz': 1 }, porSubir: [], enCurso: { clave: CAMPO, version: 1, paso: 3 } })
+  })
+
+  it('no pisa lo que pasó en el celular mientras subía: el paso guardado y una versión más nueva', async () => {
+    const { cliente, comoSupabase, control } = crearClienteFalso()
+    marcarVisto(ANA, CAMPO, 1)
+    let contestar = () => {}
+    const consultar = cliente.from.getMockImplementation()!
+    cliente.from.mockImplementationOnce(consultar).mockImplementationOnce((tabla) => {
+      control.esperas[tabla] = new Promise<void>((listo) => (contestar = listo))
+      return consultar(tabla)
+    })
+    const sincronizando = sincronizarRecorridos(comoSupabase, ANA)
+    await vi.waitFor(() => expect(control.escritos).toHaveLength(1))
+    marcarVisto(ANA, CAMPO, 2)
+    guardarPaso(ANA, 'mando.mvz', 1, 3)
+    contestar()
+    expect(await sincronizando).toBe(true)
+    expect(leerMemoria(ANA)).toEqual({
+      vistos: { [CAMPO]: 2 },
+      porSubir: [CAMPO],
+      enCurso: { clave: 'mando.mvz', version: 1, paso: 3 },
+    })
   })
 })

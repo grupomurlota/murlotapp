@@ -79,7 +79,7 @@ Las funciones están en [docs/04, sección 1.1](04-Modelo-de-datos.md#11-reglas-
 - **Ayuda,** en Más y en el menú del Mando: repetir el recorrido, dudas por pantalla según el rol e instalar la app. Abre sin señal.
 - **Instalar la app,** en Ayuda y en Entrar: con un botón donde el navegador lo permite, y con pasos en los demás; los de iPhone llevan dibujos.
 - **En iPhone, los pasos para instalar no salen si hay algo por enviar:** lo guardado en Safari no pasa a la app instalada. Primero se envía. Si solo hay capturas a medias, la app avisa y deja ver los pasos.
-- El recorrido de quien administra cuentas y la sección «Qué puedo hacer con mi rol» llegan con las cuentas (sección 5). Mientras tanto, quien solo administra cuentas ve el recorrido de Red.
+- Quien solo administra cuentas ve el recorrido de Red.
 
 ## 8. Orden de construcción
 

@@ -438,7 +438,7 @@ Toda la app cambia de aspecto y de textos, según `docs/05-Diseno-UX-UI.md`, sec
 
 ## Acceso · Etapa 5: recorrido, ayuda e instalación (23 de diciembre de 2026)
 
-Una persona nueva aprende la app sobre su propia pantalla. Cubre RF-ACC-12 y RF-ACC-13. No cambia permisos, base de datos ni rutinas. Está en la rama `recorrido/etapa-5-app`, **sin publicar**.
+Una persona nueva aprende la app sobre su propia pantalla. Cubre RF-ACC-12 y RF-ACC-13. No cambia permisos, base de datos ni rutinas.
 
 ### Qué quedó
 
@@ -447,7 +447,7 @@ Una persona nueva aprende la app sobre su propia pantalla. Cubre RF-ACC-12 y RF-
 - **Ayuda** en Más y en el menú del Mando: repetir el recorrido, dudas por pantalla según el rol e instalar la app.
 - **Instalar la app**, también desde Entrar: botón donde el navegador lo permite, y pasos en los demás. En iPhone, los pasos no salen con algo por enviar, porque lo guardado en Safari no pasa a la app instalada.
 - **Primera foto:** una indicación breve la primera vez que una rutina pide foto.
-- **Pruebas:** 176 en verde en los siete archivos del recorrido, la ayuda y la instalación.
+- **Pruebas:** 178 en verde en los siete archivos del recorrido, la ayuda y la instalación.
 
 ### Cómo probarlo
 

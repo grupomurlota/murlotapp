@@ -33,7 +33,7 @@ const LUGARES: Record<Colocacion['lugar'], string> = {
   centro: `${ARRIBA} ${ABAJO} my-auto h-fit`,
 }
 
-/** La tarjeta de un paso del recorrido. Recibe el foco al aparecer; se lee avance, título y texto. */
+/** La tarjeta de un paso del recorrido. Al aparecer recibe el foco: se lee el título, y después «Paso N de M» y el texto. */
 export function TarjetaPaso({
   titulo,
   texto,
@@ -63,11 +63,13 @@ export function TarjetaPaso({
       style={{ maxHeight: altoMaximo }}
       className={`fixed right-[calc(12px+env(safe-area-inset-right))] left-[calc(12px+env(safe-area-inset-left))] z-50 mx-auto flex max-w-md flex-col gap-3 overflow-y-auto overscroll-contain bg-costal px-4 pt-[18px] pb-3 text-tinta focus:outline-none ${LUGARES[lugar]}`}
     >
-      <div className="flex flex-wrap items-center gap-1.5">
-        {Array.from({ length: total }, (_, i) => (
-          <Huevo key={i} estado={i < numero ? 'enviado' : 'vacio'} className="size-[30px]" />
-        ))}
-        <p id={`${id}-avance`} className="ml-1.5 text-base text-tinta-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex gap-1.5">
+          {Array.from({ length: total }, (_, i) => (
+            <Huevo key={i} estado={i < numero ? 'enviado' : 'vacio'} className="size-[30px]" />
+          ))}
+        </div>
+        <p id={`${id}-avance`} className="text-base text-tinta-2">
           Paso {numero} de {total}
         </p>
       </div>
