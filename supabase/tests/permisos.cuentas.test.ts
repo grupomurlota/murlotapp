@@ -43,6 +43,19 @@ const terminaHoy = (persona: string, rol: RolApp) =>
   base.db.query('update public.membresias set hasta = public.hoy_mx() where persona_id = $1 and rol = $2::public.rol_app', [persona, rol])
 const terminarTodas = (persona: string) =>
   base.db.query('update public.membresias set desde = public.hoy_mx() - 2, hasta = public.hoy_mx() - 1 where persona_id = $1', [persona])
+/** Membresía con periodo en días desde hoy (hasta nulo = sin fin) y creada hace `antiguedad` días. Regresa el id. */
+const conPeriodo = async (persona: string, rol: RolApp, desde: number, hasta: number | null, antiguedad = 0) => {
+  const { rows } = await base.db.query<{ id: string }>(
+    `insert into public.membresias (persona_id, rol, desde, hasta)
+     values ($1, $2::public.rol_app, public.hoy_mx() + $3::int, public.hoy_mx() + $4::int) returning id`,
+    [persona, rol, desde, hasta],
+  )
+  // Un disparador fija creado_en en cada alta y edición: se apaga solo para esta fecha.
+  await base.db.exec(`alter table public.membresias disable trigger membresias_columnas_comunes`)
+  await base.db.query('update public.membresias set creado_en = now() - make_interval(days => $2::int) where id = $1', [rows[0]!.id, antiguedad])
+  await base.db.exec(`alter table public.membresias enable trigger membresias_columnas_comunes`)
+  return rows[0]!.id
+}
 const temporal = (persona: string) => base.db.query('select public.exigir_cambio_de_contrasena($1)', [persona])
 
 // --- Hacer (con la sesión de alguien) -----------------------------------------
@@ -79,6 +92,15 @@ const vigentes = async (persona: string) =>
       [persona],
     )
   ).rows.map((f) => f.m)
+/** Ids de las membresías sin terminar de un rol, en orden. */
+const idsVigentes = async (persona: string, rol: RolApp) =>
+  (
+    await base.db.query<{ id: string }>(
+      `select id from public.membresias
+        where persona_id = $1 and rol = $2::public.rol_app and (hasta is null or hasta >= public.hoy_mx()) order by id`,
+      [persona, rol],
+    )
+  ).rows.map((f) => f.id)
 /** Todas las membresías, también las terminadas. */
 const totalDeFilas = async (persona: string) =>
   (await base.db.query('select 1 from public.membresias where persona_id = $1', [persona])).rows.length
@@ -185,6 +207,61 @@ describe('guardar_membresias()', () => {
     expect(await vigentes(ana)).toEqual(['mvz|'])
   })
 
+  it('de un rol repetido queda la copia que cubre a las demás, aunque sea más nueva', async () => {
+    await conPeriodo(ana, 'compras', -10, 3, 10)
+    const sinFin = await conPeriodo(ana, 'compras', 0, null, 1)
+    const actuales = [...deAna, red('compras')]
+    expect(await guardar(admin, ana, [...actuales, red('mvz')], actuales)).toBe('ok')
+    expect(await idsVigentes(ana, 'compras')).toEqual([sinFin])
+    expect(await idsVigentes(ana, 'mvz')).toHaveLength(1)
+  })
+
+  it('dos periodos seguidos del mismo rol se quedan los dos', async () => {
+    const seguidos = [await conPeriodo(ana, 'compras', -10, 3, 10), await conPeriodo(ana, 'compras', 4, null, 1)].sort()
+    const actuales = [...deAna, red('compras')]
+    expect(await guardar(admin, ana, [...actuales, red('mvz')], actuales)).toBe('ok')
+    expect(await idsVigentes(ana, 'compras')).toEqual(seguidos)
+  })
+
+  it('de tres copias iguales queda solo la que se creó primero', async () => {
+    await conPeriodo(ana, 'compras', -2, null, 1)
+    const primera = await conPeriodo(ana, 'compras', 0, null, 9)
+    await conPeriodo(ana, 'compras', -5, null, 4)
+    const actuales = [...deAna, red('compras')]
+    expect(await guardar(admin, ana, actuales, actuales)).toBe('ok')
+    expect(await idsVigentes(ana, 'compras')).toEqual([primera])
+  })
+
+  it('quita un rol que ya tenía fecha de fin, con todos sus periodos', async () => {
+    await conPeriodo(ana, 'compras', -10, 3)
+    await conPeriodo(ana, 'compras', 4, 20)
+    expect(await guardar(admin, ana, deAna, [...deAna, red('compras')])).toBe('ok')
+    expect(await vigentes(ana)).toEqual([`campo|${VER}`, `logistica|${CDMX}`])
+    expect(await totalDeFilas(ana)).toBe(4)
+  })
+
+  it('un rol en un centro inactivo sigue igual al cambiar otro', async () => {
+    const TET = await base.idCentro('TET')
+    await agregarMembresia(ana, 'campo', 'TET')
+    await base.db.query('update public.centros set activo = false where id = $1', [TET])
+    const enTet = { rol: 'campo', centro_id: TET }
+    expect(await guardar(admin, ana, [deAna[0], enTet, red('mvz')], [...deAna, enTet])).toBe('ok')
+    expect(await vigentes(ana)).toEqual([`campo|${VER}`, `campo|${TET}`, 'mvz|'].sort())
+  })
+
+  it('cada elemento de las listas trae rol y centro', async () => {
+    const incompletos = [null, 'x', 5, [], {}, { rol: 'mvz' }]
+    for (const mal of [...incompletos, { rol: null, centro_id: null }]) {
+      const error = llamarGuardar(admin, ana, [deAna[0], mal], deAna)
+      await expect(error, JSON.stringify(mal)).rejects.toMatchObject({ code: '22023', message: 'Hay un rol que no existe o está repetido.' })
+    }
+    for (const mal of [...incompletos, { centro_id: null }]) {
+      const error = llamarGuardar(admin, ana, [deAna[0]], [...deAna, mal])
+      await expect(error, JSON.stringify(mal)).rejects.toMatchObject({ code: 'MU010', message: 'Actualiza la app para cambiar roles.' })
+    }
+    expect(await vigentes(ana)).toHaveLength(2)
+  })
+
   it('un rol que empieza después cuenta como vigente y también se puede quitar', async () => {
     await base.db.query(`insert into public.membresias (persona_id, rol, desde) values ($1, 'mvz', public.hoy_mx() + 5)`, [ana])
     expect(await guardar(admin, ana, deAna, deAna)).toBe('MU011')
@@ -219,6 +296,12 @@ describe('puedo_administrar_cuenta()', () => {
     for (const persona of [ana, dir, admin, jefa2]) expect(await puedoAdministrar(jefa, persona)).toBe(true)
     expect(await puedoAdministrar(jefa, jefa)).toBe(false)
     for (const yo of [dir, ana]) expect(await puedoAdministrar(yo, yo === ana ? dir : ana)).toBe(false)
+  })
+
+  it('sin persona responde que no', async () => {
+    const { rows } = await base.comoUsuario(jefa, (tx) => tx.query('select public.puedo_administrar_cuenta(null) as puede'))
+    expect(rows).toEqual([{ puede: false }])
+    expect(await codigo(base.comoUsuario(admin, (tx) => tx.query(`select public.guardar_membresias(null, '[{"rol": "mvz", "centro_id": null}]', '[]')`)))).toBe('42501')
   })
 
   it('quien administra con fecha de fin no administra cuentas reservadas', async () => {
@@ -276,5 +359,10 @@ describe('permisos de las funciones', () => {
       { funcion: 'mi_estado_de_acceso', sesion: true, visitante: false },
       { funcion: 'puedo_administrar_cuenta', sesion: true, visitante: false },
     ])
+  })
+
+  it('guardar_membresias corre con los permisos de quien llama', async () => {
+    const { rows } = await base.db.query(`select prosecdef from pg_proc where oid = 'public.guardar_membresias(uuid, jsonb, jsonb)'::regprocedure`)
+    expect(rows).toEqual([{ prosecdef: false }])
   })
 })

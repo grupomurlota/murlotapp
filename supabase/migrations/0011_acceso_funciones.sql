@@ -35,6 +35,7 @@ $$;
 --   - Solo admin_app, y nunca su propia cuenta.
 --   - Una cuenta reservada, solo quien tiene direccion y admin_app de red sin fecha de fin: quien
 --     administra por un tiempo no cambia a quien administra siempre.
+-- Sin persona responde que no.
 create function public.puedo_administrar_cuenta(persona uuid)
 returns boolean
 language sql
@@ -42,7 +43,8 @@ stable
 security definer
 set search_path = ''
 as $$
-  select public.es_admin_app()
+  select persona is not null
+    and public.es_admin_app()
     and persona is distinct from (select auth.uid())
     and (
       not public.cuenta_reservada(persona)
@@ -141,7 +143,12 @@ declare
   v_nuevas jsonb;    -- {rol, centro_id} que se agregan
   v_cambiadas integer;
 begin
-  if mostradas is null or jsonb_typeof(mostradas) <> 'array' then
+  -- Cada elemento trae rol y centro_id; centro_id nulo = toda la red, pero la clave debe venir.
+  if mostradas is null or jsonb_typeof(mostradas) <> 'array' or exists (
+    select 1
+      from jsonb_array_elements(mostradas) as e
+     where jsonb_typeof(e) <> 'object' or not e ?& array['rol', 'centro_id']
+  ) then
     raise exception 'Actualiza la app para cambiar roles.' using errcode = 'MU010';
   end if;
 
@@ -150,9 +157,16 @@ begin
   end if;
   if exists (
     select 1
+      from jsonb_array_elements(membresias) as e
+     where jsonb_typeof(e) <> 'object' or not e ? 'centro_id' or e ->> 'rol' is null
+  ) then
+    raise exception 'Hay un rol que no existe o está repetido.' using errcode = '22023';
+  end if;
+  if exists (
+    select 1
       from jsonb_to_recordset(membresias) as x(rol text, centro_id uuid)
      group by x.rol, x.centro_id
-    having count(*) > 1 or x.rol is null or x.rol <> all (c_internos)
+    having count(*) > 1 or x.rol <> all (c_internos)
   ) then
     raise exception 'Hay un rol que no existe o está repetido.' using errcode = '22023';
   end if;
@@ -163,6 +177,11 @@ begin
 
   -- Los cambios de roles van uno a la vez: el segundo ya ve lo que guardó el primero.
   perform pg_advisory_xact_lock(hashtextextended('murlotapp.cuentas', 0));
+
+  -- Mientras esperaba su turno pudo cambiar quién administra: se revisa otra vez.
+  if not public.puedo_administrar_cuenta(persona) then
+    raise exception 'No puedes cambiar los roles de esta cuenta.' using errcode = '42501';
+  end if;
 
   select coalesce(array_agg(m.id), '{}')
     into v_actuales
@@ -195,23 +214,38 @@ begin
       select m.rol::text, m.centro_id from public.membresias m where m.id = any (v_actuales)
     ) n;
 
-  -- Sobran los roles que ya no están en la lista y las copias: de un mismo rol y centro queda la
-  -- más antigua.
+  -- Sobran los roles que ya no están en la lista y las copias. Una copia sobra solo si otra membresía
+  -- del mismo rol y centro cubre todo lo que le queda, de hoy en adelante; así, dos periodos seguidos
+  -- se conservan. Si dos cubren lo mismo, queda la que se creó primero.
+  with actuales as (
+    select m.id, m.rol, m.centro_id, m.creado_en,
+           greatest(m.desde, v_ayer + 1) as inicio,
+           coalesce(m.hasta, 'infinity'::date) as fin
+      from public.membresias m
+     where m.id = any (v_actuales)
+  )
   select coalesce(array_agg(a.id), '{}')
     into v_sobran
-    from (
-      select m.id, m.rol, m.centro_id,
-             row_number() over (partition by m.rol, m.centro_id order by m.desde, m.creado_en, m.id) as copia
-        from public.membresias m
-       where m.id = any (v_actuales)
-    ) a
-   where a.copia > 1
-      or not exists (
-        select 1
-          from jsonb_to_recordset(membresias) as x(rol text, centro_id uuid)
-         where x.rol = a.rol::text
-           and x.centro_id is not distinct from a.centro_id
-      );
+    from actuales a
+   where not exists (
+           select 1
+             from jsonb_to_recordset(membresias) as x(rol text, centro_id uuid)
+            where x.rol = a.rol::text
+              and x.centro_id is not distinct from a.centro_id
+         )
+      or exists (
+           select 1
+             from actuales otra
+            where otra.id <> a.id
+              and otra.rol = a.rol
+              and otra.centro_id is not distinct from a.centro_id
+              and otra.inicio <= a.inicio
+              and otra.fin >= a.fin
+              and (
+                (otra.inicio, otra.fin) <> (a.inicio, a.fin)
+                or (otra.creado_en, otra.id) < (a.creado_en, a.id)
+              )
+         );
 
   -- Los roles reservados, admin_app incluido, solo los da o quita Dirección.
   if exists (
