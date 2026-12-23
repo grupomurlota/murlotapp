@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { comprimirFoto, fotoAceptable, guardarFoto, urlLocalFoto } from '../lib/offline/fotos'
 import { useSinGuardar } from '../lib/useSinGuardar'
+import { Giro } from './Giro'
 import { Icono } from './Icono'
 import { MensajeCampo } from './MensajeCampo'
 import { describirCon } from './describirCon'
+import { clasesBoton } from './estilosBoton'
 
 export interface DatosFoto {
   centroId: string
@@ -103,16 +105,16 @@ export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, on
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xl font-semibold">
+      <p className="text-lg font-bold leading-snug">
         {etiqueta}
-        {obligatorio ? <span className="font-normal text-tinta-2"> (obligatoria)</span> : <span className="font-normal text-tinta-2"> (opcional)</span>}
+        <span className="font-normal text-tinta-2">{obligatorio ? ' (obligatoria)' : ' (opcional)'}</span>
       </p>
-      <p id={idGuia} className="flex items-start gap-2 rounded-xl bg-pulpa p-3 text-lg">
-        <Icono nombre="camara" className="mt-0.5 size-6 shrink-0" />
+      <p id={idGuia} className="flex items-start gap-2 text-lg leading-snug">
+        <Icono nombre="ver" className="mt-0.5 size-6 shrink-0 text-tinta-2" />
         <span>{guia}</span>
       </p>
       {ayuda ? (
-        <p id={idAyuda ?? undefined} className="text-lg text-tinta-2">
+        <p id={idAyuda ?? undefined} className="text-lg leading-snug text-tinta-2">
           {ayuda}
         </p>
       ) : null}
@@ -120,24 +122,28 @@ export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, on
       {hayFoto ? (
         <figure className="flex flex-col gap-2">
           {miniatura ? (
-            <img src={miniatura} alt={`Foto tomada: ${etiqueta}`} className="max-h-64 w-full rounded-xl border-2 border-pulpa object-contain" />
+            <img src={miniatura} alt={`Foto tomada: ${etiqueta}`} className="max-h-64 w-full bg-pulpa object-contain" />
           ) : (
-            <div className="flex h-32 items-center justify-center rounded-xl border-2 border-pulpa bg-costal text-lg text-tinta-2">
+            <div className="flex h-32 items-center justify-center bg-pulpa text-lg text-tinta">
               <Icono nombre="camara" className="mr-2 size-6" />
               Foto guardada
             </div>
           )}
-          <figcaption className="inline-flex items-center gap-2 text-lg font-semibold text-verde-texto">
-            <Icono nombre="completo" className="size-6" />
+          <figcaption className="inline-flex items-center gap-2 bg-costal text-lg font-semibold text-exito">
+            <Icono nombre="completo" className="size-6 shrink-0" />
             Foto guardada en tu celular
           </figcaption>
         </figure>
       ) : null}
 
+      {/* Secundario aunque sea obligatoria: el botón amarillo de la pantalla es el de avanzar. */}
       <label
-        className={`inline-flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 text-lg font-semibold has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tinta ${
-          hayFoto || !obligatorio ? 'border-2 border-boton bg-costal text-boton hover:bg-pulpa' : 'bg-boton text-white hover:bg-noche'
-        } ${procesando ? 'cursor-wait opacity-60' : ''}`}
+        className={`relative cursor-pointer has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tinta ${clasesBoton({
+          variante: 'secundario',
+          tamano: 'captura',
+          ancho: true,
+          ocupado: procesando,
+        })}`}
       >
         <input
           ref={entrada}
@@ -152,7 +158,7 @@ export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, on
           aria-describedby={describirCon(idGuia, idAyuda, idError)}
           aria-invalid={errores.length > 0 || undefined}
         />
-        <Icono nombre={hayFoto ? 'reintentar' : 'camara'} className="size-6" />
+        {procesando ? <Giro /> : <Icono nombre={hayFoto ? 'reintentar' : 'camara'} className="size-6" />}
         <span>{procesando ? 'Guardando foto…' : hayFoto ? 'Repetir foto' : 'Tomar foto'}</span>
         <span className="sr-only">{`: ${etiqueta}`}</span>
       </label>

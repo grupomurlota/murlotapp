@@ -1,5 +1,5 @@
-import { Link } from 'react-router'
-import { Icono } from './Icono'
+import { FilaLista } from './FilaLista'
+import { Insignia } from './Insignia'
 
 interface Props {
   codigo: string
@@ -16,53 +16,40 @@ interface Props {
   /** Aves actuales (iniciales − mortalidad − salidas), si ya se calcularon. */
   hembrasActuales?: number | null
   machosActuales?: number | null
+  /** Lo que hay que atender («Vacuna vencida»): va en rojo con ícono. */
+  alerta?: string | null
   /** A dónde lleva al tocarla (detalle de la parvada). */
   a: string
 }
 
 const numero = new Intl.NumberFormat('es-MX')
 
-/** Tarjeta de parvada (docs/05 §9): toda la tarjeta es un enlace de al menos 48 px. */
-export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, machos, hembrasActuales, machosActuales, a }: Props) {
+/** Renglón de parvada (docs/05 §9): clave, dónde está y su edad, cuántas aves y lo que hay que atender. */
+export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, machos, hembrasActuales, machosActuales, alerta, a }: Props) {
   const conActuales = hembrasActuales !== undefined && hembrasActuales !== null
+  const h = conActuales ? hembrasActuales : hembras
+  const m = conActuales ? (machosActuales ?? machos) : machos
+  const aves = [`${numero.format(h)} ${h === 1 ? 'hembra' : 'hembras'}`, m > 0 ? `${numero.format(m)} ${m === 1 ? 'macho' : 'machos'}` : null]
+    .filter(Boolean)
+    .join(' y ')
   return (
-    <Link
-      to={a}
-      className="block min-h-12 rounded-2xl bg-pulpa p-4 text-tinta no-underline hover:bg-[#cdc7bb] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-boton"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="font-titulo text-xl font-semibold leading-tight break-words">{codigo}</h3>
-          <p className="text-base text-tinta-2">
-            {[linea ?? 'Sin línea', area ?? 'Sin área'].join(' · ')}
-          </p>
-        </div>
-        <Icono nombre="parvadas" className="size-6 shrink-0 text-tinta-2" />
-      </div>
-      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-base">
-        <div>
-          <dt className="text-tinta-2">Etapa</dt>
-          <dd className="font-semibold">{etapa}</dd>
-        </div>
-        <div>
-          <dt className="text-tinta-2">Edad</dt>
-          <dd className="font-semibold">{edad}</dd>
-        </div>
-        <div>
-          <dt className="text-tinta-2">{conActuales ? 'Hembras' : 'Hembras iniciales'}</dt>
-          <dd className="font-titulo text-lg font-semibold">
-            {numero.format(conActuales ? hembrasActuales : hembras)}
-            {conActuales ? <span className="block font-sans text-base font-normal text-tinta-2">de {numero.format(hembras)}</span> : null}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-tinta-2">{conActuales ? 'Machos' : 'Machos iniciales'}</dt>
-          <dd className="font-titulo text-lg font-semibold">
-            {numero.format(conActuales ? (machosActuales ?? machos) : machos)}
-            {conActuales && machos > 0 ? <span className="block font-sans text-base font-normal text-tinta-2">de {numero.format(machos)}</span> : null}
-          </dd>
-        </div>
-      </dl>
-    </Link>
+    <FilaLista
+      como="div"
+      a={a}
+      titulo={codigo}
+      nivel={3}
+      detalle={[linea, area ?? 'Sin área'].filter(Boolean).join(' · ')}
+      masDetalle={
+        <>
+          <span className="block">{`${etapa}, ${edad}`}</span>
+          <span className="block">{conActuales ? aves : `${aves} al inicio`}</span>
+          {alerta ? (
+            <span className="mt-1 block">
+              <Insignia estado="alerta" texto={alerta} />
+            </span>
+          ) : null}
+        </>
+      }
+    />
   )
 }
