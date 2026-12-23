@@ -78,6 +78,7 @@ tests/                   Pruebas de interfaz y de la cola sin señal
 - La capa de transporte es inyectable (`Transporte`) para que las pruebas simulen pérdida de señal, errores 5xx y respuestas duplicadas.
 - Conflictos (RF-CEN-05): gana el último cambio por campo (marca de tiempo por campo en el celular) y queda constancia en `conflictos_sincronizacion`.
 - Fotos: se comprimen en el celular con canvas (JPEG, lado mayor 1600 px, ~200 KB), guardan fecha, hora y autor, y suben a Storage (bucket privado `evidencias`, ruta `centro/AAAA-MM/uuid.jpg`) de forma idempotente.
+- Versión nueva de la app: la página se recarga sola, pero espera si hay algo sin guardar (`src/lib/actualizacion.ts`). Todo formulario que no guarde un borrador en el celular usa `useSinGuardar(hayAlgoEscrito)`; agrégalo a la lista de `tests/actualizacion.test.tsx`.
 
 ## 6. Rutinas
 

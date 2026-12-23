@@ -5,6 +5,7 @@ import type { OpcionEleccion } from '../../../components/CampoEleccion'
 import { Icono } from '../../../components/Icono'
 import { MensajeCampo } from '../../../components/MensajeCampo'
 import { PasoCaptura } from '../../../components/PasoCaptura'
+import { retenerActualizacion } from '../../../lib/actualizacion'
 import type { CatalogoCentro } from '../../../lib/offline/cache'
 import {
   capturaAnterior,
@@ -271,6 +272,14 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
   const guardando = useRef<Promise<void>>(Promise.resolve())
   const cerrado = useRef(false)
   const enviandoRef = useRef(false)
+  // Lo último que se cambió y todavía no queda en el celular (guardándose, o no se pudo): mientras tanto
+  // una versión nueva de la app no recarga la página.
+  const sinGuardar = useRef<{ captura: CapturaLocal; soltar: () => void } | null>(null)
+  const soltarSinGuardar = () => {
+    sinGuardar.current?.soltar()
+    sinGuardar.current = null
+  }
+  useEffect(() => soltarSinGuardar, [])
 
   // Áreas y parvadas de los módulos de la rutina (la incubadora de R-04 entre las áreas de incubación).
   // SUPUESTO: si la rutina es general o el filtro deja la lista vacía, se ofrecen todas las del centro.
@@ -338,8 +347,13 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
     setActualizados(campos)
     // Borrador automático en cada cambio (sin señal también). Se guardan en orden.
     const captura = armarCaptura(nuevos, campos, 'borrador')
+    sinGuardar.current = { captura, soltar: sinGuardar.current?.soltar ?? retenerActualizacion() }
     guardando.current = guardando.current
-      .then(() => (cerrado.current ? undefined : guardarBorrador(captura)))
+      .then(async () => {
+        if (cerrado.current) return
+        await guardarBorrador(captura)
+        if (sinGuardar.current?.captura === captura) soltarSinGuardar()
+      })
       .then(() => setErrorBorrador(false))
       .catch(() => setErrorBorrador(true))
   }
@@ -386,6 +400,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha, lugar, textoLugar,
       cerrado.current = true
       await guardando.current
       await encolarCaptura(armarCaptura(valores, actualizados, 'pendiente'))
+      soltarSinGuardar()
       setFase('enviada')
     } catch {
       cerrado.current = false

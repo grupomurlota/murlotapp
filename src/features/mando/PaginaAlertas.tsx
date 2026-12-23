@@ -8,6 +8,7 @@ import { MensajeCampo } from '../../components/MensajeCampo'
 import { fechaCorta } from '../../lib/dominio/fechas'
 import { tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { useSinGuardar } from '../../lib/useSinGuardar'
 import { NOMBRE_INDICADOR, TEXTO_POR_DEFINIR, textoMedicion } from './formatoAlertas'
 import { useDatosMando, type Alerta } from './useDatosMando'
 
@@ -119,6 +120,7 @@ function TarjetaAlerta({ alerta: a, centro, atiende, alGuardar }: { alerta: Aler
   const id = useId()
   const [abierto, setAbierto] = useState(false)
   const [accion, setAccion] = useState(a.accion ?? '')
+  useSinGuardar(abierto && accion !== (a.accion ?? ''))
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

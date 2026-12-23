@@ -4,6 +4,7 @@ import { Boton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Tarjeta } from '../../components/Tarjeta'
+import { useSinGuardar } from '../../lib/useSinGuardar'
 import { AvisoError, AvisoExito, ErrorCarga } from './Avisos'
 import { CampoTexto, CampoTextoLargo } from './Campos'
 import { crearLinea, editarLinea, listarLineas } from './datosCatalogos'
@@ -27,6 +28,8 @@ function FormularioLinea({ linea, error, guardando, alGuardar, alCancelar }: Pro
   const [origen, setOrigen] = useState(linea?.origen ?? '')
   const [notas, setNotas] = useState(linea?.notas ?? '')
   const [errores, setErrores] = useState<ErroresLinea>({})
+  const [tocado, setTocado] = useState(false)
+  useSinGuardar(tocado)
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -37,7 +40,7 @@ function FormularioLinea({ linea, error, guardando, alGuardar, alCancelar }: Pro
 
   const titulo = linea ? `Editar ${linea.nombre}` : 'Nueva línea genética'
   return (
-    <form onSubmit={enviar} noValidate aria-label={titulo} className="flex flex-col gap-4 rounded-xl border-2 border-boton bg-costal p-4">
+    <form onSubmit={enviar} onChange={() => setTocado(true)} noValidate aria-label={titulo} className="flex flex-col gap-4 rounded-xl border-2 border-boton bg-costal p-4">
       <h3 className="font-titulo text-xl font-semibold">{titulo}</h3>
       <datalist id={idColores}>
         {COLORES_HUEVO_SUGERIDOS.map((c) => (

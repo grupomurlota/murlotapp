@@ -140,6 +140,11 @@ function quitarDeGuardada(ajena: Session, enUso: Session | null): void {
 /** Cuánto espera «Salir» a supabase-js antes de limpiar el celular por su cuenta. */
 const LIMITE_SALIR_MS = 5_000
 const LIMITE_SALIR_SIN_SENAL_MS = 1_000
+/**
+ * Con el token vencido, supabase-js insiste unos 25 s en renovarlo antes de contestar. Si el celular dice
+ * que no hay señal no se le espera; si dice que sí, se le da este tiempo y después se abre con lo guardado.
+ */
+const LIMITE_RENOVAR_AL_ABRIR_MS = 3_000
 /** supabase-js renueva el token si le quedan menos de 90 s; aquí se deja un margen mayor. */
 const MARGEN_RENOVAR_S = 120
 
@@ -185,6 +190,9 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   // así `salir()` sabe si alguien entró mientras terminaba.
   const sesionEnUso = useRef<Session | null>(null)
   const entradas = useRef(0)
+  // La sesión guardada con la que se abrió sin esperar a supabase-js, y cuándo termina él de revisarla.
+  const abiertaSinEsperar = useRef<Session | null>(null)
+  const revisionInicial = useRef<Promise<unknown>>(Promise.resolve())
   const [centroElegido, setCentroElegido] = useState<{ uid: string; centroId: string } | null>(null)
   // Quién tenía la sesión al abrir la app (nulo: nadie; sin definir: todavía se revisa) y el centro que
   // había elegido con una versión anterior.
@@ -206,17 +214,33 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
     const sesionSiNoHaySenal = (error: unknown): Session | null =>
       esErrorReintentable(error) || sinSenal() ? leerSesionGuardada() : null
 
-    cliente.auth
+    // Lo que contesta supabase-js. Si ya se abrió con la guardada, solo decide sobre esa: quien salió
+    // mientras tanto no vuelve a entrar, y a quien entró después no se le quita su sesión.
+    const alRevisar = (vigente: Session | null, error: unknown) => {
+      if (!activo) return
+      const abierta = abiertaSinEsperar.current
+      if (abierta && sesionEnUso.current !== abierta) return
+      const guardada = vigente ? null : sesionSiNoHaySenal(error)
+      if (abierta && guardada?.user.id === abierta.user.id) return
+      usarSesion(vigente ?? guardada, vigente === null)
+    }
+    const sinEsperar = setTimeout(
+      () => {
+        const guardada = leerSesionGuardada()
+        if (!guardada || sesionEnUso.current || !necesitaRenovarse(guardada)) return
+        abiertaSinEsperar.current = guardada
+        usarSesion(guardada, true)
+        setRevisandoSesion(false)
+      },
+      sinSenal() ? 0 : LIMITE_RENOVAR_AL_ABRIR_MS,
+    )
+
+    revisionInicial.current = cliente.auth
       .getSession()
-      .then(({ data, error }) => {
-        if (!activo) return
-        if (data.session) usarSesion(data.session)
-        else usarSesion(sesionSiNoHaySenal(error), true)
-      })
-      .catch((error: unknown) => {
-        if (activo) usarSesion(sesionSiNoHaySenal(error), true)
-      })
+      .then(({ data, error }) => alRevisar(data.session, error))
+      .catch((error: unknown) => alRevisar(null, error))
       .finally(() => {
+        clearTimeout(sinEsperar)
         if (activo) setRevisandoSesion(false)
       })
     // No se llama a Supabase dentro de este aviso (lo recomienda supabase-js): solo se guarda la sesión.
@@ -244,6 +268,7 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
     })
     return () => {
       activo = false
+      clearTimeout(sinEsperar)
       data.subscription.unsubscribe()
     }
   }, [cliente, usarSesion])
@@ -271,6 +296,12 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
         aplicar(nueva)
       }
       const dia = fechaHoyMexico()
+      // Se abrió sin esperar a supabase-js: las consultas tampoco salen hasta que él termine. Mientras,
+      // lo guardado en el celular; lo que conteste la base, también una pausa, lo reemplaza.
+      if (abiertaSinEsperar.current && abiertaSinEsperar.current === sesionEnUso.current && !enMemoria()) {
+        const guardado = leerPerfilGuardado(uid)
+        if (guardado) aplicar({ uid, perfil: guardado, acceso: null, origen: 'copia', dia })
+      }
       try {
         const { datos: perfil, acceso } = await conAccesoActivo(cliente, () => descargarPerfil(cliente, uid))
         if (!sigueVigente()) return
@@ -325,6 +356,13 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   const revisarAcceso = useCallback(async () => {
     if (uidActual.current) await cargar(uidActual.current)
   }, [cargar])
+
+  // Al renovarse una sesión que se abrió sin señal: la cuenta o los roles pudieron cambiar mientras tanto.
+  const estabaSinConexion = useRef(false)
+  useEffect(() => {
+    if (estabaSinConexion.current && !sesionSinConexion) void revisarAcceso()
+    estabaSinConexion.current = sesionSinConexion
+  }, [sesionSinConexion, revisarAcceso])
 
   // 3. Se revisa al volver a la app con señal y cuando otra parte de la app encuentra una pausa.
   useEffect(() => {
@@ -420,7 +458,13 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       // nada: cierra al momento. (Ese token ya no sirve para avisar al servidor.)
       if (necesitaRenovarse(leerSesionGuardada())) escribirLocal(CLAVE_SESION, null)
       // Solo cierra este celular. Si la red no contesta, no se espera: abajo se borra igual.
-      await conLimite(cliente.auth.signOut({ scope: 'local' }), sinSenal() ? LIMITE_SALIR_SIN_SENAL_MS : LIMITE_SALIR_MS)
+      // Si la app se abrió sin esperar la revisión inicial, `signOut` esperaría a que termine y cerraría la
+      // sesión que haya entonces: solo se pide si para ese momento nadie más ha entrado.
+      const cerrar = async () => {
+        await revisionInicial.current
+        if (entradas.current === entradasAntes) await cliente.auth.signOut({ scope: 'local' })
+      }
+      await conLimite(cerrar(), sinSenal() ? LIMITE_SALIR_SIN_SENAL_MS : LIMITE_SALIR_MS)
     }
     // Mientras terminaba ya entró alguien en este celular: lo guardado y la sesión son de esa persona.
     if (entradas.current !== entradasAntes) return

@@ -15,6 +15,7 @@ import { aNumero } from '../../../lib/routines/calcular'
 import { tieneAlgunRol } from '../../../lib/supabase/roles'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../../lib/supabase/tipos'
+import { useSinGuardar } from '../../../lib/useSinGuardar'
 import { nuevoId } from '../captura/logica'
 import { ROLES_CAJA } from '../permisosCentros'
 import { useCatalogoActivo } from '../useCatalogoActivo'
@@ -63,6 +64,9 @@ export function PaginaCajaChica() {
   const [monto, setMonto] = useState('')
   const [fotoId, setFotoId] = useState<string | null>(null)
   const [intentado, setIntentado] = useState(false)
+  // Hay algo escrito o fotografiado que todavía no se guarda en el celular.
+  const [tocado, setTocado] = useState(false)
+  useSinGuardar(tocado)
   const [guardado, setGuardado] = useState<'sin_senal' | 'enviando' | null>(null)
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null)
   const [delServidor, setDelServidor] = useState<MovimientoServidor[] | null>(null)
@@ -117,6 +121,7 @@ export function PaginaCajaChica() {
       setMonto('')
       setFotoId(null)
       setIntentado(false)
+      setTocado(false)
     } catch {
       setErrorGuardar('No se pudo guardar en tu celular. Inténtalo de nuevo.')
     }
@@ -136,7 +141,7 @@ export function PaginaCajaChica() {
           {guardado === 'sin_senal' ? 'Guardado en tu celular. Se enviará solo cuando haya señal.' : 'Guardado. Se está enviando.'}
         </p>
       ) : null}
-      <form noValidate onSubmit={(e) => void guardar(e)} className="flex flex-col gap-5">
+      <form noValidate onSubmit={(e) => void guardar(e)} onChange={() => setTocado(true)} className="flex flex-col gap-5">
         <h2 className="font-titulo text-2xl font-semibold">Nuevo movimiento</h2>
         <CampoEleccion
           id={`${base}-tipo`}

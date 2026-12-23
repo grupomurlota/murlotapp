@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Boton } from '../../components/Boton'
+import { useSinGuardar } from '../../lib/useSinGuardar'
 import { AvisoError } from './Avisos'
 import { CampoCasilla, CampoOpciones, CampoTexto } from './Campos'
 import { ETIQUETAS_AREA, ETIQUETAS_MODULO, TIPOS_AREA, type Area, type DatosArea, type ModuloCentro } from './tipos'
@@ -22,6 +23,8 @@ export function FormularioArea({ area, modulos, error, guardando, alGuardar, alC
   const [capacidad, setCapacidad] = useState(area?.capacidad != null ? String(area.capacidad) : '')
   const [activa, setActiva] = useState(area?.activa ?? true)
   const [errores, setErrores] = useState<ErroresArea>({})
+  const [tocado, setTocado] = useState(false)
+  useSinGuardar(tocado)
 
   // Solo los módulos activos (y el que ya tenía el área, para no perderlo al editar).
   const opcionesModulo = modulos.filter((m) => m.activo || m.id === area?.modulo_id)
@@ -35,7 +38,7 @@ export function FormularioArea({ area, modulos, error, guardando, alGuardar, alC
 
   const titulo = area ? `Editar ${area.nombre}` : 'Nueva área'
   return (
-    <form onSubmit={enviar} noValidate aria-label={titulo} className="flex flex-col gap-4 rounded-xl border-2 border-boton bg-costal p-4">
+    <form onSubmit={enviar} onChange={() => setTocado(true)} noValidate aria-label={titulo} className="flex flex-col gap-4 rounded-xl border-2 border-boton bg-costal p-4">
       <h3 className="font-titulo text-xl font-semibold">{titulo}</h3>
       <div className="grid gap-4 md:grid-cols-2">
         <CampoTexto

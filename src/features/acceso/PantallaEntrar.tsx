@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router'
 import { Boton } from '../../components/Boton'
 import { RUTAS_DE_ACCESO } from '../../lib/supabase/destinoAcceso'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { useSinGuardar } from '../../lib/useSinGuardar'
 import { useModoDemo } from '../demo/contextoDemo'
 import { SeleccionPersonaDemo } from '../demo/SeleccionPersonaDemo'
 import { AvisoError } from './AvisoError'
@@ -28,6 +29,8 @@ export function PantallaEntrar() {
   const [faltaUsuario, setFaltaUsuario] = useState(false)
   const [faltaContrasena, setFaltaContrasena] = useState(false)
   const [enviando, setEnviando] = useState(false)
+  const [tocado, setTocado] = useState(false)
+  useSinGuardar(tocado)
 
   // Ya hay sesión: las guardas deciden a dónde va (cambio de contraseña, Centros o Mando).
   if (sesion) return <Navigate to={rutaDeRegreso(location.state)} replace />
@@ -61,7 +64,7 @@ export function PantallaEntrar() {
 
   const formulario = (
     <>
-      <form onSubmit={entrar} noValidate className="flex flex-col gap-5">
+      <form onSubmit={entrar} onChange={() => setTocado(true)} noValidate className="flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="usuario" className="text-base font-semibold text-tinta">
             Correo o usuario

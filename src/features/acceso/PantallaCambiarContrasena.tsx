@@ -4,6 +4,7 @@ import { Boton, EnlaceBoton } from '../../components/Boton'
 import { RUTAS_DE_ACCESO } from '../../lib/supabase/destinoAcceso'
 import { rutaInicio } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { useSinGuardar } from '../../lib/useSinGuardar'
 import { AvisoError } from './AvisoError'
 import { AvisoPantalla } from './AvisoPantalla'
 import { CampoContrasena } from './CampoContrasena'
@@ -49,6 +50,8 @@ export function PantallaCambiarContrasena() {
   const [errorConfirmacion, setErrorConfirmacion] = useState<string | undefined>()
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [tocado, setTocado] = useState(false)
+  useSinGuardar(tocado)
   const [tarda, setTarda] = useState(false)
   // Si la contraseña ya se guardó pero falló la marca, el reintento no la vuelve a enviar.
   const [contrasenaGuardada, setContrasenaGuardada] = useState(false)
@@ -160,7 +163,7 @@ export function PantallaCambiarContrasena() {
           : 'Elige una contraseña nueva que solo tú conozcas.'}
       </p>
       {mustChangePassword && vence ? <p className="text-base font-semibold text-tinta">Cámbiala antes del {vence}.</p> : null}
-      <form onSubmit={guardar} noValidate className="flex flex-col gap-5">
+      <form onSubmit={guardar} onChange={() => setTocado(true)} noValidate className="flex flex-col gap-5">
         {contrasenaGuardada ? (
           <p className="rounded-xl bg-verde-huevo p-3 text-base font-semibold text-tinta">
             Tu contraseña nueva ya quedó guardada. Toca «Guardar contraseña» para terminar.

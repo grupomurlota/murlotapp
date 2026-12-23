@@ -13,6 +13,7 @@ import { aNumero } from '../../../lib/routines/calcular'
 import { tieneAlgunRol } from '../../../lib/supabase/roles'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen, type Parvada } from '../../../lib/supabase/tipos'
+import { useSinGuardar } from '../../../lib/useSinGuardar'
 import { ROLES_PARVADA } from '../permisosCentros'
 import { useCatalogoActivo } from '../useCatalogoActivo'
 import { validarParvada, type ValoresParvada } from './validarParvada'
@@ -62,6 +63,8 @@ function FormularioParvada({ catalogo, centro, existente }: PropsFormulario) {
     lote_origen: existente?.lote_origen ?? '',
   }))
   const [intentado, setIntentado] = useState(false)
+  const [tocado, setTocado] = useState(false)
+  useSinGuardar(tocado)
   const [guardando, setGuardando] = useState(false)
   const [errorServidor, setErrorServidor] = useState<string | null>(null)
 
@@ -69,8 +72,10 @@ function FormularioParvada({ catalogo, centro, existente }: PropsFormulario) {
   const ocupados = catalogo.parvadas.filter((p) => p.id !== existente?.id).map((p) => p.codigo.trim().toUpperCase())
   const errores = validarParvada(valores, hoy, ocupados)
   const ver = (campo: string) => (intentado && errores[campo] ? [errores[campo]] : [])
-  const poner = (campo: keyof ValoresParvada) => (valor: string | string[]) =>
+  const poner = (campo: keyof ValoresParvada) => (valor: string | string[]) => {
+    setTocado(true)
     setValores((v) => ({ ...v, [campo]: Array.isArray(valor) ? (valor[0] ?? '') : valor }))
+  }
   // Solo áreas donde viven aves (no incubadoras, bodegas ni planta), si el centro tiene esos módulos.
   const modulosAves = new Set(catalogo.modulos.filter((m) => TIPOS_CON_AVES.includes(m.tipo)).map((m) => m.id))
   const activas = catalogo.areas.filter((a) => a.activa !== false)

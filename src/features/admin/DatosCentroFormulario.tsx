@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { Boton } from '../../components/Boton'
 import { Tarjeta } from '../../components/Tarjeta'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
+import { useSinGuardar } from '../../lib/useSinGuardar'
 import { AvisoError, AvisoExito } from './Avisos'
 import { CampoCasilla, CampoTexto } from './Campos'
 import { actualizarCentro, textoONulo } from './datosCatalogos'
@@ -31,6 +32,8 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [exito, setExito] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
+  const [tocado, setTocado] = useState(false)
+  useSinGuardar(tocado)
   // SUPUESTO: ningún centro se da de alta con más de dos años de anticipación.
   const anioMaximo = Number(fechaHoyMexico().slice(0, 4)) + 2
 
@@ -60,6 +63,7 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
         fecha_arranque: textoONulo(fechaArranque),
       })
       alGuardar(nuevo)
+      setTocado(false)
       setExito('Guardamos los datos del centro.')
     } catch (e) {
       setError(mensajeErrorCatalogo(e))
@@ -70,7 +74,7 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar }: Props) {
 
   return (
     <Tarjeta titulo="Datos del centro">
-      <form onSubmit={guardar} noValidate className="flex flex-col gap-4" aria-label="Datos del centro">
+      <form onSubmit={guardar} onChange={() => setTocado(true)} noValidate className="flex flex-col gap-4" aria-label="Datos del centro">
         <div className="grid gap-4 md:grid-cols-3">
           <CampoTexto
             etiqueta="Nombre"

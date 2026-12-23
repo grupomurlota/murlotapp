@@ -787,6 +787,139 @@ describe('Salir sin esperar a la red', () => {
   })
 })
 
+describe('Abrir sin señal con la sesión vencida', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+  const pasan = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+  /** Lo que una persona espera sin pensar que la app se trabó. */
+  const UNOS_SEGUNDOS = 4_000
+  const VENCIDA = { ...crearSesionFalsa(), expires_at: Math.floor(Date.now() / 1000) - 7200 }
+  const RENOVADA = { ...crearSesionFalsa(), access_token: 'token-renovado', refresh_token: 'refresco-renovado' }
+  const renueva = (ruta: string) => ruta.includes('grant_type=refresh_token')
+
+  /** Una base inventada que contesta lo de `tablas` y el estado de la cuenta. */
+  const base = (tablas: Record<string, unknown[]>, estado = 'activa'): Responder => (ruta) => {
+    if (renueva(ruta)) return Response.json(RENOVADA)
+    if (ruta.includes('/rpc/mi_estado_de_acceso')) return Response.json(respuestaEstado(estado).data)
+    const tabla = /\/rest\/v1\/(\w+)/.exec(ruta)?.[1]
+    return tabla ? Response.json(tablas[tabla] ?? []) : undefined
+  }
+
+  let real: ReturnType<typeof conSupabaseReal>
+  afterEach(() => real.cliente.auth.dispose())
+  function abrir({ sinSenal = true, perfil = perfilBueno as unknown, responder = null as Responder | null, sesion = VENCIDA as Session } = {}) {
+    if (perfil) localStorage.setItem(PREFIJO_PERFIL + UID_PRUEBA, JSON.stringify(perfil))
+    if (sinSenal) simularSinSenal()
+    real = conSupabaseReal(sesion)
+    real.red.responder = responder
+    return observarSesion(real.cliente, true)
+  }
+  const enSuCentro = { cargando: false, sesionSinConexion: true, persona: { nombre: 'Ana Prueba' }, centroActivo: { id: VERANDA } }
+
+  it('sin señal abre su centro casi al momento', async () => {
+    const { ultimo } = abrir()
+    await pasan(500)
+    expect(ultimo()).toMatchObject(enSuCentro)
+  })
+
+  it.each<[string, Responder | null]>([
+    ['la red falla', null],
+    ['la red no contesta', () => new Promise(() => undefined)],
+  ])('si el celular cree que hay señal pero %s, abre su centro en unos segundos', async (_caso, responder) => {
+    const { ultimo } = abrir({ sinSenal: false, responder })
+    await pasan(UNOS_SEGUNDOS)
+    expect(ultimo()).toMatchObject(enSuCentro)
+  })
+
+  it('sigue dentro cuando supabase-js se rinde, y la sesión se renueva sola al volver la señal', async () => {
+    const { ultimo, valores } = abrir()
+    await pasan(60_000)
+    expect(ultimo()).toMatchObject(enSuCentro)
+    real.red.responder = base({ ...conRoles, personas: [{ id: UID_PRUEBA, nombre: 'Ana Renovada', activa: true }] })
+    Reflect.deleteProperty(navigator, 'onLine')
+    await pasan(120_000)
+    expect(ultimo()).toMatchObject({ cargando: false, sesionSinConexion: false, sesion: { access_token: 'token-renovado' }, persona: { nombre: 'Ana Renovada' } })
+    // La pantalla abierta no volvió a «Cargando…».
+    expect(valores.slice(valores.findIndex((v) => !v.cargando)).every((v) => !v.cargando)).toBe(true)
+  })
+
+  it('con buena señal la renueva sin pasar por lo guardado', async () => {
+    const { ultimo, valores } = abrir({ sinSenal: false, responder: base(conRoles) })
+    await pasan(UNOS_SEGUNDOS)
+    expect(ultimo()).toMatchObject({ cargando: false, sesion: { access_token: 'token-renovado' }, persona: { nombre: 'Ana Prueba' } })
+    expect(valores.some((v) => v.sesionSinConexion)).toBe(false)
+  })
+
+  it('una sesión que el servidor ya no acepta se cierra al volver la señal y no se vuelve a abrir', async () => {
+    const { ultimo } = abrir()
+    await pasan(1_000)
+    expect(ultimo().sesion).not.toBeNull()
+    real.red.responder = (ruta) =>
+      renueva(ruta) ? Response.json({ error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }, { status: 400 }) : undefined
+    Reflect.deleteProperty(navigator, 'onLine')
+    await pasan(180_000)
+    expect(ultimo()).toMatchObject({ cargando: false, sesion: null, persona: null })
+    expect(localStorage.getItem(CLAVE_SESION)).toBeNull()
+  })
+
+  it.each([
+    ['desactivada', '/sin-acceso'],
+    ['contrasena_temporal', '/cambiar-contrasena'],
+  ])('si la cuenta quedó «%s», se conoce en cuanto vuelve la señal y no se borra lo guardado', async (estado, destinoAcceso) => {
+    const { ultimo } = abrir()
+    await pasan(60_000)
+    expect(ultimo()).toMatchObject({ ...enSuCentro, destinoAcceso: null })
+    real.red.responder = base({}, estado)
+    Reflect.deleteProperty(navigator, 'onLine')
+    await pasan(120_000)
+    expect(ultimo()).toMatchObject({ destinoAcceso, estadoAcceso: { estado } })
+    expect(guardado()).toEqual(perfilBueno)
+  })
+
+  it('una cuenta que ya se sabía desactivada no entra', async () => {
+    const { ultimo } = abrir({ perfil: { ...perfilBueno, persona: { ...conRoles.personas[0], activa: false } } })
+    await pasan(500)
+    expect(ultimo()).toMatchObject({ cargando: false, destinoAcceso: '/sin-acceso' })
+  })
+
+  it('con contraseña temporal y sin roles guardados, pide cambiarla', async () => {
+    const sesion = { ...crearSesionFalsa({ mustChangePassword: true }), expires_at: VENCIDA.expires_at }
+    const { ultimo } = abrir({ sesion, perfil: { ...perfilBueno, membresias: [] } })
+    await pasan(500)
+    expect(ultimo()).toMatchObject({ cargando: false, destinoAcceso: '/cambiar-contrasena' })
+  })
+
+  it('después de salir, la sesión no se vuelve a abrir aunque la renovación en camino termine bien', async () => {
+    const renovacion = pendiente<Response>()
+    const { ultimo, empezarASalir } = abrir({ sinSenal: false, responder: (ruta) => (renueva(ruta) ? renovacion.promesa : undefined) })
+    await pasan(UNOS_SEGUNDOS)
+    expect(ultimo()).toMatchObject(enSuCentro)
+    const terminar = await empezarASalir()
+    await pasan(5_000)
+    await terminar()
+    expect(ultimo().sesion).toBeNull()
+    await renovacion.resolver(Response.json(RENOVADA))
+    await pasan(60_000)
+    expect(ultimo().sesion).toBeNull()
+    expect(localStorage.getItem(CLAVE_SESION)).toBeNull()
+  })
+
+  it.each(['falla', 'sale bien'])('si sale y entra otra persona, nadie la saca cuando la renovación anterior %s', async (final) => {
+    const renovacion = pendiente<Response>()
+    const { ultimo, empezarASalir } = abrir({ sinSenal: false, responder: (ruta) => (renueva(ruta) ? renovacion.promesa : undefined) })
+    await pasan(UNOS_SEGUNDOS)
+    expect(ultimo()).toMatchObject(enSuCentro)
+    const terminar = await empezarASalir()
+    await pasan(5_000)
+    await terminar()
+    await real.entrar(UID_B)
+    await renovacion.resolver(final === 'falla' ? Response.json({ msg: 'no' }, { status: 400 }) : Response.json(RENOVADA))
+    await pasan(60_000)
+    expect(ultimo().sesion?.user.id).toBe(UID_B)
+    expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!).user.id).toBe(UID_B)
+  })
+})
+
 describe('Pasos del cambio de contraseña', () => {
   const guardarOtraVez = () => userEvent.setup().click(screen.getByRole('button', { name: 'Guardar contraseña' }))
   const errorDeAuth = (code: string) => ({ data: { user: null }, error: { name: 'AuthApiError', code, status: 422, message: code } })

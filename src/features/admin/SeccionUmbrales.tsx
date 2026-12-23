@@ -5,6 +5,7 @@ import { Cargando } from '../../components/Cargando'
 import { Insignia } from '../../components/Insignia'
 import { MensajeCampo } from '../../components/MensajeCampo'
 import { Tarjeta } from '../../components/Tarjeta'
+import { useSinGuardar } from '../../lib/useSinGuardar'
 import { DESCRIPCION_INDICADOR, NOMBRE_INDICADOR, UNIDAD_INDICADOR } from '../mando/formatoAlertas'
 import type { Indicador, Umbral } from '../mando/useDatosMando'
 
@@ -98,6 +99,7 @@ function FilaUmbral({ umbral: u, centro, cliente, puedeEditar, alGuardar }: {
   const unidad = UNIDAD_INDICADOR[u.indicador]
   const alcance = [u.etapa ? `Solo ${ETAPAS[u.etapa] ?? u.etapa}` : null, centro ? `Solo ${centro}` : 'Toda la red'].filter(Boolean).join(' · ')
   const cambiado = valor !== String(u.valor) || confirmado === u.por_definir
+  useSinGuardar(puedeEditar && cambiado)
 
   const guardar = async () => {
     const n = Number(valor.replace(',', '.'))
