@@ -726,13 +726,14 @@ describe('Celular compartido: la persona y su cuenta se revisan antes de cada fo
   })
 
   it.each([
-    ['captura', 'pausa'], ['captura', 'consulta fallida'], ['caja', 'pausa'], ['caja', 'consulta fallida'],
-  ])('lo que pasó con la cuenta de otra persona no se carga a la fila de su autor (%s, %s)', async (tipo, motivo) => {
+    ['captura', 'pausa', PERSONA_B], ['captura', 'consulta fallida', PERSONA_B], ['caja', 'pausa', PERSONA_B], ['caja', 'consulta fallida', PERSONA_B],
+    ['captura', 'pausa', null], ['captura', 'consulta fallida', null], ['caja', 'pausa', null], ['caja', 'consulta fallida', null],
+  ])('lo que pasó con otra sesión no se carga a la fila de su autor (%s, %s, ahora %s)', async (tipo, motivo, ahora) => {
     const aviso = vi.fn()
     const dejar = alPausarAcceso(aviso)
     ganchos.alLeerEstado = () => {
       if (recibido.lecturas === 1) {
-        sesion.uid = PERSONA_B
+        sesion.uid = ahora
         if (motivo === 'pausa') sesion.estado = 'desactivada'
         else sesion.errorEstado = new TypeError('Failed to fetch')
       } else Object.assign(sesion, { estado: 'activa', errorEstado: null })
@@ -747,8 +748,8 @@ describe('Celular compartido: la persona y su cuenta se revisan antes de cada fo
     expect(deA?.ultimoError ?? null).toBeNull()
     expect(deA?.siguienteIntento ?? null).toBeNull()
     expect(aviso).not.toHaveBeenCalled()
-    // Tampoco detiene la cola: lo de B sale en el mismo intento.
-    expect((await tabla.get('de-b'))?.estado).toBe(tipo === 'captura' ? 'enviada' : 'enviado')
+    // Tampoco detiene la cola: si entró B, lo suyo sale en el mismo intento.
+    expect((await tabla.get('de-b'))?.estado).toBe(!ahora ? 'pendiente' : tipo === 'captura' ? 'enviada' : 'enviado')
   })
 
   it('la pausa de quien entró se avisa cuando toca enviar lo suyo', async () => {
@@ -763,23 +764,181 @@ describe('Celular compartido: la persona y su cuenta se revisan antes de cada fo
     expect(aviso).toHaveBeenCalledTimes(1)
   })
 
-  it('si la sesión cambia en cada vuelta, el intento termina, espera y después sale', async () => {
-    let reloj = Date.parse('2026-12-18T15:00:00.000Z')
-    conSesion({ ahora: () => reloj })
-    ganchos.alLeerEstado = () => {
-      if (recibido.lecturas <= 20) sesion.uid = sesion.uid === PERSONA_A ? PERSONA_B : PERSONA_A
+  it('con solo caja chica y la sesión ilegible en la revisión, el intento también termina', async () => {
+    let enRevision = false
+    ganchos.alLeerEstado = () => { enRevision = true }
+    ganchos.leerPersona = () => {
+      // Tope de la prueba: si el motor no se detuviera solo, aquí deja de haber sesión.
+      if (recibido.lecturas > 20) return Promise.resolve(null)
+      if (!enRevision) return Promise.resolve(PERSONA_A)
+      enRevision = false
+      return falla()
     }
-    await encolar(sinFoto('vieja', null))
+    await encolar(await caja('caja-a', PERSONA_A))
+    await motor.intentar()
     await motor.intentar()
     expect(recibido.lecturas).toBe(3)
-    await motor.intentar()
-    expect(recibido.lecturas).toBe(3) // en espera
-    expect(await leerCapturaLocal('vieja')).toMatchObject({ estado: 'pendiente', intentos: 0 })
+    expect(await db.cola.get('caja-a')).toMatchObject({ estado: 'pendiente', intentos: 0 })
+  })
 
-    ganchos = {}
-    reloj += 5_000
+  describe('si la sesión cambia en vueltas seguidas', () => {
+    let reloj: number
+    const cambiarPersona = () => { sesion.uid = sesion.uid === PERSONA_A ? PERSONA_B : PERSONA_A }
+
+    /** Tres vueltas que terminan por cambio de sesión: la cola queda esperando 5 s. */
+    async function hastaEsperar() {
+      reloj = Date.parse('2026-12-18T15:00:00.000Z')
+      conSesion({ ahora: () => reloj })
+      ganchos.alLeerEstado = () => { if (recibido.lecturas <= 20) cambiarPersona() }
+      await encolar(sinFoto('vieja', null))
+      await motor.intentar()
+      expect(recibido.lecturas).toBe(3)
+    }
+    /** A sale y entra B con lo de A en camino: lo de B debe salir en el mismo intento. */
+    async function cambioNormal() {
+      sesion.uid = PERSONA_A
+      await encolar(sinFoto('de-a', PERSONA_A), sinFoto('de-b', PERSONA_B))
+      ganchos.alLeerEstado = () => { sesion.uid = PERSONA_B }
+      await motor.intentar()
+      expect(await leerCapturaLocal('de-a')).toMatchObject({ estado: 'pendiente', intentos: 0 })
+      expect(await estado('de-b')).toBe('enviada')
+    }
+
+    it('espera 5 s, después 10 s, y sale cuando la sesión se queda quieta', async () => {
+      await hastaEsperar()
+      for (const [i, espera] of [5_000, 10_000].entries()) {
+        reloj += espera - 1
+        await motor.intentar()
+        expect(recibido.lecturas).toBe(3 + i) // todavía no
+        reloj += 1
+        await motor.intentar()
+        expect(recibido.lecturas).toBe(4 + i)
+      }
+      expect(await leerCapturaLocal('vieja')).toMatchObject({ estado: 'pendiente', intentos: 0 })
+
+      ganchos = {}
+      reloj += 20_000
+      await motor.intentar()
+      expect(await estado('vieja')).toBe('enviada')
+    })
+
+    it('una vuelta sin cambios, aunque no envíe nada, borra la cuenta', async () => {
+      await hastaEsperar()
+      await db.capturas.clear()
+      ganchos = {}
+      reloj += 5_000
+      await motor.intentar()
+      await cambioNormal()
+    })
+
+    it('reanudarEnvios borra la cuenta y la espera', async () => {
+      await hastaEsperar()
+      await db.capturas.clear()
+      ganchos = {}
+      senal = false // sin señal: quita esperas, pero no hay vuelta que envíe
+      await reanudarEnvios()
+      await cambioNormal()
+    })
+
+    it.each(['captura', 'caja'])('no espera mientras cada vuelta logre enviar algo (%s)', async (tipo) => {
+      const ids = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6']
+      for (const id of ids) await encolar(tipo === 'captura' ? sinFoto(id, null) : await caja(id, null))
+      // Las fotos no cuentan aquí: el cambio llega justo después de cada registro enviado.
+      let enviados = 0
+      ganchos.alEnviar = () => { enviados += 1 }
+      ganchos.alLeerEstado = () => {
+        if (enviados === 0) return
+        enviados = 0
+        cambiarPersona()
+      }
+      await motor.intentar()
+      expect(await (tipo === 'captura' ? db.capturas : db.cola).where('estado').equals('pendiente').count()).toBe(0)
+    })
+  })
+
+  it.each([
+    ['captura', { code: 'PT401', status: 401 }], ['caja', { code: 'PT401', status: 401 }],
+    ['foto', { status: 423 }], ['foto', { code: '55P03' }],
+  ])('si la base pide esperar (%s, %o) y la sesión ya es de otra persona, no se carga a la fila', async (tipo, datos) => {
+    const responder = () => {
+      ganchos = {}
+      sesion.uid = PERSONA_B
+      throw new ErrorTransporte('x', datos)
+    }
+    if (tipo === 'foto') ganchos.alSubirFoto = responder
+    else ganchos.alEnviar = responder
+    const deA = tipo === 'captura' ? sinFoto('de-a', PERSONA_A) : tipo === 'foto' ? await conFoto('de-a', PERSONA_A) : await caja('de-a', PERSONA_A)
+    await encolar(deA, await caja('de-b', PERSONA_B))
     await motor.intentar()
-    expect(await estado('vieja')).toBe('enviada')
+    const fila = await (tipo === 'caja' ? db.cola : db.capturas).get('de-a')
+    expect(fila).toMatchObject({ estado: 'pendiente', intentos: 0 })
+    expect(fila?.ultimoError ?? null).toBeNull()
+    expect((await db.cola.get('de-b'))?.estado).toBe('enviado')
+  })
+
+  it('si la base pide esperar y la persona es la misma, cuenta el intento y espera', async () => {
+    ganchos.alEnviar = () => { throw new ErrorTransporte('x', { code: 'PT401', status: 401 }) }
+    await encolar(sinFoto('de-a', PERSONA_A))
+    await motor.intentar()
+    expect(await leerCapturaLocal('de-a')).toMatchObject({ estado: 'pendiente', intentos: 1, ultimoError: MENSAJES_ENVIO.sesion })
+  })
+
+  describe('si el reloj del celular estaba adelantado y se corrige', () => {
+    const DIA = 24 * 60 * 60_000
+    let reloj: number
+    beforeEach(() => {
+      reloj = Date.parse('2026-12-18T15:00:00.000Z')
+      conSesion({ ahora: () => reloj })
+    })
+    const sinRed = () => { throw new TypeError('Failed to fetch') }
+
+    it.each(['captura', 'caja'])('no se queda esperando hasta la hora de antes (%s)', async (tipo) => {
+      reloj += 40 * DIA
+      ganchos.alEnviar = sinRed
+      await encolar(tipo === 'captura' ? sinFoto('x', PERSONA_A) : await caja('x', PERSONA_A))
+      await motor.intentar()
+      reloj -= 40 * DIA
+      ganchos = {}
+      await motor.intentar()
+      expect((await (tipo === 'captura' ? db.capturas : db.cola).get('x'))?.estado).toBe(tipo === 'captura' ? 'enviada' : 'enviado')
+    })
+
+    it('un fallo después de corregirlo vuelve a poner la espera normal', async () => {
+      reloj += DIA
+      ganchos.alEnviar = sinRed
+      await encolar(sinFoto('uno', PERSONA_A))
+      await motor.intentar()
+      reloj -= DIA
+      await encolar(sinFoto('dos', PERSONA_A))
+      await motor.intentar()
+      expect(servidor.llamadas).toEqual(['rpc:uno', 'rpc:dos'])
+      await motor.intentar()
+      expect(servidor.rpcs()).toBe(2) // «uno» también espera
+    })
+
+    it('la marca de otra pestaña vale hasta 2 minutos; una más lejana ya no cuenta', async () => {
+      const marca = (ms: number) => db.candados.put({ nombre: 'murlotapp-envio-capturas', dueno: 'otra-pestana', caduca: reloj + ms })
+      await encolar(sinFoto('x', PERSONA_A))
+      await marca(120_000) // recién tomada por una pestaña viva
+      await motor.intentar()
+      expect(await estado('x')).toBe('pendiente')
+      await marca(120_001)
+      await motor.intentar()
+      expect(await estado('x')).toBe('enviada')
+    })
+
+    it('el motor se despierta a más tardar cada minuto, aunque la espera sea mayor', async () => {
+      const esperas = vi.spyOn(globalThis, 'setTimeout')
+      await encolar(sinFoto('x', PERSONA_A))
+      await db.capturas.update('x', { siguienteIntento: new Date(reloj + 5 * 60_000).toISOString() })
+      esperas.mockClear()
+      motor.iniciar()
+      await motor.esperarInactivo()
+      await vi.waitFor(() => expect(esperas.mock.calls.some(([, ms]) => ms === 60_000)).toBe(true))
+      expect(esperas.mock.calls.every(([, ms]) => (ms ?? 0) <= 60_000)).toBe(true)
+      expect(await estado('x')).toBe('pendiente')
+      esperas.mockRestore()
+    })
   })
 
   describe('sin navigator.locks', () => {
@@ -1039,7 +1198,7 @@ describe('Celular compartido: la persona y su cuenta se revisan antes de cada fo
     })
 
     it('sin saber el estado de la cuenta, envía lo que esperaba al abrir y al cambiar de persona', async () => {
-      const enEspera = { siguienteIntento: new Date(Date.now() + 3_600_000).toISOString() }
+      const enEspera = { siguienteIntento: new Date(Date.now() + 5 * 60_000).toISOString() }
       sesion.estado = null
       await encolar(sinFoto('de-a', PERSONA_A), sinFoto('de-b', PERSONA_B))
       await db.capturas.toCollection().modify(enEspera)
