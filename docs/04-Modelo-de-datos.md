@@ -98,7 +98,7 @@ Están en las migraciones 0020 y 0021; los pasos para aplicarlas están en [supa
 |---|---|---|
 | `v_aves_parvada` | Aves de hoy por sexo, muertas, salidas, entradas, traspasos, aves que entraron, % de mortalidad acumulada, último conteo con su diferencia y aves sin cuadrar | Quien puede ver la parvada. Todos ven las mismas aves; Comercial recibe vacíos la mortalidad y los movimientos |
 | `v_movimientos_parvada` | La historia de movimientos, también los anulados | Quien puede ver las capturas de R-07 |
-| `resumen_aves(parvada)` | Lo mismo que `v_aves_parvada`, para una parvada | La vista y la app |
+| `resumen_aves(parvada)` | Lo mismo que `v_aves_parvada`, para una parvada | La vista |
 | `libro_aves(parvada)`, `aves_de_parvada(parvada)` | Cada cambio en orden con su saldo; las aves de hoy | Uso interno: no se dan a nadie |
 | `centros_de_la_red()` | Id, código y nombre de los centros, para elegir a cuál van las aves | Personal interno |
 

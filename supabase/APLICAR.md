@@ -827,7 +827,10 @@ Regresa solo la parte que falla, con el sí de Murlota.
   ```
 
   Para volver a la versión 2, cambia primero la 1 a `false` y después la 2 a `true`. No vuelvas a aplicar `0022`.
-- **La app.** En Vercel, vuelve al despliegue anterior. Primero regresa las rutinas a la versión 1. Las parvadas separadas y cerradas se siguen viendo, pero el cumplimiento de días pasados se cuenta como antes: puede cambiar en las parvadas que se cerraron o se separaron.
+- **La app.** Primero regresa las rutinas a la versión 1. Luego pide a cada responsable de centro y al MVZ que abran la app **con señal** en todos sus celulares y confirmen que «Por enviar» está vacío: la app anterior no sabe que lo de una parvada nueva espera a su separación, y podría quedar con error. Después, en Vercel, vuelve al despliegue anterior. Con la app anterior:
+  - Las parvadas separadas se siguen viendo. Las cerradas dejan de salir en la lista; no se borran.
+  - Los movimientos nuevos salen con su clave (`separar`, `juntar`, `cierre`), y uno anulado se ve como si siguiera vigente. Las aves de hoy sí son correctas, porque las calcula la base.
+  - El cumplimiento de días pasados se cuenta como antes: puede cambiar en las parvadas que se cerraron o se separaron.
 - **La base.** No borres columnas ni funciones. Si el cálculo de aves fallara, se corrige con una migración nueva; pide ayuda.
 
 Una parvada que nació de una separación no se deshace al regresar.

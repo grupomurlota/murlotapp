@@ -31,7 +31,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Acceso, etapa 1: publicada completa. La base tiene 0012 y 0013 aplicadas el 22 de diciembre de 2026.
 - Acceso, etapa 2: listas la migración 0014 y la función `correos`, que manda por correo el código para entrar (ver «Acceso · Etapa 2» al final). Se ponen en el proyecto con `supabase/APLICAR.md`, sección 12.
 - Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 8).
-- Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): construidas en la rama `mejoras/captura-corta`, **sin publicar** (ver «Centros · Mejoras de captura» al final).
+- Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): publicadas el 24 de diciembre de 2026 (PR 13; ver «Centros · Mejoras de captura» al final).
 - Parvadas que cuadran (separar, juntar, contar, cerrar y anular): en construcción en la rama `mejoras/aves`, **sin publicar** y con sus migraciones 0020 a 0022 **sin aplicar** (ver «Parvadas · Que las aves cuadren» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
@@ -507,7 +507,7 @@ Una persona nueva aprende la app sobre su propia pantalla. Cubre RF-ACC-12 y RF-
 
 ## Centros · Mejoras de captura (23 de diciembre de 2026)
 
-Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre RF-CEN-02, 04, 09 y 11, RF-MAN-04 y RF-ADM-04. No cambia permisos, base de datos ni plantillas de rutina.
+**Publicado el 24 de diciembre de 2026 (PR 13).** Cubre RF-CEN-02, 04, 09 y 11, RF-MAN-04 y RF-ADM-04. No cambia permisos, base de datos ni plantillas de rutina.
 
 ### Qué quedó
 
@@ -539,7 +539,7 @@ Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre
 
 ### Pendiente
 
-- Publicar, y probar antes en un celular de gama de entrada, sin señal.
+- Probar en un celular de gama de entrada, sin señal.
 - Falta decidir cómo se corrige un lote que se envió con la incubadora equivocada: hoy la app no lo permite.
 - Con el paso a nacedora todavía por enviar, la eclosión de ese lote no se puede capturar hasta que se envíe.
 - La salida de vehículo tiene un caso parecido: si se guarda a medias al salir, al volver se abre en el resumen y no en el regreso, que es opcional. No se cambió.
@@ -562,6 +562,7 @@ En la rama `mejoras/aves`, **todavía sin publicar** y sin aplicar sus migracion
 - **Vacunas:** la parvada separada conserva las que ya traía.
 - **Cumplimiento:** una parvada cuenta solo entre su alta y su cierre; cerrarla o separarla no cambia los días anteriores.
 - **Demostración:** en Veranda, 60 aves separadas de CRE-2026-42 (CRE-2026-42-B), un conteo con dos aves más que las calculadas y CRE-2026-36, que salió completa a CDMX y se cerró. La base de demostración se reconstruye sola.
+- **Pruebas:** 1976 en verde.
 
 ### Cómo probarlo
 
@@ -575,6 +576,8 @@ En la rama `mejoras/aves`, **todavía sin publicar** y sin aplicar sus migracion
 - Al juntar rige el calendario de vacunas de la parvada que recibe.
 - «Sexado» fija cuántas hembras y machos hay, y no cambia de corral.
 - El día del cierre ya no se espera bitácora; el día de la separación sí, para la nueva.
+- Al anular un cierre, los días en que la parvada estuvo cerrada vuelven a esperar sus rutinas y cuentan como faltantes en Mando.
+- Un conteo, sexado o cierre que se dejó a medias otro día cuenta desde el día en que se termina; los demás movimientos se quedan en el día en que se empezaron.
 - Comercial ve las aves de hoy, sin mortalidad ni movimientos.
 
 ### Preguntas para Murlota
@@ -584,6 +587,7 @@ En la rama `mejoras/aves`, **todavía sin publicar** y sin aplicar sus migracion
 3. ¿Quién puede anular un movimiento y hasta cuándo? Hoy, el responsable y el MVZ, sin límite.
 4. Para el MVZ: ¿son correctos la base de la mortalidad acumulada, las vacunas al juntar y lo que significa «sexado»?
 5. Para Dirección: ¿puede Comercial ver la mortalidad por parvada?
+6. Si se anula un cierre, ¿los días en que estuvo cerrada deben contar como faltantes? Hoy cuentan, aunque en esos días la app no ofrecía la bitácora.
 
 ### Pendiente
 
