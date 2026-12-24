@@ -12,6 +12,9 @@
 --     guarda y queda en «sin_cuadrar» hasta el siguiente conteo. Un rechazo dejaba
 --     atorado en el celular algo que sí pasó en el corral.
 --   - Anular es enviar la misma captura con datos.anulado = true.
+--
+-- También: la parvada separada conserva las vacunas que ya traía (RF-CEN-09) y la
+-- lista de centros para registrar una salida a otro.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -352,10 +355,84 @@ create trigger capturas_movimiento_parvada after insert or update on public.capt
   for each row execute function public.aplicar_movimiento_parvada();
 
 -- -----------------------------------------------------------------------------
--- 4. Permisos (explícitos: nada se da solo). Las cinco son internas.
+-- 4. Vacunas de una parvada separada y lista de centros
+-- -----------------------------------------------------------------------------
+
+-- Igual que en 0007 (mismas columnas), y además una vacuna cuenta si se le aplicó a
+-- la parvada de la que se separó, a cualquier nivel, antes o el mismo día de la
+-- separación: esas aves ya la traían.
+-- SUPUESTO: al juntar rige el calendario de la parvada que recibe.
+create or replace view public.v_calendario_vacunas with (security_invoker = true) as
+with recursive prog as (
+  select pv.id as parvada_id, pv.centro_id, pv.codigo as parvada_codigo, pl.id as plan_id,
+         pl.vacuna, pl.nombre, pl.via, pl.semana_edad,
+         (pv.fecha_nacimiento + pl.semana_edad * 7) as fecha_programada
+    from public.parvadas pv
+    join public.planes_vacunacion pl
+      on pl.activo and (pl.linea_id is null or pl.linea_id = pv.linea_id)
+   where pv.activa and pv.archivado_en is null
+),
+linaje (parvada_id, vacunada_id, hasta) as (
+  -- hasta: último día en que una vacuna de «vacunada_id» le tocó a estas aves.
+  select pv.id, pv.id, 'infinity'::date
+    from public.parvadas pv
+   where pv.activa and pv.archivado_en is null
+  union
+  select l.parvada_id, hija.origen_parvada_id, least(l.hasta, hija.fecha_alta)
+    from linaje l
+    join public.parvadas hija on hija.id = l.vacunada_id
+   where hija.origen_parvada_id is not null and hija.fecha_alta is not null
+),
+apl as (
+  -- Una aplicación cubre la dosis del plan más cercana en fecha de esa vacuna.
+  select distinct on (p.parvada_id, p.plan_id)
+         p.parvada_id, p.plan_id, v.id as vacunacion_id, v.fecha as fecha_aplicada
+    from prog p
+    join linaje l on l.parvada_id = p.parvada_id
+    join public.v_vacunaciones v on v.parvada_id = l.vacunada_id and v.vacuna = p.vacuna and v.fecha <= l.hasta
+   where abs(v.fecha - p.fecha_programada) <= 21
+   order by p.parvada_id, p.plan_id, abs(v.fecha - p.fecha_programada)
+)
+select p.parvada_id, p.centro_id, p.parvada_codigo, p.plan_id, p.vacuna, p.nombre, p.via, p.semana_edad,
+       p.fecha_programada, a.vacunacion_id, a.fecha_aplicada,
+       case
+         when a.vacunacion_id is not null then 'aplicada'
+         when p.fecha_programada < public.hoy_mx() - 28 then 'sin_registro'
+         when p.fecha_programada < public.hoy_mx() then 'vencida'
+         when p.fecha_programada = public.hoy_mx() then 'hoy'
+         when p.fecha_programada <= public.hoy_mx() + 7 then 'proxima'
+         else 'futura'
+       end as estado
+  from prog p
+  left join apl a on a.parvada_id = p.parvada_id and a.plan_id = p.plan_id;
+
+-- Centros a los que pueden salir aves. Cada quien ve solo su centro en la tabla; de
+-- los demás, el personal interno recibe id, código y nombre, y nada más.
+-- SUPUESTO: también los que todavía no usan la app (activo = false).
+create function public.centros_de_la_red()
+returns table (id uuid, codigo text, nombre text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select c.id, c.codigo, c.nombre
+    from public.centros c
+   where c.archivado_en is null
+     and public.es_personal_interno()
+   order by c.nombre;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 5. Permisos (explícitos: nada se da solo)
 -- -----------------------------------------------------------------------------
 
 revoke all on function
   public.validar_reglas_operacion(), public.actualizar_area_parvada(), public.aplicar_movimiento_parvada(),
-  public.recalcular_corral_parvada(uuid, uuid, jsonb), public.recalcular_cierre_parvada(uuid, uuid)
+  public.recalcular_corral_parvada(uuid, uuid, jsonb), public.recalcular_cierre_parvada(uuid, uuid),
+  public.centros_de_la_red()
   from public, anon, authenticated;
+grant execute on function public.centros_de_la_red() to authenticated, service_role;
+
+revoke all on table public.v_calendario_vacunas from public, anon, authenticated;
+grant select on table public.v_calendario_vacunas to authenticated, service_role;

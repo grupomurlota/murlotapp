@@ -587,3 +587,84 @@ describe('lo que provoca cada movimiento (RF-CEN-08)', () => {
     }
   })
 })
+
+describe('vacunas de una parvada separada (RF-CEN-09)', () => {
+  const dia = async (dias: number) =>
+    (await base.db.query<{ d: string }>('select (public.hoy_mx() + $1::integer)::text as d', [dias])).rows[0]!.d
+
+  /** Parvada nacida hace 9 semanas: viruela (semana 8) tocó hace 7 días. */
+  async function parvadaDe9Semanas(): Promise<string> {
+    const id = await historia(100, 0, [])
+    await base.db.query('update public.parvadas set fecha_nacimiento = $2::date where id = $1', [id, await dia(-63)])
+    return id
+  }
+
+  async function separar(origen: string, dias: number): Promise<string> {
+    const id = randomUUID()
+    const fecha = await dia(dias)
+    await enviar(u.respVer, {
+      id, codigo: 'R-07', parvadaId: origen, fecha, capturadoEn: `${fecha}T09:00:00-06:00`,
+      datos: { parvada: origen, tipo: 'separar', hembras: 10, machos: 0 },
+    })
+    return id
+  }
+
+  async function vacunar(parvada: string, dias: number) {
+    const p = plantillas['R-05']
+    await base.db.query(
+      `insert into public.capturas (id, centro_id, plantilla_id, plantilla_version, fecha, datos) values ($1, $2, $3, $4, $5::date, $6::jsonb)`,
+      [randomUUID(), VER, p?.id, p?.version, await dia(dias), JSON.stringify({ parvada, vacuna: 'viruela', aves_vacunadas: 100 })],
+    )
+  }
+
+  const viruela = async (parvada: string) =>
+    (await base.comoUsuario(u.respVer ?? '', (tx) =>
+      tx.query<{ estado: string; fecha: string | null }>(
+        `select estado, fecha_aplicada::text as fecha from public.v_calendario_vacunas where parvada_id = $1 and vacuna = 'viruela'`,
+        [parvada],
+      ),
+    )).rows
+
+  it('no muestra vencida una vacuna aplicada antes de separarla, el mismo día o en una separación anterior', async () => {
+    const abuela = await parvadaDe9Semanas()
+    await vacunar(abuela, -5)
+    const mismoDia = await separar(abuela, -5)
+    const madre = await separar(abuela, -4)
+    const hija = await separar(madre, -2)
+    for (const id of [abuela, mismoDia, madre, hija]) expect(await viruela(id)).toEqual([{ estado: 'aplicada', fecha: await dia(-5) }])
+  })
+
+  it('una aplicada a la original después de separarla sí queda pendiente en la nueva, y en las que salen de ella', async () => {
+    const abuela = await parvadaDe9Semanas()
+    const madre = await separar(abuela, -5)
+    await vacunar(abuela, -4)
+    const hija = await separar(madre, -2)
+    expect(await viruela(abuela)).toEqual([{ estado: 'aplicada', fecha: await dia(-4) }])
+    for (const id of [madre, hija]) expect(await viruela(id)).toEqual([{ estado: 'vencida', fecha: null }])
+  })
+
+  it('una aplicada a la nueva no cuenta para la original', async () => {
+    const origen = await parvadaDe9Semanas()
+    const nueva = await separar(origen, -5)
+    await vacunar(nueva, -3)
+    expect(await viruela(nueva)).toEqual([{ estado: 'aplicada', fecha: await dia(-3) }])
+    expect(await viruela(origen)).toEqual([{ estado: 'vencida', fecha: null }])
+  })
+})
+
+describe('lista de centros', () => {
+  const sql = 'select * from public.centros_de_la_red()'
+
+  it('campo recibe de todos los centros solo id, código y nombre', async () => {
+    const filas = await base.comoUsuario(u.campoVer ?? '', async (tx) => (await tx.query<Record<string, unknown>>(sql)).rows)
+    expect(filas.map((f) => f.codigo).sort()).toEqual(['CDMX', 'COL', 'TET', 'VCZ', 'VER'])
+    for (const f of filas) expect(Object.keys(f).sort()).toEqual(['codigo', 'id', 'nombre'])
+  })
+
+  it('un cliente y anon no reciben nada', async () => {
+    const org = await base.db.query<{ id: string }>(`insert into public.organizaciones (nombre, tipo) values ('Organización inventada', 'empresa') returning id`)
+    const cliente = await base.crearUsuarioDePrueba('cliente@ejemplo.test', 'cliente_usuario', null, { organizacionId: org.rows[0]?.id })
+    expect(await base.comoUsuario(cliente, async (tx) => (await tx.query(sql)).rows)).toEqual([])
+    await expect(base.comoAnon((tx) => tx.query(sql))).rejects.toMatchObject({ code: '42501' })
+  })
+})
