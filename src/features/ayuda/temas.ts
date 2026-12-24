@@ -1,4 +1,4 @@
-import { ROLES_ADMINISTRACION, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
 import { ROLES_ATIENDEN } from '../mando/atencion'
 
 /**
@@ -114,7 +114,7 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     id: 'administracion-cuentas',
     espacio: 'mando',
     pantalla: 'Administración',
-    roles: ROLES_ADMINISTRACION,
+    roles: ROLES_VEN_UMBRALES,
     pregunta: '¿Quién puede crear cuentas?',
     respuesta: 'Solo quien administra la app. Dirección ve la lista.',
   },

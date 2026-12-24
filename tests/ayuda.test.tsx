@@ -87,6 +87,8 @@ describe('Qué trae', () => {
     expect(duda('¿Qué significa el estado de cada centro?')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /trentera del mes/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /atiendo una alerta/ })).toBeNull()
+    // Entra a Administración, pero no ve cuentas.
+    expect(screen.queryByRole('button', { name: '¿Quién puede crear cuentas?' })).toBeNull()
     unmount()
 
     abrir('campo', '/centros/ayuda')

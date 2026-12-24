@@ -12,7 +12,7 @@ import { SinCortar } from '../../components/SinCortar'
 import { plural } from '../../components/trenteraConteo'
 import { fechaCorta } from '../../lib/dominio/fechas'
 import { nombreCentro } from '../../lib/nombreCentro'
-import { ROLES_ADMINISTRACION, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_VEN_UMBRALES, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { usePantalla } from '../../lib/usePantalla'
@@ -286,7 +286,7 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
           <>
             <p>Los límites son provisionales hasta que el MVZ los confirme.</p>
             {/* En su propio renglón, no dentro de la frase: así mide 48 px de alto. */}
-            {tieneAlgunRol(roles, ROLES_ADMINISTRACION) ? (
+            {tieneAlgunRol(roles, ROLES_VEN_UMBRALES) ? (
               <EnlaceBoton to="/mando/administracion/umbrales" variante="enlace" className="self-start">
                 Ver los límites
               </EnlaceBoton>

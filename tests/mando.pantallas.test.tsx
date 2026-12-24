@@ -165,6 +165,13 @@ describe('Alertas', () => {
     expect(within(screen.getByRole('region', { name: 'Avisos' })).getByRole('button', { name: /^Atender REP-DOMI-01/ })).toHaveFocus()
   })
 
+  it('Compras tiene Administración en el menú, pero no el enlace a los límites', async () => {
+    abrir('/mando/alertas', { roles: ['compras'] })
+    expect(await screen.findByText(/Los límites son provisionales/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Ver los límites' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Administración' })).toHaveAttribute('href', '/mando/administracion')
+  })
+
   it('«Atender la más antigua» abre ese día y guarda solo esa alerta, con su clave', async () => {
     const { user, upsert, control } = abrir('/mando/alertas')
     await user.click(await screen.findByRole('button', { name: 'Atender la más antigua' }))
