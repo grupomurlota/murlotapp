@@ -47,6 +47,7 @@ export const TIPOS_CAMPO = [
   'foto',
   'parvada',
   'area',
+  'centro',
   'calculado',
 ] as const
 export type TipoCampo = (typeof TIPOS_CAMPO)[number]
@@ -58,7 +59,7 @@ export interface OpcionCampo {
   etiqueta: string
 }
 
-/** El campo solo se muestra (y solo se exige) si otro campo tiene ese valor (o uno de esos valores). */
+/** Se cumple si otro campo visible tiene ese valor (o uno de esos valores). */
 export interface CondicionVisible {
   campo: string
   igual: string | number | boolean | Array<string | number | boolean>
@@ -76,6 +77,8 @@ export interface Campo {
   /** Límite duro: por encima es error. */
   max?: number
   obligatorio?: boolean
+  /** Obligatorio solo con esa condición (el motivo: opcional en un conteo, obligatorio al cerrar). */
+  obligatorioSi?: CondicionVisible
   /**
    * Para `opcion` (una) y `opciones` (varias).
    * SUPUESTO: se guarda `valor` y se muestra `etiqueta` (TECNICO-PILOTO §6 no fija la forma).
@@ -91,6 +94,7 @@ export interface Campo {
   paso?: string
   /** Texto corto de ayuda debajo del campo. */
   ayuda?: string
+  /** El campo solo se muestra (y solo se exige) con esa condición. */
   visibleSi?: CondicionVisible
   /** Si el dato no se guarda en la captura general sino en otra tabla (por ejemplo, montos en finanzas). */
   destino?: string
@@ -137,6 +141,8 @@ export interface ValidacionNoMayorQue extends ValidacionBase {
   campo: string
   otro: string
   severidad?: Severidad
+  /** La regla se revisa solo con esa condición. */
+  si?: CondicionVisible
 }
 
 /** Aviso si todos estos campos son idénticos a la captura de ayer (RF-CEN-07). Siempre es aviso. */
@@ -152,6 +158,8 @@ export interface ValidacionRango extends ValidacionBase {
   min?: number
   max?: number
   severidad: Severidad
+  /** La regla se revisa solo con esa condición. */
+  si?: CondicionVisible
 }
 
 /**

@@ -43,6 +43,20 @@ describe('migraciones de plantillas', () => {
     }
   })
 
+  it('R-05 y R-07 tienen versión 2; la anterior se conserva sin vigencia y las demás no cambian', async () => {
+    const r = await base.db.query<{ codigo: string; version: number; vigente: boolean }>(
+      'select codigo, version, vigente from public.plantillas_rutina order by codigo, version',
+    )
+    const conDos = r.rows.filter((p) => p.version > 1 || !p.vigente)
+    expect(conDos).toEqual([
+      { codigo: 'R-05', version: 1, vigente: false },
+      { codigo: 'R-05', version: 2, vigente: true },
+      { codigo: 'R-07', version: 1, vigente: false },
+      { codigo: 'R-07', version: 2, vigente: true },
+    ])
+    expect(r.rows).toHaveLength(PLANTILLAS_FASE_1.length + 2)
+  })
+
   it('se pueden volver a aplicar en orden sin duplicar ni romper la vigencia', async () => {
     const contar = async () =>
       (
