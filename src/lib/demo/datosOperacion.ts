@@ -36,6 +36,8 @@ interface Captura {
   centroId: string
   codigo: string
   fecha: string
+  /** Solo si la rutina pide un área: la app manda el lugar aparte de los datos. */
+  areaId?: string
   parvadaId: string | null
   datos: Record<string, unknown>
   /** Marca ISO por campo (por omisión, la de `capturadoEn`). */
@@ -199,12 +201,12 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
   // R-04 · Lotes de incubación (Veranda) -----------------------------------------------------
   const incubadoras = areas.filter((a) => a.centro_id === ver.id && a.tipo_area === 'incubadora')
   const campoVer = persona(ctx, ver.id, ['campo', 'responsable_centro'])
-  let n = 0
   for (let f = sumar(hoy, -34); f <= hoy; f = sumar(f, 1)) {
     if (diaSemana(f) !== 4 || incubadoras.length === 0) continue
-    const inc = incubadoras[n % incubadoras.length]
-    const nac = incubadoras[(n + 1) % incubadoras.length]
-    n += 1
+    // Se alterna por semana del calendario: un lote no cambia de incubadora cuando la base se pone al día.
+    const semana = Math.floor(msDeFecha(f) / (7 * 86_400_000))
+    const inc = incubadoras[semana % incubadoras.length]
+    const nac = incubadoras[(semana + 1) % incubadoras.length]
     if (!inc || !nac) continue
     const a = crearAzar(semillaDeTexto(`demo:lote:${f}`))
     const huevos = a.entero(8, 12) * 100
@@ -226,7 +228,7 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
       Object.assign(datos, { fecha_eclosion: fEcl, nacidos_vivos: vivos, nacidos_muertos: muertos, no_nacidos: Math.max(noNacidos, 0), hembras, machos: vivos - hembras, resultado_total: vivos + muertos + Math.max(noNacidos, 0), sexados: vivos, porcentaje_nacimiento: Math.round((vivos / huevos) * 1000) / 10 })
       for (const k of ['fecha_eclosion', 'nacidos_vivos', 'nacidos_muertos', 'no_nacidos', 'hembras', 'machos']) marcas[k] = iso(marca(fEcl, 11))
     }
-    capturas.push({ id: id(`r04|${f}`), centroId: ver.id, codigo: 'R-04', fecha: f, parvadaId: null, datos, marcas, capturadoEn: mCarga, creadoPor: campoVer, fotos: [] })
+    capturas.push({ id: id(`r04|${f}`), centroId: ver.id, codigo: 'R-04', fecha: f, areaId: inc.id, parvadaId: null, datos, marcas, capturadoEn: mCarga, creadoPor: campoVer, fotos: [] })
   }
 
   // R-08 · Inventario ------------------------------------------------------------------------
@@ -347,15 +349,15 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
     const m = iso(c.capturadoEn)
     const marcas = c.marcas ?? Object.fromEntries(Object.keys(c.datos).map((k) => [k, m]))
     await ctx.db.query(
-      `insert into public.capturas (id, tarea_id, centro_id, plantilla_id, plantilla_version, parvada_id, fecha, datos,
+      `insert into public.capturas (id, tarea_id, centro_id, plantilla_id, plantilla_version, area_id, parvada_id, fecha, datos,
                                     campos_actualizados_en, fotos, capturado_en, recibido_en, dispositivo,
                                     creado_en, creado_por, actualizado_en, actualizado_por)
-       values ($1::uuid, null, $2::uuid, $3::uuid, $4, $5::uuid, $6::date, $7::jsonb, $8::jsonb, $9::text[],
+       values ($1::uuid, null, $2::uuid, $3::uuid, $4, $13::uuid, $5::uuid, $6::date, $7::jsonb, $8::jsonb, $9::text[],
                $10::timestamptz, $10::timestamptz + interval '3 minutes', 'celular-demo', $10::timestamptz + interval '3 minutes',
                $11::uuid, $10::timestamptz + interval '3 minutes', $11::uuid)
-       on conflict (id) do update set datos = excluded.datos, campos_actualizados_en = excluded.campos_actualizados_en
+       on conflict (id) do update set area_id = excluded.area_id, datos = excluded.datos, campos_actualizados_en = excluded.campos_actualizados_en
          where $12 and public.capturas.dispositivo = 'celular-demo'`,
-      [c.id, c.centroId, p.id, p.version, c.parvadaId, c.fecha, JSON.stringify(c.datos), JSON.stringify(marcas), c.fotos, m, c.creadoPor, c.codigo === 'R-04'],
+      [c.id, c.centroId, p.id, p.version, c.parvadaId, c.fecha, JSON.stringify(c.datos), JSON.stringify(marcas), c.fotos, m, c.creadoPor, c.codigo === 'R-04', c.areaId ?? null],
     )
   }
   await insertarFotos(ctx, fotos.filter((f) => !desde || new Date(f.ms).toISOString().slice(0, 10) >= desde))
