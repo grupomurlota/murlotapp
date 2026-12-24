@@ -169,7 +169,7 @@ function TablaCentro({ resumen, filas, datos }: { resumen: ResumenCentro; filas:
                   {[
                     r.aves ? plural(r.aves, 'ave', 'aves').replace(String(r.aves), n.format(r.aves)) : null,
                     r.alimento === null ? null : `${n.format(r.alimento)} kg de alimento`,
-                    rutinas ? (/^\d/.test(rutinas) ? `${rutinas} rutinas` : rutinas.toLowerCase()) : null,
+                    rutinas ? (/^\d/.test(rutinas) ? rutinas.replace(/^\d+ de \d+/, '$& rutinas') : rutinas.toLowerCase()) : null,
                   ]
                     .filter(Boolean)
                     .join(', ')
@@ -191,7 +191,8 @@ function TablaCentro({ resumen, filas, datos }: { resumen: ResumenCentro; filas:
 
 function textoRutinas(d: CumplimientoDia, arranque: string | null): string {
   if (arranque === null || d.fecha < arranque) return 'Antes del arranque'
-  return d.esperadas === 0 ? 'Sin rutinas' : `${d.hechas} de ${d.esperadas}`
+  if (d.esperadas === 0) return 'Sin rutinas'
+  return `${d.hechas} de ${d.esperadas}${d.tardias > 0 ? `, ${d.tardias} después` : ''}`
 }
 
 const SinDato = () => <span className="text-tinta-2">Sin dato</span>

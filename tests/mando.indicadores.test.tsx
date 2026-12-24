@@ -8,6 +8,8 @@ import { fechaHoyMexico } from '../src/lib/supabase/tipos'
 const HOY = fechaHoyMexico()
 const estado = vi.hoisted(() => ({
   veRutinas: true,
+  arranque: null as string | null,
+  dia: {} as Record<string, unknown>,
   filas: [] as unknown[],
   alertas: [] as unknown[],
   falla: false,
@@ -44,8 +46,8 @@ vi.mock('../src/features/mando/useDatosMando', () => ({
               {
                 centro: { id: 'c1', codigo: 'VER', nombre: 'Centro Prueba' },
                 veRutinas: estado.veRutinas,
-                arranque: null,
-                dias: [{ fecha: HOY, esperadas: 0, hechas: 0, enBorrador: 0, faltantes: 0, estado: 'sin_dato' }],
+                arranque: estado.arranque,
+                dias: [{ fecha: HOY, esperadas: 0, hechas: 0, tardias: 0, enBorrador: 0, faltantes: 0, estado: 'sin_dato', ...estado.dia }],
               },
             ],
           },
@@ -65,6 +67,8 @@ const AVISO = 'Tu rol no incluye ver el cumplimiento de rutinas de Centro Prueba
 
 beforeEach(() => {
   estado.veRutinas = true
+  estado.arranque = null
+  estado.dia = {}
   estado.filas = [FILA]
   estado.alertas = []
   estado.falla = false
@@ -97,6 +101,22 @@ describe('Indicadores según lo que la persona puede ver', () => {
     abrir()
     expect(await screen.findByText(AVISO)).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+})
+
+describe('Indicadores: rutinas capturadas después de su día', () => {
+  it('dice cuántas fueron; si no hay, no dice nada', async () => {
+    estado.arranque = HOY
+    estado.dia = { esperadas: 4, hechas: 4, tardias: 1 }
+    const { unmount } = abrir()
+    expect(await screen.findByRole('cell', { name: '4 de 4, 1 después' })).toBeInTheDocument()
+    // En celular va en el segundo renglón del día.
+    expect(screen.getByText('500 aves, 40 kg de alimento, 4 de 4 rutinas, 1 después')).toBeInTheDocument()
+    unmount()
+    estado.dia = { esperadas: 4, hechas: 4, tardias: 0 }
+    abrir()
+    expect(await screen.findByRole('cell', { name: '4 de 4' })).toBeInTheDocument()
+    expect(screen.queryByText(/después/)).not.toBeInTheDocument()
   })
 })
 

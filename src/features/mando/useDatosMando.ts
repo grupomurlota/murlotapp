@@ -10,6 +10,7 @@ import {
   type CumplimientoDia,
   type TareaServidor,
 } from '../../lib/mando/cumplimiento'
+import { siExiste } from '../../lib/offline/operacion'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen } from '../../lib/supabase/tipos'
 import { esIndicadorConocido } from './formatoAlertas'
@@ -62,8 +63,10 @@ export interface ResumenCentro {
   arranque: string | null
   dias: CumplimientoDia[]
   hoy: CumplimientoDia
-  /** Rutinas hechas de la semana, hasta ayer (hoy sigue en curso y bajaría la cifra cada mañana). */
+  /** Rutinas hechas a tiempo en la semana, hasta ayer (hoy sigue en curso y bajaría la cifra cada mañana). */
   porcentajeSemana: number | null
+  /** En esos mismos días, cuántas se capturaron después de su día. */
+  tardiasSemana: number
   alertasAbiertas: Alerta[]
 }
 
@@ -140,7 +143,7 @@ export function alertasFaltaCaptura(
 
 export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fechaHoyMexico()): Promise<DatosMando> {
   const desde = sumarDiasFecha(hoy, -29)
-  const [todosLosCentros, modulos, areas, parvadas, planSemanal, plantillas, tareas, alertasServidor, umbrales, atenciones, arranques] = await Promise.all([
+  const [todosLosCentros, modulos, areas, parvadas, planSemanal, plantillas, tareas, alertasServidor, umbrales, atenciones, arranques, tardias] = await Promise.all([
     cliente.from('centros').select('id, codigo, nombre, activo').order('codigo').then(filas<CentroResumen>),
     cliente.from('modulos_centro').select('*').then(filas<CatalogoRed['modulos'][number]>),
     cliente.from('areas').select('*').is('archivado_en', null).then(filas<CatalogoRed['areas'][number]>),
@@ -156,12 +159,17 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
     // SUPUESTO: sin fecha de arranque, la primera captura marca el inicio (0010). Una captura de
     // prueba también cuenta; se corrige poniendo la fecha en Administración.
     cliente.rpc('arranque_centros').then(filas<{ centro_id: string; ve_rutinas: boolean; arranque: string | null }>),
+    siExiste(
+      leerTodo<{ tarea_id: string }>((de, a) => cliente.from('v_tareas_tardias').select('tarea_id, centro_id, fecha').gte('fecha', desde).order('tarea_id').range(de, a)),
+      [],
+    ),
   ])
 
   const centros = todosLosCentros.filter((c) => c.activo !== false)
   const listaUmbrales: Umbral[] = umbrales.filter((u) => esIndicadorConocido(String(u.indicador))).map((u) => ({ ...(u as unknown as Umbral), valor: num(u.valor) }))
   const catalogo: CatalogoRed = { centros, modulos, areas, parvadas, planSemanal, plantillas }
   const tareasNormales = tareas.map((t) => ({ ...t, fecha: String(t.fecha).slice(0, 10) }))
+  const idsTardias = new Set(tardias.map((t) => t.tarea_id))
   const atencion = new Map(atenciones.map((a) => [a.clave, a]))
   const alertas: Alerta[] = alertasServidor.filter((a) => esIndicadorConocido(String(a.indicador))).map((a) => ({
     ...(a as unknown as Alerta),
@@ -179,7 +187,8 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
     const inicio = arranques.find((a) => a.centro_id === centro.id)
     const veRutinas = inicio?.ve_rutinas ?? false
     const arranque = veRutinas && inicio?.arranque ? String(inicio.arranque).slice(0, 10) : null
-    const dias = cumplimientoDelPeriodo(catalogo, centro, hoy, tareasNormales, arranque, 30)
+    const dias = cumplimientoDelPeriodo(catalogo, centro, hoy, tareasNormales, arranque, 30, idsTardias)
+    const semana = dias.filter((d) => d.fecha >= lunes && d.fecha < hoy)
     alertas.push(...alertasFaltaCaptura(centro, dias, hoy, listaUmbrales, atencion))
     return {
       centro,
@@ -187,7 +196,8 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
       arranque,
       dias,
       hoy: dias[dias.length - 1]!,
-      porcentajeSemana: porcentajeCumplimiento(dias.filter((d) => d.fecha >= lunes && d.fecha < hoy)),
+      porcentajeSemana: porcentajeCumplimiento(semana),
+      tardiasSemana: semana.reduce((s, d) => s + d.tardias, 0),
       alertasAbiertas: [],
     }
   })
