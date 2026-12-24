@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { siExiste } from '../../lib/offline/operacion'
 import { ErrorSinPermiso } from './errores'
 import type {
   Area,
@@ -21,6 +22,7 @@ import type {
  */
 
 const COLUMNAS_CENTRO = 'id, codigo, nombre, estado, municipio, zona_horaria, activo, fecha_arranque, archivado_en'
+const COLUMNAS_CENTRO_CON_CONTEO = `${COLUMNAS_CENTRO}, dia_conteo`
 const COLUMNAS_AREA = 'id, centro_id, modulo_id, nombre, tipo_area, capacidad, activa, archivado_en'
 const COLUMNAS_LINEA = 'id, nombre, color_huevo, origen, notas'
 
@@ -29,13 +31,13 @@ interface Respuesta<T> {
   error: unknown
 }
 
-function filas<T>({ data, error }: Respuesta<T[]>): T[] {
+export function filas<T>({ data, error }: Respuesta<T[]>): T[] {
   if (error) throw error
   return data ?? []
 }
 
 /** Para `update`: si la base no devolvió ninguna fila, el permiso por fila no dejó cambiarla. */
-function exigirCambio<T>(respuesta: Respuesta<T[]>): T {
+export function exigirCambio<T>(respuesta: Respuesta<T[]>): T {
   const cambiadas = filas(respuesta)
   if (cambiadas.length === 0) throw new ErrorSinPermiso()
   return cambiadas[0]
@@ -54,13 +56,20 @@ export async function listarCentros(cliente: SupabaseClient): Promise<CentroCata
 }
 
 export async function obtenerCentro(cliente: SupabaseClient, centroId: string): Promise<CentroCatalogo | null> {
-  const { data, error } = await cliente.from('centros').select(COLUMNAS_CENTRO).eq('id', centroId).maybeSingle()
-  if (error) throw error
-  return (data as CentroCatalogo | null) ?? null
+  const leer = async (columnas: string): Promise<CentroCatalogo | null> => {
+    const { data, error } = await cliente.from('centros').select(columnas).eq('id', centroId).maybeSingle()
+    if (error) throw error
+    return (data as CentroCatalogo | null) ?? null
+  }
+  // Si la base todavía no tiene el día de conteo, el centro se lee sin él y la pantalla no lo ofrece.
+  const centro = await siExiste<CentroCatalogo | null | undefined>(leer(COLUMNAS_CENTRO_CON_CONTEO), undefined)
+  return centro === undefined ? leer(COLUMNAS_CENTRO) : centro
 }
 
 export async function actualizarCentro(cliente: SupabaseClient, centroId: string, datos: DatosCentro): Promise<CentroCatalogo> {
-  return exigirCambio(await cliente.from('centros').update(datos).eq('id', centroId).select(COLUMNAS_CENTRO))
+  const columnas = datos.dia_conteo === undefined ? COLUMNAS_CENTRO : COLUMNAS_CENTRO_CON_CONTEO
+  const respuesta = await cliente.from('centros').update(datos).eq('id', centroId).select(columnas)
+  return exigirCambio(respuesta as unknown as Respuesta<CentroCatalogo[]>)
 }
 
 // Módulos ---------------------------------------------------------------------

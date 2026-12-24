@@ -6,10 +6,10 @@ import { Seccion } from '../../components/Seccion'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { AvisosGuardado } from './Avisos'
-import { CampoCasilla } from './Campos'
+import { CampoCasilla, CampoOpciones } from './Campos'
 import { actualizarCentro, textoONulo } from './datosCatalogos'
 import { mensajeErrorCatalogo } from './errores'
-import type { CentroCatalogo } from './tipos'
+import { DIAS_SEMANA, type CentroCatalogo } from './tipos'
 
 interface Props {
   cliente: SupabaseClient
@@ -33,6 +33,7 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar, principal = 
   const [estado, setEstado] = useState(centro.estado ?? '')
   const [municipio, setMunicipio] = useState(centro.municipio ?? '')
   const [fechaArranque, setFechaArranque] = useState(centro.fecha_arranque?.slice(0, 10) ?? '')
+  const [diaConteo, setDiaConteo] = useState(centro.dia_conteo)
   const [activo, setActivo] = useState(centro.activo)
   const [faltaNombre, setFaltaNombre] = useState(false)
   const [fechaInvalida, setFechaInvalida] = useState(false)
@@ -78,6 +79,7 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar, principal = 
         municipio: textoONulo(municipio),
         activo,
         fecha_arranque: textoONulo(fechaArranque),
+        ...(diaConteo === undefined ? {} : { dia_conteo: diaConteo }),
       })
       alGuardar(nuevo)
       if (cambios.current === enviados) {
@@ -125,6 +127,24 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar, principal = 
             ayuda="Desde este día se cuentan las rutinas y se avisa si faltan. Vacía: desde la primera rutina capturada."
           />
         </div>
+        {diaConteo === undefined ? null : (
+          <div className="md:max-w-md">
+            <CampoOpciones
+              id={`${id}-conteo`}
+              etiqueta="Día de conteo de la bodega"
+              obligatorio
+              value={diaConteo}
+              onChange={(e) => setDiaConteo(Number(e.target.value))}
+              ayuda="Ese día la app recuerda contar la bodega."
+            >
+              {DIAS_SEMANA.map((d) => (
+                <option key={d.valor} value={d.valor}>
+                  {d.nombre}
+                </option>
+              ))}
+            </CampoOpciones>
+          </div>
+        )}
         <CampoCasilla etiqueta="Centro activo" checked={activo} onChange={(e) => setActivo(e.target.checked)} />
         <AvisosGuardado error={error} exito={exito} />
         <Boton

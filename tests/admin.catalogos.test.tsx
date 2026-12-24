@@ -320,6 +320,37 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     expect(llamadas.some((l) => l.tabla === 'centros' && l.operacion === 'update')).toBe(false)
   })
 
+  it('el día de conteo de la bodega se guarda con los datos del centro', async () => {
+    const { cliente, llamadas } = crearClienteCatalogos((l) =>
+      l.tabla === 'centros' && l.operacion === 'select' ? { data: [{ ...centro, dia_conteo: 1 }], error: null } : undefined,
+    )
+    const usuario = userEvent.setup()
+    montar(cliente)
+    const dia = await screen.findByLabelText('Día de conteo de la bodega')
+    expect(dia).toHaveDisplayValue('Lunes')
+    // Domingo es 0: no se confunde con «sin día».
+    await usuario.selectOptions(dia, 'Domingo')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar datos del centro' }))
+    expect(await screen.findByText('Guardamos los datos del centro.')).toBeInTheDocument()
+    expect(llamadas.find((l) => l.tabla === 'centros' && l.operacion === 'update')?.datos).toMatchObject({ dia_conteo: 0 })
+  })
+
+  it('si la base todavía no tiene el día de conteo, el centro se abre y se guarda sin él', async () => {
+    let lecturas = 0
+    const { cliente, llamadas } = crearClienteCatalogos((l) => {
+      if (l.tabla !== 'centros' || l.operacion !== 'select') return undefined
+      lecturas += 1
+      return lecturas === 1 ? { data: null, error: { code: '42703', message: 'column centros.dia_conteo does not exist' } } : undefined
+    })
+    const usuario = userEvent.setup()
+    montar(cliente)
+    await usuario.type(await screen.findByLabelText('Municipio (opcional)'), ' A')
+    expect(screen.queryByLabelText('Día de conteo de la bodega')).toBeNull()
+    await usuario.click(screen.getByRole('button', { name: 'Guardar datos del centro' }))
+    expect(await screen.findByText('Guardamos los datos del centro.')).toBeInTheDocument()
+    expect(llamadas.find((l) => l.tabla === 'centros' && l.operacion === 'update')?.datos).not.toHaveProperty('dia_conteo')
+  })
+
   it('el plan semanal guarda solo los días que cambiaron', async () => {
     const { cliente, llamadas } = crearClienteCatalogos()
     const usuario = userEvent.setup()
