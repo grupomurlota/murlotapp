@@ -1173,6 +1173,20 @@ describe('Movimientos de parvada', () => {
     expect(cola.guardarBorrador.mock.calls.at(-1)?.[0].datos).not.toHaveProperty('parvada_destino')
   })
 
+  it('un borrador de una parvada que se cerró mientras tanto la conserva elegida, y dice que está cerrada', async () => {
+    await guardarMovimientos()
+    const ID = 'e0000000-0000-4000-8000-000000000009'
+    cola.guardadas.set(ID, {
+      id: ID, tareaId: null, centroId: CENTRO.id, plantillaId: 't-R-07', plantillaVersion: 2, plantillaCodigo: 'R-07', fecha: HOY,
+      areaId: null, parvadaId: CERRADA, datos: { parvada: CERRADA }, camposActualizadosEn: {}, fotoIds: [], capturadoEn: '2026-12-18T15:00:00.000Z',
+      estado: 'borrador', intentos: 0,
+    })
+    montar(`/centros/capturas/${ID}`)
+    const elegida = await screen.findByRole('radio', { name: /REP-DEMO-03/ })
+    expect(elegida).toBeChecked()
+    expect(elegida).toHaveAccessibleName(/Cerrada/)
+  })
+
   it('si no hay otra parvada activa, lo dice', async () => {
     await guardarMovimientos({ soloUna: true })
     const user = userEvent.setup()
@@ -1186,6 +1200,7 @@ describe('Movimientos de parvada', () => {
     await guardarMovimientos()
     const catalogo = await leerCatalogo(CENTRO.id)
     const OTRO = { id: 'c0000000-0000-4000-8000-000000000002', codigo: 'CDMX', nombre: 'CIIDENNA Ejemplo' }
+    await db.operacion.update(CENTRO.id, { centrosRed: [CENTRO, OTRO] })
     const user = userEvent.setup()
     render(
       <SesionContexto.Provider value={sesion()}>
@@ -1193,7 +1208,6 @@ describe('Movimientos de parvada', () => {
           fila={aFila(plantilla('R-07'))}
           centro={CENTRO}
           catalogo={catalogo}
-          centrosRed={[CENTRO, OTRO]}
           tareaId={null}
           fecha={HOY}
           lugar={{ areaId: null, parvadaId: null }}

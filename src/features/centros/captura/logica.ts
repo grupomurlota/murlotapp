@@ -197,6 +197,13 @@ export function indicacionPaso(codigo: string, paso: PasoFormulario, valores: Va
   return 'Primero saca las muertas del día. Luego cuenta solo las vivas.'
 }
 
+/** Al cerrar una parvada en la que la app todavía calcula aves. Solo avisa: se puede seguir. */
+export function avisoAlCerrar(codigo: string, valores: ValoresCaptura, referencias: Record<string, number>): string | null {
+  const aves = referencias.aves_presentes ?? 0
+  if (codigo !== 'R-07' || valores.tipo !== 'cierre' || aves <= 0) return null
+  return aves === 1 ? 'La app calcula 1 ave. Al cerrar queda en 0.' : `La app calcula ${textoNumero(aves)} aves. Al cerrar quedan en 0.`
+}
+
 /** El campo que dice de qué parvada es la captura: el primero de ese tipo. Los demás son destinos. */
 export function campoParvada(plantilla: Pick<Plantilla, 'campos'>): Campo | undefined {
   return plantilla.campos.find((c) => c.tipo === 'parvada')

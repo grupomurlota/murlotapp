@@ -17,6 +17,7 @@ import { usePantalla } from '../../../lib/usePantalla'
 import { useSinGuardar } from '../../../lib/useSinGuardar'
 import { ROLES_PARVADA } from '../permisosCentros'
 import { useCatalogoActivo } from '../useCatalogoActivo'
+import { numero } from './formato'
 import { validarParvada, type ValoresParvada } from './validarParvada'
 import type { CatalogoCentro } from '../../../lib/offline/cache'
 
@@ -73,7 +74,9 @@ function FormularioParvada({ catalogo, centro, existente }: PropsFormulario) {
 
   const hoy = fechaHoyMexico()
   const ocupados = catalogo.parvadas.filter((p) => p.id !== existente?.id).map((p) => p.codigo.trim().toUpperCase())
-  const errores = validarParvada(valores, hoy, ocupados)
+  // Las de una parvada separada las pone la base con las aves del movimiento.
+  const separada = Boolean(existente?.origen_parvada_id)
+  const errores = validarParvada(valores, hoy, ocupados, { conAves: !separada })
   const ver = (campo: string) => (intentado && errores[campo] ? [errores[campo]] : [])
   const poner = (campo: keyof ValoresParvada) => (valor: string | string[]) => {
     setTocado(true)
@@ -105,8 +108,7 @@ function FormularioParvada({ catalogo, centro, existente }: PropsFormulario) {
       linea_id: valores.linea_id || null,
       area_id: valores.area_id || null,
       fecha_nacimiento: valores.fecha_nacimiento,
-      hembras_iniciales: aNumero(valores.hembras) ?? 0,
-      machos_iniciales: aNumero(valores.machos) ?? 0,
+      ...(separada ? {} : { hembras_iniciales: aNumero(valores.hembras) ?? 0, machos_iniciales: aNumero(valores.machos) ?? 0 }),
       etapa: valores.etapa as Parvada['etapa'],
       destino: valores.destino,
       lote_origen: valores.lote_origen.trim() || null,
@@ -169,8 +171,18 @@ function FormularioParvada({ catalogo, centro, existente }: PropsFormulario) {
         errores={ver('fecha_nacimiento')}
         max={hoy}
       />
-      <CampoNumero id={`${base}-hembras`} etiqueta="Hembras iniciales" unidad="aves" min={0} valor={valores.hembras} onCambio={poner('hembras')} obligatorio errores={ver('hembras')} />
-      <CampoNumero id={`${base}-machos`} etiqueta="Machos iniciales" unidad="aves" min={0} valor={valores.machos} onCambio={poner('machos')} obligatorio={false} errores={ver('machos')} />
+      {separada && existente ? (
+        <div className="flex flex-col gap-1 text-lg leading-snug">
+          <p className="font-bold">Aves al inicio</p>
+          <p>{`${numero(existente.hembras_iniciales)} hembras y ${numero(existente.machos_iniciales)} machos`}</p>
+          <p className="text-base text-tinta-2">Vienen del movimiento que separó esta parvada. Aquí no se cambian.</p>
+        </div>
+      ) : (
+        <>
+          <CampoNumero id={`${base}-hembras`} etiqueta="Hembras iniciales" unidad="aves" min={0} valor={valores.hembras} onCambio={poner('hembras')} obligatorio errores={ver('hembras')} />
+          <CampoNumero id={`${base}-machos`} etiqueta="Machos iniciales" unidad="aves" min={0} valor={valores.machos} onCambio={poner('machos')} obligatorio={false} errores={ver('machos')} />
+        </>
+      )}
       <CampoEleccion
         id={`${base}-etapa`}
         etiqueta="Etapa"

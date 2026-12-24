@@ -3,19 +3,21 @@ import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
+import { PaginaCapturaGuardada, PaginaCapturaNueva } from '../src/features/centros/PaginaCaptura'
 import { PaginaDetalleParvada } from '../src/features/centros/PaginaDetalleParvada'
 import { PaginaInventario } from '../src/features/centros/PaginaInventario'
 import { PaginaMas } from '../src/features/centros/PaginaMas'
 import { PaginaParvadas } from '../src/features/centros/PaginaParvadas'
 import { cuentaDeAlimento, semaforoDias } from '../src/features/centros/operacion/alimento'
 import { PaginaCajaChica } from '../src/features/centros/operacion/PaginaCajaChica'
+import { PaginaFormularioParvada } from '../src/features/centros/operacion/PaginaFormularioParvada'
 import { PaginaIncubacion } from '../src/features/centros/operacion/PaginaIncubacion'
 import { PaginaVacunas } from '../src/features/centros/operacion/PaginaVacunas'
 import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from '../src/features/centros/operacion/PaginasLogistica'
 import { avisoVacunas, recordatorioVacunas } from '../src/features/centros/operacion/textos'
 import { db, type CapturaLocal } from '../src/lib/offline/db'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
-import { operacionVacia, type Existencia, type LoteIncubacion, type Operacion, type VacunaCalendario } from '../src/lib/offline/operacion'
+import { operacionVacia, type AvesParvada, type Existencia, type LoteIncubacion, type MovimientoParvada, type Operacion, type VacunaCalendario } from '../src/lib/offline/operacion'
 import type { RolApp } from '../src/lib/supabase/roles'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import type { CentroResumen, Parvada, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
@@ -63,7 +65,7 @@ function montar(pantalla: ReactElement, roles: RolApp[] = ['responsable_centro']
     revisarAcceso: async () => undefined, centros: [CENTRO], centrosDeTrabajo: [CENTRO], centroActivo: CENTRO,
     elegirCentro: () => undefined, refrescarSesion: async () => undefined, salir: async () => undefined,
   }
-  const router = createMemoryRouter([{ path: '/', element: pantalla }, { path: '/parvadas/:id', element: pantalla }], { initialEntries: [ruta] })
+  const router = createMemoryRouter([{ path: '/', element: pantalla }, { path: '/parvadas/:id', element: pantalla }, { path: '/capturar/:codigo', element: pantalla }, { path: '/capturas/:capturaId', element: pantalla }], { initialEntries: [ruta] })
   render(
     <SesionContexto value={sesion}>
       <RouterProvider router={router} />
@@ -524,10 +526,15 @@ describe('Vacunas sin registro', () => {
     await guardar({ calendario: [aplicada, gumboro()] }, parvadas)
     montar(<PaginaDetalleParvada />, ['responsable_centro'], `/parvadas/${P1}`)
     const vacunas = within(await screen.findByRole('region', { name: 'Vacunas' }))
-    const sinRegistro = vacunas.getByRole('region', { name: 'Sin registro' })
+    const sinRegistro = screen.getByRole('region', { name: 'Sin registro' })
     expect(sinRegistro).toHaveTextContent(DETALLE)
+    const abrir = within(sinRegistro).getByRole('button', { name: 'Sin registro' })
+    expect(abrir).toHaveAttribute('aria-expanded', 'false')
+    expect(within(sinRegistro).queryByRole('listitem')).not.toBeInTheDocument()
+    await userEvent.setup().click(abrir)
     expect(within(sinRegistro).getByRole('listitem')).toHaveTextContent('Tocaba el 14 nov')
     antes(vacunas.getByText('Marek'), sinRegistro)
+    antes(screen.getByRole('region', { name: 'Movimientos' }), sinRegistro)
     expect(screen.queryByRole('link', { name: 'Registrar Gumboro' })).not.toBeInTheDocument()
     expect(amarillos()).toHaveLength(0)
     expect(vacunas.getByRole('link', { name: 'Registrar vacuna' })).toBeVisible()
@@ -547,5 +554,258 @@ describe('Vacunas sin registro', () => {
   it('no suman en los avisos de la parvada', () => {
     expect(avisoVacunas([gumboro()])).toBeNull()
     expect(recordatorioVacunas([gumboro()])).toBeNull()
+  })
+})
+
+describe('Aves de una parvada: contar, cerrar y anular', () => {
+  const R07 = PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-07')!
+  const M1 = 'd0000000-0000-4000-8000-000000000001'
+  const M2 = 'd0000000-0000-4000-8000-000000000002'
+  const DESCARTE = /Descarte/
+
+  const aves = (datos: Partial<AvesParvada> = {}): AvesParvada => ({
+    parvada_id: P1, hembras_actuales: 477, machos_actuales: 44, mortalidad_hembras_acumulada: 3, mortalidad_machos_acumulada: 1, salidas_acumuladas: 45,
+    ultima_bitacora: null, aves_alojadas: 570, porcentaje_mortalidad_acumulada: 0.7, sin_cuadrar: 0, saldo_hembras: 477, saldo_machos: 44, ...datos,
+  })
+  const vacia = { hembras_actuales: 0, machos_actuales: 0, saldo_hembras: 0, saldo_machos: 0 }
+  /** Un movimiento descargado, ya en el servidor. */
+  const mov = (datos: Partial<MovimientoParvada> = {}): MovimientoParvada => ({
+    id: M1, parvada_id: P1, fecha: '2026-12-20', tipo: 'descarte', de_area_id: 'a1', a_area_id: null, aves: 5, hembras: 5, machos: 0, cliente_granja: null,
+    capturado_en: '2026-12-21T16:00:00+00:00', capturado_inicial_en: '2026-12-21T16:00:00+00:00', parvada_destino_id: null, anulado: false,
+    plantilla_id: 'r07-v1', plantilla_version: 1, area_id: 'a1', fecha_captura: '2026-12-21', ...datos,
+  })
+  const enElCelular = (datos: Partial<CapturaLocal> = {}): CapturaLocal => ({
+    id: M1, tareaId: null, centroId: CENTRO.id, plantillaId: 'r07-v1', plantillaVersion: 1, plantillaCodigo: 'R-07', fecha: '2026-12-21', areaId: 'a1', parvadaId: P1,
+    datos: { parvada: P1, tipo: 'descarte', de_corral: 'a1', hembras: 5, machos: 0, aves: 5 }, camposActualizadosEn: { hembras: '2026-12-21T16:00:00.000Z' },
+    fotoIds: ['f1'], capturadoEn: '2026-12-21T16:00:00.000Z', estado: 'enviada', enviadaEn: '2026-12-21T16:01:00.000Z', intentos: 0, ...datos,
+  })
+  const cerrada = (id = P1): Parvada => ({ ...parvada(id, 'CRE-DEMO-01'), activa: false, cerrada_en: '2026-12-21', motivo_cierre: 'Salieron todas' })
+
+  async function preparar(operacion: Partial<Operacion> = {}, { version = 2, parvadas = [parvada(P1, 'CRE-DEMO-01'), parvada(P2, 'CRE-DEMO-02')] } = {}) {
+    await guardar({ aves: [aves()], ...operacion }, parvadas)
+    await db.plantillas.bulkPut([
+      { ...R07, id: `r07-v${version}`, version, vigente: true } as unknown as PlantillaRutinaFila,
+      ...(version > 1 ? [{ ...R07, id: 'r07-v1', version: 1, vigente: false } as unknown as PlantillaRutinaFila] : []),
+    ])
+  }
+  const detalle = (roles?: RolApp[]) => montar(<PaginaDetalleParvada />, roles, `/parvadas/${P1}`)
+  const filaDe = async (nombre: RegExp) => (await screen.findByText(nombre, { selector: ':not(.sr-only)' })).closest('li')!
+  async function anular(nombre: RegExp, motivo?: string) {
+    const user = userEvent.setup()
+    const fila = within(await filaDe(nombre))
+    await user.click(await fila.findByRole('button', { name: /^Anular/ }))
+    if (motivo) await user.type(fila.getByLabelText('Motivo'), motivo)
+    await user.click(fila.getByRole('button', { name: 'Sí, anular' }))
+    return fila
+  }
+
+  it('dice las aves por sexo, la mortalidad con su porcentaje y el último conteo con su diferencia', async () => {
+    await preparar({ aves: [aves({ ultimo_conteo_fecha: '2026-12-12', ultimo_conteo_diferencia: 3 })] })
+    detalle()
+    const cifras = await screen.findByLabelText('Aves')
+    expect(cifras).toHaveTextContent('477')
+    expect(cifras).toHaveTextContent('44')
+    expect(cifras).toHaveTextContent(/muertas desde el inicio, 0\.7\s%/)
+    expect(screen.getByText(/^Conteo del 12\sdic: 3 más que lo calculado$/)).toBeVisible()
+    expect(screen.queryByText(/por cuadrar/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Contar aves' })).toHaveAttribute('href', `/centros/capturar/nueva/R-07?v.parvada=${P1}&v.tipo=conteo`)
+    expect(amarillos()).toHaveLength(0)
+  })
+
+  it('si faltan aves lo dice con ícono y palabra, y pide un conteo', async () => {
+    await preparar({ aves: [aves({ sin_cuadrar: 5 })] })
+    detalle()
+    const aviso = (await screen.findByText('Faltan 5 aves por cuadrar. Haz un conteo.')).parentElement!.parentElement!
+    expect(aviso).toHaveTextContent('Atención')
+    expect(aviso.querySelector('svg')).toBeInTheDocument()
+  })
+
+  it('con 0 aves el único botón yema es Cerrar parvada, aunque haya una vacuna vencida', async () => {
+    await preparar({ aves: [aves(vacia)], calendario: [vacuna({})] })
+    detalle()
+    const cerrar = await screen.findByRole('link', { name: 'Cerrar parvada' })
+    expect(cerrar).toHaveAttribute('href', `/centros/capturar/nueva/R-07?v.parvada=${P1}&v.tipo=cierre`)
+    expect(amarillos()).toEqual([cerrar])
+  })
+
+  it('con R-07 versión 1 no aparecen Contar, Cerrar ni Anular', async () => {
+    await preparar({ aves: [aves({ ...vacia, sin_cuadrar: 5 })], movimientos: [mov()] }, { version: 1 })
+    detalle()
+    expect(await screen.findByText(DESCARTE)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Registrar movimiento' })).toBeVisible()
+    expect(screen.queryByText(/Contar|Cerrar|Anular|por cuadrar/)).not.toBeInTheDocument()
+  })
+
+  it('a campo no se le ofrecen', async () => {
+    await preparar({ aves: [aves(vacia)], movimientos: [mov()] })
+    detalle(['campo'])
+    expect(await screen.findByText(DESCARTE)).toBeVisible()
+    expect(screen.queryByText(/Contar|Cerrar|Anular/)).not.toBeInTheDocument()
+  })
+
+  it('anular pide motivo y encola la misma captura con sus datos y marcas', async () => {
+    await preparar({ movimientos: [mov()] })
+    await db.capturas.put(enElCelular())
+    detalle()
+    const fila = await anular(DESCARTE)
+    expect(fila.getByText('Escribe el motivo.')).toBeVisible()
+    expect((await db.capturas.get(M1))?.datos).not.toHaveProperty('anulado')
+
+    await userEvent.setup().type(fila.getByLabelText('Motivo'), 'Era de otra parvada')
+    await userEvent.setup().click(fila.getByRole('button', { name: 'Sí, anular' }))
+    expect(await fila.findByText('Anulado, por enviar')).toBeVisible()
+    expect(fila.queryByRole('button', { name: /Anular/ })).not.toBeInTheDocument()
+    const antes = enElCelular()
+    const guardada = await db.capturas.get(M1)
+    expect(guardada).toMatchObject({ estado: 'pendiente', plantillaId: 'r07-v1', plantillaVersion: 1, fecha: '2026-12-21', areaId: 'a1', parvadaId: P1, fotoIds: ['f1'] })
+    expect(guardada?.datos).toEqual({ ...antes.datos, anulado: true, motivo_anulacion: 'Era de otra parvada' })
+    expect(Object.keys(guardada!.camposActualizadosEn).sort()).toEqual(['anulado', 'hembras', 'motivo_anulacion'])
+    // Las aves regresan al momento.
+    expect(screen.getByLabelText('Aves')).toHaveTextContent('482')
+  })
+
+  it('anular un movimiento de otro celular encola datos con solo dos llaves', async () => {
+    await preparar({ movimientos: [mov()] })
+    detalle()
+    const fila = await anular(DESCARTE, 'Se anotó dos veces')
+    expect(await fila.findByText('Anulado, por enviar')).toBeVisible()
+    const guardada = await db.capturas.get(M1)
+    expect(guardada).toMatchObject({ id: M1, tareaId: null, plantillaId: 'r07-v1', plantillaVersion: 1, plantillaCodigo: 'R-07', fecha: '2026-12-21', areaId: 'a1', parvadaId: P1, fotoIds: [] })
+    expect(guardada?.datos).toEqual({ anulado: true, motivo_anulacion: 'Se anotó dos veces' })
+    expect(Object.keys(guardada!.camposActualizadosEn).sort()).toEqual(['anulado', 'motivo_anulacion'])
+  })
+
+  it('al anular una junta avisa que la otra parvada pudo contarse después', async () => {
+    await preparar({ movimientos: [mov({ tipo: 'juntar', parvada_destino_id: P2 })] })
+    detalle()
+    const renglon = await filaDe(/Junta con otra parvada/)
+    expect(renglon).toHaveTextContent('Con CRE-DEMO-02')
+    const fila = within(renglon)
+    await userEvent.setup().click(await fila.findByRole('button', { name: /^Anular/ }))
+    expect(fila.getByRole('alertdialog')).toHaveTextContent('Si la otra parvada ya se contó después, su número no cambia.')
+  })
+
+  it('lo ya anulado se queda en la lista con la palabra «Anulado»; lo que falta por enviar no se anula', async () => {
+    await preparar({ movimientos: [mov({ anulado: true }), mov({ id: M2, tipo: 'entrada' })] })
+    await db.capturas.put(enElCelular({ id: 'd0000000-0000-4000-8000-000000000003', estado: 'pendiente', datos: { parvada: P1, tipo: 'conteo', hembras: 470, machos: 44, aves: 514 } }))
+    detalle()
+    expect(within(await filaDe(DESCARTE)).getByText('Anulado')).toBeVisible()
+    await screen.findByRole('button', { name: /^Anular/ })
+    expect(screen.getAllByRole('button', { name: /^Anular/ })).toHaveLength(1)
+    expect(within(await filaDe(/^Entrada$/)).getByRole('button', { name: /^Anular/ })).toBeVisible()
+  })
+
+  it.each([
+    ['en este celular', {}, enElCelular({ id: 'd0000000-0000-4000-8000-000000000009', plantillaCodigo: 'R-02', parvadaId: M1, datos: { mortalidad: 1 }, estado: 'borrador' })],
+    ['ya descargadas', { movimientos: [mov({ tipo: 'separar' }), mov({ id: M2, parvada_id: M1 })] }, null],
+  ])('una separación con capturas de la parvada nueva (%s) no se anula y dice qué hacer', async (_, operacion, captura) => {
+    await preparar({ movimientos: [mov({ tipo: 'separar' })], ...operacion }, { parvadas: [parvada(P1, 'CRE-DEMO-01'), { ...parvada(M1, 'CRE-DEMO-01-B'), origen_parvada_id: P1 }] })
+    if (captura) await db.capturas.put(captura)
+    detalle()
+    const renglon = await filaDe(/Separación de aves/)
+    expect(renglon).toHaveTextContent('Parvada nueva: CRE-DEMO-01-B')
+    const fila = within(renglon)
+    expect(await fila.findByText('Ya hay capturas en la parvada nueva. Júntala con la de origen.')).toBeVisible()
+    expect(fila.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('con la parvada cerrada, la junta no se anula y dice que primero el cierre', async () => {
+    await preparar({ aves: [aves(vacia)], movimientos: [mov({ tipo: 'cierre', aves: null, hembras: null, machos: null, motivo: 'Salieron todas' }), mov({ id: M2, tipo: 'juntar', parvada_destino_id: P2 })] }, { parvadas: [cerrada(), parvada(P2, 'CRE-DEMO-02')] })
+    detalle()
+    expect(await screen.findByText('Para anular otro movimiento, anula primero el cierre.')).toBeVisible()
+    expect(within(await filaDe(/Junta con otra parvada/)).queryByRole('button')).not.toBeInTheDocument()
+    expect(await within(await filaDe(/Cierre de la parvada/)).findByRole('button', { name: /^Anular/ })).toBeVisible()
+    expect(screen.getByText(/^Cerrada el 21 de diciembre de 2026$/)).toBeVisible()
+    // Ya no se le registra nada ni se le pide un conteo.
+    expect(screen.queryByRole('link', { name: /Contar|Registrar|Cerrar/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/posterior al cierre/)).not.toBeInTheDocument()
+  })
+
+  it('cerrada con registros posteriores: dice que se anule el cierre, no que se cuente', async () => {
+    await preparar({ aves: [aves({ ...vacia, saldo_hembras: -2, sin_cuadrar: 2, ultimo_conteo_fecha: '2026-12-21', ultimo_conteo_diferencia: -3 })] }, { parvadas: [cerrada()] })
+    detalle()
+    expect(await screen.findByText('Llegaron registros con fecha posterior al cierre. Si la parvada sigue, anula el cierre.')).toBeVisible()
+    expect(screen.queryByText(/[Cc]onteo/)).not.toBeInTheDocument()
+  })
+
+  it('una anulación que el servidor no aceptó se dice en su renglón, y el movimiento sigue contando', async () => {
+    await preparar({ movimientos: [mov()] })
+    await db.capturas.put(enElCelular({ estado: 'error', datos: { anulado: true, motivo_anulacion: 'Prueba' }, ultimoError: 'El servidor no aceptó un dato.' }))
+    detalle()
+    const fila = within(await filaDe(DESCARTE))
+    expect(await fila.findByText('No se pudo anular.')).toBeVisible()
+    expect(fila.getByRole('link', { name: 'Ver en Por enviar' })).toHaveAttribute('href', '/centros/pendientes')
+    expect(fila.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('una anulación con error no abre el formulario: solo reintentar o descartar', async () => {
+    await preparar({ movimientos: [mov()] })
+    await db.capturas.put(enElCelular({ estado: 'error', datos: { anulado: true, motivo_anulacion: 'Prueba' }, ultimoError: 'El servidor no aceptó un dato de esta captura. Detalle: Ya hay capturas en la parvada nueva. Júntala con la de origen.' }))
+    montar(<PaginaCapturaGuardada />, ['responsable_centro'], `/capturas/${M1}`)
+    expect(await screen.findByText('Ya hay capturas en la parvada nueva. Júntala con la de origen.')).toBeVisible()
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Reintentar', expect.stringMatching(/^Descartar/)])
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Descartar/ }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('El movimiento se queda como estaba.')
+  })
+
+  it('una parvada cerrada sale en Cerradas y no en la lista para capturar', async () => {
+    await preparar({}, { parvadas: [cerrada(), parvada(P2, 'CRE-DEMO-02')] })
+    montar(<PaginaParvadas />)
+    expect(await screen.findByRole('heading', { name: '1 parvada activa' })).toBeVisible()
+    expect(screen.queryByText('CRE-DEMO-01')).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Cerradas' }))
+    const fila = within(screen.getByRole('region', { name: 'Cerradas' })).getByRole('link', { name: /CRE-DEMO-01/ })
+    expect(fila).toHaveTextContent('Cerrada el 21 de diciembre de 2026')
+    cleanup()
+    montar(<PaginaCapturaNueva />, ['responsable_centro'], '/capturar/R-07')
+    expect(await screen.findByRole('radio', { name: /CRE-DEMO-02/ })).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /CRE-DEMO-01/ })).not.toBeInTheDocument()
+  })
+
+  it('si todas están cerradas no dice que aún no hay parvadas', async () => {
+    await preparar({}, { parvadas: [cerrada()] })
+    montar(<PaginaParvadas />)
+    expect(await screen.findByText('No hay parvadas activas')).toBeVisible()
+    expect(screen.queryByText('Aún no hay parvadas')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cerradas' })).toBeVisible()
+  })
+
+  it('al editar una parvada separada, las aves con que empezó no se cambian', async () => {
+    await preparar({}, { parvadas: [{ ...parvada(P1, 'CRE-DEMO-01-B'), origen_parvada_id: P2 }, parvada(P2, 'CRE-DEMO-02')] })
+    montar(<PaginaFormularioParvada />, ['responsable_centro'], `/parvadas/${P1}`)
+    expect(await screen.findByText(/Vienen del movimiento/)).toBeVisible()
+    expect(screen.getByText('560 hembras y 0 machos')).toBeVisible()
+    expect(screen.queryByLabelText(/iniciales/)).not.toBeInTheDocument()
+    cleanup()
+    montar(<PaginaFormularioParvada />, ['responsable_centro'], `/parvadas/${P2}`)
+    expect(await screen.findByLabelText('Hembras iniciales')).toBeVisible()
+  })
+
+  it('cerrar con aves avisa cuántas calcula la app y deja seguir', async () => {
+    await preparar({ aves: [aves({ hembras_actuales: 12, machos_actuales: 0, saldo_hembras: 12, saldo_machos: 0 })] })
+    montar(<PaginaCapturaNueva />, ['responsable_centro'], `/capturar/R-07?v.parvada=${P1}&v.tipo=cierre&v.motivo=Prueba`)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /Siguiente/ }))
+    await user.click(screen.getByRole('button', { name: /Siguiente/ }))
+    expect(await screen.findByText('La app calcula 12 aves. Al cerrar quedan en 0.')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Enviar registro' }))
+    expect(await screen.findByRole('link', { name: 'Volver a Hoy' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Cerrar parvada' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['12', true],
+    ['10', false],
+  ])('al terminar un descarte de %s de 12 aves, ofrece cerrar la parvada: %s', async (cuantas, ofrece) => {
+    await preparar({ aves: [aves({ hembras_actuales: 12, machos_actuales: 0, saldo_hembras: 12, saldo_machos: 0 })] })
+    montar(<PaginaCapturaNueva />, ['responsable_centro'], `/capturar/R-07?v.parvada=${P1}&v.tipo=descarte&v.de_corral=a1&v.hembras=${cuantas}&v.machos=0`)
+    const user = userEvent.setup()
+    for (const boton of [/Siguiente/, /Siguiente/, 'Enviar registro']) await user.click(await screen.findByRole('button', { name: boton }))
+    const volver = await screen.findByRole('link', { name: 'Volver a Hoy' })
+    expect(amarillos()).toEqual([volver])
+    const cerrar = screen.queryByRole('link', { name: 'Cerrar parvada' })
+    if (ofrece) expect(cerrar).toHaveAttribute('href', `/centros/capturar/nueva/R-07?v.parvada=${P1}&v.tipo=cierre`)
+    else expect(cerrar).not.toBeInTheDocument()
   })
 })

@@ -21,6 +21,7 @@ import { useCatalogoCentro } from '../../lib/offline/useCatalogoCentro'
 import { DescartarCaptura } from './captura/DescartarCaptura'
 import { listarCajaSinEnviar } from '../../lib/offline/cajaChica'
 import { MovimientoSinEnviar } from './MovimientoSinEnviar'
+import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
 
 interface Listas {
   pendientes: CapturaLocal[]
@@ -78,7 +79,7 @@ function describir(c: CapturaLocal, catalogo: CatalogoCentro | null): Descripcio
   const idArea = c.areaId ?? parvada?.area_id ?? null
   const area = idArea ? catalogo?.areas.find((a) => a.id === idArea) : undefined
   const lugar = [parvada?.codigo, area?.nombre].filter(Boolean).join(', ')
-  const rutina = plantilla?.nombre ?? 'Rutina guardada'
+  const rutina = esAnulacion(c) ? 'Anulación de un movimiento' : (plantilla?.nombre ?? 'Rutina guardada')
   if (!lugar) return { titulo: rutina, detalle: null, completo: rutina }
   return { titulo: lugar, detalle: rutina, completo: `${rutina} de ${parvada?.codigo ?? lugar}` }
 }
@@ -123,6 +124,7 @@ export function PaginaPendientes() {
   const detalleDe = (c: CapturaLocal, detalle: string | null) =>
     [detalle, c.centroId === centroActivo?.id ? null : centroEnPalabras(c.centroId)].filter(Boolean).join(', ') || undefined
   const conError = pendientes.filter((c) => c.estado === 'error')
+  const porAbrir = conError.filter((c) => !esAnulacion(c))
   const enEspera = pendientes.filter((c) => c.estado !== 'error')
   const nadaEnEspera = pendientes.length + caja.length === 0
 
@@ -167,7 +169,7 @@ export function PaginaPendientes() {
       )}
 
       {conError.length > 0 ? (
-        <Seccion titulo={plural(conError.length, 'captura con error', 'capturas con error')} detalle={conError.length === 1 ? 'Ábrela para ver qué falta.' : 'Ábrelas para ver qué falta.'}>
+        <Seccion titulo={plural(conError.length, 'captura con error', 'capturas con error')} detalle={porAbrir.length === 0 ? undefined : porAbrir.length === 1 ? 'Ábrela para ver qué falta.' : 'Ábrelas para ver qué falta.'}>
           <ListaFilas>
             {conError.map((c) => {
               const d = describir(c, catalogo)
@@ -188,11 +190,15 @@ export function PaginaPendientes() {
                     }
                   >
                     <div className="flex flex-col gap-3">
-                      <p className="text-lg font-semibold leading-snug text-error">{c.ultimoError ?? 'No se pudo enviar.'}</p>
-                      <EnlaceBoton to={rutaDe(c)} variante="secundario" tamano="captura" ancho>
-                        Abrir y revisar
-                        <span className="sr-only">{` ${d.completo}`}</span>
-                      </EnlaceBoton>
+                      <p className="text-lg font-semibold leading-snug text-error">{esAnulacion(c) ? porQueNoSeAnulo(c) : (c.ultimoError ?? 'No se pudo enviar.')}</p>
+                      {esAnulacion(c) ? (
+                        <p className="text-lg leading-snug">Reintenta el envío o descarta la anulación.</p>
+                      ) : (
+                        <EnlaceBoton to={rutaDe(c)} variante="secundario" tamano="captura" ancho>
+                          Abrir y revisar
+                          <span className="sr-only">{` ${d.completo}`}</span>
+                        </EnlaceBoton>
+                      )}
                       <DescartarCaptura captura={c} nombre={d.completo} />
                     </div>
                   </FilaLista>

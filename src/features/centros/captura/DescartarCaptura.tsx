@@ -6,6 +6,7 @@ import { dependientesDe, descartarBorrador, descartarConError } from '../../../l
 import { esDe, type CapturaLocal } from '../../../lib/offline/db'
 import { faltaCrear } from '../../../lib/offline/dependencias'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
+import { esAnulacion } from '../operacion/anulacion'
 
 interface Props {
   captura: CapturaLocal
@@ -81,7 +82,7 @@ export function DescartarCaptura({ captura, nombre, alDescartar }: Props) {
       alConfirmar={descartar}
       alCancelar={() => setConfirmando(false)}
     >
-      {seVanConElla}Se borra de tu celular con sus fotos y no se envía. No se puede deshacer.
+      {esAnulacion(captura) ? 'El movimiento se queda como estaba.' : `${seVanConElla}Se borra de tu celular con sus fotos y no se envía. No se puede deshacer.`}
     </Confirmar>
   )
 }

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -7,10 +7,13 @@ import { PaginaCapturar } from '../src/features/centros/PaginaCapturar'
 import { PaginaDetalleParvada } from '../src/features/centros/PaginaDetalleParvada'
 import { PaginaHoy } from '../src/features/centros/PaginaHoy'
 import { PaginaParvadas } from '../src/features/centros/PaginaParvadas'
+import { PaginaPendientes } from '../src/features/centros/PaginaPendientes'
 import { PaginaCajaChica } from '../src/features/centros/operacion/PaginaCajaChica'
 import { PaginaFormularioParvada } from '../src/features/centros/operacion/PaginaFormularioParvada'
-import type { PayloadCajaLocal } from '../src/lib/offline/db'
+import type { CapturaLocal, PayloadCajaLocal } from '../src/lib/offline/db'
 import { db } from '../src/lib/offline/db'
+import { operacionVacia, useOperacionCentro, type AvesParvada } from '../src/lib/offline/operacion'
+import { useCatalogoCentro } from '../src/lib/offline/useCatalogoCentro'
 import { idTarea } from '../src/lib/routines/tareas'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import type { RolApp } from '../src/lib/supabase/roles'
@@ -217,6 +220,7 @@ function montar(ruta: string, roles?: RolApp[]) {
       { path: '/centros/parvadas/nueva', element: <PaginaFormularioParvada /> },
       { path: '/centros/parvadas/:id', element: <ConTitulo><PaginaDetalleParvada /></ConTitulo> },
       { path: '/centros/caja', element: <PaginaCajaChica /> },
+      { path: '/centros/pendientes', element: <PaginaPendientes /> },
     ],
     { initialEntries: [ruta] },
   )
@@ -414,6 +418,76 @@ describe('Parvadas sin señal', () => {
     expect(screen.getByText('19 de diciembre de 2025')).toBeInTheDocument()
     expect(screen.getByText('Línea Demo (huevo café)')).toBeInTheDocument()
     expect(screen.getByText(/Sin traslados, salidas ni descartes/)).toBeInTheDocument()
+  })
+})
+
+describe('Aves sin señal: lo capturado se ve al momento', () => {
+  const NUEVA = 'e0000000-0000-4000-8000-000000000001'
+  const aves = (cambios: Partial<AvesParvada> = {}): AvesParvada => ({
+    parvada_id: PARVADA_CRECE, hembras_actuales: 1500, machos_actuales: 0, mortalidad_hembras_acumulada: 20, mortalidad_machos_acumulada: 0,
+    salidas_acumuladas: 0, ultima_bitacora: '2026-12-17', ...cambios,
+  })
+  const movimiento = (id: string, codigo: string, parvadaId: string, datos: Record<string, unknown>, cambios: Partial<CapturaLocal> = {}): CapturaLocal => ({
+    id, tareaId: null, centroId: CENTRO.id, plantillaId: `t-${codigo}`, plantillaVersion: 1, plantillaCodigo: codigo, fecha: '2026-12-18', areaId: null,
+    parvadaId, datos: { parvada: parvadaId, ...datos }, camposActualizadosEn: {}, fotoIds: [], capturadoEn: '2026-12-18T17:00:00.000Z', estado: 'pendiente', intentos: 0, ...cambios,
+  })
+  const separar = (cambios: Partial<CapturaLocal> = {}) =>
+    movimiento(NUEVA, 'R-07', PARVADA_CRECE, { tipo: 'separar', codigo_nuevo: 'CRE-DEMO-03', hembras: 60, machos: 0, aves: 60 }, cambios)
+
+  async function guardarAves(cambios: Partial<AvesParvada> = {}) {
+    await guardarCatalogo()
+    await db.operacion.put({ ...operacionVacia(CENTRO.id), sincronizadoEn: '2026-12-18T12:00:00.000Z', aves: [aves(cambios)] })
+  }
+
+  it('se puede capturar la bitácora de la parvada nueva: sale en Hoy, en Parvadas y con su código en Por enviar', async () => {
+    await guardarAves()
+    await db.capturas.bulkPut([separar(), movimiento('e0000000-0000-4000-8000-000000000002', 'R-02', NUEVA, { mortalidad: 1 })])
+    montar('/centros/hoy')
+    const tarjeta = (await screen.findAllByRole('article')).find((t) => t.textContent?.includes('CRE-DEMO-03'))!
+    expect(within(tarjeta).getByRole('link')).toHaveAttribute('href', `/centros/capturar/${idTarea(CENTRO.id, 'R-02', '2026-12-18', NUEVA)}`)
+    cleanup()
+
+    montar('/centros/parvadas')
+    expect(await screen.findByRole('link', { name: /CRE-DEMO-03/ })).toHaveTextContent('59 hembras')
+    expect(screen.getByRole('link', { name: /CRE-DEMO-02/ })).toHaveTextContent('1,440 hembras')
+    cleanup()
+
+    montar('/centros/pendientes')
+    expect(await screen.findByRole('heading', { name: /CRE-DEMO-03/ })).toBeInTheDocument()
+    expect(screen.getByText('Espera al movimiento que creó esta parvada.')).toBeInTheDocument()
+  })
+
+  it('el detalle marca lo que falta por enviar y avisa si el número es aproximado', async () => {
+    await guardarAves({ ultimo_evento_fecha: '2026-12-18', ultimo_evento_orden: '2026-12-18T17:30:00+00:00' })
+    await db.capturas.put(movimiento(NUEVA, 'R-07', PARVADA_CRECE, { tipo: 'conteo', hembras: 1490, machos: 0, aves: 1490 }))
+    montar(`/centros/parvadas/${PARVADA_CRECE}`)
+    expect(await screen.findByText('Número aproximado. Se recalcula al enviar.')).toBeInTheDocument()
+    expect(screen.getByText(/, por enviar$/)).toBeInTheDocument()
+  })
+
+  it('a quien solo ve las aves de hoy no se le inventan muertas ni salidas en 0', async () => {
+    await guardarAves({ mortalidad_hembras_acumulada: null, mortalidad_machos_acumulada: null, salidas_acumuladas: null })
+    montar(`/centros/parvadas/${PARVADA_CRECE}`, ['comercial'])
+    expect(await screen.findByText('1,500')).toBeInTheDocument()
+    expect(screen.queryByText('muertas desde el inicio')).not.toBeInTheDocument()
+    expect(screen.queryByText('en salidas y descartes')).not.toBeInTheDocument()
+  })
+
+  it('al enviarse un movimiento se vuelven a descargar una vez la operación y el catálogo', async () => {
+    await guardarAves()
+    fijarEnLinea(true)
+    const { cliente, comoSupabase } = crearClienteFalso({ tablas: { centros: [CENTRO] } })
+    const estado = { ...sesion(), cliente: comoSupabase }
+    const veces = (tabla: string) => cliente.from.mock.calls.filter(([t]) => t === tabla).length
+    renderHook(() => [useOperacionCentro(CENTRO.id, '2026-12-18'), useCatalogoCentro(CENTRO.id)], {
+      wrapper: ({ children }: { children: ReactNode }) => <SesionContexto.Provider value={estado}>{children}</SesionContexto.Provider>,
+    })
+    await waitFor(() => expect([veces('v_aves_parvada'), veces('parvadas')]).toEqual([1, 1]))
+    vi.setSystemTime(new Date('2026-12-18T18:00:10Z'))
+    await db.capturas.put(separar({ estado: 'enviada', enviadaEn: '2026-12-18T18:00:09.000Z' }))
+    await waitFor(() => expect([veces('v_aves_parvada'), veces('parvadas')]).toEqual([2, 2]), { timeout: 4000 })
+    await new Promise((listo) => setTimeout(listo, 1300))
+    expect([veces('v_aves_parvada'), veces('parvadas')]).toEqual([2, 2])
   })
 })
 

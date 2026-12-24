@@ -151,13 +151,14 @@ export function resumenInicial(p: Pick<Parvada, 'id' | 'hembras_iniciales' | 'ma
   }
 }
 
-type Momento = Pick<EventoAves, 'fecha' | 'orden'>
+/** Lugar en el libro. */
+export type Momento = Pick<EventoAves, 'fecha' | 'orden'>
 
-function momento(fecha: string | null | undefined, orden: string | null | undefined): Momento | null {
+export function momento(fecha: string | null | undefined, orden: string | null | undefined): Momento | null {
   return fecha && orden ? { fecha, orden: Date.parse(orden) } : null
 }
 
-function comparar(a: Momento, b: Momento): number {
+export function comparar(a: Momento, b: Momento): number {
   if (a.fecha !== b.fecha) return a.fecha < b.fecha ? -1 : 1
   return a.orden - b.orden
 }

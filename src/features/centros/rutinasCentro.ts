@@ -211,6 +211,14 @@ export function rutinasSiempreALaMano(
     })
 }
 
+/**
+ * ¿La rutina de movimientos guardada en el celular ya tiene conteo y cierre? Antes de esa versión tampoco se puede
+ * anular: la base no lo entendería.
+ */
+export function puedeContarYCerrar(catalogo: CatalogoCentro, centro: CentroResumen): boolean {
+  return (buscarPlantilla(catalogo, centro, 'R-07')?.version ?? 0) >= 2
+}
+
 /** Una plantilla vigente del centro por su código (R-14). */
 export function buscarPlantilla(catalogo: CatalogoCentro, centro: CentroResumen, codigo: string): PlantillaVista | null {
   return plantillasDelCentro(catalogo, centro).find((p) => p.codigo === codigo) ?? null

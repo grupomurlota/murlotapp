@@ -1,6 +1,7 @@
 import { fechaCorta as corta } from '../../../lib/dominio/fechas'
 import type { LotesPorAtender, PasoLote } from '../../../lib/dominio/incubacion'
 import type { EstadoLote, VacunaCalendario } from '../../../lib/offline/operacion'
+import { numero } from './formato'
 
 /** «18 dic», sin partirse entre dos renglones. */
 export function fechaCorta(fecha: string | null | undefined): string {
@@ -38,6 +39,13 @@ export function recordatorioVacunas(vacunas: readonly Pick<VacunaCalendario, 'es
   const deHoy = vacunas.filter((v) => v.estado === 'hoy')
   if (deHoy.length === 0) return null
   return deHoy.length === 1 ? `Vacuna hoy: ${deHoy[0]?.nombre}` : `${deHoy.length} vacunas tocan hoy`
+}
+
+/** Lo contado contra lo que calculaba la app: «3 más que lo calculado». Sin dato, nulo. */
+export function textoDiferencia(diferencia: number | null | undefined): string | null {
+  if (diferencia === null || diferencia === undefined) return null
+  if (diferencia === 0) return 'igual que lo calculado'
+  return `${numero(Math.abs(diferencia))} ${diferencia > 0 ? 'más' : 'menos'} que lo calculado`
 }
 
 /** «Pasa a nacedora el 24 mar», «Nace hoy», «Debía nacer el 26 mar»: lo que sigue para un lote. */
