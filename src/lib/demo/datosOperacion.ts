@@ -4,7 +4,10 @@
  * Las rutinas por evento entran como capturas (igual que desde el celular) y las vistas de la
  * migración 0007 las leen:
  *
- * - R-07 movimientos: un traslado, una salida a cliente y descartes, sin pasar de las aves presentes.
+ * - R-07 movimientos, sin dejar ninguna parvada sin cuadrar: un traslado, una salida a cliente y
+ *   descartes; en Veranda, 60 aves separadas en otra parvada, un conteo con dos aves más que las
+ *   calculadas, y una parvada que salió completa a CDMX y se cerró. `agregarParvadasConHistoria` da de
+ *   alta la separada y la cerrada antes de generar las rutinas.
  * - R-05 vacunas: las dosis del plan provisional que tocaron en el historial, menos una reciente en
  *   Veranda que queda vencida (para ver el aviso).
  * - R-04 lotes de incubación en Veranda: carga los jueves, nacedora a los 19 (martes) y eclosión a los
@@ -95,6 +98,89 @@ interface ParvadaFila {
   hembras_iniciales: number
   nacimiento: string
   etapa: string
+  /** Parvada de la que se separó y desde qué día está en la app. */
+  origen: string | null
+  alta: string | null
+}
+
+/**
+ * Ids fijos, sin fecha: aunque la base se ponga al día muchas veces, estos movimientos pasan una sola
+ * vez. La parvada separada lleva el id de la captura que la creó.
+ */
+const ID_SEPARACION = id('r07|separar|VER')
+const ID_PARVADA_CERRADA = id('parvada|cerrada|VER')
+
+/** Días antes de hoy (la primera vez) en que se separaron las aves y en que se cerró la parvada. */
+const DIAS_SEPARACION = -10
+const DIAS_CIERRE = -6
+const AVES_SEPARADAS = 60
+const MOTIVO_CIERRE = 'Se fue completa a otro centro'
+
+/** Parvada de crecimiento de Veranda a la que le pasan casi todos los movimientos. */
+const esCrecimientoDe = (centroId: string) => (p: ParvadaFila) => p.centro_id === centroId && p.etapa === 'crecimiento' && p.origen === null
+
+async function leerParvadas(ctx: ContextoDemo, centros: string[]): Promise<ParvadaFila[]> {
+  return filas<ParvadaFila>(
+    ctx,
+    `select id::text as id, centro_id::text as centro_id, codigo, area_id::text as area_id, hembras_iniciales,
+            to_char(fecha_nacimiento, 'YYYY-MM-DD') as nacimiento, etapa::text as etapa,
+            origen_parvada_id::text as origen, to_char(fecha_alta, 'YYYY-MM-DD') as alta
+       from public.parvadas where centro_id = any($1::uuid[]) and activa and archivado_en is null order by codigo`,
+    [centros],
+  )
+}
+
+/** Corrales activos de un centro, por nombre. */
+async function leerCorrales(ctx: ContextoDemo, centroId: string): Promise<string[]> {
+  const corrales = await filas<{ id: string }>(
+    ctx,
+    `select id::text as id from public.areas
+      where centro_id = $1::uuid and tipo_area = 'corral' and activa and archivado_en is null order by nombre`,
+    [centroId],
+  )
+  return corrales.map((c) => c.id)
+}
+
+/**
+ * Da de alta la parvada separada y la que ya se cerró, como las dejarían los disparadores (que aquí
+ * van apagados). Va antes que las rutinas, para que tengan sus bitácoras. Si ya existen no las toca:
+ * la persona pudo editarlas o anular el cierre.
+ */
+export async function agregarParvadasConHistoria(ctx: ContextoDemo): Promise<void> {
+  const ver = ctx.centros.find((c) => c.codigo === 'VER')
+  if (!ver) return
+  const responsable = persona(ctx, ver.id, ['responsable_centro'])
+  const corrales = await leerCorrales(ctx, ver.id)
+
+  const origen = (await leerParvadas(ctx, [ver.id])).find(esCrecimientoDe(ver.id))
+  const libres = corrales.filter((c) => c !== origen?.area_id)
+  if (origen && libres[0]) {
+    const f = sumar(ctx.hoy, DIAS_SEPARACION)
+    await ctx.db.query(
+      `insert into public.parvadas (id, centro_id, area_id, linea_id, codigo, lote_origen, fecha_nacimiento, hembras_iniciales,
+                                    machos_iniciales, etapa, destino, origen_parvada_id, fecha_alta,
+                                    creado_en, creado_por, actualizado_en, actualizado_por)
+       select $1::uuid, p.centro_id, $2::uuid, p.linea_id, p.codigo || '-B', p.lote_origen, p.fecha_nacimiento, $3, 0,
+              p.etapa, p.destino, p.id, $4::date, $5::timestamptz, $6::uuid, $5::timestamptz, $6::uuid
+         from public.parvadas p where p.id = $7::uuid
+       on conflict (id) do nothing`,
+      [ID_SEPARACION, libres[0], AVES_SEPARADAS, f, marca(f, 9, 33), responsable, origen.id],
+    )
+  }
+  const corralCerrada = libres[1] ?? libres[0]
+  if (corralCerrada) {
+    const f = sumar(ctx.hoy, DIAS_CIERRE)
+    await ctx.db.query(
+      `insert into public.parvadas (id, centro_id, area_id, linea_id, codigo, lote_origen, fecha_nacimiento, hembras_iniciales,
+                                    machos_iniciales, etapa, destino, activa, fecha_alta, cerrada_en, motivo_cierre,
+                                    creado_en, creado_por, actualizado_en, actualizado_por)
+       select $1::uuid, $2::uuid, $3::uuid, (select l.id from public.lineas_geneticas l where l.nombre = 'Coral'),
+              'CRE-2026-36', 'DEMO-INC-2026-36', '2026-09-07', 420, 0, 'crecimiento', 'propia', false, '2026-09-07', $4::date, $5,
+              $6::timestamptz, $7::uuid, $8::timestamptz, $7::uuid
+       on conflict (id) do nothing`,
+      [ID_PARVADA_CERRADA, ver.id, corralCerrada, f, MOTIVO_CIERRE, marca('2026-09-07', 9), responsable, marca(f, 10, 33)],
+    )
+  }
 }
 
 const PRODUCTORES = ['Rancho El Mezquite (inventado)', 'Granja Tres Arroyos (inventada)', 'Familia Ocampo (inventada)', 'Avícola La Loma (inventada)'] as const
@@ -106,6 +192,48 @@ const CONCEPTOS: readonly { concepto: string; categoria: string; min: number; ma
   { concepto: 'Gasolina de la motobomba', categoria: 'combustible', min: 150, max: 500 },
   { concepto: 'Libreta y plumas', categoria: 'papeleria', min: 30, max: 120 },
 ]
+
+/** Un número de aves como lo manda la app: por sexo y con su total. Las de crecimiento son todas hembras. */
+const soloHembras = (hembras: number) => ({ hembras, machos: 0, aves: hembras })
+
+/** Hembras que calcula el libro justo antes de ese momento. */
+async function hembrasAntesDe(ctx: ContextoDemo, parvadaId: string, marcaMx: string): Promise<number> {
+  const [saldo] = await filas<{ hembras: number }>(
+    ctx,
+    `select coalesce((select l.saldo_hembras from public.libro_aves(p.id) l
+                       where l.fecha < $2::date or (l.fecha = $2::date and l.orden < $3::timestamptz)
+                       order by l.fecha desc, l.orden desc, l.captura_id desc limit 1), p.hembras_iniciales) as hembras
+       from public.parvadas p where p.id = $1::uuid`,
+    [parvadaId, marcaMx.slice(0, 10), marcaMx],
+  )
+  return Math.max(saldo?.hembras ?? 0, 0)
+}
+
+type PlantillasPorCodigo = ReadonlyMap<string, { id: string; version: number }>
+
+/** Guarda las que tocan según `ctx.desde` y dice cuántas son. Solo un lote ya guardado se actualiza. */
+async function insertarCapturas(ctx: ContextoDemo, plantillas: PlantillasPorCodigo, capturas: Captura[]): Promise<number> {
+  const { desde } = ctx
+  const nuevas = capturas.filter((c) => !desde || c.fecha >= desde || (c.codigo === 'R-04' && sumar(c.fecha, 21) >= desde))
+  for (const c of nuevas) {
+    const p = plantillas.get(c.codigo)
+    if (!p) continue
+    const m = iso(c.capturadoEn)
+    const marcas = c.marcas ?? Object.fromEntries(Object.keys(c.datos).map((k) => [k, m]))
+    await ctx.db.query(
+      `insert into public.capturas (id, tarea_id, centro_id, plantilla_id, plantilla_version, area_id, parvada_id, fecha, datos,
+                                    campos_actualizados_en, fotos, capturado_en, capturado_inicial_en, recibido_en, dispositivo,
+                                    creado_en, creado_por, actualizado_en, actualizado_por)
+       values ($1::uuid, null, $2::uuid, $3::uuid, $4, $13::uuid, $5::uuid, $6::date, $7::jsonb, $8::jsonb, $9::text[],
+               $10::timestamptz, $10::timestamptz, $10::timestamptz + interval '3 minutes', 'celular-demo', $10::timestamptz + interval '3 minutes',
+               $11::uuid, $10::timestamptz + interval '3 minutes', $11::uuid)
+       on conflict (id) do update set area_id = excluded.area_id, datos = excluded.datos, campos_actualizados_en = excluded.campos_actualizados_en
+         where $12 and public.capturas.dispositivo = 'celular-demo'`,
+      [c.id, c.centroId, p.id, p.version, c.parvadaId, c.fecha, JSON.stringify(c.datos), JSON.stringify(marcas), c.fotos, m, c.creadoPor, c.codigo === 'R-04', c.areaId ?? null],
+    )
+  }
+  return nuevas.length
+}
 
 export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
   const ver = ctx.centros.find((c) => c.codigo === 'VER')
@@ -123,13 +251,7 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
       (p) => [p.codigo, p],
     ),
   )
-  const parvadas = await filas<ParvadaFila>(
-    ctx,
-    `select id::text as id, centro_id::text as centro_id, codigo, area_id::text as area_id, hembras_iniciales,
-            to_char(fecha_nacimiento, 'YYYY-MM-DD') as nacimiento, etapa::text as etapa
-       from public.parvadas where centro_id = any($1::uuid[]) and activa and archivado_en is null order by codigo`,
-    [[ver.id, cdmx.id]],
-  )
+  const parvadas = await leerParvadas(ctx, [ver.id, cdmx.id])
   const areas = await filas<{ id: string; centro_id: string; nombre: string; tipo_area: string }>(
     ctx,
     `select id::text as id, centro_id::text as centro_id, nombre, tipo_area from public.areas
@@ -145,25 +267,55 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
   }
 
   // R-07 · Movimientos -----------------------------------------------------------------------
-  const creVer = parvadas.find((p) => p.centro_id === ver.id && p.etapa === 'crecimiento')
-  const creCdmx = parvadas.find((p) => p.centro_id === cdmx.id && p.etapa === 'crecimiento')
+  const creVer = parvadas.find(esCrecimientoDe(ver.id))
+  const creCdmx = parvadas.find(esCrecimientoDe(cdmx.id))
   const respVer = persona(ctx, ver.id, ['responsable_centro'])
   const respCdmx = persona(ctx, cdmx.id, ['responsable_centro'])
   if (creVer?.area_id) {
     const otro = areas.find((a) => a.centro_id === ver.id && a.tipo_area === 'corral' && a.id !== creVer.area_id)
     if (otro) {
       const f = sumar(hoy, -20)
-      capturas.push({ id: id(`r07|traslado|${creVer.id}|${f}`), centroId: ver.id, codigo: 'R-07', fecha: f, parvadaId: creVer.id, datos: { parvada: creVer.id, tipo: 'traslado', de_corral: otro.id, a_corral: creVer.area_id, aves: creVer.hembras_iniciales - 8 }, capturadoEn: marca(f, 9, 15), creadoPor: respVer, fotos: [] })
+      capturas.push({ id: id(`r07|traslado|${creVer.id}|${f}`), centroId: ver.id, codigo: 'R-07', fecha: f, parvadaId: creVer.id, datos: { parvada: creVer.id, tipo: 'traslado', de_corral: otro.id, a_corral: creVer.area_id }, capturadoEn: marca(f, 9, 15), creadoPor: respVer, fotos: [] })
     }
     const f2 = sumar(hoy, -5)
     const ruta = foto(ver.id, f2, `r07|salida|${creVer.id}`, respVer, Date.parse(marca(f2, 7, 40)))
-    capturas.push({ id: id(`r07|salida|${creVer.id}|${f2}`), centroId: ver.id, codigo: 'R-07', fecha: f2, parvadaId: creVer.id, datos: { parvada: creVer.id, tipo: 'salida_cliente', de_corral: creVer.area_id, aves: 40, cliente_granja: CLIENTES[0], foto_salida: ruta }, capturadoEn: marca(f2, 7, 40), creadoPor: respVer, fotos: [ruta] })
+    capturas.push({ id: id(`r07|salida|${creVer.id}|${f2}`), centroId: ver.id, codigo: 'R-07', fecha: f2, parvadaId: creVer.id, datos: { parvada: creVer.id, tipo: 'salida_cliente', de_corral: creVer.area_id, ...soloHembras(40), cliente_granja: CLIENTES[0], foto_salida: ruta }, capturadoEn: marca(f2, 7, 40), creadoPor: respVer, fotos: [ruta] })
   }
   if (creCdmx?.area_id) {
     for (const [dias, aves] of [[-12, 12], [-4, 6]] as const) {
       const f = sumar(hoy, dias)
-      capturas.push({ id: id(`r07|descarte|${creCdmx.id}|${f}`), centroId: cdmx.id, codigo: 'R-07', fecha: f, parvadaId: creCdmx.id, datos: { parvada: creCdmx.id, tipo: 'descarte', de_corral: creCdmx.area_id, aves }, capturadoEn: marca(f, 8, 30), creadoPor: respCdmx, fotos: [] })
+      capturas.push({ id: id(`r07|descarte|${creCdmx.id}|${f}`), centroId: cdmx.id, codigo: 'R-07', fecha: f, parvadaId: creCdmx.id, datos: { parvada: creCdmx.id, tipo: 'descarte', de_corral: creCdmx.area_id, ...soloHembras(aves) }, capturadoEn: marca(f, 8, 30), creadoPor: respCdmx, fotos: [] })
     }
+  }
+  const [separada] = await filas<{ origen: string; de: string | null; a: string | null }>(
+    ctx,
+    `select o.id::text as origen, o.area_id::text as de, n.area_id::text as a
+       from public.parvadas n join public.parvadas o on o.id = n.origen_parvada_id where n.id = $1::uuid`,
+    [ID_SEPARACION],
+  )
+  if (separada) {
+    const f = sumar(hoy, DIAS_SEPARACION)
+    capturas.push({ id: ID_SEPARACION, centroId: ver.id, codigo: 'R-07', fecha: f, parvadaId: separada.origen, datos: { parvada: separada.origen, tipo: 'separar', de_corral: separada.de, a_corral: separada.a, ...soloHembras(AVES_SEPARADAS) }, capturadoEn: marca(f, 9, 30), creadoPor: respVer, fotos: [] })
+  }
+
+  // El conteo y la salida completa parten de lo que el libro calcula hasta ese momento, así que lo
+  // anterior ya debe estar guardado.
+  let insertadas = await insertarCapturas(ctx, plantillas, capturas.splice(0))
+  if (separada) {
+    const enConteo = marca(sumar(hoy, -3), 8)
+    const saldo = await hembrasAntesDe(ctx, separada.origen, enConteo)
+    capturas.push({ id: id('r07|conteo|VER'), centroId: ver.id, codigo: 'R-07', fecha: enConteo.slice(0, 10), parvadaId: separada.origen, datos: { parvada: separada.origen, tipo: 'conteo', ...soloHembras(saldo + 2), motivo: 'Conteo de la semana' }, capturadoEn: enConteo, creadoPor: respVer, fotos: [] })
+  }
+  const [cerrada] = await filas<{ area: string }>(ctx, `select area_id::text as area from public.parvadas where id = $1::uuid`, [ID_PARVADA_CERRADA])
+  if (cerrada) {
+    const enSalida = marca(sumar(hoy, DIAS_CIERRE), 10)
+    const f = enSalida.slice(0, 10)
+    const saldo = await hembrasAntesDe(ctx, ID_PARVADA_CERRADA, enSalida)
+    const comun = { centroId: ver.id, codigo: 'R-07', fecha: f, parvadaId: ID_PARVADA_CERRADA, creadoPor: respVer, fotos: [] }
+    capturas.push(
+      { ...comun, id: id('r07|salida_centro|VER'), datos: { parvada: ID_PARVADA_CERRADA, tipo: 'salida_centro', de_corral: cerrada.area, ...soloHembras(saldo), centro_destino: cdmx.id }, capturadoEn: enSalida },
+      { ...comun, id: id('r07|cierre|VER'), datos: { parvada: ID_PARVADA_CERRADA, tipo: 'cierre', motivo: MOTIVO_CIERRE }, capturadoEn: marca(f, 10, 30) },
+    )
   }
 
   // R-05 · Vacunas ---------------------------------------------------------------------------
@@ -175,10 +327,13 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
     const dosis = plan
       .map((d) => ({ ...d, fecha: sumar(p.nacimiento, d.semana_edad * 7) }))
       .filter((d) => d.fecha >= sumar(hoy, -70) && d.fecha < hoy)
-    // La dosis más reciente de la parvada de crecimiento de Veranda queda sin registrar (vencida).
-    const pendiente = p.id === creVer?.id ? dosis.at(-1) : undefined
+    // La dosis más reciente de la parvada de crecimiento de Veranda queda sin registrar (vencida); en la
+    // que se separó de ella, también.
+    const pendiente = creVer && (p.id === creVer.id || p.origen === creVer.id) ? dosis.at(-1) : undefined
     for (const d of dosis) {
       if (d === pendiente) continue
+      // Lo de antes de separarse se le puso a la parvada de origen.
+      if (p.origen !== null && p.alta !== null && d.fecha < p.alta) continue
       const f = diaSemana(d.fecha) === 0 ? sumar(d.fecha, 1) : d.fecha
       if (f >= hoy) continue
       const quien = persona(ctx, p.centro_id, ['responsable_centro'])
@@ -342,24 +497,7 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
   }
 
   // Inserción de capturas --------------------------------------------------------------------
-  const nuevas = capturas.filter((c) => !desde || c.fecha >= desde || (c.codigo === 'R-04' && sumar(c.fecha, 21) >= desde))
-  for (const c of nuevas) {
-    const p = plantillas.get(c.codigo)
-    if (!p) continue
-    const m = iso(c.capturadoEn)
-    const marcas = c.marcas ?? Object.fromEntries(Object.keys(c.datos).map((k) => [k, m]))
-    await ctx.db.query(
-      `insert into public.capturas (id, tarea_id, centro_id, plantilla_id, plantilla_version, area_id, parvada_id, fecha, datos,
-                                    campos_actualizados_en, fotos, capturado_en, recibido_en, dispositivo,
-                                    creado_en, creado_por, actualizado_en, actualizado_por)
-       values ($1::uuid, null, $2::uuid, $3::uuid, $4, $13::uuid, $5::uuid, $6::date, $7::jsonb, $8::jsonb, $9::text[],
-               $10::timestamptz, $10::timestamptz + interval '3 minutes', 'celular-demo', $10::timestamptz + interval '3 minutes',
-               $11::uuid, $10::timestamptz + interval '3 minutes', $11::uuid)
-       on conflict (id) do update set area_id = excluded.area_id, datos = excluded.datos, campos_actualizados_en = excluded.campos_actualizados_en
-         where $12 and public.capturas.dispositivo = 'celular-demo'`,
-      [c.id, c.centroId, p.id, p.version, c.parvadaId, c.fecha, JSON.stringify(c.datos), JSON.stringify(marcas), c.fotos, m, c.creadoPor, c.codigo === 'R-04', c.areaId ?? null],
-    )
-  }
+  insertadas += await insertarCapturas(ctx, plantillas, capturas)
   await insertarFotos(ctx, fotos.filter((f) => !desde || new Date(f.ms).toISOString().slice(0, 10) >= desde))
 
   // Caja chica (solo finanzas) ---------------------------------------------------------------
@@ -387,5 +525,5 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
       movimientos += 1
     }
   }
-  return nuevas.length + movimientos
+  return insertadas + movimientos
 }

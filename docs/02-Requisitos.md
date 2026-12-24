@@ -33,8 +33,8 @@
 | RF-CEN-05 | Si un registro se editó en dos celulares sin señal, gana el último cambio por campo y queda constancia del conflicto para el responsable. | Debe | 1 |
 | RF-CEN-06 | Las fotos se toman desde la app, se comprimen en el celular y guardan fecha, hora y quién la tomó. | Debe | 1 |
 | RF-CEN-07 | Validaciones de captura: totales calculados, rangos razonables por rutina, kilometraje que no baja, aviso cuando los números son idénticos al día anterior. | Debe | 1 |
-| RF-CEN-08 | Parvadas: alta, edad calculada, corral, línea genética, hembras y machos, movimientos (traslado, salida a cliente, descarte) y su historia. | Debe | 1 |
-| RF-CEN-09 | Calendario de vacunación por parvada según el plan del MVZ, con avisos de vacunas próximas y registro de aplicación con foto del frasco y lote. | Debe | 1 |
+| RF-CEN-08 | Parvadas: alta, edad calculada, corral, línea genética, hembras y machos, movimientos y su historia. Los movimientos son: mover toda la parvada, separar aves en otra parvada, juntar con otra, entrada o reposición, salida a cliente, salida a otro centro, descarte, sexado, conteo y cierre. Las aves de hoy se calculan por sexo; el conteo físico fija el número y la diferencia queda a la vista. Un movimiento con más aves que las calculadas se guarda y se avisa. Un movimiento equivocado se anula con motivo y sigue en la historia. Cerrar una parvada no borra nada ni cambia el cumplimiento de los días anteriores. Comercial ve solo las aves de hoy. | Debe | 1 |
+| RF-CEN-09 | Calendario de vacunación por parvada según el plan del MVZ, con avisos de vacunas próximas y registro de aplicación con foto del frasco y lote. Una parvada separada conserva las vacunas que ya traía. | Debe | 1 |
 | RF-CEN-10 | Inventario de alimento e insumos: entradas, salidas, conteo físico semanal y días de alimento restantes según la tabla de consumo por etapa. | Debe | 1 |
 | RF-CEN-11 | Lotes de incubación: carga, paso a nacedora, eclosión y porcentaje de nacimiento por lote. | Debe | 1 |
 | RF-CEN-12 | Salidas de vehículos y entregas con evidencia (foto y firma). | Debe | 1 |
