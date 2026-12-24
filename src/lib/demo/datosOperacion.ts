@@ -366,21 +366,22 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
     const a = crearAzar(semillaDeTexto(`demo:lote:${f}`))
     const huevos = a.entero(8, 12) * 100
     const descartados = a.entero(5, 30)
+    const aNacedora = huevos - descartados
     const mCarga = marca(f, 8, 20)
-    const datos: Record<string, unknown> = { incubadora: inc.id, fecha_ingreso: f, hora_ingreso: '08:20', huevos_ingresados: huevos, linea: a.elegir(['domi', 'tetra', 'coral']), descartados }
+    const datos: Record<string, unknown> = { incubadora: inc.id, fecha_ingreso: f, hora_ingreso: '08:20', huevos_ingresados: huevos, linea: a.elegir(['domi', 'tetra', 'coral']) }
     const marcas: Record<string, string> = Object.fromEntries(Object.keys(datos).map((k) => [k, iso(mCarga)]))
     const fNac = sumar(f, 19)
     if (fNac <= hoy) {
-      Object.assign(datos, { nacedora: nac.id, fecha_nacedora: fNac })
-      for (const k of ['nacedora', 'fecha_nacedora']) marcas[k] = iso(marca(fNac, 9))
+      Object.assign(datos, { nacedora: nac.id, fecha_nacedora: fNac, descartados, huevos_a_nacedora: aNacedora })
+      for (const k of ['nacedora', 'fecha_nacedora', 'descartados', 'huevos_a_nacedora']) marcas[k] = iso(marca(fNac, 9))
     }
     const fEcl = sumar(f, 21)
     if (fEcl <= hoy) {
       const vivos = Math.round(huevos * (a.entero(76, 88) / 100))
       const muertos = a.entero(10, 40)
-      const noNacidos = huevos - descartados - vivos - muertos
+      const noNacidos = aNacedora - vivos - muertos
       const hembras = Math.round(vivos * 0.5)
-      Object.assign(datos, { fecha_eclosion: fEcl, nacidos_vivos: vivos, nacidos_muertos: muertos, no_nacidos: Math.max(noNacidos, 0), hembras, machos: vivos - hembras, resultado_total: vivos + muertos + Math.max(noNacidos, 0), sexados: vivos, porcentaje_nacimiento: Math.round((vivos / huevos) * 1000) / 10 })
+      Object.assign(datos, { fecha_eclosion: fEcl, nacidos_vivos: vivos, nacidos_muertos: muertos, no_nacidos: Math.max(noNacidos, 0), hembras, machos: vivos - hembras, resultado_total: vivos + muertos + Math.max(noNacidos, 0), sexados: vivos, porcentaje_nacimiento: Math.round((vivos / aNacedora) * 1000) / 10, porcentaje_sobre_ingresados: Math.round((vivos / huevos) * 1000) / 10 })
       for (const k of ['fecha_eclosion', 'nacidos_vivos', 'nacidos_muertos', 'no_nacidos', 'hembras', 'machos']) marcas[k] = iso(marca(fEcl, 11))
     }
     capturas.push({ id: id(`r04|${f}`), centroId: ver.id, codigo: 'R-04', fecha: f, areaId: inc.id, parvadaId: null, datos, marcas, capturadoEn: mCarga, creadoPor: campoVer, fotos: [] })

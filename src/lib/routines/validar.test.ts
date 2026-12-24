@@ -57,10 +57,10 @@ const R01_OK: ValoresCaptura = {
 }
 
 describe('plantillas de fase 1', () => {
-  it('son las 16 rutinas de fase 1 que aplican a Veranda o CDMX', () => {
+  it('son las 18 rutinas de fase 1 que aplican a Veranda o CDMX', () => {
     expect(PLANTILLAS_FASE_1.map((p) => p.codigo)).toEqual([
       'R-01', 'R-02', 'R-03', 'R-04', 'R-05', 'R-07', 'R-08', 'R-10',
-      'R-14', 'R-15', 'R-16', 'R-17', 'R-19', 'R-20', 'R-21', 'R-24',
+      'R-14', 'R-15', 'R-16', 'R-17', 'R-19', 'R-20', 'R-21', 'R-24', 'R-26', 'R-27',
     ])
   })
 
@@ -222,10 +222,14 @@ describe('calcular', () => {
     expect(calcularCampos(plantilla('R-08'), { cantidad: 10, unidad: 'piezas' }).cantidad_kg).toBeNull()
   })
 
-  it('R-04: % de nacimiento y R-16: merma', () => {
-    const r04 = calcularCampos(plantilla('R-04'), { huevos_ingresados: 1000, nacidos_vivos: 850, nacidos_muertos: 20, no_nacidos: 100 })
-    expect(r04.porcentaje_nacimiento).toBe(85)
-    expect(r04.resultado_total).toBe(970)
+  it('R-04: % de nacimiento sobre lo que pasó a nacedora y, aparte, sobre lo ingresado', () => {
+    const r04 = plantilla('R-04')
+    const lote = { huevos_ingresados: 1000, huevos_a_nacedora: 900, nacidos_vivos: 720, nacidos_muertos: 20, no_nacidos: 100 }
+    expect(calcularCampos(r04, lote)).toMatchObject({ porcentaje_nacimiento: 80, porcentaje_sobre_ingresados: 72, resultado_total: 840 })
+    expect(calcularCampos(r04, { ...lote, huevos_a_nacedora: null })).toMatchObject({ porcentaje_nacimiento: null, porcentaje_sobre_ingresados: 72 })
+  })
+
+  it('R-16: merma', () => {
     const r16 = conCalculados(plantilla('R-16'), {
       huevo_primera: 900, huevo_jumbo: 40, huevo_segunda: 30, merma_rota: 15, merma_picada: 10, merma_fragil: 5,
     })
@@ -341,12 +345,47 @@ describe('validarCaptura', () => {
 
   it('lista de opciones y booleano', () => {
     const r19 = plantilla('R-19')
-    expect(validarCaptura(r19, { momento: 'cierre', hora: '16:15', revision: ['agua', 'luz'] }).errores).toEqual([])
-    expect(validarCaptura(r19, { momento: 'cierre', hora: '25:00', revision: ['agua', 'wifi'] }).errores.map((e) => e.campo)).toEqual([
+    expect(validarCaptura(r19, { hora: '16:15', revision: ['agua', 'luz'] }).errores).toEqual([])
+    expect(validarCaptura(r19, { hora: '25:00', revision: ['agua', 'wifi'] }).errores.map((e) => e.campo)).toEqual([
       'hora',
       'revision',
     ])
     expect(validarCaptura(plantilla('R-21'), {}).errores).toEqual([{ campo: 'firma', mensaje: 'Marca «Reviso y firmo el reporte».' }])
+  })
+})
+
+describe('limpieza, incubación y vacunas aplazadas', () => {
+  const campos = (codigo: string, valores: ValoresCaptura) => validarCaptura(plantilla(codigo), valores).errores.map((e) => e.campo)
+
+  it('limpieza: «otro» pide decir cuál y el producto es opcional; las dos fotos, no', () => {
+    const limpieza = { area: 'a1', tipo: 'otro', foto_antes: 'f1', foto_despues: 'f2' }
+    expect(campos('R-10', limpieza)).toEqual(['tipo_otro'])
+    expect(campos('R-10', { ...limpieza, tipo_otro: 'Lavado de cortinas' })).toEqual([])
+    expect(campos('R-10', { ...limpieza, tipo: 'encalado' })).toEqual([])
+    expect(campos('R-10', { area: 'a1', tipo: 'encalado' })).toEqual(['foto_antes', 'foto_despues'])
+  })
+
+  it('incubación: pasar más huevos que los ingresados es aviso; descartar más o sexar de más, error', () => {
+    const lote = { incubadora: 'a1', fecha_ingreso: '2026-03-05', hora_ingreso: '08:00', huevos_ingresados: 1000, linea: 'domi' }
+    const con = (valores: ValoresCaptura) => {
+      const { errores, avisos } = validarCaptura(plantilla('R-04'), { ...lote, ...valores })
+      return { errores: errores.map((e) => e.campo), avisos: avisos.map((a) => a.campo) }
+    }
+    expect(con({ huevos_a_nacedora: 900 })).toEqual({ errores: [], avisos: [] })
+    expect(con({ huevos_a_nacedora: 1010 })).toEqual({ errores: [], avisos: ['huevos_a_nacedora'] })
+    expect(con({ huevos_a_nacedora: 900, nacidos_vivos: 850, nacidos_muertos: 60 })).toEqual({ errores: [], avisos: ['resultado_total'] })
+    expect(con({ descartados: 1001 })).toEqual({ errores: ['descartados'], avisos: [] })
+    expect(con({ nacidos_vivos: 700, hembras: 400, machos: 301 })).toEqual({ errores: ['sexados'], avisos: [] })
+  })
+
+  it('vacuna: aplazar pide nueva fecha y motivo; decir que ya se aplicó, la fecha', () => {
+    const dosis = { parvada: 'p1', vacuna: 'viruela', semana_plan: 8 }
+    expect(campos('R-27', dosis)).toEqual(['decision'])
+    expect(campos('R-27', { ...dosis, decision: 'aplazada' })).toEqual(['nueva_fecha', 'motivo'])
+    expect(campos('R-27', { ...dosis, decision: 'aplazada', nueva_fecha: '2026-03-20', motivo: 'falta_biologico' })).toEqual([])
+    expect(campos('R-27', { ...dosis, decision: 'ya_aplicada' })).toEqual(['fecha_aplicacion'])
+    expect(campos('R-27', { ...dosis, decision: 'ya_aplicada', fecha_aplicacion: '2026-02-02' })).toEqual([])
+    expect(campos('R-27', { ...dosis, semana_plan: 121, decision: 'ya_aplicada', fecha_aplicacion: '2026-02-02' })).toEqual(['semana_plan'])
   })
 })
 

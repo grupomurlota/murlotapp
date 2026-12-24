@@ -8,7 +8,7 @@
  *   ~70-85 % de postura.
  * - R-02 crecimiento: mortalidad 0-1, alimento por etapa (iniciador, crecimiento, desarrollo).
  * - R-03 recolección: huevo por clase según las gallinas del área.
- * - R-10, R-19, R-21 y cualquier otra: valores genéricos dentro de los rangos de la plantilla.
+ * - R-10, R-19, R-21, R-26 y cualquier otra: valores genéricos dentro de los rangos de la plantilla.
  *
  * Algunos días traen mortalidad alta o postura baja (para que el Mando tenga alertas que mostrar)
  * y quedan un par de conflictos de sincronización de ejemplo (RF-CEN-05).
@@ -169,6 +169,8 @@ const OBSERVACIONES_ALERTA = [
 
 const PRODUCTOS_LIMPIEZA = ['Cloro al 5 %', 'Cal hidratada', 'Agua y jabón', 'Desinfectante de amonio cuaternario'] as const
 
+const REVISION_DEL_CENTRO = ['agua', 'luz', 'calentadores', 'puertas'] as const
+
 const COMENTARIOS_SEMANA = [
   'Semana sin novedades.',
   'Se completaron las bitácoras de la semana.',
@@ -283,24 +285,25 @@ function valoresR03(azar: Azar, e: Entorno): ValoresCaptura {
 
 function valoresR10(azar: Azar, e: Entorno): ValoresCaptura {
   const lunes = diaDeLaSemana(e.tarea.fecha) === 1
-  const tipo = lunes ? azar.elegir(['equipo', 'nidos'] as const) : 'gallinaza'
-  const areas = e.areasDelCentro.filter((a) => (tipo === 'gallinaza' ? ['caseta', 'corral'].includes(a.tipo_area) : true))
+  const tipo = lunes ? azar.elegir(['equipo', 'nidos', 'paja_nidos', 'otro'] as const) : azar.elegir(['gallinaza', 'encalado', 'control_plagas'] as const)
+  const areas = e.areasDelCentro.filter((a) => (!lunes ? ['caseta', 'corral'].includes(a.tipo_area) : true))
   const area = areas.length > 0 ? azar.elegir(areas).id : e.areasDelCentro[0]?.id
   return {
     area,
     tipo,
-    producto: azar.elegir(PRODUCTOS_LIMPIEZA),
+    ...(tipo === 'otro' ? { tipo_otro: 'Lavado de cortinas' } : {}),
+    // El cambio de paja no lleva producto.
+    ...(tipo === 'paja_nidos' ? {} : { producto: tipo === 'encalado' ? 'Cal hidratada' : azar.elegir(PRODUCTOS_LIMPIEZA) }),
+    ...(azar.probabilidad(0.2) ? { observaciones: 'Se terminó antes de mediodía.' } : {}),
     foto_antes: e.foto('foto_antes'),
     foto_despues: e.foto('foto_despues'),
   }
 }
 
-function valoresR19(azar: Azar, e: Entorno): ValoresCaptura {
-  const revision = ['agua', 'luz', 'calentadores', 'puertas', 'bitacoras_completas'].filter(
-    (r) => r !== 'calentadores' || azar.probabilidad(0.85),
-  )
+/** Cierre (R-19) y apertura (R-26): la misma lista, y el cierre revisa además las bitácoras. */
+function valoresRevision(azar: Azar, e: Entorno, puntos: readonly string[]): ValoresCaptura {
+  const revision = puntos.filter((r) => r !== 'calentadores' || azar.probabilidad(0.85))
   return {
-    momento: 'cierre',
     hora: horaMexico(e.capturadoMs),
     revision,
     ...(azar.probabilidad(0.2) ? { observaciones: azar.elegir(OBSERVACIONES) } : {}),
@@ -382,7 +385,9 @@ function valoresDe(azar: Azar, e: Entorno): ValoresCaptura {
     case 'R-10':
       return valoresR10(azar, e)
     case 'R-19':
-      return valoresR19(azar, e)
+      return valoresRevision(azar, e, [...REVISION_DEL_CENTRO, 'bitacoras_completas'])
+    case 'R-26':
+      return valoresRevision(azar, e, REVISION_DEL_CENTRO)
     case 'R-21':
       return valoresR21(azar)
     default:

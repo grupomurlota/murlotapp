@@ -37,11 +37,12 @@ let plantillaId = ''
 interface PlantillaDePrueba {
   id: string
   codigo: string
+  version: number
   por: 'centro' | 'area' | 'parvada'
 }
 /** R-99 (de prueba, roles campo y responsable_centro, por área). */
 let R99: PlantillaDePrueba
-/** Plantillas reales de 0005: R-02 bitácora (campo, responsable), R-19 apertura (solo responsable), R-14 vehículos (solo logística). */
+/** Plantillas reales de 0005: R-02 bitácora (campo, responsable), R-19 cierre (solo responsable), R-14 vehículos (solo logística). */
 let R02: PlantillaDePrueba
 let R19: PlantillaDePrueba
 let R14: PlantillaDePrueba
@@ -113,9 +114,9 @@ async function crearTarea(
   await base.comoUsuario(uid, (tx) =>
     tx.query(
       `insert into public.tareas_rutina (id, centro_id, plantilla_id, plantilla_version, fecha, area_id, parvada_id, estado)
-       values ($1, $2, $3, 1, $4::date, $5, $6, $7::public.estado_tarea)
+       values ($1, $2, $3, $8, $4::date, $5, $6, $7::public.estado_tarea)
        on conflict (id) do nothing`,
-      [id, centroId, plantilla.id, fecha, opciones.areaId ?? null, opciones.parvadaId ?? null, opciones.estado ?? 'pendiente'],
+      [id, centroId, plantilla.id, fecha, opciones.areaId ?? null, opciones.parvadaId ?? null, opciones.estado ?? 'pendiente', plantilla.version],
     ),
   )
   return id
@@ -169,10 +170,10 @@ beforeAll(async () => {
      returning id`,
   )
   plantillaId = res.rows[0]?.id ?? ''
-  R99 = { id: plantillaId, codigo: 'R-99', por: 'area' }
+  R99 = { id: plantillaId, codigo: 'R-99', version: 1, por: 'area' }
 
-  const reales = await base.db.query<{ id: string; codigo: string; por: PlantillaDePrueba['por'] }>(
-    `select id, codigo, por from public.plantillas_rutina where codigo in ('R-02', 'R-14', 'R-19') and vigente`,
+  const reales = await base.db.query<PlantillaDePrueba>(
+    `select id, codigo, version, por from public.plantillas_rutina where codigo in ('R-02', 'R-14', 'R-19') and vigente`,
   )
   const real = (codigo: string): PlantillaDePrueba => {
     const fila = reales.rows.find((f) => f.codigo === codigo)

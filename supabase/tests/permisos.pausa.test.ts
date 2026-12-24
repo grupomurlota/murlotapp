@@ -577,7 +577,7 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
       )
     await capturaDe('R-08', { producto: 'Alimento postura', tipo_movimiento: 'conteo', cantidad: 100, unidad: 'kg', cantidad_kg: 100 })
     await capturaDe('R-01', { hembras_presentes: 400, machos_presentes: 40, mortalidad_hembras: 40, mortalidad_machos: 0, alimento_kg: 40 })
-    await capturaDe('R-04', { huevos_ingresados: 100, nacidos_vivos: 90, porcentaje_nacimiento: 90 })
+    await capturaDe('R-04', { huevos_ingresados: 100, huevos_a_nacedora: 100, nacidos_vivos: 90, porcentaje_nacimiento: 90 })
     await capturaDe('R-05', { parvada: PARVADA_VER, vacuna: 'marek', aves_vacunadas: 10 })
     await capturaDe('R-07', { parvada: PARVADA_VER, tipo: 'descarte', aves: 1 })
     await capturaDe('R-14', { vehiculo: 'Camioneta inventada', km_inicial: 10, km_final: 20 })

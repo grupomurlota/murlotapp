@@ -664,7 +664,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   },
   {
     "codigo": "R-04",
-    "version": 1,
+    "version": 2,
     "vigente": true,
     "nombre": "Lote de incubación",
     "modulo": "incubacion",
@@ -742,14 +742,6 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         ]
       },
       {
-        "id": "descartados",
-        "etiqueta": "Descartados",
-        "tipo": "entero",
-        "unidad": "huevos",
-        "min": 0,
-        "paso": "Carga"
-      },
-      {
         "id": "nacedora",
         "etiqueta": "Nacedora",
         "tipo": "area",
@@ -759,6 +751,23 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "id": "fecha_nacedora",
         "etiqueta": "Fecha a nacedora",
         "tipo": "fecha",
+        "paso": "Nacedora"
+      },
+      {
+        "id": "descartados",
+        "etiqueta": "Huevos descartados al pasar",
+        "tipo": "entero",
+        "unidad": "huevos",
+        "min": 0,
+        "paso": "Nacedora"
+      },
+      {
+        "id": "huevos_a_nacedora",
+        "etiqueta": "Huevos que pasaron a nacedora",
+        "tipo": "entero",
+        "unidad": "huevos",
+        "min": 0,
+        "max": 50000,
         "paso": "Nacedora"
       },
       {
@@ -828,6 +837,15 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "etiqueta": "% de nacimiento",
         "tipo": "calculado",
         "unidad": "%",
+        "formula": "porcentaje(nacidos_vivos, huevos_a_nacedora)",
+        "paso": "Eclosión",
+        "ayuda": "Nacidos vivos entre huevos que pasaron a nacedora, por 100."
+      },
+      {
+        "id": "porcentaje_sobre_ingresados",
+        "etiqueta": "% sobre huevos ingresados",
+        "tipo": "calculado",
+        "unidad": "%",
         "formula": "porcentaje(nacidos_vivos, huevos_ingresados)",
         "paso": "Eclosión",
         "ayuda": "Nacidos vivos entre huevos ingresados, por 100."
@@ -848,9 +866,17 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
       },
       {
         "tipo": "no_mayor_que",
-        "campo": "resultado_total",
+        "campo": "huevos_a_nacedora",
         "otro": "huevos_ingresados",
-        "mensaje": "Nacidos vivos, muertos y no nacidos no pueden sumar más que los huevos ingresados."
+        "severidad": "aviso",
+        "mensaje": "Pasaron a nacedora más huevos que los ingresados. Si contaste bien, sigue."
+      },
+      {
+        "tipo": "no_mayor_que",
+        "campo": "resultado_total",
+        "otro": "huevos_a_nacedora",
+        "severidad": "aviso",
+        "mensaje": "Nacidos vivos, muertos y no nacidos suman más que los huevos que pasaron a nacedora. Si contaste bien, sigue."
       },
       {
         "tipo": "no_mayor_que",
@@ -1500,7 +1526,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   },
   {
     "codigo": "R-10",
-    "version": 1,
+    "version": 2,
     "vigente": true,
     "nombre": "Limpieza y desinfección",
     "modulo": "centro",
@@ -1568,14 +1594,46 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
           {
             "valor": "areas_comunes",
             "etiqueta": "Áreas comunes"
+          },
+          {
+            "valor": "paja_nidos",
+            "etiqueta": "Cambio de paja en nidos"
+          },
+          {
+            "valor": "encalado",
+            "etiqueta": "Encalado"
+          },
+          {
+            "valor": "control_plagas",
+            "etiqueta": "Control de plagas"
+          },
+          {
+            "valor": "otro",
+            "etiqueta": "Otro"
           }
         ]
+      },
+      {
+        "id": "tipo_otro",
+        "etiqueta": "¿Qué limpieza fue?",
+        "tipo": "texto",
+        "obligatorio": true,
+        "paso": "Limpieza",
+        "visibleSi": {
+          "campo": "tipo",
+          "igual": "otro"
+        }
       },
       {
         "id": "producto",
         "etiqueta": "Producto usado",
         "tipo": "texto",
-        "obligatorio": true,
+        "paso": "Limpieza"
+      },
+      {
+        "id": "observaciones",
+        "etiqueta": "Observaciones",
+        "tipo": "texto",
         "paso": "Limpieza"
       },
       {
@@ -2105,9 +2163,9 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   },
   {
     "codigo": "R-19",
-    "version": 1,
+    "version": 2,
     "vigente": true,
-    "nombre": "Apertura y cierre del centro",
+    "nombre": "Cierre del centro",
     "modulo": "centro",
     "centros": [
       "CDMX",
@@ -2119,32 +2177,15 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
     "frecuencia": {
       "tipo": "diaria",
       "momento": "16:15",
-      "nota": "Veranda: apertura 6:45 y cierre 16:15. Una tarea al día (el cierre); la apertura se captura en la misma rutina con momento «apertura»."
+      "nota": "Cierre de Veranda. La apertura es otra rutina (R-26)."
     },
-    "frecuenciaTexto": "Diaria · Apertura (6:45) y cierre (16:15) en Veranda",
+    "frecuenciaTexto": "Diaria · Cierre (16:15) en Veranda",
     "por": "centro",
     "quienCaptura": "Responsable",
     "rolesCaptura": [
       "responsable_centro"
     ],
     "campos": [
-      {
-        "id": "momento",
-        "etiqueta": "Momento",
-        "tipo": "opcion",
-        "obligatorio": true,
-        "paso": "Revisión",
-        "opciones": [
-          {
-            "valor": "apertura",
-            "etiqueta": "Apertura"
-          },
-          {
-            "valor": "cierre",
-            "etiqueta": "Cierre"
-          }
-        ]
-      },
       {
         "id": "hora",
         "etiqueta": "Hora",
@@ -2429,6 +2470,252 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
     "foto": "no",
     "sop": "SOP-ABA-01",
     "indicador": "Plan de abasto",
+    "fase": 1
+  },
+  {
+    "codigo": "R-26",
+    "version": 1,
+    "vigente": true,
+    "nombre": "Apertura del centro",
+    "modulo": "centro",
+    "centros": [
+      "CDMX",
+      "VER",
+      "VCZ",
+      "TET",
+      "COL"
+    ],
+    "frecuencia": {
+      "tipo": "diaria",
+      "momento": "06:45",
+      "nota": "Apertura de Veranda. El cierre es otra rutina (R-19)."
+    },
+    "frecuenciaTexto": "Diaria · Apertura (6:45) en Veranda",
+    "por": "centro",
+    "quienCaptura": "Responsable",
+    "rolesCaptura": [
+      "responsable_centro"
+    ],
+    "campos": [
+      {
+        "id": "hora",
+        "etiqueta": "Hora",
+        "tipo": "hora",
+        "obligatorio": true,
+        "paso": "Revisión"
+      },
+      {
+        "id": "revision",
+        "etiqueta": "Lista de revisión",
+        "tipo": "opciones",
+        "paso": "Revisión",
+        "ayuda": "Marca lo que revisaste y está bien.",
+        "opciones": [
+          {
+            "valor": "agua",
+            "etiqueta": "Agua"
+          },
+          {
+            "valor": "luz",
+            "etiqueta": "Luz"
+          },
+          {
+            "valor": "calentadores",
+            "etiqueta": "Calentadores"
+          },
+          {
+            "valor": "puertas",
+            "etiqueta": "Puertas"
+          }
+        ]
+      },
+      {
+        "id": "observaciones",
+        "etiqueta": "Observaciones",
+        "tipo": "texto",
+        "paso": "Revisión"
+      },
+      {
+        "id": "foto",
+        "etiqueta": "Foto",
+        "tipo": "foto",
+        "paso": "Revisión"
+      }
+    ],
+    "validaciones": [],
+    "foto": "opcional",
+    "sop": "SOP-PRO-02",
+    "indicador": "Cumplimiento de rutinas",
+    "fase": 1
+  },
+  {
+    "codigo": "R-27",
+    "version": 1,
+    "vigente": true,
+    "nombre": "Aplazar o aclarar una vacuna",
+    "modulo": "crecedora,reproductora",
+    "centros": [
+      "CDMX",
+      "VER",
+      "VCZ",
+      "TET",
+      "COL"
+    ],
+    "frecuencia": {
+      "tipo": "calendario",
+      "momento": "Cuando una vacuna no se puso en su fecha",
+      "nota": "No genera tarea ni sale en Capturar: se abre desde el calendario de vacunas."
+    },
+    "frecuenciaTexto": "Según calendario de la parvada · Cuando una vacuna no se puso en su fecha",
+    "por": "parvada",
+    "quienCaptura": "Responsable o MVZ",
+    "rolesCaptura": [
+      "responsable_centro",
+      "mvz"
+    ],
+    "campos": [
+      {
+        "id": "parvada",
+        "etiqueta": "Parvada",
+        "tipo": "parvada",
+        "obligatorio": true,
+        "paso": "Dosis"
+      },
+      {
+        "id": "vacuna",
+        "etiqueta": "Vacuna",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "paso": "Dosis",
+        "opciones": [
+          {
+            "valor": "marek",
+            "etiqueta": "Marek"
+          },
+          {
+            "valor": "gumboro",
+            "etiqueta": "Gumboro"
+          },
+          {
+            "valor": "bronquitis",
+            "etiqueta": "Bronquitis"
+          },
+          {
+            "valor": "viruela",
+            "etiqueta": "Viruela"
+          },
+          {
+            "valor": "triple",
+            "etiqueta": "Triple"
+          },
+          {
+            "valor": "nc_bronquitis",
+            "etiqueta": "NC + Bronquitis"
+          },
+          {
+            "valor": "encefalomielitis",
+            "etiqueta": "Encefalomielitis"
+          },
+          {
+            "valor": "otra",
+            "etiqueta": "Otra"
+          }
+        ]
+      },
+      {
+        "id": "semana_plan",
+        "etiqueta": "Semana del plan",
+        "tipo": "entero",
+        "unidad": "semanas",
+        "min": 0,
+        "max": 120,
+        "obligatorio": true,
+        "paso": "Dosis",
+        "ayuda": "Semana de edad en la que tocaba, según el plan de vacunación."
+      },
+      {
+        "id": "decision",
+        "etiqueta": "¿Qué pasó?",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "paso": "Decisión",
+        "opciones": [
+          {
+            "valor": "aplazada",
+            "etiqueta": "Se aplaza"
+          },
+          {
+            "valor": "ya_aplicada",
+            "etiqueta": "Ya se aplicó"
+          }
+        ]
+      },
+      {
+        "id": "nueva_fecha",
+        "etiqueta": "Nueva fecha",
+        "tipo": "fecha",
+        "obligatorio": true,
+        "paso": "Decisión",
+        "visibleSi": {
+          "campo": "decision",
+          "igual": "aplazada"
+        }
+      },
+      {
+        "id": "motivo",
+        "etiqueta": "Motivo",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "paso": "Decisión",
+        "visibleSi": {
+          "campo": "decision",
+          "igual": "aplazada"
+        },
+        "opciones": [
+          {
+            "valor": "falta_biologico",
+            "etiqueta": "No llegó el biológico"
+          },
+          {
+            "valor": "indicacion_mvz",
+            "etiqueta": "Lo indicó el MVZ"
+          },
+          {
+            "valor": "clima",
+            "etiqueta": "Clima"
+          },
+          {
+            "valor": "manejo",
+            "etiqueta": "Manejo de la parvada"
+          },
+          {
+            "valor": "otro",
+            "etiqueta": "Otro"
+          }
+        ]
+      },
+      {
+        "id": "fecha_aplicacion",
+        "etiqueta": "Fecha en que se aplicó",
+        "tipo": "fecha",
+        "obligatorio": true,
+        "paso": "Decisión",
+        "visibleSi": {
+          "campo": "decision",
+          "igual": "ya_aplicada"
+        }
+      },
+      {
+        "id": "nota",
+        "etiqueta": "Nota",
+        "tipo": "texto",
+        "paso": "Decisión"
+      }
+    ],
+    "validaciones": [],
+    "foto": "no",
+    "sop": "SOP-PRO-04",
+    "indicador": "Vacunación al día",
     "fase": 1
   }
 ]

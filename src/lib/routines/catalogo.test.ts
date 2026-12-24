@@ -58,9 +58,9 @@ describe('parsearCsv', () => {
     expect(() => parsearCsv('a,"b\n')).toThrow(/comilla/)
   })
 
-  it('lee las 25 rutinas del catálogo con sus columnas', () => {
+  it('lee las 27 rutinas del catálogo con sus columnas', () => {
     const { filas } = leerFuentes()
-    expect(filas).toHaveLength(25)
+    expect(filas).toHaveLength(27)
     expect(filas[0].ID).toBe('R-01')
     expect(filas[0].Centros).toBe('Veranda, Veracruz, Tetela')
     expect(filas[0]['Campos (unidad)']).toMatch(/^Caseta o parvada; /)
@@ -95,7 +95,7 @@ describe('mapeos del catálogo', () => {
     const { filas } = leerFuentes()
     expect(filas.filter(aplicaAlPiloto).map((f) => f.ID)).toEqual([
       'R-01', 'R-02', 'R-03', 'R-04', 'R-05', 'R-07', 'R-08', 'R-10',
-      'R-14', 'R-15', 'R-16', 'R-17', 'R-19', 'R-20', 'R-21', 'R-24',
+      'R-14', 'R-15', 'R-16', 'R-17', 'R-19', 'R-20', 'R-21', 'R-24', 'R-26', 'R-27',
     ])
   })
 })

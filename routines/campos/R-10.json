@@ -1,6 +1,6 @@
 {
   "codigo": "R-10",
-  "version": 1,
+  "version": 2,
   "por": "centro",
   "frecuencia": { "tipo": "semanal", "dias": [1, 5], "momento": "Lunes equipo y nidos; viernes corrales (plan de Veranda)" },
   "rolesCaptura": ["campo", "responsable_centro"],
@@ -13,9 +13,15 @@
       { "valor": "incubadora", "etiqueta": "Incubadora" },
       { "valor": "nacedora", "etiqueta": "Nacedora" },
       { "valor": "planta", "etiqueta": "Planta" },
-      { "valor": "areas_comunes", "etiqueta": "Áreas comunes" }
+      { "valor": "areas_comunes", "etiqueta": "Áreas comunes" },
+      { "valor": "paja_nidos", "etiqueta": "Cambio de paja en nidos" },
+      { "valor": "encalado", "etiqueta": "Encalado" },
+      { "valor": "control_plagas", "etiqueta": "Control de plagas" },
+      { "valor": "otro", "etiqueta": "Otro" }
     ] },
-    { "id": "producto", "etiqueta": "Producto usado", "tipo": "texto", "obligatorio": true, "paso": "Limpieza" },
+    { "id": "tipo_otro", "etiqueta": "¿Qué limpieza fue?", "tipo": "texto", "obligatorio": true, "paso": "Limpieza", "visibleSi": { "campo": "tipo", "igual": "otro" } },
+    { "id": "producto", "etiqueta": "Producto usado", "tipo": "texto", "paso": "Limpieza" },
+    { "id": "observaciones", "etiqueta": "Observaciones", "tipo": "texto", "paso": "Limpieza" },
     { "id": "foto_antes", "etiqueta": "Foto de antes", "tipo": "foto", "obligatorio": true, "paso": "Fotos" },
     { "id": "foto_despues", "etiqueta": "Foto de después", "tipo": "foto", "obligatorio": true, "paso": "Fotos" }
   ],
@@ -25,6 +31,7 @@
   ],
   "supuestos": [
     "Días de Veranda (lunes y viernes) para todos los centros mientras el plan semanal no diga otra cosa.",
-    "Una sola tarea por centro (no una por área) para no llenar Hoy; el área se elige al capturar."
+    "Una sola tarea por centro (no una por área) para no llenar Hoy; el área se elige al capturar.",
+    "Las dos fotos son obligatorias en todos los tipos, también en encalado y control de plagas."
   ]
 }

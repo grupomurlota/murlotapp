@@ -156,9 +156,9 @@ describe('generarTareasDelDia', () => {
     for (const f of [SABADO, LUNES, VIERNES]) expect(codigos(tareas(VER, f))).not.toContain('R-20')
   })
 
-  it('Veranda el sábado: R-01 por cada reproductora activa, R-02 por la crecedora, R-19 y R-21', () => {
+  it('Veranda el sábado: R-01 por cada reproductora activa, R-02 por la crecedora, cierre, reporte y apertura', () => {
     const ts = tareas(VER, SABADO)
-    expect(codigos(ts)).toEqual(['R-01', 'R-01', 'R-01', 'R-02', 'R-19', 'R-21'])
+    expect(codigos(ts)).toEqual(['R-01', 'R-01', 'R-01', 'R-02', 'R-19', 'R-21', 'R-26'])
     expect(ts.filter((t) => t.plantilla.codigo === 'R-01').map((t) => t.parvadaId)).toEqual(['p-rep-domi', 'p-rep-tetra', 'p-rep-coral'])
     expect(ts.find((t) => t.plantilla.codigo === 'R-02')?.parvadaId).toBe('p-cre-42')
   })
@@ -172,14 +172,14 @@ describe('generarTareasDelDia', () => {
 
   it('CDMX el sábado: R-02 solo por la parvada de crecedora y R-03 solo por el área de ponedora activa', () => {
     const ts = tareas(CDMX, SABADO)
-    expect(codigos(ts)).toEqual(['R-02', 'R-03', 'R-19', 'R-21'])
+    expect(codigos(ts)).toEqual(['R-02', 'R-03', 'R-19', 'R-21', 'R-26'])
     expect(ts[0].parvadaId).toBe('p-cre-38')
     expect(ts[1].areaId).toBe('a-ponedora-a')
   })
 
   it('por evento y calendario no generan tareas', () => {
     const todas = [SABADO, LUNES, VIERNES].flatMap((f) => [...tareas(VER, f), ...tareas(CDMX, f)])
-    for (const c of ['R-04', 'R-05', 'R-07', 'R-08', 'R-14', 'R-15', 'R-16', 'R-17', 'R-24']) {
+    for (const c of ['R-04', 'R-05', 'R-07', 'R-08', 'R-14', 'R-15', 'R-16', 'R-17', 'R-24', 'R-27']) {
       expect(todas.map((t) => t.plantilla.codigo)).not.toContain(c)
     }
   })
@@ -224,6 +224,7 @@ describe('generarTareasDelDia', () => {
     const ts = tareas(VER, SABADO)
     expect(ts.every((t) => t.actividadDelDia === 'Informes')).toBe(true)
     expect(ts.find((t) => t.plantilla.codigo === 'R-19')?.horaSugerida).toBe('16:15')
+    expect(ts.find((t) => t.plantilla.codigo === 'R-26')?.horaSugerida).toBe('06:45')
     expect(ts.find((t) => t.plantilla.codigo === 'R-01')?.horaSugerida).toBeUndefined()
     // Viernes sin actividad en el plan de Veranda
     expect(tareas(VER, VIERNES).every((t) => t.actividadDelDia === undefined)).toBe(true)

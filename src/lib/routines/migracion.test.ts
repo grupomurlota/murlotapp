@@ -43,18 +43,18 @@ describe('migraciones de plantillas', () => {
     }
   })
 
-  it('R-05 y R-07 tienen versión 2; la anterior se conserva sin vigencia y las demás no cambian', async () => {
+  it('R-04, R-05, R-07, R-10 y R-19 tienen versión 2; la anterior se conserva sin vigencia y las demás no cambian', async () => {
     const r = await base.db.query<{ codigo: string; version: number; vigente: boolean }>(
       'select codigo, version, vigente from public.plantillas_rutina order by codigo, version',
     )
     const conDos = r.rows.filter((p) => p.version > 1 || !p.vigente)
-    expect(conDos).toEqual([
-      { codigo: 'R-05', version: 1, vigente: false },
-      { codigo: 'R-05', version: 2, vigente: true },
-      { codigo: 'R-07', version: 1, vigente: false },
-      { codigo: 'R-07', version: 2, vigente: true },
-    ])
-    expect(r.rows).toHaveLength(PLANTILLAS_FASE_1.length + 2)
+    expect(conDos).toEqual(
+      ['R-04', 'R-05', 'R-07', 'R-10', 'R-19'].flatMap((codigo) => [
+        { codigo, version: 1, vigente: false },
+        { codigo, version: 2, vigente: true },
+      ]),
+    )
+    expect(r.rows).toHaveLength(PLANTILLAS_FASE_1.length + 5)
   })
 
   it('se pueden volver a aplicar en orden sin duplicar ni romper la vigencia', async () => {
@@ -92,8 +92,8 @@ describe('migraciones de plantillas', () => {
       parvadas: parvadas.rows,
       modulos: modulos.rows,
     })
-    // 3 reproductoras (R-01), 1 crecedora (R-02), apertura y cierre (R-19) y reporte semanal (R-21).
-    expect(tareas.map((t) => t.plantilla.codigo)).toEqual(['R-01', 'R-01', 'R-01', 'R-02', 'R-19', 'R-21'])
+    // 3 reproductoras (R-01), 1 crecedora (R-02), cierre (R-19), reporte semanal (R-21) y apertura (R-26).
+    expect(tareas.map((t) => t.plantilla.codigo)).toEqual(['R-01', 'R-01', 'R-01', 'R-02', 'R-19', 'R-21', 'R-26'])
     expect(tareas.every((t) => t.actividadDelDia === 'Informes')).toBe(true)
 
     const insertar = async () => {

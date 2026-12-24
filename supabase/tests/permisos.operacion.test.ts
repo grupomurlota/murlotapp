@@ -11,6 +11,9 @@
  */
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { calcularCampos } from '../../src/lib/routines/calcular'
+import { PLANTILLAS_FASE_1 } from '../../src/lib/routines/plantillasFase1'
+import type { ValoresCaptura } from '../../src/lib/routines/tipos'
 import { crearBaseDePrueba, type BaseDePrueba } from './harness'
 
 let base: BaseDePrueba
@@ -232,15 +235,15 @@ describe('vacunación (RF-CEN-09)', () => {
   })
 })
 
-describe('capturas hechas sin señal con la versión anterior de la rutina (RF-CEN-08, 09)', () => {
-  /** Los datos de plantilla de la versión 1, que ya no es la vigente. */
-  async function versionUno(codigo: string) {
-    const r = await base.db.query<{ id: string; vigente: boolean }>('select id, vigente from public.plantillas_rutina where codigo = $1 and version = 1', [codigo])
-    expect(r.rows).toEqual([{ id: expect.any(String), vigente: false }])
-    expect(plantillas[codigo]?.version).toBe(2)
-    return { plantilla_id: r.rows[0]?.id, plantilla_version: 1 }
-  }
+/** Los datos de plantilla de la versión 1, que ya no es la vigente. */
+async function versionUno(codigo: string) {
+  const r = await base.db.query<{ id: string; vigente: boolean }>('select id, vigente from public.plantillas_rutina where codigo = $1 and version = 1', [codigo])
+  expect(r.rows).toEqual([{ id: expect.any(String), vigente: false }])
+  expect(plantillas[codigo]?.version).toBe(2)
+  return { plantilla_id: r.rows[0]?.id, plantilla_version: 1 }
+}
 
+describe('capturas hechas sin señal con la versión anterior de la rutina (RF-CEN-08, 09)', () => {
   async function nuevaParvada(codigo: string, hembras: number, machos: number) {
     const id = randomUUID()
     await base.db.query(
@@ -260,6 +263,16 @@ describe('capturas hechas sin señal con la versión anterior de la rutina (RF-C
     expect(await aves(id)).toEqual({ hembras_actuales: 88, machos_actuales: 10 })
   })
 
+  it.each([
+    ['R-10', { tipo: 'gallinaza', producto: 'Cal hidratada' }],
+    ['R-19', { momento: 'cierre', hora: '16:15', revision: ['agua', 'luz'] }],
+  ])('una captura de %s se acepta con sus datos de entonces', async (codigo, datos) => {
+    const c = captura(codigo, VER, datos, await versionUno(codigo))
+    expect((await enviar(u.respVer, c))?.resultado).toBe('creada')
+    const guardada = await base.db.query('select plantilla_version, datos from public.capturas where id = $1', [c.id])
+    expect(guardada.rows).toEqual([{ plantilla_version: 1, datos }])
+  })
+
   it('una vacunación se acepta y queda aplicada en el calendario', async () => {
     const id = await nuevaParvada('CRE-PRUEBA-V1-VAC', 300, 0)
     const datos = { parvada: id, vacuna: 'viruela', via: 'puncion_ala', frascos: 1, lote_biologico: 'L-INVENTADO', aves_vacunadas: 290 }
@@ -273,8 +286,8 @@ describe('capturas hechas sin señal con la versión anterior de la rutina (RF-C
 })
 
 describe('incubación (RF-CEN-11)', () => {
-  it('carga → nacedora → eclosión actualizan el mismo lote y calculan el %', async () => {
-    const c = captura('R-04', VER, { incubadora: AREA_INC1_VER, fecha_ingreso: fechaMx(-21), hora_ingreso: '08:00', huevos_ingresados: 1000, linea: 'domi' })
+  it('un lote de la versión 1: carga → nacedora → eclosión lo actualizan y calculan el % sobre lo ingresado', async () => {
+    const c = captura('R-04', VER, { incubadora: AREA_INC1_VER, fecha_ingreso: fechaMx(-21), hora_ingreso: '08:00', huevos_ingresados: 1000, linea: 'domi' }, await versionUno('R-04'))
     await enviar(u.campoVer, c)
     const lote = async () =>
       (await base.db.query<{ estado: string; porcentaje_nacimiento: string | null }>('select estado, porcentaje_nacimiento from public.v_lotes_incubacion where id = $1', [c.id])).rows[0]
@@ -294,6 +307,43 @@ describe('incubación (RF-CEN-11)', () => {
     expect(Number(fin?.porcentaje_nacimiento)).toBe(82)
     const n = await base.db.query('select 1 from public.v_lotes_incubacion where id = $1', [c.id])
     expect(n.rows).toHaveLength(1)
+  })
+
+  it.each([
+    [900, { porcentaje_nacimiento: 80, porcentaje_sobre_ingresados: 72 }],
+    [null, { porcentaje_nacimiento: undefined, porcentaje_sobre_ingresados: 72 }],
+  ])('un lote de la versión 2 con %s huevos a nacedora da en la base lo mismo que en el celular', async (aNacedora, esperado) => {
+    const c = captura('R-04', VER, { incubadora: AREA_INC1_VER, fecha_ingreso: fechaMx(-21), hora_ingreso: '08:00', huevos_ingresados: 1000, linea: 'domi' })
+    const paso = (datos: Record<string, unknown>) => {
+      const m = marca()
+      return enviar(u.campoVer, { ...c, datos, campos_actualizados_en: Object.fromEntries(Object.keys(datos).map((k) => [k, m])) })
+    }
+    await enviar(u.campoVer, c)
+    await paso({ nacedora: 'de000000-0000-4000-8000-000000000108', fecha_nacedora: fechaMx(-2), descartados: 100, ...(aNacedora === null ? {} : { huevos_a_nacedora: aNacedora }) })
+    expect((await paso({ nacidos_vivos: 720, nacidos_muertos: 30, no_nacidos: 150, fecha_eclosion: fechaMx() }))?.resultado).toBe('fusionada')
+    const datos = (await base.db.query<{ datos: ValoresCaptura }>('select datos from public.capturas where id = $1', [c.id])).rows[0]!.datos
+    const leer = (v: ValoresCaptura) => ({ porcentaje_nacimiento: v.porcentaje_nacimiento ?? undefined, porcentaje_sobre_ingresados: v.porcentaje_sobre_ingresados })
+    expect(leer(datos)).toEqual(esperado)
+    expect(leer(calcularCampos(PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!, datos))).toEqual(esperado)
+  })
+})
+
+describe('apertura del centro (R-26) y vacunas aplazadas (R-27): quién las envía', () => {
+  const casos = [
+    ['R-26', { hora: '06:50', revision: ['agua', 'luz'] }],
+    ['R-27', { parvada: PARVADA_CRE_VER, vacuna: 'viruela', semana_plan: 8, decision: 'aplazada', nueva_fecha: fechaMx(5), motivo: 'falta_biologico' }],
+  ] as const
+
+  it.each(casos)('%s: el responsable sí, en su centro; campo, logística y el responsable de otro centro no', async (codigo, datos) => {
+    await expect(enviar(u.campoVer, captura(codigo, VER, datos))).rejects.toMatchObject({ code: '42501' })
+    await expect(enviar(u.logCdmx, captura(codigo, CDMX, datos))).rejects.toMatchObject({ code: '42501' })
+    await expect(enviar(u.respCdmx, captura(codigo, VER, datos))).rejects.toMatchObject({ code: '42501' })
+    expect((await enviar(u.respVer, captura(codigo, VER, datos)))?.resultado).toBe('creada')
+  })
+
+  it('el MVZ aplaza vacunas, pero no abre el centro', async () => {
+    expect((await enviar(u.mvz, captura('R-27', VER, casos[1][1])))?.resultado).toBe('creada')
+    await expect(enviar(u.mvz, captura('R-26', VER, casos[0][1]))).rejects.toMatchObject({ code: '42501' })
   })
 })
 
