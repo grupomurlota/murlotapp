@@ -5,7 +5,8 @@ import { CapturaFoto, type DatosFoto } from '../../../components/CapturaFoto'
 import { MensajeCampo } from '../../../components/MensajeCampo'
 import type { Campo, Plantilla, ValorCampo, ValoresCaptura } from '../../../lib/routines/tipos'
 import { IndicacionFoto } from '../../recorrido/IndicacionFoto'
-import { fotosDe, guiaFoto, idControl, ofreceIgualQueAyer, sugerenciaDe, textoNumero, unidadVisible } from './logica'
+import { campoObligatorio } from '../../../lib/routines/validar'
+import { campoParvada, fotosDe, guiaFoto, idControl, ofreceIgualQueAyer, sugerenciaDe, textoNumero, unidadVisible } from './logica'
 
 export interface PropsCampoCaptura {
   plantilla: Plantilla
@@ -19,17 +20,22 @@ export interface PropsCampoCaptura {
   /** Parvadas y áreas del centro (desde la caché del celular). */
   parvadas: OpcionEleccion[]
   areas: OpcionEleccion[]
+  /** Los demás centros de la red. */
+  centros?: OpcionEleccion[]
+  /** Número que se ofrece con un toque («Todas: 498»). */
+  atajo?: { texto: string; valor: number } | null
   /** Un dato que ya no se puede cambiar: se lee, con el porqué. */
   fijo?: { texto: string; motivo: string }
   datosFoto: Omit<DatosFoto, 'campoId'>
 }
 
 /** Un campo de la plantilla según su tipo (docs/TECNICO-PILOTO.md §6). */
-export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, errores, avisos, onCambio, parvadas, areas, fijo, datosFoto }: PropsCampoCaptura) {
+export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, errores, avisos, onCambio, parvadas, areas, centros = [], atajo, fijo, datosFoto }: PropsCampoCaptura) {
   const id = idControl(campo.id)
   const valor = valores[campo.id]
   const cambiar = (v: ValorCampo) => onCambio(campo.id, v)
-  const comunes = { id, etiqueta: campo.etiqueta, ayuda: campo.ayuda, obligatorio: campo.obligatorio, errores, avisos }
+  const obligatorio = campoObligatorio(plantilla, campo, valores)
+  const comunes = { id, etiqueta: campo.etiqueta, ayuda: campo.ayuda, obligatorio, errores, avisos }
 
   if (fijo) {
     return (
@@ -55,6 +61,7 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
           max={campo.max}
           sugerido={sugerenciaDe(ayer, campo.id)}
           ofrecerIgual={ofreceIgualQueAyer(campo.id)}
+          atajo={atajo}
         />
       )
     case 'opcion':
@@ -84,8 +91,12 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
         />
       )
     case 'parvada':
-    case 'area': {
-      const opciones = campo.tipo === 'parvada' ? parvadas : areas
+    case 'area':
+    case 'centro': {
+      // Una parvada no se junta consigo misma: en el destino no sale la de la captura.
+      const origen = campo.tipo === 'parvada' ? campoParvada(plantilla) : undefined
+      const esDestino = origen !== undefined && origen.id !== campo.id
+      const opciones = campo.tipo === 'area' ? areas : campo.tipo === 'centro' ? centros : esDestino ? parvadas.filter((p) => p.valor !== valores[origen.id]) : parvadas
       if (opciones.length === 0) {
         return (
           <div id={id} tabIndex={-1} className="flex scroll-mt-2 flex-col gap-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta">
@@ -94,9 +105,13 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
               id={`${id}-error`}
               tipo="error"
               mensajes={[
-                campo.tipo === 'parvada'
-                  ? 'Tu centro no tiene parvadas activas guardadas en el celular. Abre la app con señal para descargarlas.'
-                  : 'Tu centro no tiene áreas guardadas en el celular. Abre la app con señal para descargarlas.',
+                campo.tipo === 'centro'
+                  ? 'La lista de centros no está guardada en el celular. Abre la app con señal para descargarla.'
+                  : campo.tipo === 'area'
+                    ? 'Tu centro no tiene áreas guardadas en el celular. Abre la app con señal para descargarlas.'
+                    : esDestino
+                      ? 'No hay otra parvada activa en tu centro.'
+                      : 'Tu centro no tiene parvadas activas guardadas en el celular. Abre la app con señal para descargarlas.',
               ]}
             />
           </div>
@@ -111,7 +126,7 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
         <CampoTexto
           {...comunes}
           tipo={campo.tipo === 'texto' ? 'multilinea' : campo.tipo}
-          renglones={campo.obligatorio ? 2 : 3}
+          renglones={obligatorio ? 2 : 3}
           valor={typeof valor === 'string' ? valor : ''}
           onCambio={cambiar}
         />

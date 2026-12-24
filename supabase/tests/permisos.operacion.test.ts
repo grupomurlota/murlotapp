@@ -143,7 +143,7 @@ describe('parvadas: aves actuales y movimientos (RF-CEN-08)', () => {
   })
 
   it('reenviar el mismo movimiento no lo cuenta dos veces', async () => {
-    const c = captura('R-07', VER, { parvada: PARVADA_CRE_VER, tipo: 'descarte', de_corral: AREA_CRE1_VER, aves: 5 })
+    const c = captura('R-07', VER, { parvada: PARVADA_CRE_VER, tipo: 'descarte', de_corral: AREA_CRE1_VER, hembras: 5, machos: 0, aves: 5 })
     await enviar(u.respVer, c)
     const una = await aves(PARVADA_CRE_VER)
     const r = await enviar(u.respVer, c)

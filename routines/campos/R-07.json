@@ -1,31 +1,50 @@
 {
   "codigo": "R-07",
-  "version": 1,
+  "version": 2,
   "por": "parvada",
   "frecuencia": { "tipo": "por_evento", "momento": "Al mover aves" },
   "rolesCaptura": ["responsable_centro", "mvz"],
   "campos": [
     { "id": "parvada", "etiqueta": "Parvada", "tipo": "parvada", "obligatorio": true, "paso": "Movimiento" },
     { "id": "tipo", "etiqueta": "Tipo de movimiento", "tipo": "opcion", "obligatorio": true, "paso": "Movimiento", "opciones": [
-      { "valor": "traslado", "etiqueta": "Traslado" },
-      { "valor": "salida_cliente", "etiqueta": "Salida a cliente" },
+      { "valor": "traslado", "etiqueta": "Mover toda la parvada" },
+      { "valor": "separar", "etiqueta": "Separar aves en otra parvada" },
+      { "valor": "juntar", "etiqueta": "Juntar con otra parvada" },
+      { "valor": "entrada", "etiqueta": "Entrada o reposición" },
+      { "valor": "salida_cliente", "etiqueta": "Salida a cliente u otra granja" },
+      { "valor": "salida_centro", "etiqueta": "Salida a otro centro" },
       { "valor": "descarte", "etiqueta": "Descarte" },
-      { "valor": "sexado", "etiqueta": "Sexado" }
+      { "valor": "sexado", "etiqueta": "Sexado" },
+      { "valor": "conteo", "etiqueta": "Conteo de aves" },
+      { "valor": "cierre", "etiqueta": "Cerrar la parvada" }
     ] },
-    { "id": "de_corral", "etiqueta": "De corral", "tipo": "area", "obligatorio": true, "paso": "Movimiento" },
-    { "id": "a_corral", "etiqueta": "A corral", "tipo": "area", "obligatorio": true, "paso": "Movimiento", "visibleSi": { "campo": "tipo", "igual": ["traslado", "sexado"] } },
-    { "id": "aves", "etiqueta": "Número de aves", "tipo": "entero", "unidad": "aves", "min": 1, "obligatorio": true, "paso": "Movimiento" },
+    { "id": "fecha_movimiento", "etiqueta": "Fecha del movimiento", "tipo": "fecha", "paso": "Movimiento", "ayuda": "Déjalo vacío si fue hoy" },
+    { "id": "parvada_destino", "etiqueta": "Parvada que las recibe", "tipo": "parvada", "obligatorio": true, "paso": "Movimiento", "visibleSi": { "campo": "tipo", "igual": "juntar" } },
+    { "id": "de_corral", "etiqueta": "De corral", "tipo": "area", "obligatorio": true, "paso": "Movimiento", "visibleSi": { "campo": "tipo", "igual": ["traslado", "separar", "juntar", "salida_cliente", "salida_centro", "descarte"] } },
+    { "id": "a_corral", "etiqueta": "A corral", "tipo": "area", "obligatorio": true, "paso": "Movimiento", "visibleSi": { "campo": "tipo", "igual": ["traslado", "separar"] } },
+    { "id": "codigo_nuevo", "etiqueta": "Código de la parvada nueva", "tipo": "texto", "paso": "Movimiento", "ayuda": "Si lo dejas vacío, será el de la parvada de origen más «-B».", "visibleSi": { "campo": "tipo", "igual": "separar" } },
+    { "id": "procedencia", "etiqueta": "De dónde vienen", "tipo": "texto", "paso": "Movimiento", "visibleSi": { "campo": "tipo", "igual": "entrada" } },
+    { "id": "hembras", "etiqueta": "Hembras", "tipo": "entero", "unidad": "aves", "min": 0, "obligatorio": true, "paso": "Número de aves", "ayuda": "Pon 0 si no hay", "visibleSi": { "campo": "tipo", "igual": ["separar", "juntar", "entrada", "salida_cliente", "salida_centro", "descarte", "sexado", "conteo"] } },
+    { "id": "machos", "etiqueta": "Machos", "tipo": "entero", "unidad": "aves", "min": 0, "obligatorio": true, "paso": "Número de aves", "ayuda": "Pon 0 si no hay", "visibleSi": { "campo": "tipo", "igual": ["separar", "juntar", "entrada", "salida_cliente", "salida_centro", "descarte", "sexado", "conteo"] } },
+    { "id": "aves", "etiqueta": "Total de aves", "tipo": "calculado", "unidad": "aves", "formula": "suma(hembras, machos)", "paso": "Número de aves", "visibleSi": { "campo": "tipo", "igual": ["separar", "juntar", "entrada", "salida_cliente", "salida_centro", "descarte", "sexado", "conteo"] } },
     { "id": "cliente_granja", "etiqueta": "Cliente o granja", "tipo": "texto", "obligatorio": true, "paso": "Salida", "visibleSi": { "campo": "tipo", "igual": "salida_cliente" } },
-    { "id": "foto_salida", "etiqueta": "Foto de la salida", "tipo": "foto", "obligatorio": true, "paso": "Salida", "visibleSi": { "campo": "tipo", "igual": "salida_cliente" } }
+    { "id": "foto_salida", "etiqueta": "Foto de la salida", "tipo": "foto", "obligatorio": true, "paso": "Salida", "visibleSi": { "campo": "tipo", "igual": "salida_cliente" } },
+    { "id": "centro_destino", "etiqueta": "Centro al que van", "tipo": "centro", "obligatorio": true, "paso": "Salida", "visibleSi": { "campo": "tipo", "igual": "salida_centro" } },
+    { "id": "motivo", "etiqueta": "Motivo", "tipo": "texto", "paso": "Motivo", "obligatorioSi": { "campo": "tipo", "igual": "cierre" }, "visibleSi": { "campo": "tipo", "igual": ["conteo", "cierre"] } }
   ],
   "validaciones": [
-    { "tipo": "no_mayor_que", "campo": "aves", "otro": "contexto.aves_presentes", "mensaje": "Las aves que mueves no pueden ser más que las presentes en la parvada." }
+    { "tipo": "rango", "campo": "aves", "min": 1, "severidad": "error", "mensaje": "Escribe cuántas aves son: por lo menos una.", "si": { "campo": "tipo", "igual": ["separar", "juntar", "entrada", "salida_cliente", "salida_centro", "descarte"] } },
+    { "tipo": "no_mayor_que", "campo": "hembras", "otro": "contexto.hembras_actuales", "severidad": "aviso", "mensaje": "La app calcula menos aves. Si contaste bien, sigue; después registra un conteo.", "si": { "campo": "tipo", "igual": ["separar", "juntar", "salida_cliente", "salida_centro", "descarte"] } },
+    { "tipo": "no_mayor_que", "campo": "machos", "otro": "contexto.machos_actuales", "severidad": "aviso", "mensaje": "La app calcula menos aves. Si contaste bien, sigue; después registra un conteo.", "si": { "campo": "tipo", "igual": ["separar", "juntar", "salida_cliente", "salida_centro", "descarte"] } }
   ],
   "notas": [
-    "Por evento: no genera tarea diaria. Movimientos e historia de la parvada: bloque 3 (RF-CEN-08).",
+    "Por evento: no genera tarea diaria. Movimientos e historia de la parvada: RF-CEN-08.",
+    "«parvada» va antes que «parvada_destino»: la primera es la parvada de la captura.",
     "La foto solo se pide (y es obligatoria) en salida a cliente."
   ],
   "supuestos": [
-    "«A corral» solo se pide en traslado y sexado; en salida a cliente y descarte las aves dejan el centro."
+    "Hembras y machos se anotan por separado en todo movimiento con número, con 0 si no hay.",
+    "El motivo del cierre es texto libre: falta que los centros digan qué motivos usan.",
+    "Sexado fija cuántas hembras y machos hay y no cambia de corral."
   ]
 }

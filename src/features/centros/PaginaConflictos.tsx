@@ -66,6 +66,7 @@ function texto(valor: unknown, campo: CampoVista | undefined, catalogo: Catalogo
     if (campo?.tipo === 'foto' || RE_RUTA_FOTO.test(valor)) return 'Foto'
     if (campo?.tipo === 'parvada') return catalogo?.parvadas.find((p) => p.id === valor)?.codigo ?? 'Otra parvada'
     if (campo?.tipo === 'area') return catalogo?.areas.find((a) => a.id === valor)?.nombre ?? 'Otra área'
+    if (campo?.tipo === 'centro') return 'Otro centro'
     if (Array.isArray(campo?.opciones)) {
       for (const o of campo.opciones as unknown[]) {
         if (o && typeof o === 'object' && (o as { valor?: unknown }).valor === valor) {
