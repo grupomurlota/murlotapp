@@ -562,7 +562,7 @@ En la rama `mejoras/aves`, **todavía sin publicar** y sin aplicar sus migracion
 - **Vacunas:** la parvada separada conserva las que ya traía.
 - **Cumplimiento:** una parvada cuenta solo entre su alta y su cierre; cerrarla o separarla no cambia los días anteriores.
 - **Demostración:** en Veranda, 60 aves separadas de CRE-2026-42 (CRE-2026-42-B), un conteo con dos aves más que las calculadas y CRE-2026-36, que salió completa a CDMX y se cerró. La base de demostración se reconstruye sola.
-- **Pruebas:** 1976 en verde.
+- **Pruebas:** 1978 en verde.
 
 ### Cómo probarlo
 

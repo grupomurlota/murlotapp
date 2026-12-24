@@ -120,6 +120,12 @@ describe('movimientos y bitácoras sin enviar', () => {
     expect(de(N2)).toEqual(['PRUEBA-N-B v1 vencida', 'PRUEBA-N-B v2 aplicada'])
   })
 
+  it('separada y cerrada sin señal: ya no pide vacunas y la de origen conserva las suyas', () => {
+    const calendario = [{ parvada_id: P, parvada_codigo: 'PRUEBA-P', plan_id: 'v1', estado: 'vencida', fecha_aplicada: null } as Operacion['calendario'][number]]
+    const r = aplicar([separar(), captura(102, { tipo: 'cierre', motivo: 'Salieron todas' }, { parvadaId: N })], operacionCon({ calendario }))
+    expect(r.operacion.calendario).toEqual(calendario)
+  })
+
   it('un traslado cambia el corral y un cierre cierra la parvada en 0', () => {
     const vacuna = { parvada_id: P, estado: 'vencida' } as Operacion['calendario'][number]
     const mover = aplicar([captura(2, { tipo: 'traslado', a_corral: AREA_2 })])

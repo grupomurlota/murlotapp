@@ -395,6 +395,7 @@ export function useDescargaTrasEnvio(pedir: () => void): DescargaTrasEnvio {
     let descargando = false
     let falta = ''
     let atendido = ''
+    let alInicio = ''
     let reloj: ReturnType<typeof setTimeout> | undefined
     const programar = () => {
       clearTimeout(reloj)
@@ -407,11 +408,13 @@ export function useDescargaTrasEnvio(pedir: () => void): DescargaTrasEnvio {
     return {
       alEmpezar: () => {
         descargando = true
+        alInicio = falta
         clearTimeout(reloj)
       },
       alTerminar: (ok: boolean) => {
         descargando = false
-        if (!ok) atendido = falta
+        // Lo enviado a media descarga no se da por atendido: pide otra.
+        if (!ok) atendido = alInicio
         programar()
       },
       revisar: (sinDescargar: string) => {

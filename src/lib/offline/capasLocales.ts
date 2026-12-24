@@ -292,7 +292,7 @@ export function aplicarCapasLocales(
 
   // El calendario solo trae parvadas activas: las que aquí se cerraron o se quitaron ya no piden vacunas.
   const activas = new Set(parvadas.filter((p) => p.activa).map((p) => p.id))
-  const yaNo = new Set(catalogo.parvadas.filter((p) => p.activa && !activas.has(p.id)).map((p) => p.id))
+  const yaNo = new Set([...catalogo.parvadas, ...parvadas].filter((p) => !activas.has(p.id)).map((p) => p.id))
   // La recién separada hereda el de su origen, como en la base. Lo que se le aplicó al origen después de separarla no
   // se copia: si a la nueva le falta, se sabe al descargar.
   let calendario = operacion.calendario
