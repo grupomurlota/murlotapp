@@ -18,8 +18,13 @@ const umbral = (id: string, indicador: Umbral['indicador'], severidad: Umbral['s
   ...extra,
 })
 
-function crearCliente(otros: Umbral[] = []) {
-  let filas = [
+const CENTROS = [
+  { id: 'c-1', nombre: 'Centro Ejemplo', archivado_en: null },
+  { id: 'c-2', nombre: 'Centro Archivado', archivado_en: '2026-01-01T00:00:00Z' },
+]
+
+function crearCliente(otros: Umbral[] = [], propias?: Umbral[]) {
+  let filas = propias ?? [
     umbral('m-a', 'mortalidad_diaria', 'aviso', 0.3),
     umbral('m-c', 'mortalidad_diaria', 'critica', 1),
     umbral('p-a', 'postura_minima', 'aviso', 60, { etapa: 'reproductora' }),
@@ -28,12 +33,19 @@ function crearCliente(otros: Umbral[] = []) {
   ]
   const control = { fallaEn: null as string | null, error: { message: 'Failed to fetch' } as object, fallaLectura: false, sinEfecto: false, espera: null as Promise<void> | null }
   const cambios: [string, object][] = []
+  const creadas: Omit<Umbral, 'id'>[] = []
   const from = (tabla: string) => {
-    const lectura = () => (control.fallaLectura ? { data: null, error: { message: 'Failed to fetch' } } : { data: tabla === 'centros' ? [] : filas, error: null })
+    const lectura = () => (control.fallaLectura ? { data: null, error: { message: 'Failed to fetch' } } : { data: tabla === 'centros' ? CENTROS : filas, error: null })
     const consulta = {
       select: () => consulta,
       order: () => consulta,
       then: (bien: (r: unknown) => unknown) => Promise.resolve(lectura()).then(bien),
+      insert: async (nuevas: Omit<Umbral, 'id'>[]) => {
+        if (control.fallaEn === 'crear') return { error: control.error }
+        creadas.push(...nuevas)
+        if (!control.sinEfecto) filas = [...filas, ...nuevas.map((n, i) => ({ ...n, id: `n-${i}` }))]
+        return { error: null }
+      },
       update: (datos: object) => ({
         eq: async (_columna: string, id: string) => {
           await control.espera
@@ -46,11 +58,11 @@ function crearCliente(otros: Umbral[] = []) {
     }
     return consulta
   }
-  return { cliente: { from } as unknown as SupabaseClient, control, cambios }
+  return { cliente: { from } as unknown as SupabaseClient, control, cambios, creadas }
 }
 
-async function montar({ puedeEditar = true, otros = [] as Umbral[] } = {}) {
-  const falso = crearCliente(otros)
+async function montar({ puedeEditar = true, otros = [] as Umbral[], propias = undefined as Umbral[] | undefined } = {}) {
+  const falso = crearCliente(otros, propias)
   render(<SeccionUmbrales cliente={falso.cliente} puedeEditar={puedeEditar} />)
   await screen.findByRole('heading', { name: 'Límites que disparan alertas' })
   return { ...falso, user: userEvent.setup() }
@@ -236,5 +248,144 @@ describe('Administración · Umbrales (RF-ADM-04)', () => {
     control.fallaLectura = false
     await userEvent.setup().click(screen.getByRole('button', { name: 'Volver a cargar' }))
     expect(await screen.findByRole('heading', { name: 'Límites que disparan alertas' })).toBeVisible()
+  })
+})
+
+/** Como quedan los renglones cuando la base ya sabe apagar y pedir un mínimo de aves. */
+const alDia = (id: string, indicador: Umbral['indicador'], severidad: Umbral['severidad'], valor: number, extra: Partial<Umbral> = {}) =>
+  umbral(id, indicador, severidad, valor, { apagado: false, minimo_aves: 0, ...extra })
+const RED = [
+  alDia('m-a', 'mortalidad_diaria', 'aviso', 0.3),
+  alDia('m-c', 'mortalidad_diaria', 'critica', 1),
+  alDia('p-a', 'postura_minima', 'aviso', 60, { etapa: 'reproductora' }),
+  alDia('p-c', 'postura_minima', 'critica', 45, { etapa: 'reproductora' }),
+  alDia('d-a', 'caida_postura', 'aviso', 10),
+  alDia('d-c', 'caida_postura', 'critica', 100, { apagado: true }),
+]
+const EJEMPLO = { etapa: 'reproductora', centro_id: 'c-1' }
+const DE_EJEMPLO = [alDia('e-a', 'postura_minima', 'aviso', 60, EJEMPLO), alDia('e-c', 'postura_minima', 'critica', 45, EJEMPLO)]
+const casilla = (nombre: string) => screen.getByRole('checkbox', { name: nombre })
+const renglon = (nombre: string, alcance?: string) =>
+  screen.getAllByRole('heading', { level: 3, name: nombre }).map((h) => h.closest('li')!).find((li) => !alcance || within(li).queryByText(alcance))!
+const MINIMO_AVISO = 'Desde cuántas aves muertas en 3 días: aviso de mortalidad del día'
+
+describe('Límites que se apagan y límites de un centro', () => {
+  it('apagar la postura baja en un centro guarda solo eso y se lee «Sin alerta»', async () => {
+    const { user, cambios } = await montar({ propias: [...RED, ...DE_EJEMPLO] })
+    const deCentro = renglon('Postura baja', 'Solo reproductoras en Centro Ejemplo')
+    await user.click(casilla('Avisar por el límite: aviso de postura baja, solo reproductoras en centro ejemplo'))
+    await user.click(casilla('Avisar por el límite: crítica de postura baja, solo reproductoras en centro ejemplo'))
+    expect(within(deCentro).getAllByText('Sin alerta')).toHaveLength(2)
+    expect(within(deCentro).queryByRole('textbox')).toBeNull()
+    await user.click(guardar())
+    expect(await screen.findByText('Guardamos los 2 cambios.')).toBeVisible()
+    expect(cambios).toEqual([['e-a', { apagado: true }], ['e-c', { apagado: true }]])
+    // El de la red sigue avisando.
+    expect(within(renglon('Postura baja', 'Solo reproductoras')).getAllByRole('textbox')).toHaveLength(2)
+  })
+
+  it('con uno apagado no se compara el orden; al encenderlo, sí, y la caída alerta al subir', async () => {
+    const { user, cambios } = await montar({ propias: RED })
+    const aviso = 'Aviso. Valor en puntos, aviso de caída de postura'
+    const critica = 'Crítica. Valor en puntos, crítica de caída de postura'
+    await escribir(user, aviso, '120')
+    await user.click(guardar())
+    expect(await screen.findByText('Guardamos el cambio.')).toBeVisible()
+    await user.click(casilla('Avisar por el límite: crítica de caída de postura'))
+    await user.click(guardar())
+    expect(campo(critica)).toHaveAccessibleDescription('Error: La crítica debe ser mayor que el aviso.')
+    await escribir(user, critica, '130')
+    await user.click(guardar())
+    await screen.findByText('Guardamos el cambio.')
+    expect(cambios).toEqual([
+      ['d-a', { valor: 120, por_definir: true }],
+      ['d-c', { apagado: false, valor: 130, por_definir: true }],
+    ])
+  })
+
+  it('un valor mal escrito y después apagado no estorba', async () => {
+    const { user, cambios } = await montar({ propias: RED })
+    await escribir(user, AVISO, 'x')
+    await user.click(casilla('Avisar por el límite: aviso de mortalidad del día'))
+    await user.click(guardar())
+    expect(await screen.findByText('Guardamos el cambio.')).toBeVisible()
+    expect(cambios).toEqual([['m-a', { apagado: true }]])
+  })
+
+  it('el límite propio nace con dos renglones: misma etapa, el centro elegido y sin confirmar', async () => {
+    const { user, creadas } = await montar({ propias: RED.map((u) => ({ ...u, por_definir: false })) })
+    await user.click(screen.getByRole('button', { name: 'Poner un límite propio para un centro: postura baja, solo reproductoras' }))
+    await user.click(screen.getByRole('button', { name: 'Crear límite propio' }))
+    const lista = screen.getByRole('combobox', { name: 'Centro' })
+    expect(lista).toHaveFocus()
+    expect(lista).toHaveAccessibleDescription(/Elige un centro\./)
+    // Un centro archivado no se ofrece.
+    expect(within(lista).getAllByRole('option').map((o) => o.textContent)).toEqual(['Elige un centro', 'Centro Ejemplo'])
+    await user.selectOptions(lista, 'Centro Ejemplo')
+    await user.click(screen.getByRole('button', { name: 'Crear límite propio' }))
+    expect(await screen.findByText(/Creamos el límite propio/)).toBeVisible()
+    const comun = { indicador: 'postura_minima', etapa: 'reproductora', centro_id: 'c-1', por_definir: true, activo: true, apagado: false, minimo_aves: 0, notas: null }
+    expect(creadas).toEqual([
+      { ...comun, severidad: 'aviso', valor: 60 },
+      { ...comun, severidad: 'critica', valor: 45 },
+    ])
+    const nuevo = renglon('Postura baja', 'Solo reproductoras en Centro Ejemplo')
+    expect(within(nuevo).getByRole('heading')).toHaveFocus()
+    // Ya no se ofrece ese centro para lo mismo, pero sí para lo demás.
+    expect(screen.queryByRole('button', { name: /límite propio.*postura baja/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /límite propio.*mortalidad del día/ })).toBeVisible()
+    sinBarra()
+  })
+
+  it.each([
+    ['la base no lo guardó', (c: ReturnType<typeof crearCliente>['control']) => (c.sinEfecto = true), 'El límite no quedó guardado.'],
+    ['no hay permiso', (c: ReturnType<typeof crearCliente>['control']) => Object.assign(c, { fallaEn: 'crear', error: { code: '42501' } }), 'No tienes permiso para cambiar umbrales.'],
+    ['no hay señal', (c: ReturnType<typeof crearCliente>['control']) => (c.fallaEn = 'crear'), 'No se pudo guardar. Revisa tu conexión'],
+  ])('si al crear %s, lo dice y no pierde el centro elegido', async (_caso, romper, mensaje) => {
+    const { user, control } = await montar({ propias: RED })
+    romper(control)
+    await user.click(screen.getByRole('button', { name: /límite propio.*mortalidad del día/ }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Centro' }), 'c-1')
+    await user.click(screen.getByRole('button', { name: 'Crear límite propio' }))
+    expect(await screen.findByText(new RegExp(mensaje))).toBeVisible()
+    expect(screen.queryByText(/Creamos el límite propio/)).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'Centro' })).toHaveValue('c-1')
+  })
+
+  it('si la base no aplicó el apagado, lo dice y sigue encendido', async () => {
+    const { user, control } = await montar({ propias: RED })
+    await user.click(casilla('Avisar por el límite: aviso de mortalidad del día'))
+    control.sinEfecto = true
+    await user.click(guardar())
+    expect(await screen.findByText(/El cambio no quedó guardado/)).toBeVisible()
+    expect(casilla('Avisar por el límite: aviso de mortalidad del día')).toBeChecked()
+  })
+
+  it('el mínimo de aves muertas se guarda solo, y solo lo pide la mortalidad', async () => {
+    const { user, cambios } = await montar({ propias: RED })
+    expect(screen.getAllByRole('textbox', { name: /^Desde cuántas aves/ })).toHaveLength(2)
+    await escribir(user, MINIMO_AVISO, '3')
+    await user.click(guardar())
+    expect(await screen.findByText('Guardamos el cambio.')).toBeVisible()
+    expect(cambios).toEqual([['m-a', { minimo_aves: 3 }]])
+  })
+
+  it.each(['2.5', '−1', '-1', ''])('un mínimo de «%s» se rechaza en su campo', async (texto) => {
+    const { user, cambios } = await montar({ propias: RED })
+    await user.clear(campo(MINIMO_AVISO))
+    if (texto) await user.type(campo(MINIMO_AVISO), texto)
+    await user.click(guardar())
+    expect(campo(MINIMO_AVISO)).toHaveFocus()
+    expect(campo(MINIMO_AVISO)).toHaveAccessibleDescription('Error: Aviso: escribe las aves con un número entero, de 0 en adelante.')
+    expect(campo(AVISO)).toBeValid()
+    expect(cambios).toEqual([])
+  })
+
+  it('Dirección ve lo apagado y el mínimo de aves, y no edita nada', async () => {
+    await montar({ puedeEditar: false, propias: RED.map((u) => (u.id === 'm-a' ? { ...u, minimo_aves: 3 } : u)) })
+    expect(within(renglon('Caída de postura')).getByText('Sin alerta')).toBeVisible()
+    expect(screen.getByText('Desde 3 aves muertas en 3 días')).toBeVisible()
+    expect(screen.getByText('0 de 5 confirmados por el MVZ')).toBeVisible()
+    for (const rol of ['textbox', 'checkbox', 'combobox', 'button'] as const) expect(screen.queryByRole(rol)).toBeNull()
   })
 })
