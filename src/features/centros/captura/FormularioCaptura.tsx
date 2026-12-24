@@ -10,7 +10,7 @@ import { SinCortar } from '../../../components/SinCortar'
 import { retenerActualizacion } from '../../../lib/actualizacion'
 import { esDobleToque } from '../../../lib/dobleToque'
 import { fechaLarga } from '../../../lib/dominio/fechas'
-import { incubadoraFija, pasoPedido, type PasoPedido } from '../../../lib/dominio/incubacion'
+import { incubadoraFija, PASO_DE_CARGA_NUEVA, pasoPedido, type PasoPedido } from '../../../lib/dominio/incubacion'
 import { plantillaPorId, type CatalogoCentro } from '../../../lib/offline/cache'
 import {
   capturaAnterior,
@@ -21,7 +21,7 @@ import {
   listarCapturasDeTarea,
 } from '../../../lib/offline/cola'
 import type { CapturaLocal } from '../../../lib/offline/db'
-import type { Plantilla, Problema, ValorCampo, ValoresCaptura } from '../../../lib/routines/tipos'
+import type { Campo, Plantilla, Problema, ValorCampo, ValoresCaptura } from '../../../lib/routines/tipos'
 import { modulosDePlantilla } from '../../../lib/routines/catalogo'
 import { validarCaptura } from '../../../lib/routines/validar'
 import { leerOperacion, referenciasDeCaptura, useOperacionCentro } from '../../../lib/offline/operacion'
@@ -183,7 +183,9 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
       } catch {
         ayer = null
       }
-      return { estado: 'listo', fila: suFila, previa, ayer, pedido, incubadora: operacion && previa ? incubadoraFija(operacion, previa) : null }
+      // Aquí llega sin paso pedido lo que no es un lote por atender: una carga nueva o uno que ya nació.
+      const suPedido = pedido ?? (f.codigo === 'R-04' ? PASO_DE_CARGA_NUEVA : null)
+      return { estado: 'listo', fila: suFila, previa, ayer, pedido: suPedido, incubadora: operacion && previa ? incubadoraFija(operacion, previa) : null }
     }
     cargar().then((valor) => {
       if (activo) setCarga({ de: clave, valor })
@@ -298,7 +300,9 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
   const retomado = previa !== null
   // Lo que ya estaba en la cola al abrir no es un cambio de esta visita ni quedó a medias.
-  const cambiosDesde = previa?.estado === 'pendiente' || previa?.estado === 'enviando' ? previa.capturadoEn : previa?.enviadaEn
+  const [cambiosDesde, setCambiosDesde] = useState(() =>
+    previa?.estado === 'pendiente' || previa?.estado === 'enviando' ? previa.capturadoEn : previa?.enviadaEn,
+  )
   const plantilla = useMemo(
     () => conPasoPedido(plantillaBase, pedido, valores, cambiosSinEnviar({ camposActualizadosEn: actualizados, enviadaEn: cambiosDesde })),
     [plantillaBase, pedido, valores, actualizados, cambiosDesde],
@@ -456,8 +460,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
 
   const cambiar = (campoId: string, valor: ValorCampo) => {
     if (cerrado.current) return
-    const nuevos = { ...valores, [campoId]: valor }
-    const campos = { ...actualizados, [campoId]: new Date().toISOString() }
+    aplicar({ ...valores, [campoId]: valor }, { ...actualizados, [campoId]: new Date().toISOString() })
+  }
+
+  const aplicar = (nuevos: ValoresCaptura, campos: Record<string, string>) => {
     setValores(nuevos)
     setActualizados(campos)
     // Borrador automático en cada cambio (sin señal también). Se guardan en orden.
@@ -483,6 +489,20 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
         setTarda(false)
         setErrorBorrador(true)
       })
+  }
+
+  /**
+   * Deshace lo que se tocó por error en un paso que todavía no toca: una opción elegida no se puede desmarcar. La
+   * corrección que esperaba señal vuelve a contar, para que se pueda enviar sola.
+   */
+  const quitarPaso = (campos: readonly Campo[]) => {
+    if (cerrado.current) return
+    const ids = new Set(campos.map((c) => c.id))
+    const sinPaso = <T,>(x: Record<string, T>) => Object.fromEntries(Object.entries(x).filter(([id]) => !ids.has(id)))
+    aplicar(sinPaso(valores), sinPaso(actualizados))
+    setCambiosDesde(previa?.enviadaEn)
+    setIntentados((prev) => new Set([...prev].filter((n) => n !== pasoActual)))
+    refTitulo.current?.focus()
   }
 
   const irAPaso = (n: number) => {
@@ -599,6 +619,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   if (!enResumen) {
     const p = pasos[pasoActual]
     const mostrarErrores = intentados.has(pasoActual)
+    const sePuedeQuitar =
+      pedido !== null && !pedido.toca && p.campos.some((c) => pedido.campos.includes(c.id)) && p.campos.some((c) => c.id in actualizados && !vacio(valores[c.id]))
     return (
       // Sin margen arriba: la franja de huevos va pegada a la barra.
       <form noValidate onSubmit={siguiente} className="-mt-4">
@@ -641,6 +663,11 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
               datosFoto={{ centroId: centro.id, tomadaPor: autorId }}
             />
           ))}
+          {sePuedeQuitar ? (
+            <Boton variante="secundario" tamano="captura" ancho onClick={() => quitarPaso(p.campos)}>
+              Quitar lo de este paso
+            </Boton>
+          ) : null}
         </PasoCaptura>
       </form>
     )

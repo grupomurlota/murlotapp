@@ -313,6 +313,34 @@ describe('Corregir la carga de un lote', () => {
     expect(screen.getByText('Elige «Fecha a nacedora».')).toBeInTheDocument()
   })
 
+  it('un toque por error en la nacedora se puede quitar, y la corrección que esperaba señal sale sola otra vez', async () => {
+    await guardar('2026-03-10', [CARGADO])
+    const corregida = { ...CARGA, huevos_ingresados: 880 }
+    await enElCelular('pendiente', corregida, { camposActualizadosEn: { huevos_ingresados: '2026-03-10T16:00:00.000Z' }, capturadoEn: '2026-03-10T16:00:00.000Z' })
+    const user = userEvent.setup()
+    await abrirDesdeIncubacion(user, /Pasar a nacedora/)
+    expect(screen.queryByRole('button', { name: 'Quitar lo de este paso' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Nacedora Ejemplo' }))
+    await user.click(screen.getByRole('button', { name: 'Quitar lo de este paso' }))
+    expect(screen.getByRole('radio', { name: 'Nacedora Ejemplo' })).not.toBeChecked()
+    expect(await titulo()).toHaveFocus()
+    await waitFor(async () => expect((await guardada()).datos).toEqual(corregida))
+    expect((await guardada()).camposActualizadosEn).toEqual({ huevos_ingresados: '2026-03-10T16:00:00.000Z' })
+    await siguiente(user)
+    expect(await titulo()).toHaveTextContent('¿Cuántas aves nacieron?')
+    await siguiente(user)
+    await user.click(await screen.findByRole('button', { name: 'Enviar registro' }))
+    await waitFor(async () => expect(await guardada()).toMatchObject({ estado: 'pendiente', datos: corregida }))
+  })
+
+  it('el día de la nacedora no se ofrece quitar lo del paso: hay que registrarlo', async () => {
+    await guardar('2026-03-24', [CARGADO])
+    const user = userEvent.setup()
+    await abrirDesdeIncubacion(user, /Pasar a nacedora/)
+    await user.click(screen.getByRole('radio', { name: 'Nacedora Ejemplo' }))
+    expect(screen.queryByRole('button', { name: 'Quitar lo de este paso' })).not.toBeInTheDocument()
+  })
+
   it('escribir y borrar la fecha a nacedora no cuenta como corregir otro paso', async () => {
     await guardar('2026-03-10', [CARGADO])
     const user = userEvent.setup()
@@ -445,6 +473,18 @@ describe('«Nueva carga»', () => {
     expect(await nuevaCarga(userEvent.setup())).toHaveTextContent('Revisa y envía')
     expect(screen.getByText(AVISO)).toBeInTheDocument()
     expect(screen.getByText('Todo se ve bien.')).toBeInTheDocument()
+  })
+
+  it('un lote viejo que se registra completo no se cierra sin la fecha de eclosión', async () => {
+    await guardar('2026-03-28', [])
+    await enElCelular('borrador', { ...EN_NACEDORA, nacidos_vivos: 700 }, { camposActualizadosEn: { nacidos_vivos: '2026-03-28T16:00:00.000Z' } })
+    const user = userEvent.setup()
+    expect(await nuevaCarga(user)).toHaveTextContent('¿Cuántas aves nacieron?')
+    await siguiente(user)
+    expect(screen.getByText('Elige «Fecha de eclosión».')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Fecha de eclosión'), '2026-03-26')
+    await siguiente(user)
+    expect(await titulo()).toHaveTextContent('Revisa y envía')
   })
 
   it.each([

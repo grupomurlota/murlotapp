@@ -521,7 +521,7 @@ Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre
 - **Vacunas:** las que pasaron su fecha sin captura salen en «Sin registro», aparte de las vencidas. Solo las ve quien registra vacunas.
 - **Versiones de rutinas:** el celular guarda todas; un borrador, una captura con error o un lote se termina con la versión con la que empezó.
 - **Preparación:** una rutina puede decir desde qué día se espera, y Mando y Administración dejan fuera un indicador que la app no conoce.
-- **Pruebas:** 1729 en verde.
+- **Pruebas:** 1733 en verde.
 
 ### Cómo probarlo
 
@@ -531,7 +531,7 @@ Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre
 ### Supuestos
 
 - **Incubación, por confirmar con Veranda y el MVZ:** el lote pasa a nacedora el día 19 (se carga en jueves y se pasa en martes), nace el día 21 y después del día 30 ya no avisa.
-- **Corregir la carga de un lote:** antes del día de la nacedora (o del nacimiento) se puede enviar solo la corrección; desde ese día también hay que registrar el paso. Si se empezó el paso, o el que va después, hay que terminarlo.
+- **Corregir la carga de un lote:** antes del día de la nacedora (o del nacimiento) se puede enviar solo la corrección; desde ese día también hay que registrar el paso. Si se empezó el paso, o el que va después, hay que terminarlo. Si se tocó por error antes de su día, «Quitar lo de este paso» lo deshace. Una carga nueva que ya trae la eclosión tampoco se envía sin su fecha.
 - **Limpieza:** siempre se ofrece en Capturar. En los días sin tarea se guarda, pero no cuenta en el cumplimiento.
 - Las vacunas «Sin registro» solo se leen: registrarlas hoy guardaría la fecha de hoy, no la de la aplicación.
 - Un lote que no dice con qué versión se creó es de la primera.

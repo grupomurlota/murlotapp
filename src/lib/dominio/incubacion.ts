@@ -118,6 +118,9 @@ const CAMPOS_DEL_PASO: Record<PasoLote['paso'], readonly string[]> = {
   nacimiento: ['nacidos_vivos', 'fecha_eclosion'],
 }
 
+/** Una carga nueva no pide pasos, pero si trae la eclosión tampoco se cierra sin su fecha. */
+export const PASO_DE_CARGA_NUEVA: PasoPedido = { campos: [], toca: false, despues: CAMPOS_DEL_PASO.nacimiento }
+
 /**
  * El paso que hay que registrar en la captura de un lote: el mismo que dice su botón en Incubación. Sale de lo
  * guardado en el celular y no del botón, para que sea igual desde Por enviar o al recargar. Nulo si el servidor
