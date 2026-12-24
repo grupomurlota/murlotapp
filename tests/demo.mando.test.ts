@@ -49,6 +49,38 @@ describe('alertas con el historial inventado', () => {
     expect(new Set(alertas.map((a) => a.clave)).size).toBe(alertas.length)
   })
 
+  it('hay al menos una caída de postura, con el promedio contra el que se compara', async () => {
+    const lucia = await entrarComo('lucia.ortega')
+    const { data, error } = await lucia.from('v_alertas').select('valor, umbral, referencia').eq('indicador', 'caida_postura')
+    expect(error).toBeNull()
+    const caidas = (data ?? []) as { valor: number; umbral: number; referencia: number }[]
+    expect(caidas.length).toBeGreaterThan(0)
+    for (const c of caidas) {
+      expect(Number(c.valor)).toBeGreaterThan(Number(c.umbral))
+      expect(Number(c.referencia)).toBeGreaterThan(Number(c.valor))
+    }
+  })
+
+  it('con un mínimo de 3 aves muertas en 3 días, ninguna alerta es por 1 o 2 aves aisladas', async () => {
+    const muertas = async () =>
+      (
+        await base.db.query<{ muertas: number }>(
+          `select t.mortalidad_3d::integer as muertas from public.v_alertas a
+             join public.v_tendencia_parvada t on t.parvada_id = a.parvada_id and t.fecha = a.fecha
+            where a.indicador = 'mortalidad_diaria'`,
+        )
+      ).rows.map((f) => f.muertas)
+    const antes = await muertas()
+    try {
+      await base.db.exec(`update public.umbrales_alerta set minimo_aves = 3 where indicador = 'mortalidad_diaria'`)
+      const despues = await muertas()
+      expect(despues.length).toBeGreaterThan(0)
+      expect([...despues].sort()).toEqual(antes.filter((n) => n >= 3).sort())
+    } finally {
+      await base.db.exec(`update public.umbrales_alerta set minimo_aves = 0 where indicador = 'mortalidad_diaria'`)
+    }
+  })
+
   it('el responsable de Veranda no ve las alertas de CDMX', async () => {
     const graciela = await entrarComo('graciela.montiel')
     const cdmx = await base.db.query<{ id: string }>(`select id from public.centros where codigo = 'CDMX'`)
