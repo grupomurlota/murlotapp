@@ -1,7 +1,9 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { liveQuery } from 'dexie'
 import { EnlaceBoton } from '../../../components/Boton'
 import { Huevo, type EstadoDibujo } from '../../../components/Huevo'
 import type { CapturaLocal } from '../../../lib/offline/db'
+import { esperaParvada, parvadasSinCrear } from '../../../lib/offline/dependencias'
 import { useEnLinea } from '../../../lib/offline/useEnLinea'
 import { fraseEnviada, fraseGuardadaSinSenal } from './logica'
 import { useCapturaLocal } from './useCapturaLocal'
@@ -12,7 +14,7 @@ interface Mensaje {
   huevo: EstadoDibujo
 }
 
-function mensajeDe(captura: CapturaLocal | null, enLinea: boolean, nombre: string): Mensaje {
+function mensajeDe(captura: CapturaLocal | null, enLinea: boolean, nombre: string, sinCrear: ReadonlySet<string>): Mensaje {
   if (captura?.estado === 'enviada') {
     return { titulo: 'Enviada', texto: fraseEnviada(nombre), huevo: 'enviado' }
   }
@@ -25,6 +27,9 @@ function mensajeDe(captura: CapturaLocal | null, enLinea: boolean, nombre: strin
   }
   if (!enLinea) {
     return { titulo: 'Guardada en tu celular', texto: `No hay señal. ${fraseGuardadaSinSenal(nombre)}`, huevo: 'por_enviar' }
+  }
+  if (captura && esperaParvada(captura, sinCrear)) {
+    return { titulo: 'Guardada en tu celular', texto: 'Espera a que se envíe la separación que creó la parvada nueva. Se envía sola después.', huevo: 'por_enviar' }
   }
   // Con señal pero ya falló un intento (señal débil, red sin internet): espera su reintento.
   if (captura && (captura.intentos > 0 || captura.ultimoError)) {
@@ -108,10 +113,15 @@ function Otra({ a, texto }: { a: string; texto: string }) {
 export function ConfirmacionEnvio({ capturaId, nombre, volverA, volverTexto, otra }: PropsConfirmacion & { capturaId: string }) {
   const captura = useCapturaLocal(capturaId)
   const enLinea = useEnLinea()
+  const [sinCrear, setSinCrear] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    const suscripcion = liveQuery(() => parvadasSinCrear()).subscribe({ next: setSinCrear, error: () => undefined })
+    return () => suscripcion.unsubscribe()
+  }, [])
   // SUPUESTO: si se llegó desde Por enviar, «Volver a Por enviar» ya lleva ahí; no se repite.
   const conPendientes = captura !== null && captura.estado !== 'enviada' && volverA !== '/centros/pendientes'
   return (
-    <MarcoMensaje {...mensajeDe(captura, enLinea, nombre)} enVivo enfocar>
+    <MarcoMensaje {...mensajeDe(captura, enLinea, nombre, sinCrear)} enVivo enfocar>
       <Volver a={volverA}>{volverTexto}</Volver>
       {otra ? <Otra {...otra} /> : null}
       {conPendientes ? <VerPendientes /> : null}

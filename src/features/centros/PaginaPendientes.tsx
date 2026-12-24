@@ -12,6 +12,7 @@ import { plural } from '../../components/trenteraConteo'
 import { plantillaPorId, type CatalogoCentro } from '../../lib/offline/cache'
 import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../../lib/offline/cola'
 import { db, type CapturaLocal, type EnvioCola, type PayloadCajaLocal } from '../../lib/offline/db'
+import { esperaParvada, parvadasSinCrear } from '../../lib/offline/dependencias'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { nombreCentro } from '../../lib/nombreCentro'
 import { useSesion } from '../../lib/supabase/sesionContexto'
@@ -20,6 +21,8 @@ import { useCatalogoCentro } from '../../lib/offline/useCatalogoCentro'
 import { DescartarCaptura } from './captura/DescartarCaptura'
 import { listarCajaSinEnviar } from '../../lib/offline/cajaChica'
 import { MovimientoSinEnviar } from './MovimientoSinEnviar'
+import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
+import { NOMBRE_MOVIMIENTO } from './operacion/formato'
 
 interface Listas {
   pendientes: CapturaLocal[]
@@ -28,6 +31,8 @@ interface Listas {
   deOtraPersona: CapturaLocal[]
   /** Movimientos de caja chica de la persona, de todos los centros. */
   caja: EnvioCola[]
+  /** Parvadas nuevas cuya separación no ha llegado al servidor. */
+  sinCrear: Set<string>
   /** Nombre de cada centro guardado en el celular. */
   centros: Map<string, string>
 }
@@ -45,6 +50,7 @@ function useSinEnviar(personaId: string | null): Listas | 'error' | null {
         borradores: borradores.filter((c) => esDe(c, quien)),
         deOtraPersona: [...pendientes, ...borradores].filter((c) => !esDe(c, quien)),
         caja: await listarCajaSinEnviar(quien),
+        sinCrear: await parvadasSinCrear(),
         centros: new Map((await db.centros.toArray()).map((c) => [c.id, c.nombre])),
       }
     }).subscribe({
@@ -74,9 +80,13 @@ function describir(c: CapturaLocal, catalogo: CatalogoCentro | null): Descripcio
   const idArea = c.areaId ?? parvada?.area_id ?? null
   const area = idArea ? catalogo?.areas.find((a) => a.id === idArea) : undefined
   const lugar = [parvada?.codigo, area?.nombre].filter(Boolean).join(', ')
-  const rutina = plantilla?.nombre ?? 'Rutina guardada'
-  if (!lugar) return { titulo: rutina, detalle: null, completo: rutina }
-  return { titulo: lugar, detalle: rutina, completo: `${rutina} de ${parvada?.codigo ?? lugar}` }
+  const movimiento = c.plantillaCodigo === 'R-07' ? NOMBRE_MOVIMIENTO[String(c.datos.tipo)] : undefined
+  const rutina = esAnulacion(c)
+    ? movimiento ? `Anulación: ${movimiento.toLowerCase()}` : 'Anulación de un movimiento'
+    : (movimiento ?? plantilla?.nombre ?? 'Rutina guardada')
+  const conAves = movimiento && typeof c.datos.aves === 'number' ? `${rutina}, ${plural(c.datos.aves, 'ave', 'aves')}` : rutina
+  if (!lugar) return { titulo: conAves, detalle: null, completo: rutina }
+  return { titulo: lugar, detalle: conAves, completo: `${rutina} de ${parvada?.codigo ?? lugar}` }
 }
 
 /** Alinea lo que va debajo de un renglón con su texto (huevo de 40 px y 12 de separación). */
@@ -109,7 +119,7 @@ export function PaginaPendientes() {
       </Aviso>
     )
   }
-  const { pendientes, borradores, deOtraPersona, caja, centros } = listas
+  const { pendientes, borradores, deOtraPersona, caja, sinCrear, centros } = listas
   const centroDe = (e: EnvioCola) => (e.payload as PayloadCajaLocal).movimiento.centro_id
   const centroEnPalabras = (id: string) => {
     const nombre = centrosDeSesion.find((c) => c.id === id)?.nombre ?? centros.get(id)
@@ -119,6 +129,7 @@ export function PaginaPendientes() {
   const detalleDe = (c: CapturaLocal, detalle: string | null) =>
     [detalle, c.centroId === centroActivo?.id ? null : centroEnPalabras(c.centroId)].filter(Boolean).join(', ') || undefined
   const conError = pendientes.filter((c) => c.estado === 'error')
+  const porAbrir = conError.filter((c) => !esAnulacion(c))
   const enEspera = pendientes.filter((c) => c.estado !== 'error')
   const nadaEnEspera = pendientes.length + caja.length === 0
 
@@ -163,7 +174,7 @@ export function PaginaPendientes() {
       )}
 
       {conError.length > 0 ? (
-        <Seccion titulo={plural(conError.length, 'captura con error', 'capturas con error')} detalle={conError.length === 1 ? 'Ábrela para ver qué falta.' : 'Ábrelas para ver qué falta.'}>
+        <Seccion titulo={plural(conError.length, 'captura con error', 'capturas con error')} detalle={porAbrir.length === 0 ? undefined : porAbrir.length === 1 ? 'Ábrela para ver qué falta.' : 'Ábrelas para ver qué falta.'}>
           <ListaFilas>
             {conError.map((c) => {
               const d = describir(c, catalogo)
@@ -184,11 +195,15 @@ export function PaginaPendientes() {
                     }
                   >
                     <div className="flex flex-col gap-3">
-                      <p className="text-lg font-semibold leading-snug text-error">{c.ultimoError ?? 'No se pudo enviar.'}</p>
-                      <EnlaceBoton to={rutaDe(c)} variante="secundario" tamano="captura" ancho>
-                        Abrir y revisar
-                        <span className="sr-only">{` ${d.completo}`}</span>
-                      </EnlaceBoton>
+                      <p className="text-lg font-semibold leading-snug text-error">{esAnulacion(c) ? porQueNoSeAnulo(c) : (c.ultimoError ?? 'No se pudo enviar.')}</p>
+                      {esAnulacion(c) ? (
+                        <p className="text-lg leading-snug">Reintenta el envío o descarta la anulación.</p>
+                      ) : (
+                        <EnlaceBoton to={rutaDe(c)} variante="secundario" tamano="captura" ancho>
+                          Abrir y revisar
+                          <span className="sr-only">{` ${d.completo}`}</span>
+                        </EnlaceBoton>
+                      )}
                       <DescartarCaptura captura={c} nombre={d.completo} />
                     </div>
                   </FilaLista>
@@ -217,7 +232,11 @@ export function PaginaPendientes() {
                         <span className="text-tinta">{c.estado === 'enviando' ? 'Enviando…' : 'Por enviar'}</span>
                         <span className="block">Capturada {cuandoFue(c.capturadoEn)}</span>
                         <span className="block">
-                          {c.ultimoIntento ? `Último intento: ${cuandoFue(c.ultimoIntento)}` : 'Aún no se intenta enviar.'}
+                          {esperaParvada(c, sinCrear)
+                            ? 'Espera a que se envíe la separación que creó la parvada nueva.'
+                            : c.ultimoIntento
+                              ? `Último intento: ${cuandoFue(c.ultimoIntento)}`
+                              : 'Aún no se intenta enviar.'}
                         </span>
                         {c.ultimoError ? <span className="block">{c.ultimoError}</span> : null}
                       </>

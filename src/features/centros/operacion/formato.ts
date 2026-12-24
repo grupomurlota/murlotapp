@@ -28,11 +28,15 @@ export const NOMBRE_VIA: Record<string, string> = {
 
 export const NOMBRE_MOVIMIENTO: Record<string, string> = {
   traslado: 'Traslado',
+  separar: 'Separación de aves',
+  juntar: 'Junta con otra parvada',
   salida_cliente: 'Salida a cliente',
+  salida_centro: 'Salida a otro centro',
   descarte: 'Descarte',
   sexado: 'Sexado',
   entrada: 'Entrada',
   salida: 'Salida',
   consumo: 'Consumo',
   conteo: 'Conteo',
+  cierre: 'Cierre de la parvada',
 }

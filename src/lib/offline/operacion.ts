@@ -3,6 +3,8 @@ import { liveQuery } from 'dexie'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { descargarParaCelular } from '../supabase/estadoAcceso'
 import { useSesion } from '../supabase/sesionContexto'
+import { leerCatalogo, type CatalogoCentro } from './cache'
+import { aplicarCapasLocales, enviadoSinDescargar, marcasDeEnvio, RUTINAS_DE_AVES } from './capasLocales'
 import { db } from './db'
 import { useEnLinea } from './useEnLinea'
 
@@ -18,10 +20,29 @@ export interface AvesParvada {
   parvada_id: string
   hembras_actuales: number
   machos_actuales: number
-  mortalidad_hembras_acumulada: number
-  mortalidad_machos_acumulada: number
-  salidas_acumuladas: number
+  // Nulas para quien solo ve las aves de hoy (comercial).
+  mortalidad_hembras_acumulada: number | null
+  mortalidad_machos_acumulada: number | null
+  salidas_acumuladas: number | null
   ultima_bitacora: string | null
+  // Del libro de aves. Ausentes si la base todavía no las manda; nulas si la persona no las ve.
+  entradas_acumuladas?: number | null
+  traspasos_acumulados?: number | null
+  aves_alojadas?: number | null
+  porcentaje_mortalidad_acumulada?: number | null
+  /** Último conteo, sexado con cantidades o cierre: lo que fijó las aves. */
+  ultimo_conteo_fecha?: string | null
+  ultimo_conteo_orden?: string | null
+  ultimo_conteo_diferencia?: number | null
+  ultimo_evento_fecha?: string | null
+  ultimo_evento_orden?: string | null
+  /** Aves que faltaron: se registraron más salidas o muertas de las que había. */
+  sin_cuadrar?: number
+  /** Aves por sexo sin tope: pueden ser negativas. */
+  saldo_hembras?: number
+  saldo_machos?: number
+  /** Lo pone el celular: con lo que hay sin enviar no puede saber el número exacto. Se recalcula al enviar. */
+  aproximado?: true
 }
 
 export interface MovimientoParvada {
@@ -33,6 +54,26 @@ export interface MovimientoParvada {
   a_area_id: string | null
   aves: number | null
   cliente_granja: string | null
+  capturado_en?: string
+  // Ausentes si la base todavía no las manda.
+  hembras?: number | null
+  machos?: number | null
+  /** En una junta, la parvada que recibe. */
+  parvada_destino_id?: string | null
+  centro_destino_id?: string | null
+  motivo?: string | null
+  anulado?: boolean
+  /** En un conteo, sexado o cierre: lo contado menos lo que calculaba la app. */
+  diferencia?: number | null
+  plantilla_id?: string
+  plantilla_version?: number
+  area_id?: string | null
+  /** Día de la captura; `fecha` es la del movimiento. */
+  fecha_captura?: string
+  /** Hora de la primera captura: corregir no la cambia. */
+  capturado_inicial_en?: string | null
+  /** Lo pone el celular: el movimiento, o su anulación, todavía no llega al servidor. */
+  sinEnviar?: true
 }
 
 export type EstadoVacuna = 'aplicada' | 'vencida' | 'hoy' | 'proxima' | 'futura' | 'sin_registro'
@@ -149,10 +190,19 @@ export interface Insumo {
   unidad_base: string
 }
 
+/** Un centro de la red, para una salida a otro centro. */
+export interface CentroRed {
+  id: string
+  codigo: string
+  nombre: string
+}
+
 export interface Operacion {
   centroId: string
   /** Cuándo empezó la descarga: lo que se envió después puede no venir aquí. Nulo si nunca se descargó. */
   sincronizadoEn: string | null
+  /** Lo que ya se había enviado al empezar esa descarga (ver `marcasDeEnvio`). */
+  enviadas?: string[]
   aves: AvesParvada[]
   movimientos: MovimientoParvada[]
   calendario: VacunaCalendario[]
@@ -166,6 +216,7 @@ export interface Operacion {
   entregas: Entrega[]
   acopio: RecepcionAcopio[]
   insumos: Insumo[]
+  centrosRed: CentroRed[]
 }
 
 export function operacionVacia(centroId: string): Operacion {
@@ -185,6 +236,7 @@ export function operacionVacia(centroId: string): Operacion {
     entregas: [],
     acopio: [],
     insumos: [],
+    centrosRed: [],
   }
 }
 
@@ -195,10 +247,12 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-function conNumeros<T>(filas: unknown[], campos: readonly string[]): T[] {
+/** `siVienen`: columnas que la base puede no tener todavía; si faltan, siguen faltando. */
+function conNumeros<T>(filas: unknown[], campos: readonly string[], siVienen: readonly string[] = []): T[] {
   return filas.map((f) => {
     const fila = { ...(f as Record<string, unknown>) }
     for (const c of campos) fila[c] = num(fila[c])
+    for (const c of siVienen) if (c in fila) fila[c] = num(fila[c])
     return fila as T
   })
 }
@@ -207,6 +261,22 @@ async function filas(consulta: PromiseLike<{ data: unknown; error: unknown }>): 
   const { data, error } = await consulta
   if (error) throw error
   return (data ?? []) as unknown[]
+}
+
+/** Lo que contesta PostgREST cuando a la base le falta una tabla, vista, columna o función. */
+const FALTA_EN_LA_BASE = ['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205']
+
+/**
+ * Para lo que se acaba de agregar: la app puede publicarse antes que su migración. Si la base todavía no lo tiene,
+ * regresa `previo`; cualquier otro error se lanza.
+ */
+export async function siExiste<T>(consulta: PromiseLike<T>, previo: T): Promise<T> {
+  try {
+    return await consulta
+  } catch (error) {
+    if (FALTA_EN_LA_BASE.includes((error as { code?: string } | null)?.code ?? '')) return previo
+    throw error
+  }
 }
 
 /** Días de historial que se guardan de movimientos, salidas, entregas y acopio. */
@@ -224,8 +294,10 @@ function haceDias(hoy: string, dias: number): string {
 export async function sincronizarOperacion(centroId: string, cliente: SupabaseClient, hoy: string): Promise<Operacion> {
   // La hora de antes de preguntar: algo puede enviarse a media descarga y no alcanzar a venir en ella.
   const sincronizadoEn = new Date().toISOString()
+  const enviadas = await marcasDeEnvio(centroId)
   const desde = haceDias(hoy, DIAS_HISTORIAL_OPERACION)
-  const [aves, movimientos, calendario, lotes, existencias, dias, inventario, vehiculos, ultimoKm, salidas, entregas, acopio, insumos] =
+  const { centrosRed: centrosPrevios } = await leerOperacion(centroId)
+  const [aves, movimientos, calendario, lotes, existencias, dias, inventario, vehiculos, ultimoKm, salidas, entregas, acopio, insumos, centrosRed] =
     await descargarParaCelular(cliente, () => Promise.all([
       filas(cliente.from('v_aves_parvada').select('*').eq('centro_id', centroId)),
       filas(cliente.from('v_movimientos_parvada').select('*').eq('centro_id', centroId).order('capturado_en', { ascending: false }).limit(200)),
@@ -240,12 +312,18 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
       filas(cliente.from('v_entregas').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).limit(200)),
       filas(cliente.from('v_recepciones_acopio').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).limit(300)),
       filas(cliente.from('insumos').select('id, nombre, categoria, unidad_base').eq('activo', true).order('nombre')),
+      siExiste(filas(cliente.rpc('centros_de_la_red')) as Promise<CentroRed[]>, centrosPrevios),
     ]))
   const operacion: Operacion = {
     centroId,
     sincronizadoEn,
-    aves: conNumeros(aves, ['hembras_actuales', 'machos_actuales', 'mortalidad_hembras_acumulada', 'mortalidad_machos_acumulada', 'salidas_acumuladas']),
-    movimientos: conNumeros(movimientos, ['aves']),
+    enviadas,
+    aves: conNumeros(
+      aves,
+      ['hembras_actuales', 'machos_actuales', 'mortalidad_hembras_acumulada', 'mortalidad_machos_acumulada', 'salidas_acumuladas'],
+      ['entradas_acumuladas', 'traspasos_acumulados', 'aves_alojadas', 'porcentaje_mortalidad_acumulada', 'ultimo_conteo_diferencia', 'sin_cuadrar', 'saldo_hembras', 'saldo_machos'],
+    ),
+    movimientos: conNumeros(movimientos, ['aves'], ['hembras', 'machos', 'diferencia']),
     calendario: conNumeros(calendario, ['semana_edad']),
     lotes: conNumeros(lotes, ['huevos_ingresados', 'descartados', 'nacidos_vivos', 'porcentaje_nacimiento']),
     existencias: conNumeros(existencias, ['existencia']),
@@ -257,6 +335,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
     entregas: entregas as Entrega[],
     acopio: conNumeros(acopio, ['total_piezas', 'merma', 'porcentaje_merma']),
     insumos: insumos as Insumo[],
+    centrosRed,
   }
   await db.operacion.put({ ...operacion, sincronizadoEn })
   return operacion
@@ -267,42 +346,139 @@ export async function leerOperacion(centroId: string): Promise<Operacion> {
   return guardada ? { ...operacionVacia(centroId), ...(guardada as unknown as Partial<Operacion>) } : operacionVacia(centroId)
 }
 
+export interface CentroConCapas {
+  catalogo: CatalogoCentro
+  operacion: Operacion
+  /** Lo que cambia las aves de una parvada, ya se envió y puede faltar en cada descarga (ver `enviadoSinDescargar`). */
+  sinDescargar: { catalogo: string; operacion: string }
+}
+
+/**
+ * Catálogo y operación guardados, con lo que la persona capturó y el servidor todavía no confirma. Es lo que
+ * leen las pantallas: todas ven las mismas aves.
+ */
+export async function leerConCapas(centroId: string, personaId: string | null | undefined, opciones?: { sinCaptura?: string }): Promise<CentroConCapas> {
+  const [catalogo, operacion, capturas] = await Promise.all([
+    leerCatalogo(centroId),
+    leerOperacion(centroId),
+    // Por estado y sin los borradores: así escribir en un formulario no vuelve a leer todo.
+    db.capturas
+      .where('estado')
+      .anyOf('pendiente', 'enviando', 'error', 'enviada')
+      .filter((c) => c.centroId === centroId && RUTINAS_DE_AVES.includes(c.plantillaCodigo))
+      .toArray(),
+  ])
+  return {
+    ...aplicarCapasLocales(catalogo, operacion, capturas, personaId, opciones),
+    sinDescargar: { catalogo: enviadoSinDescargar(capturas, catalogo), operacion: enviadoSinDescargar(capturas, operacion) },
+  }
+}
+
+/** Lo que se espera después de un envío antes de descargar: si salen varias capturas seguidas, se descarga una vez. */
+const ESPERA_TRAS_ENVIO_MS = 1_000
+
+interface DescargaTrasEnvio {
+  /** Al iniciar cada descarga. */
+  alEmpezar: () => void
+  /** Al terminarla, si no se canceló. */
+  alTerminar: (ok: boolean) => void
+  /** Cada vez que se lee el celular, con lo enviado que falta descargar. */
+  revisar: (sinDescargar: string) => void
+}
+
+/**
+ * Vuelve a descargar después de enviar algo que cambia las aves. No mira la hora: por los mismos envíos pide una sola
+ * descarga, y si falla no insiste hasta que haya otro envío o vuelva la señal.
+ */
+export function useDescargaTrasEnvio(pedir: () => void): DescargaTrasEnvio {
+  const [estado] = useState(() => {
+    let descargando = false
+    let falta = ''
+    let atendido = ''
+    let alInicio = ''
+    let reloj: ReturnType<typeof setTimeout> | undefined
+    const programar = () => {
+      clearTimeout(reloj)
+      if (descargando || !falta || falta === atendido) return
+      reloj = setTimeout(() => {
+        atendido = falta
+        pedir()
+      }, ESPERA_TRAS_ENVIO_MS)
+    }
+    return {
+      alEmpezar: () => {
+        descargando = true
+        alInicio = falta
+        clearTimeout(reloj)
+      },
+      alTerminar: (ok: boolean) => {
+        descargando = false
+        // Lo enviado a media descarga no se da por atendido: pide otra.
+        if (!ok) atendido = alInicio
+        programar()
+      },
+      revisar: (sinDescargar: string) => {
+        falta = sinDescargar
+        programar()
+      },
+      detener: () => clearTimeout(reloj),
+    }
+  })
+  useEffect(() => estado.detener, [estado])
+  return estado
+}
+
 export interface EstadoOperacion {
-  /** Lo guardado (vacío mientras se lee o si nunca se descargó). */
+  /** Lo guardado, con lo que falta por enviar (vacío mientras se lee o si nunca se descargó). */
   operacion: Operacion | null
   sincronizando: boolean
   error: boolean
   reintentar: () => void
 }
 
-/** Operación del centro: lo guardado al instante y, con señal, se refresca en segundo plano. */
-export function useOperacionCentro(centroId: string | null, hoy: string): EstadoOperacion {
-  const { cliente } = useSesion()
+/**
+ * Operación del centro: lo guardado al instante y, con señal, se refresca en segundo plano.
+ * `sinCaptura`: la que se está corrigiendo (ver `aplicarCapasLocales`).
+ */
+export function useOperacionCentro(centroId: string | null, hoy: string, { sinCaptura }: { sinCaptura?: string } = {}): EstadoOperacion {
+  const { cliente, sesion, persona } = useSesion()
+  const personaId = sesion?.user?.id ?? persona?.id
   const enLinea = useEnLinea()
   const [lectura, setLectura] = useState<{ de: string; operacion: Operacion } | null>(null)
   const [terminada, setTerminada] = useState<{ clave: string; ok: boolean } | null>(null)
   const [intento, setIntento] = useState(0)
+  const { alEmpezar, alTerminar, revisar } = useDescargaTrasEnvio(() => setIntento((n) => n + 1))
 
   useEffect(() => {
     if (!centroId) return
-    const s = liveQuery(() => leerOperacion(centroId)).subscribe({
-      next: (operacion) => setLectura({ de: centroId, operacion }),
+    const s = liveQuery(() => leerConCapas(centroId, personaId, { sinCaptura })).subscribe({
+      next: ({ operacion, sinDescargar }) => {
+        setLectura({ de: centroId, operacion })
+        revisar(sinDescargar.operacion)
+      },
       error: () => undefined,
     })
     return () => s.unsubscribe()
-  }, [centroId])
+  }, [centroId, personaId, sinCaptura, revisar])
 
   const clave = `${centroId ?? ''}|${hoy}|${intento}`
   useEffect(() => {
     if (!centroId || !cliente || !enLinea) return
     let activo = true
-    sincronizarOperacion(centroId, cliente, hoy)
-      .then(() => activo && setTerminada({ clave, ok: true }))
-      .catch(() => activo && setTerminada({ clave, ok: false }))
+    alEmpezar()
+    const terminar = (ok: boolean) => {
+      if (!activo) return
+      setTerminada({ clave, ok })
+      alTerminar(ok)
+    }
+    sincronizarOperacion(centroId, cliente, hoy).then(
+      () => terminar(true),
+      () => terminar(false),
+    )
     return () => {
       activo = false
     }
-  }, [centroId, cliente, enLinea, hoy, clave])
+  }, [centroId, cliente, enLinea, hoy, clave, alEmpezar, alTerminar])
 
   return {
     operacion: centroId && lectura?.de === centroId ? lectura.operacion : null,

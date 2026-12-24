@@ -1,6 +1,6 @@
 {
   "codigo": "R-05",
-  "version": 1,
+  "version": 2,
   "por": "parvada",
   "frecuencia": { "tipo": "calendario", "momento": "Miércoles (plan de Veranda) o fecha programada", "nota": "Las tareas salen del calendario de vacunación de cada parvada (bloque 3, RF-CEN-09)." },
   "rolesCaptura": ["responsable_centro", "mvz"],
@@ -31,7 +31,7 @@
     { "id": "foto_frasco", "etiqueta": "Foto del frasco con el lote", "tipo": "foto", "obligatorio": true, "paso": "Biológico" }
   ],
   "validaciones": [
-    { "tipo": "no_mayor_que", "campo": "aves_vacunadas", "otro": "contexto.aves_presentes", "mensaje": "Las aves vacunadas no pueden ser más que las presentes en la parvada." }
+    { "tipo": "no_mayor_que", "campo": "aves_vacunadas", "otro": "contexto.aves_presentes", "severidad": "aviso", "mensaje": "La app calcula menos aves. Si contaste bien, sigue; después registra un conteo." }
   ],
   "notas": [
     "Tipo calendario: no genera tarea diaria aquí; el bloque 3 arma el calendario por parvada.",

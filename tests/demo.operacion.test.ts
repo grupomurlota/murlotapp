@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
  * Bloque 3 en el modo demostración: la operación diaria inventada de `src/lib/demo/datosOperacion.ts`
- * se ve por las vistas de 0007 con los permisos por fila, cumple las reglas duras (aves y
- * kilometraje) y sigue cuadrando cuando la base se pone al día al día siguiente.
+ * se ve por las vistas de 0007 con los permisos por fila, cumple las reglas (aves que cuadran
+ * y kilometraje que no baja) y sigue cuadrando cuando la base se pone al día al día siguiente.
  */
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo, type ClienteDemo } from '../src/lib/demo/clienteDemo'
@@ -35,6 +35,37 @@ async function entrarComo(correo: string): Promise<ClienteDemo> {
   return cliente
 }
 
+/** Parvadas que inventa el generador (las demás vienen de `seed/demo.sql`). */
+async function parvadasGeneradas() {
+  return consulta<{ id: string; codigo: string; centro: string; activa: boolean; alta: string; cierre: string | null; motivo_cierre: string | null; origen: string | null; hembras_iniciales: number }>(
+    `select p.id::text as id, p.codigo, c.codigo as centro, p.activa, to_char(p.fecha_alta, 'YYYY-MM-DD') as alta,
+            to_char(p.cerrada_en, 'YYYY-MM-DD') as cierre, p.motivo_cierre, p.origen_parvada_id::text as origen, p.hembras_iniciales
+       from public.parvadas p join public.centros c on c.id = p.centro_id
+      where p.id::text not like 'de000000-%' order by p.codigo`,
+  )
+}
+
+async function movimientosPorTipo(tipo: string) {
+  return consulta<{ id: string; parvada_id: string; fecha: string; aves: number | null; hembras: number | null; machos: number | null; diferencia: number | null; destino: string | null }>(
+    `select m.id::text as id, m.parvada_id::text as parvada_id, to_char(m.fecha, 'YYYY-MM-DD') as fecha, m.aves, m.hembras, m.machos,
+            m.diferencia, d.codigo as destino
+       from public.v_movimientos_parvada m left join public.centros d on d.id = m.centro_destino_id
+      where m.tipo = $1 order by m.fecha, m.id`,
+    [tipo],
+  )
+}
+
+/** Toda parvada cuadra con su libro, las activas tienen aves y las cerradas quedaron en 0. */
+async function revisarAves() {
+  const aves = await consulta<{ codigo: string; activa: boolean; aves: number; sin_cuadrar: number }>(
+    `select p.codigo, p.activa, a.hembras_actuales + a.machos_actuales as aves, a.sin_cuadrar
+       from public.v_aves_parvada a join public.parvadas p on p.id = a.parvada_id order by p.codigo`,
+  )
+  expect(aves.length).toBeGreaterThan(0)
+  expect(aves.filter((a) => a.sin_cuadrar !== 0)).toEqual([])
+  expect(aves.filter((a) => a.activa !== a.aves > 0)).toEqual([])
+}
+
 async function revisarKilometraje() {
   const salidas = await consulta<{ vehiculo: string; km_inicial: string; km_final: string | null }>(
     `select vehiculo, km_inicial, km_final from public.v_salidas_vehiculo order by vehiculo, capturado_en`,
@@ -60,13 +91,60 @@ describe('operación diaria inventada', () => {
     expect(estados.map((e) => e.estado)).toEqual(['cargado', 'eclosionado'])
   })
 
-  it('ninguna parvada queda con aves negativas y hay una vacuna vencida en Veranda', async () => {
-    const negativas = await consulta('select * from public.v_aves_parvada where hembras_actuales <= 0')
-    expect(negativas).toHaveLength(0)
+  it('ninguna parvada queda sin cuadrar y hay una vacuna vencida en Veranda', async () => {
+    await revisarAves()
     const vencidas = await consulta<{ centro: string }>(
       `select c.codigo as centro from public.v_calendario_vacunas v join public.centros c on c.id = v.centro_id where v.estado = 'vencida'`,
     )
     expect(vencidas.map((v) => v.centro)).toContain('VER')
+  })
+
+  it('hay una parvada separada con `origen_parvada_id`, una cerrada y una salida a otro centro', async () => {
+    const generadas = await parvadasGeneradas()
+    expect(generadas).toHaveLength(2)
+
+    const [separar] = await movimientosPorTipo('separar')
+    const separada = generadas.find((p) => p.origen !== null)
+    // El id de la parvada nueva es el de la captura que la separó.
+    expect(separada).toMatchObject({ id: separar?.id, origen: separar?.parvada_id, centro: 'VER', codigo: 'CRE-2026-42-B', activa: true, alta: separar?.fecha, hembras_iniciales: 60 })
+    expect(separar).toMatchObject({ hembras: 60, machos: 0, aves: 60 })
+
+    const cerrada = generadas.find((p) => !p.activa)
+    const hace6 = sumarDias(HOY, -6)
+    expect(cerrada).toMatchObject({ centro: 'VER', cierre: hace6, origen: null })
+    expect(cerrada?.motivo_cierre).toBeTruthy()
+    expect(await movimientosPorTipo('cierre')).toMatchObject([{ parvada_id: cerrada?.id, fecha: hace6, diferencia: 0 }])
+    expect(await movimientosPorTipo('salida_centro')).toMatchObject([{ parvada_id: cerrada?.id, fecha: hace6, destino: 'CDMX' }])
+  })
+
+  it('hay un conteo con dos aves más que las calculadas', async () => {
+    expect(await movimientosPorTipo('conteo')).toMatchObject([{ diferencia: 2 }])
+  })
+
+  it('los movimientos van como los manda la app: por sexo y con su total, y mover toda la parvada va sin número', async () => {
+    const todos = await consulta<{ tipo: string; hembras: number | null; machos: number | null; aves: number | null; plantilla_version: number }>(
+      'select tipo, hembras, machos, aves, plantilla_version from public.v_movimientos_parvada',
+    )
+    for (const m of todos) {
+      expect(m.plantilla_version).toBe(2)
+      if (m.tipo === 'traslado' || m.tipo === 'cierre') expect(m).toMatchObject({ hembras: null, machos: null, aves: null })
+      else expect(m.aves, m.tipo).toBe((m.hembras ?? NaN) + (m.machos ?? NaN))
+    }
+  })
+
+  it('la separada tiene rutinas desde su alta y la cerrada solo hasta el día anterior a su cierre', async () => {
+    const generadas = await parvadasGeneradas()
+    expect(generadas).toHaveLength(2)
+    for (const p of generadas) {
+      const [dias] = await consulta<{ n: number; primero: string; ultimo: string }>(
+        `select count(*)::int as n, to_char(min(fecha), 'YYYY-MM-DD') as primero, to_char(max(fecha), 'YYYY-MM-DD') as ultimo
+           from public.tareas_rutina where parvada_id = $1::uuid`,
+        [p.id],
+      )
+      expect(dias?.n, p.codigo).toBeGreaterThan(0)
+      expect((dias?.primero ?? '') >= p.alta, p.codigo).toBe(true)
+      if (p.cierre) expect((dias?.ultimo ?? '') < p.cierre, p.codigo).toBe(true)
+    }
   })
 
   it('el kilometraje de cada vehículo nunca baja', async () => {
@@ -124,6 +202,11 @@ describe('operación diaria inventada', () => {
   })
 
   it('al ponerse al día al día siguiente no duplica y todo sigue cuadrando', async () => {
+    const leerAves = async () => ({
+      parvadas: await parvadasGeneradas(),
+      movimientos: await consulta('select id::text as id, tipo, fecha, aves, diferencia from public.v_movimientos_parvada order by id'),
+    })
+    const avesAntes = await leerAves()
     const antes = await consulta<{ n: number }>('select count(*)::int as n from public.capturas where tarea_id is null')
     const manana = sumarDias(HOY, 1)
     await generarDatosDemo(base.db, { hoy: manana, desde: HOY })
@@ -131,8 +214,8 @@ describe('operación diaria inventada', () => {
     const despues = await consulta<{ n: number }>('select count(*)::int as n from public.capturas where tarea_id is null')
     expect(despues[0]?.n).toBeGreaterThanOrEqual(antes[0]?.n ?? 0)
     await revisarKilometraje()
-    const negativas = await consulta('select * from public.v_aves_parvada where hembras_actuales <= 0')
-    expect(negativas).toHaveLength(0)
+    expect(await leerAves()).toEqual(avesAntes)
+    await revisarAves()
   })
 
   it('una semana después cada lote sigue en su incubadora, que es el lugar de su captura', async () => {
@@ -142,6 +225,8 @@ describe('operación diaria inventada', () => {
     )
     const antes = new Map((await leer()).map((l) => [l.id, l.incubadora]))
     await generarDatosDemo(base.db, { hoy: sumarDias(HOY, 7), desde: HOY })
+    expect(await parvadasGeneradas()).toHaveLength(2)
+    await revisarAves()
     const despues = await leer()
     expect(new Set(antes.values()).size).toBeGreaterThan(1)
     for (const l of despues) {

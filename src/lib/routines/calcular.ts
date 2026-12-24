@@ -109,7 +109,10 @@ export const FUNCIONES_CALCULO: Record<string, FuncionCalculo> = {
   porcentaje: (valores) => {
     const [parte, total] = numeros(valores)
     if (parte === null || parte === undefined || total === null || total === undefined || total === 0) return null
-    return redondear((parte / total) * 100, 1)
+    // «23 de 80» son 28.75 exactos, pero en binario salen 28.749…: se quita ese ruido y la mitad se redondea
+    // alejándose de cero, como en la base (28.8).
+    const decimas = Number(((parte * 1000) / total).toPrecision(14))
+    return (Math.sign(decimas) * Math.round(Math.abs(decimas))) / 10 || 0
   },
   /** promedio(a, b, ...) de los que tienen valor; nulo si ninguno. Dos decimales. */
   promedio: (valores) => {

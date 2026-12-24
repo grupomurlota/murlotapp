@@ -2,6 +2,7 @@ import { supabase } from '../supabase/cliente'
 import { avisarPausa, ErrorAccesoPausado, type EstadoAcceso } from '../supabase/estadoAcceso'
 import { db as baseLocal, esDe, esDeCola, TIPO_CAJA_CHICA, type BaseMurlotApp, type CapturaLocal, type EnvioCola, type FotoLocal, type PayloadCajaLocal } from './db'
 import { guardarAnterior } from './anterior'
+import { esperaOtraAnulacion, esperaParvada, parvadasSinCrear } from './dependencias'
 import {
   clasificarError,
   dependeDeLaSesion,
@@ -44,6 +45,8 @@ export { clasificarError, esperaReintento, ErrorTransporte, MENSAJES_ENVIO } fro
  *   la sesión siga siendo de quien capturó (`#exigirQuePuedaEnviar`). Si no, lo guardado sigue
  *   «pendiente». Una captura sin autor (de una versión anterior) sale solo con la sesión con la que
  *   empezó la vuelta.
+ * - Lo de una parvada nueva espera a que llegue la separación que la creó (`dependencias.ts`). No gasta
+ *   intentos ni detiene a las demás. Las anulaciones salen en el orden en que se hicieron.
  */
 
 const NOMBRE_CANDADO = 'murlotapp-envio-capturas'
@@ -608,15 +611,17 @@ export class MotorSincronizacion {
 
   /**
    * La siguiente pendiente cuya espera ya pasó: primero las de menos intentos (una captura que
-   * falla siempre no detiene a las demás) y luego la más antigua.
+   * falla siempre no detiene a las demás) y luego la más antigua. Las que esperan a que se cree su parvada
+   * o a una anulación anterior no cuentan todavía.
    */
   async #siguienteCandidata(intentadas: Set<string>, usuario: string | undefined): Promise<CapturaLocal | undefined> {
     const ahora = this.#ahora()
-    const pendientes = await this.#base.capturas.where('estado').equals('pendiente').toArray()
+    const pendientes = (await this.#base.capturas.where('estado').equals('pendiente').toArray()).filter((c) => esDe(c, usuario))
+    const sinCrear = await parvadasSinCrear(this.#base)
     return pendientes
       .filter(
         (c) =>
-          esDe(c, usuario) && !intentadas.has(c.id) && !filaEnEspera(c.siguienteIntento, ahora),
+          !intentadas.has(c.id) && !filaEnEspera(c.siguienteIntento, ahora) && !esperaParvada(c, sinCrear) && !esperaOtraAnulacion(c, pendientes),
       )
       .sort((a, b) => a.intentos - b.intentos || a.capturadoEn.localeCompare(b.capturadoEn))[0]
   }
@@ -739,8 +744,11 @@ export class MotorSincronizacion {
     // Sin sesión no se programa nada: al entrar alguien, la pantalla pide un intento.
     if (this.#usuario === null) return
     const usuario = this.#usuario
+    // Lo que espera a su parvada no está listo: contarlo haría intentar sin parar mientras la separación no salga.
+    const sinCrear = await parvadasSinCrear(this.#base)
+    const capturas = (await this.#base.capturas.where('estado').equals('pendiente').toArray()).filter((c) => esDe(c, usuario))
     const pendientes = [
-      ...(await this.#base.capturas.where('estado').equals('pendiente').toArray()).filter((c) => esDe(c, usuario)),
+      ...capturas.filter((c) => !esperaParvada(c, sinCrear) && !esperaOtraAnulacion(c, capturas)),
       ...(await this.#base.cola.where('estado').equals('pendiente').toArray())
         .filter((e) => esDeCola(e, usuario))
         .map((e) => ({ siguienteIntento: e.siguienteIntento ?? undefined })),

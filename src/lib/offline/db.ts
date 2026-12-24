@@ -199,6 +199,8 @@ export interface SincronizacionCentro {
   sincronizadoEn: string
   /** Fecha `AAAA-MM-DD` (México) de las tareas descargadas. */
   fechaTareas: string
+  /** Lo que ya se había enviado al empezar la descarga (ver `marcasDeEnvio`). Falta en las de una versión anterior. */
+  enviadas?: string[]
 }
 
 export class BaseMurlotApp extends Dexie {

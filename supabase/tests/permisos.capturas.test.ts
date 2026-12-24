@@ -554,6 +554,33 @@ describe('calculados en la base', () => {
   })
 })
 
+describe('los porcentajes redondean igual en la base y en la app', () => {
+  it('también a la mitad exacta y con decimales, en todas las rutinas que los usan', async () => {
+    expect(calcularCampos({ campos: [{ id: 'p', etiqueta: 'p', tipo: 'calculado', formula: 'porcentaje(a, b)' }] }, { a: 23, b: 80 })).toEqual({ p: 28.8 })
+    const conPorcentaje = PLANTILLAS_FASE_1.flatMap((p) =>
+      p.campos.filter((c) => c.formula?.startsWith('porcentaje(')).map((c) => `${p.codigo} ${c.id}`),
+    )
+    expect(conPorcentaje).toEqual([
+      'R-01 porcentaje_postura', 'R-01 porcentaje_incubable', 'R-03 porcentaje_roto_picado', 'R-04 porcentaje_nacimiento',
+      'R-16 porcentaje_merma', 'R-16 porcentaje_primera',
+    ])
+    const formula = { campos: [{ id: 'p', etiqueta: 'p', tipo: 'calculado' as const, formula: 'porcentaje(a, b)' }] }
+    const pares: { a: number; b: number }[] = [{ a: -23, b: 80 }, { a: 1.15, b: 4 }, { a: 0.1, b: 0.3 }, { a: 999_999, b: 1_000_000 }, { a: 1, b: 3_000_000 }]
+    // 80, 160, 400 y 2000 dan muchas mitades exactas.
+    for (const b of [7, 80, 160, 400, 2000]) for (let a = 0; a <= b; a += 1) pares.push({ a, b })
+    const { rows } = await base.db.query<{ p: number }>(
+      `select (public.calcular_campos_captura($1::jsonb, x.datos) ->> 'p')::float8 as p
+         from jsonb_array_elements($2::jsonb) with ordinality as x (datos, n) order by x.n`,
+      [JSON.stringify(formula.campos), JSON.stringify(pares)],
+    )
+    const distintos = pares.flatMap((par, i) => {
+      const app = calcularCampos(formula, par).p
+      return app === rows[i]?.p ? [] : [{ ...par, app, base: rows[i]?.p }]
+    })
+    expect(distintos).toEqual([])
+  })
+})
+
 describe('enviar_captura: estado de la tarea', () => {
   it('una tarea pendiente pasa a enviada', async () => {
     const c = capturaR01()

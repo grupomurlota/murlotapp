@@ -871,7 +871,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   },
   {
     "codigo": "R-05",
-    "version": 1,
+    "version": 2,
     "vigente": true,
     "nombre": "Vacunación",
     "modulo": "crecedora,reproductora",
@@ -1019,7 +1019,8 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "tipo": "no_mayor_que",
         "campo": "aves_vacunadas",
         "otro": "contexto.aves_presentes",
-        "mensaje": "Las aves vacunadas no pueden ser más que las presentes en la parvada."
+        "severidad": "aviso",
+        "mensaje": "La app calcula menos aves. Si contaste bien, sigue; después registra un conteo."
       }
     ],
     "foto": "obligatoria",
@@ -1029,7 +1030,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   },
   {
     "codigo": "R-07",
-    "version": 1,
+    "version": 2,
     "vigente": true,
     "nombre": "Movimiento de parvada",
     "modulo": "crecedora,reproductora",
@@ -1068,11 +1069,27 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "opciones": [
           {
             "valor": "traslado",
-            "etiqueta": "Traslado"
+            "etiqueta": "Mover toda la parvada"
+          },
+          {
+            "valor": "separar",
+            "etiqueta": "Separar aves en otra parvada"
+          },
+          {
+            "valor": "juntar",
+            "etiqueta": "Juntar con otra parvada"
+          },
+          {
+            "valor": "entrada",
+            "etiqueta": "Entrada o reposición"
           },
           {
             "valor": "salida_cliente",
-            "etiqueta": "Salida a cliente"
+            "etiqueta": "Salida a cliente u otra granja"
+          },
+          {
+            "valor": "salida_centro",
+            "etiqueta": "Salida a otro centro"
           },
           {
             "valor": "descarte",
@@ -1081,15 +1098,52 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
           {
             "valor": "sexado",
             "etiqueta": "Sexado"
+          },
+          {
+            "valor": "conteo",
+            "etiqueta": "Conteo de aves"
+          },
+          {
+            "valor": "cierre",
+            "etiqueta": "Cerrar la parvada"
           }
         ]
+      },
+      {
+        "id": "fecha_movimiento",
+        "etiqueta": "Fecha del movimiento",
+        "tipo": "fecha",
+        "paso": "Movimiento",
+        "ayuda": "Déjalo vacío si fue hoy"
+      },
+      {
+        "id": "parvada_destino",
+        "etiqueta": "Parvada que las recibe",
+        "tipo": "parvada",
+        "obligatorio": true,
+        "paso": "Movimiento",
+        "visibleSi": {
+          "campo": "tipo",
+          "igual": "juntar"
+        }
       },
       {
         "id": "de_corral",
         "etiqueta": "De corral",
         "tipo": "area",
         "obligatorio": true,
-        "paso": "Movimiento"
+        "paso": "Movimiento",
+        "visibleSi": {
+          "campo": "tipo",
+          "igual": [
+            "traslado",
+            "separar",
+            "juntar",
+            "salida_cliente",
+            "salida_centro",
+            "descarte"
+          ]
+        }
       },
       {
         "id": "a_corral",
@@ -1101,25 +1155,104 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
           "campo": "tipo",
           "igual": [
             "traslado",
-            "sexado"
+            "separar"
+          ]
+        }
+      },
+      {
+        "id": "codigo_nuevo",
+        "etiqueta": "Código de la parvada nueva",
+        "tipo": "texto",
+        "paso": "Movimiento",
+        "ayuda": "Si lo dejas vacío, será el de la parvada de origen más «-B».",
+        "visibleSi": {
+          "campo": "tipo",
+          "igual": "separar"
+        }
+      },
+      {
+        "id": "procedencia",
+        "etiqueta": "De dónde vienen",
+        "tipo": "texto",
+        "paso": "Movimiento",
+        "visibleSi": {
+          "campo": "tipo",
+          "igual": "entrada"
+        }
+      },
+      {
+        "id": "hembras",
+        "etiqueta": "Hembras",
+        "tipo": "entero",
+        "unidad": "aves",
+        "min": 0,
+        "obligatorio": true,
+        "paso": "Número de aves",
+        "ayuda": "Pon 0 si no hay",
+        "visibleSi": {
+          "campo": "tipo",
+          "igual": [
+            "separar",
+            "juntar",
+            "entrada",
+            "salida_cliente",
+            "salida_centro",
+            "descarte",
+            "sexado",
+            "conteo"
+          ]
+        }
+      },
+      {
+        "id": "machos",
+        "etiqueta": "Machos",
+        "tipo": "entero",
+        "unidad": "aves",
+        "min": 0,
+        "obligatorio": true,
+        "paso": "Número de aves",
+        "ayuda": "Pon 0 si no hay",
+        "visibleSi": {
+          "campo": "tipo",
+          "igual": [
+            "separar",
+            "juntar",
+            "entrada",
+            "salida_cliente",
+            "salida_centro",
+            "descarte",
+            "sexado",
+            "conteo"
           ]
         }
       },
       {
         "id": "aves",
-        "etiqueta": "Número de aves",
-        "tipo": "entero",
+        "etiqueta": "Total de aves",
+        "tipo": "calculado",
         "unidad": "aves",
-        "min": 1,
-        "obligatorio": true,
-        "paso": "Movimiento"
+        "formula": "suma(hembras, machos)",
+        "paso": "Número de aves",
+        "visibleSi": {
+          "campo": "tipo",
+          "igual": [
+            "separar",
+            "juntar",
+            "entrada",
+            "salida_cliente",
+            "salida_centro",
+            "descarte",
+            "sexado",
+            "conteo"
+          ]
+        }
       },
       {
         "id": "cliente_granja",
         "etiqueta": "Cliente o granja",
         "tipo": "texto",
         "obligatorio": true,
-        "paso": "Salida",
+        "paso": "Salida de aves",
         "visibleSi": {
           "campo": "tipo",
           "igual": "salida_cliente"
@@ -1130,19 +1263,100 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "etiqueta": "Foto de la salida",
         "tipo": "foto",
         "obligatorio": true,
-        "paso": "Salida",
+        "paso": "Salida de aves",
         "visibleSi": {
           "campo": "tipo",
           "igual": "salida_cliente"
+        }
+      },
+      {
+        "id": "centro_destino",
+        "etiqueta": "Centro al que van",
+        "tipo": "centro",
+        "obligatorio": true,
+        "paso": "Salida de aves",
+        "visibleSi": {
+          "campo": "tipo",
+          "igual": "salida_centro"
+        }
+      },
+      {
+        "id": "motivo",
+        "etiqueta": "Motivo",
+        "tipo": "texto",
+        "paso": "Motivo",
+        "obligatorioSi": {
+          "campo": "tipo",
+          "igual": "cierre"
+        },
+        "visibleSi": {
+          "campo": "tipo",
+          "igual": [
+            "conteo",
+            "cierre"
+          ]
         }
       }
     ],
     "validaciones": [
       {
         "tipo": "no_mayor_que",
+        "campo": "fecha_movimiento",
+        "otro": "contexto.fecha",
+        "severidad": "error",
+        "mensaje": "El movimiento no puede tener una fecha posterior a la de esta captura. Si fue el mismo día, deja la fecha vacía."
+      },
+      {
+        "tipo": "rango",
         "campo": "aves",
-        "otro": "contexto.aves_presentes",
-        "mensaje": "Las aves que mueves no pueden ser más que las presentes en la parvada."
+        "min": 1,
+        "severidad": "error",
+        "mensaje": "Escribe cuántas aves son: por lo menos una.",
+        "si": {
+          "campo": "tipo",
+          "igual": [
+            "separar",
+            "juntar",
+            "entrada",
+            "salida_cliente",
+            "salida_centro",
+            "descarte"
+          ]
+        }
+      },
+      {
+        "tipo": "no_mayor_que",
+        "campo": "hembras",
+        "otro": "contexto.hembras_actuales",
+        "severidad": "aviso",
+        "mensaje": "La app calcula menos aves. Si contaste bien, sigue; después registra un conteo.",
+        "si": {
+          "campo": "tipo",
+          "igual": [
+            "separar",
+            "juntar",
+            "salida_cliente",
+            "salida_centro",
+            "descarte"
+          ]
+        }
+      },
+      {
+        "tipo": "no_mayor_que",
+        "campo": "machos",
+        "otro": "contexto.machos_actuales",
+        "severidad": "aviso",
+        "mensaje": "La app calcula menos aves. Si contaste bien, sigue; después registra un conteo.",
+        "si": {
+          "campo": "tipo",
+          "igual": [
+            "separar",
+            "juntar",
+            "salida_cliente",
+            "salida_centro",
+            "descarte"
+          ]
+        }
       }
     ],
     "foto": "obligatoria",

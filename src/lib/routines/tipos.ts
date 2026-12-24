@@ -47,6 +47,7 @@ export const TIPOS_CAMPO = [
   'foto',
   'parvada',
   'area',
+  'centro',
   'calculado',
 ] as const
 export type TipoCampo = (typeof TIPOS_CAMPO)[number]
@@ -58,7 +59,7 @@ export interface OpcionCampo {
   etiqueta: string
 }
 
-/** El campo solo se muestra (y solo se exige) si otro campo tiene ese valor (o uno de esos valores). */
+/** Se cumple si otro campo visible tiene ese valor (o uno de esos valores). */
 export interface CondicionVisible {
   campo: string
   igual: string | number | boolean | Array<string | number | boolean>
@@ -76,6 +77,8 @@ export interface Campo {
   /** Límite duro: por encima es error. */
   max?: number
   obligatorio?: boolean
+  /** Obligatorio solo con esa condición (el motivo: opcional en un conteo, obligatorio al cerrar). */
+  obligatorioSi?: CondicionVisible
   /**
    * Para `opcion` (una) y `opciones` (varias).
    * SUPUESTO: se guarda `valor` y se muestra `etiqueta` (TECNICO-PILOTO §6 no fija la forma).
@@ -91,6 +94,7 @@ export interface Campo {
   paso?: string
   /** Texto corto de ayuda debajo del campo. */
   ayuda?: string
+  /** El campo solo se muestra (y solo se exige) con esa condición. */
   visibleSi?: CondicionVisible
   /** Si el dato no se guarda en la captura general sino en otra tabla (por ejemplo, montos en finanzas). */
   destino?: string
@@ -117,6 +121,8 @@ export type Severidad = 'error' | 'aviso'
  * Si la app no lo da, la validación no se evalúa.
  */
 export const PREFIJO_CONTEXTO = 'contexto.'
+/** El día de la captura: la única referencia que es una fecha y no un número. */
+export const CONTEXTO_FECHA = 'contexto.fecha'
 
 interface ValidacionBase {
   /** Mensaje para la persona (español de México, de «tú»). Si falta se arma uno genérico. */
@@ -131,12 +137,17 @@ export interface ValidacionSumaIgual extends ValidacionBase {
   severidad?: Severidad
 }
 
-/** `campo` no puede ser mayor que `otro` (cualquiera de los dos puede ser `contexto.*`). */
+/**
+ * `campo` no puede ser mayor que `otro` (cualquiera de los dos puede ser `contexto.*`). También compara dos
+ * fechas (campos de fecha o `contexto.fecha`, el día de la captura); entonces el mensaje es obligatorio.
+ */
 export interface ValidacionNoMayorQue extends ValidacionBase {
   tipo: 'no_mayor_que'
   campo: string
   otro: string
   severidad?: Severidad
+  /** La regla se revisa solo con esa condición. */
+  si?: CondicionVisible
 }
 
 /** Aviso si todos estos campos son idénticos a la captura de ayer (RF-CEN-07). Siempre es aviso. */
@@ -152,6 +163,8 @@ export interface ValidacionRango extends ValidacionBase {
   min?: number
   max?: number
   severidad: Severidad
+  /** La regla se revisa solo con esa condición. */
+  si?: CondicionVisible
 }
 
 /**
@@ -220,6 +233,8 @@ export type ValoresCaptura = Record<string, ValorCampo>
 export interface ContextoCaptura {
   /** Captura de ayer de la misma tarea (misma plantilla y misma área o parvada), si existe. */
   ayer?: ValoresCaptura
+  /** Día de la captura, `AAAA-MM-DD` (se usa como `contexto.fecha`). */
+  fecha?: string
   /** Datos que da la app: `aves_presentes`, `km_anterior`, ... (se usan como `contexto.aves_presentes`). */
   referencias?: Record<string, number | null | undefined>
 }

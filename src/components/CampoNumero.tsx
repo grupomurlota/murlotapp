@@ -24,6 +24,8 @@ interface Props {
    * (aves presentes); nunca para mortalidad, huevo ni alimento.
    */
   ofrecerIgual?: boolean
+  /** Mientras el cuadro está vacío, ofrece ese número con un toque («Todas: 498»). Nunca se llena solo. */
+  atajo?: { texto: string; valor: number } | null
   ayuda?: string
   obligatorio?: boolean
   errores?: string[]
@@ -66,6 +68,7 @@ export function CampoNumero({
   max,
   sugerido,
   ofrecerIgual = false,
+  atajo = null,
   ayuda,
   obligatorio,
   errores = [],
@@ -93,6 +96,7 @@ export function CampoNumero({
 
   const ayer = sugerido ?? null
   const ofrece = ofrecerIgual && ayer !== null && valor.trim() === ''
+  const toque = ofrece && ayer !== null ? { texto: `Usar ${formato.format(ayer)}, como ayer`, valor: ayer } : valor.trim() === '' ? atajo : null
   const unidadCorta = unidad !== undefined && unidad.length <= UNIDAD_CORTA
   const conError = errores.length > 0
   // Lugar que el cuadro guarda para el número: sus cifras, y al menos tres mientras está vacío.
@@ -100,9 +104,9 @@ export function CampoNumero({
   const puedeRestar = !(actual !== null && actual <= (min ?? 0))
   const puedeSumar = !(actual !== null && max !== undefined && actual >= max)
 
-  const usarAyer = () => {
-    if (ayer === null) return
-    poner(ayer)
+  const usarAtajo = () => {
+    if (!toque) return
+    poner(toque.valor)
     // Este botón desaparece. El foco pasa a «Sumar 1» y no al cuadro, que abriría el teclado.
     botonSumar.current?.focus()
   }
@@ -124,9 +128,9 @@ export function CampoNumero({
         ) : undefined
       }
       despues={
-        ofrece ? (
-          <Boton variante="enlace" tamano="captura" onClick={usarAyer} className="self-start">
-            {`Usar ${formato.format(ayer)}, como ayer`}
+        toque ? (
+          <Boton variante="enlace" tamano="captura" onClick={usarAtajo} className="self-start">
+            {toque.texto}
             <span className="sr-only">{`, en ${etiqueta}`}</span>
           </Boton>
         ) : null

@@ -1,5 +1,6 @@
 import { FilaLista } from '../../../components/FilaLista'
 import { Seccion } from '../../../components/Seccion'
+import { SeccionPlegada } from '../../../components/SeccionPlegada'
 import type { VacunaCalendario } from '../../../lib/offline/operacion'
 import { urlCaptura } from '../captura/logica'
 import { NOMBRE_VIA } from './formato'
@@ -42,17 +43,18 @@ export function FilaVacuna({ vacuna: v, registra, conParvada = false }: Props) {
  * SUPUESTO: solo se muestran a quien registra vacunas (`ROLES_VACUNA`). Los permisos de campo no le dejan
  * leer las aplicaciones, y vería como «sin registro» una que sí se aplicó.
  */
-export function VacunasSinRegistro({ vacunas, nivel = 2, conParvada = false }: { vacunas: readonly VacunaCalendario[]; nivel?: 2 | 3; conParvada?: boolean }) {
+export function VacunasSinRegistro({ vacunas, plegada = false, conParvada = false }: { vacunas: readonly VacunaCalendario[]; plegada?: boolean; conParvada?: boolean }) {
   if (vacunas.length === 0) return null
   const recientes = [...vacunas].sort((a, b) => b.fecha_programada.localeCompare(a.fecha_programada))
+  const Marco = plegada ? SeccionPlegada : Seccion
   return (
-    <Seccion titulo="Sin registro" nivel={nivel} detalle="Pasó su fecha y no sabemos si se aplicó.">
+    <Marco titulo="Sin registro" detalle="Pasó su fecha y no sabemos si se aplicó.">
       <ListaCorta
         nombre="vacunas sin registro"
         filas={recientes.map((v) => (
           <FilaVacuna key={`${v.parvada_id}|${v.plan_id}`} vacuna={v} registra={false} conParvada={conParvada} />
         ))}
       />
-    </Seccion>
+    </Marco>
   )
 }

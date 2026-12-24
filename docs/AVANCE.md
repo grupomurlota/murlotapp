@@ -31,7 +31,8 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Acceso, etapa 1: publicada completa. La base tiene 0012 y 0013 aplicadas el 22 de diciembre de 2026.
 - Acceso, etapa 2: listas la migración 0014 y la función `correos`, que manda por correo el código para entrar (ver «Acceso · Etapa 2» al final). Se ponen en el proyecto con `supabase/APLICAR.md`, sección 12.
 - Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 8).
-- Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): construidas en la rama `mejoras/captura-corta`, **sin publicar** (ver «Centros · Mejoras de captura» al final).
+- Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): publicadas el 24 de diciembre de 2026 (PR 13; ver «Centros · Mejoras de captura» al final).
+- Parvadas que cuadran (separar, juntar, contar, cerrar y anular): en construcción en la rama `mejoras/aves`, **sin publicar** y con sus migraciones 0020 a 0022 **sin aplicar** (ver «Parvadas · Que las aves cuadren» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -232,7 +233,7 @@ En modo demostración (`npm run dev`), entrar como Efraín (campo de Veranda), c
 
 En modo demostración (`npm run dev`):
 
-- Graciela (responsable de Veranda): Parvadas → CRE-2026-42 (vacuna vencida, historial). "Nueva parvada" → dar de alta una → "Registrar movimiento" con más aves que las presentes: la app no deja seguir. Más → Vacunas, Incubación.
+- Graciela (responsable de Veranda): Parvadas → CRE-2026-42 (vacuna vencida, historial). "Nueva parvada" → dar de alta una → "Registrar movimiento" con más aves que las presentes: la app avisa y deja seguir. Más → Vacunas, Incubación.
 - Rocío (logística de CDMX): Más → Vehículos (la F350 sale "En ruta"), Entregas, Acopio y Caja chica.
 - Efraín (campo de Veranda): Más → Caja chica; con DevTools → Network → Offline, guardar un movimiento: "Guardado en tu celular"; al volver a Online se envía solo.
 
@@ -243,7 +244,7 @@ Revisado así en el navegador el 19 de diciembre (salvo la foto del comprobante,
 - Lo del bloque 3 son vistas sobre las capturas, no tablas aparte: un solo canal sin señal, sin duplicados.
 - Plan de vacunación provisional (Marek semana 0, Gumboro 2, Bronquitis 3, Newcastle + Bronquitis 4 y 16, Viruela 8, Triple 10, Encefalomielitis 12). Una vacuna es "vencida" hasta 28 días después de su fecha; después ya no se marca. Una aplicación cuenta para la dosis más cercana dentro de 21 días.
 - Días de alimento: existencia del último conteo menos lo que dicen las bitácoras desde entonces; consumo = promedio de los últimos 7 días con dato. Semáforo: 14 días o más suficiente, 7 a 13 pocos, menos de 7 se acaba.
-- Las salidas y descartes de R-07 se restan de las hembras.
+- Las salidas y descartes de R-07 capturados sin sexo (versión 1) se restan de las hembras.
 - Dar de alta o editar una parvada necesita señal; toda parvada activa debe tener área.
 - Caja chica: un movimiento capturado sin señal guarda su monto en el celular solo hasta que llega al servidor. Los comprobantes van en `evidencias/{centro}/finanzas/` y los ven Dirección, Administración y quien lo subió. Categorías provisionales.
 - Vehículos: se registra la salida con el kilometraje inicial; el regreso se completa en la misma captura (sin pantalla aparte de "registrar regreso").
@@ -254,7 +255,7 @@ Revisado así en el navegador el 19 de diciembre (salvo la foto del comprobante,
 1. ¿Cuál es el plan de vacunación real por línea genética? (lo debe definir el MVZ)
 2. ¿Con cuántos días de alimento se considera "pocos" y "se acaba"?
 3. ¿El consumo de alimento se toma de las bitácoras o se debe pesar aparte?
-4. Las salidas a cliente y descartes, ¿salen de hembras, de machos o se capturan por separado?
+4. Las salidas a cliente y descartes, ¿salen de hembras, de machos o se capturan por separado? (la versión 2 de R-07 ya los pide por separado; falta confirmarlo)
 5. ¿Quién da de alta parvadas: solo el responsable y el MVZ?
 6. ¿Qué categorías de caja chica usan, y hay un tope por movimiento que requiera autorización?
 7. Quien captura caja chica, ¿debe poder ver después sus propios comprobantes?
@@ -506,7 +507,7 @@ Una persona nueva aprende la app sobre su propia pantalla. Cubre RF-ACC-12 y RF-
 
 ## Centros · Mejoras de captura (23 de diciembre de 2026)
 
-Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre RF-CEN-02, 04, 09 y 11, RF-MAN-04 y RF-ADM-04. No cambia permisos, base de datos ni plantillas de rutina.
+**Publicado el 24 de diciembre de 2026 (PR 13).** Cubre RF-CEN-02, 04, 09 y 11, RF-MAN-04 y RF-ADM-04. No cambia permisos, base de datos ni plantillas de rutina.
 
 ### Qué quedó
 
@@ -538,9 +539,59 @@ Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre
 
 ### Pendiente
 
-- Publicar, y probar antes en un celular de gama de entrada, sin señal.
+- Probar en un celular de gama de entrada, sin señal.
 - Falta decidir cómo se corrige un lote que se envió con la incubadora equivocada: hoy la app no lo permite.
 - Con el paso a nacedora todavía por enviar, la eclosión de ese lote no se puede capturar hasta que se envíe.
 - La salida de vehículo tiene un caso parecido: si se guarda a medias al salir, al volver se abre en el resumen y no en el regreso, que es opcional. No se cambió.
 - Lo que queda a medias solo se avisa en Hoy el mismo día; después está en Por enviar.
 - Copiar al Brain los cambios de docs/05.
+
+---
+
+## Parvadas · Que las aves cuadren (24 de diciembre de 2026)
+
+En la rama `mejoras/aves`, **todavía sin publicar** y sin aplicar sus migraciones. Cubre RF-CEN-08 y 09, y RF-MAN-02. Cambia la base (0020 a 0022) y dos rutinas (R-05 y R-07, versión 2). Las reglas están en docs/04, sección 3.1.
+
+### Qué quedó
+
+- **Las aves de hoy** se calculan con las capturas, por sexo, igual para todos los roles. Una captura que llega tarde, se corrige o se anula no deja nada por reparar.
+- **Movimientos nuevos:** separar aves en otra parvada, juntar con otra, entrada, salida a otro centro, conteo y cierre. Hembras y machos se anotan por separado.
+- **Conteo:** fija el número y guarda la diferencia con lo calculado. Si salieron más aves que las que había, la parvada queda «sin cuadrar» hasta el siguiente conteo; antes la base rechazaba el movimiento y se quedaba en el celular.
+- **Anular** un movimiento, con motivo. No se borra: deja de contar.
+- **Sin señal:** se puede separar una parvada y capturar en la nueva antes de enviar. El celular manda primero la separación.
+- **Vacunas:** la parvada separada conserva las que ya traía.
+- **Cumplimiento:** una parvada cuenta solo entre su alta y su cierre; cerrarla o separarla no cambia los días anteriores.
+- **Demostración:** en Veranda, 60 aves separadas de CRE-2026-42 (CRE-2026-42-B), un conteo con dos aves más que las calculadas y CRE-2026-36, que salió completa a CDMX y se cerró. La base de demostración se reconstruye sola.
+- **Pruebas:** 1978 en verde.
+
+### Cómo probarlo
+
+- `npm run dev` sin variables de Supabase y «Entrar como…» con Graciela (responsable de Veranda): Parvadas → CRE-2026-42. Con la red apagada, separar aves, hacer la bitácora de la parvada nueva, contar, cerrar y anular; al volver la señal todo sale en orden y los números no cambian.
+- Automáticas: `npx vitest run supabase/tests/permisos.aves.test.ts tests/aves.libro.test.ts tests/demo.operacion.test.ts`.
+
+### Supuestos
+
+- Se cuentan las vivas después de sacar las muertas del día: la bitácora de ese día no se resta otra vez, se capture antes o después del conteo.
+- La mortalidad acumulada se mide sobre las aves que entraron (iniciales más entradas). La parvada nueva de una separación empieza de cero.
+- Al juntar rige el calendario de vacunas de la parvada que recibe.
+- «Sexado» fija cuántas hembras y machos hay, y no cambia de corral.
+- El día del cierre ya no se espera bitácora; el día de la separación sí, para la nueva.
+- Al anular un cierre, los días en que la parvada estuvo cerrada vuelven a esperar sus rutinas y cuentan como faltantes en Mando.
+- Un conteo, sexado o cierre que se dejó a medias otro día cuenta desde el día en que se termina; los demás movimientos se quedan en el día en que se empezaron.
+- Comercial ve las aves de hoy, sin mortalidad ni movimientos.
+
+### Preguntas para Murlota
+
+1. Al separar, ¿quién pone el código de la parvada nueva y con qué regla? Hoy lo escribe quien separa; vacío, es el de origen más «-B».
+2. ¿Qué motivos de cierre usan? ¿El día que sale la parvada todavía se hace bitácora?
+3. ¿Quién puede anular un movimiento y hasta cuándo? Hoy, el responsable y el MVZ, sin límite.
+4. Para el MVZ: ¿son correctos la base de la mortalidad acumulada, las vacunas al juntar y lo que significa «sexado»?
+5. Para Dirección: ¿puede Comercial ver la mortalidad por parvada?
+6. Si se anula un cierre, ¿los días en que estuvo cerrada deben contar como faltantes? Hoy cuentan, aunque en esos días la app no ofrecía la bitácora.
+
+### Pendiente
+
+- Aplicar las migraciones y publicar, en el orden de `supabase/APLICAR.md`, sección 13.
+- Probar en un celular de gama de entrada, sin señal.
+- Avisar a los responsables que el primer conteo de cada parvada pone su número al día.
+- Copiar al Brain los cambios de docs/02, docs/04 y docs/05.

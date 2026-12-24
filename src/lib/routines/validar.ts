@@ -12,11 +12,13 @@ import { esRol } from '../supabase/roles.ts'
 import { aNumero, analizarFormula, calcularCampos, FUNCIONES_CALCULO } from './calcular.ts'
 import {
   CODIGOS_CENTRO,
+  CONTEXTO_FECHA,
   PREFIJO_CONTEXTO,
   TIPOS_CAMPO,
   TIPOS_FRECUENCIA,
   TIPOS_VALIDACION,
   type Campo,
+  type CondicionVisible,
   type ContextoCaptura,
   type Plantilla,
   type Problema,
@@ -186,15 +188,18 @@ export function validarPlantilla(p: unknown): ResultadoPlantilla {
     const ciclo = buscarCiclo(campos)
     if (ciclo) error(`${pref}los calculados forman un ciclo: ${ciclo.join(' → ')}.`)
 
-    // Condiciones de visibilidad
-    for (const c of campos) {
-      if (c.visibleSi === undefined) continue
-      const v: unknown = c.visibleSi
+    // Condiciones de los campos
+    const revisarCondicion = (donde: string, nombre: string, v: unknown, propio?: string) => {
+      if (v === undefined) return
       if (!esObjeto(v) || typeof v.campo !== 'string' || v.igual === undefined) {
-        error(`${pref}campo «${c.id}»: «visibleSi» necesita «campo» e «igual».`)
-      } else if (!porId.has(v.campo) || v.campo === c.id) {
-        error(`${pref}campo «${c.id}»: «visibleSi» apunta a «${v.campo}», que no existe.`)
+        error(`${donde}«${nombre}» necesita «campo» e «igual».`)
+      } else if (!porId.has(v.campo) || v.campo === propio) {
+        error(`${donde}«${nombre}» apunta a «${v.campo}», que no existe.`)
       }
+    }
+    for (const c of campos) {
+      revisarCondicion(`${pref}campo «${c.id}»: `, 'visibleSi', c.visibleSi, c.id)
+      revisarCondicion(`${pref}campo «${c.id}»: `, 'obligatorioSi', c.obligatorioSi, c.id)
     }
 
     // Foto
@@ -214,6 +219,7 @@ export function validarPlantilla(p: unknown): ResultadoPlantilla {
         typeof ref === 'string' &&
         (porId.has(ref) || (ref.startsWith(PREFIJO_CONTEXTO) && RE_ID_CAMPO.test(ref.slice(PREFIJO_CONTEXTO.length))))
       const esNumerico = (ref: string): boolean => ref.startsWith(PREFIJO_CONTEXTO) || TIPOS_NUMERICOS.has(porId.get(ref)?.tipo ?? '')
+      const esFecha = (ref: unknown): boolean => ref === CONTEXTO_FECHA || porId.get(String(ref))?.tipo === 'fecha'
       p.validaciones.forEach((v, i) => {
         const pv = `${pref}validación ${i + 1}: `
         if (!esObjeto(v) || !(TIPOS_VALIDACION as readonly unknown[]).includes(v.tipo)) {
@@ -224,6 +230,8 @@ export function validarPlantilla(p: unknown): ResultadoPlantilla {
         if (v.severidad !== undefined && v.severidad !== 'error' && v.severidad !== 'aviso') {
           error(`${pv}«severidad» debe ser error o aviso.`)
         }
+        if (v.si !== undefined && v.tipo !== 'no_mayor_que' && v.tipo !== 'rango') error(`${pv}«si» solo aplica a no_mayor_que y rango.`)
+        else revisarCondicion(pv, 'si', v.si)
         const revisar = (ref: unknown, numerico: boolean) => {
           if (!existe(ref)) error(`${pv}apunta a «${String(ref)}», que no existe.`)
           else if (numerico && !esNumerico(ref as string)) error(`${pv}«${String(ref)}» no es numérico.`)
@@ -235,6 +243,11 @@ export function validarPlantilla(p: unknown): ResultadoPlantilla {
             revisar(v.total, true)
             break
           case 'no_mayor_que':
+            if (esFecha(v.campo) && esFecha(v.otro)) {
+              if (v.mensaje === undefined) error(`${pv}una regla de fechas necesita «mensaje».`)
+              break
+            }
+            if (esFecha(v.campo) || esFecha(v.otro)) error(`${pv}una fecha solo se compara con otra fecha.`)
             revisar(v.campo, true)
             revisar(v.otro, true)
             break
@@ -316,13 +329,23 @@ export function campoVisible(plantilla: Pick<Plantilla, 'campos'>, campo: Campo,
   if (!campo.visibleSi) return true
   if (vistos.has(campo.id)) return false
   vistos.add(campo.id)
-  const padre = plantilla.campos.find((c) => c.id === campo.visibleSi?.campo)
+  return cumpleCondicion(plantilla, campo.visibleSi, valores, vistos)
+}
+
+/** ¿Se cumple la condición? (Un campo oculto no cumple ninguna.) */
+function cumpleCondicion(plantilla: Pick<Plantilla, 'campos'>, condicion: CondicionVisible, valores: ValoresCaptura, vistos = new Set<string>()): boolean {
+  const padre = plantilla.campos.find((c) => c.id === condicion.campo)
   if (padre && !campoVisible(plantilla, padre, valores, vistos)) return false
-  const actual = valores[campo.visibleSi.campo]
-  const esperado = campo.visibleSi.igual
+  const actual = valores[condicion.campo]
+  const esperado = condicion.igual
   const lista = Array.isArray(esperado) ? esperado : [esperado]
   if (Array.isArray(actual)) return actual.some((a) => lista.some((e) => mismoValor(a, e)))
   return lista.some((e) => mismoValor(actual, e))
+}
+
+/** ¿Hay que llenar el campo con estos valores? */
+export function campoObligatorio(plantilla: Pick<Plantilla, 'campos'>, campo: Campo, valores: ValoresCaptura): boolean {
+  return campo.obligatorio === true || (campo.obligatorioSi !== undefined && cumpleCondicion(plantilla, campo.obligatorioSi, valores))
 }
 
 function formatoNumero(n: number): string {
@@ -341,6 +364,7 @@ function mensajeFalta(campo: Campo): string {
     case 'opciones':
     case 'parvada':
     case 'area':
+    case 'centro':
     case 'fecha':
     case 'hora':
       return `Elige «${campo.etiqueta}».`
@@ -381,6 +405,7 @@ function errorDeTipo(campo: Campo, valor: ValorCampo): string | null {
     case 'texto':
     case 'parvada':
     case 'area':
+    case 'centro':
       return typeof valor === 'string' ? null : `«${campo.etiqueta}» debe ser texto.`
     case 'calculado':
       return null
@@ -407,7 +432,7 @@ export function validarCaptura(plantilla: Plantilla, valores: ValoresCaptura, co
     if (campo.tipo === 'calculado' || !visibles.has(campo.id)) continue
     const valor = valores[campo.id]
     if (estaVacio(valor)) {
-      if (campo.obligatorio) errores.push({ campo: campo.id, mensaje: mensajeFalta(campo) })
+      if (campoObligatorio(plantilla, campo, todos)) errores.push({ campo: campo.id, mensaje: mensajeFalta(campo) })
       continue
     }
     const e = errorDeTipo(campo, valor)
@@ -415,13 +440,15 @@ export function validarCaptura(plantilla: Plantilla, valores: ValoresCaptura, co
   }
 
   // 2. Validaciones de la plantilla.
+  const dia = (v: unknown): number | null => (typeof v === 'string' && RE_FECHA.test(v) ? Date.parse(v) || null : null)
   const leer = (ref: string): number | null => {
+    if (ref === CONTEXTO_FECHA) return dia(contexto.fecha)
     if (ref.startsWith(PREFIJO_CONTEXTO)) {
       const n = contexto.referencias?.[ref.slice(PREFIJO_CONTEXTO.length)]
       return typeof n === 'number' && Number.isFinite(n) ? n : null
     }
     if (!visibles.has(ref)) return null
-    return aNumero(todos[ref])
+    return porId.get(ref)?.tipo === 'fecha' ? dia(todos[ref]) : aNumero(todos[ref])
   }
   const etiqueta = (ref: string): string => {
     if (ref.startsWith(PREFIJO_CONTEXTO)) return ref.slice(PREFIJO_CONTEXTO.length).replaceAll('_', ' ')
@@ -432,6 +459,7 @@ export function validarCaptura(plantilla: Plantilla, valores: ValoresCaptura, co
     (severidad === 'aviso' ? avisos : errores).push(problema)
 
   for (const v of plantilla.validaciones) {
+    if ((v.tipo === 'no_mayor_que' || v.tipo === 'rango') && v.si && !cumpleCondicion(plantilla, v.si, todos)) continue
     switch (v.tipo) {
       case 'no_mayor_que': {
         const a = leer(v.campo)

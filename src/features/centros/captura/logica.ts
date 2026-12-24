@@ -72,7 +72,7 @@ export interface Lugar {
  */
 export function valoresFijos(plantilla: Plantilla, lugar: Lugar): ValoresCaptura {
   const fijos: ValoresCaptura = {}
-  const parvada = plantilla.campos.find((c) => c.tipo === 'parvada')
+  const parvada = campoParvada(plantilla)
   const area = plantilla.campos.find((c) => c.tipo === 'area')
   if (parvada && lugar.parvadaId) fijos[parvada.id] = lugar.parvadaId
   if (area && lugar.areaId) fijos[area.id] = lugar.areaId
@@ -160,6 +160,9 @@ const PREGUNTA_PASO: Record<string, string> = {
   Piezas: '¿Cuántas piezas llegaron?',
   Merma: '¿Cuánta merma hubo?',
   Movimiento: '¿Qué movimiento fue?',
+  'Número de aves': '¿Cuántas aves son?',
+  'Salida de aves': '¿A dónde van?',
+  Motivo: '¿Por qué?',
   Cantidad: '¿Cuánto fue?',
   Destino: '¿A dónde va?',
   Pedido: '¿Qué hace falta?',
@@ -175,6 +178,35 @@ export function preguntaPaso(nombre: string): string {
  */
 export function ofreceIgualQueAyer(campoId: string): boolean {
   return campoId === 'hembras_presentes' || campoId === 'machos_presentes'
+}
+
+/** Movimientos en los que muchas veces se va la parvada completa. */
+const SE_PUEDEN_IR_TODAS: readonly unknown[] = ['separar', 'juntar', 'salida_cliente', 'salida_centro']
+
+/** «Todas: 498», con las aves de hoy, en un movimiento de parvada. Solo se ofrece: la persona decide. */
+export function atajoTodas(codigo: string, campoId: string, valores: ValoresCaptura, referencias: Record<string, number>): { texto: string; valor: number } | null {
+  if (codigo !== 'R-07' || !SE_PUEDEN_IR_TODAS.includes(valores.tipo)) return null
+  if (campoId !== 'hembras' && campoId !== 'machos') return null
+  const valor = referencias[`${campoId}_actuales`]
+  return valor ? { texto: `${campoId === 'hembras' ? 'Todas' : 'Todos'}: ${textoNumero(valor)}`, valor } : null
+}
+
+/** Lo que hay que saber antes de escribir los números de un paso. */
+export function indicacionPaso(codigo: string, paso: PasoFormulario, valores: ValoresCaptura): string | null {
+  if (codigo !== 'R-07' || valores.tipo !== 'conteo' || !paso.campos.some((c) => c.id === 'hembras')) return null
+  return 'Primero saca las muertas del día. Luego cuenta solo las vivas.'
+}
+
+/** Al cerrar una parvada en la que la app todavía calcula aves. Solo avisa: se puede seguir. */
+export function avisoAlCerrar(codigo: string, valores: ValoresCaptura, referencias: Record<string, number>): string | null {
+  const aves = referencias.aves_presentes ?? 0
+  if (codigo !== 'R-07' || valores.tipo !== 'cierre' || aves <= 0) return null
+  return aves === 1 ? 'La app calcula 1 ave. Al cerrar queda en 0.' : `La app calcula ${textoNumero(aves)} aves. Al cerrar quedan en 0.`
+}
+
+/** El campo que dice de qué parvada es la captura: el primero de ese tipo. Los demás son destinos. */
+export function campoParvada(plantilla: Pick<Plantilla, 'campos'>): Campo | undefined {
+  return plantilla.campos.find((c) => c.tipo === 'parvada')
 }
 
 interface Sustantivo {

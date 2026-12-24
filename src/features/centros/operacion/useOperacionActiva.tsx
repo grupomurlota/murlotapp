@@ -2,12 +2,11 @@ import { useState, type ReactNode } from 'react'
 import { Boton } from '../../../components/Boton'
 import { Cargando } from '../../../components/Cargando'
 import { EstadoVacio } from '../../../components/EstadoVacio'
-import { useOperacionCentro, type Operacion } from '../../../lib/offline/operacion'
+import { useOperacionCentro } from '../../../lib/offline/operacion'
 import { fechaHoyMexico } from '../../../lib/supabase/tipos'
 import { useCatalogoActivo, type CatalogoActivo } from '../useCatalogoActivo'
 
 export interface OperacionActiva extends CatalogoActivo {
-  operacion: Operacion | null
   hoy: string
   /**
    * Qué mostrar en lugar de una lista de la operación mientras no haya nada guardado en el celular
@@ -20,7 +19,8 @@ export interface OperacionActiva extends CatalogoActivo {
 export function useOperacionActiva(): OperacionActiva {
   const activo = useCatalogoActivo()
   const [hoy] = useState(fechaHoyMexico)
-  const { operacion, sincronizando, error, reintentar } = useOperacionCentro(activo.centro?.id ?? null, hoy)
+  const { operacion } = activo
+  const { sincronizando, error, reintentar } = useOperacionCentro(activo.centro?.id ?? null, hoy)
 
   let avisoOperacion: ReactNode | null = null
   if (operacion === null) avisoOperacion = <Cargando texto="Leyendo lo guardado en tu celular…" />
@@ -42,5 +42,5 @@ export function useOperacionActiva(): OperacionActiva {
       avisoOperacion = <EstadoVacio nota="Necesitas señal la primera vez" detalle="Abre esta pantalla con señal para guardar estos datos en tu celular." />
     }
   }
-  return { ...activo, operacion, hoy, avisoOperacion }
+  return { ...activo, hoy, avisoOperacion }
 }

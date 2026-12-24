@@ -33,7 +33,7 @@ import { generarTareasDelDia, idTarea, type PlantillaParaTareas } from '../routi
 import type { CodigoCentro, Frecuencia, PorPlantilla } from '../routines/tipos'
 import { crearAzar, semillaDeTexto, type Azar } from './azar'
 import { generarCapturas } from './datosCapturas'
-import { generarOperacion } from './datosOperacion'
+import { agregarParvadasConHistoria, generarOperacion } from './datosOperacion'
 
 /** Lo mínimo de PGlite (o de una transacción de PGlite) que se usa aquí. */
 export interface BaseDemo {
@@ -102,7 +102,18 @@ export interface CentroDemo {
   revisor: string | null
   modulos: { id: string; tipo: string; activo: boolean }[]
   areas: { id: string; modulo_id: string | null; activa: boolean; archivado_en: string | null }[]
-  parvadas: { id: string; area_id: string | null; activa: boolean; etapa: string; archivado_en: string | null; nacimiento: string }[]
+  parvadas: {
+    id: string
+    area_id: string | null
+    activa: boolean
+    etapa: string
+    archivado_en: string | null
+    nacimiento: string
+    fecha_alta: string | null
+    cerrada_en: string | null
+    origen_parvada_id: string | null
+    creado_en: string
+  }[]
   planSemanal: { dia_semana: number; actividad: string }[]
 }
 
@@ -190,7 +201,10 @@ async function leerContexto(db: BaseDemo, hoy: string, desde: string | null): Pr
       parvadas: await filas(
         db,
         `select id::text as id, area_id::text as area_id, activa, etapa::text as etapa,
-                archivado_en::text as archivado_en, to_char(fecha_nacimiento, 'YYYY-MM-DD') as nacimiento
+                archivado_en::text as archivado_en, to_char(fecha_nacimiento, 'YYYY-MM-DD') as nacimiento,
+                to_char(fecha_alta, 'YYYY-MM-DD') as fecha_alta, to_char(cerrada_en, 'YYYY-MM-DD') as cerrada_en,
+                origen_parvada_id::text as origen_parvada_id,
+                to_char(creado_en at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as creado_en
            from public.parvadas where centro_id = $1 order by id`,
         [c.id],
       ),
@@ -447,6 +461,11 @@ export async function generarDatosDemo(db: BaseDemo, opciones: OpcionesDatosDemo
   // Carga masiva sin disparadores (auditoría, columnas comunes, validaciones). Ver el encabezado.
   await db.exec('set session_replication_role = replica')
   try {
+    // Las parvadas inventadas de `seed/demo.sql` llevan en la app toda su vida: sin esto su alta sería
+    // hoy y el historial que se genera abajo no contaría en el cumplimiento.
+    await db.exec(`update public.parvadas set fecha_alta = fecha_nacimiento where id::text like 'de000000-%'`)
+    // La parvada separada y la cerrada van primero: así sus días tienen rutinas y bitácoras.
+    await agregarParvadasConHistoria(await leerContexto(db, opciones.hoy, opciones.desde ?? null))
     const ctx = await leerContexto(db, opciones.hoy, opciones.desde ?? null)
 
     // Bloque 1 · Centros y rutinas.

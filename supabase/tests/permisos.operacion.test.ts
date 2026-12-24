@@ -20,7 +20,6 @@ const u: Record<string, string> = {}
 const plantillas: Record<string, { id: string; version: number }> = {}
 
 const PARVADA_CRE_VER = 'de000000-0000-4000-8000-000000000304' // 560 hembras iniciales
-const PARVADA_REP_DOMI_VER = 'de000000-0000-4000-8000-000000000301'
 const AREA_CRE1_VER = 'de000000-0000-4000-8000-000000000104'
 const AREA_CRE2_VER = 'de000000-0000-4000-8000-000000000105'
 const AREA_INC1_VER = 'de000000-0000-4000-8000-000000000107'
@@ -144,7 +143,7 @@ describe('parvadas: aves actuales y movimientos (RF-CEN-08)', () => {
   })
 
   it('reenviar el mismo movimiento no lo cuenta dos veces', async () => {
-    const c = captura('R-07', VER, { parvada: PARVADA_CRE_VER, tipo: 'descarte', de_corral: AREA_CRE1_VER, aves: 5 })
+    const c = captura('R-07', VER, { parvada: PARVADA_CRE_VER, tipo: 'descarte', de_corral: AREA_CRE1_VER, hembras: 5, machos: 0, aves: 5 })
     await enviar(u.respVer, c)
     const una = await aves(PARVADA_CRE_VER)
     const r = await enviar(u.respVer, c)
@@ -154,12 +153,15 @@ describe('parvadas: aves actuales y movimientos (RF-CEN-08)', () => {
     expect(movs.rows).toHaveLength(1)
   })
 
-  it('mover más aves que las presentes se rechaza y no se guarda', async () => {
-    const actuales = (await aves(PARVADA_CRE_VER))?.hembras_actuales ?? 0
-    const c = captura('R-07', VER, { parvada: PARVADA_CRE_VER, tipo: 'salida_cliente', de_corral: AREA_CRE1_VER, aves: actuales + 1, cliente_granja: 'Granja inventada' })
-    await expect(enviar(u.respVer, c)).rejects.toThrow(/no pueden ser más que las presentes/)
-    const guardada = await base.db.query('select 1 from public.capturas where id = $1', [c.id])
-    expect(guardada.rows).toHaveLength(0)
+  it('un descarte mayor que las aves presentes se guarda y deja aves sin cuadrar', async () => {
+    const id = randomUUID()
+    await base.db.query(
+      `insert into public.parvadas (id, centro_id, codigo, fecha_nacimiento, hembras_iniciales) values ($1, $2, 'CRE-PRUEBA-MAS', $3::date, 30)`,
+      [id, VER, fechaMx(-63)],
+    )
+    await enviar(u.respVer, captura('R-07', VER, { parvada: id, tipo: 'descarte', de_corral: AREA_CRE1_VER, aves: 35 }))
+    const r = await base.db.query('select hembras_actuales, sin_cuadrar from public.v_aves_parvada where parvada_id = $1', [id])
+    expect(r.rows).toEqual([{ hembras_actuales: 0, sin_cuadrar: 5 }])
   })
 
   it('un traslado cambia el área de la parvada', async () => {
@@ -221,10 +223,52 @@ describe('vacunación (RF-CEN-09)', () => {
     expect(await estado('viruela')).toBe('aplicada')
   })
 
-  it('vacunar más aves que las presentes se rechaza', async () => {
-    await expect(
-      enviar(u.respVer, captura('R-05', VER, { parvada: PARVADA_REP_DOMI_VER, vacuna: 'triple', via: 'intramuscular', frascos: 1, lote_biologico: 'X', aves_vacunadas: 100000 })),
-    ).rejects.toThrow(/vacunadas/)
+  it('vacunar más aves que las que calcula la app se guarda', async () => {
+    // 700 en una parvada de 560.
+    const c = captura('R-05', VER, { parvada: PARVADA_CRE_VER, vacuna: 'triple', via: 'intramuscular', frascos: 1, lote_biologico: 'X', aves_vacunadas: 700 })
+    expect((await enviar(u.respVer, c))?.resultado).toBe('creada')
+    const r = await base.db.query('select aves_vacunadas from public.v_vacunaciones where id = $1', [c.id])
+    expect(r.rows).toEqual([{ aves_vacunadas: 700 }])
+  })
+})
+
+describe('capturas hechas sin señal con la versión anterior de la rutina (RF-CEN-08, 09)', () => {
+  /** Los datos de plantilla de la versión 1, que ya no es la vigente. */
+  async function versionUno(codigo: string) {
+    const r = await base.db.query<{ id: string; vigente: boolean }>('select id, vigente from public.plantillas_rutina where codigo = $1 and version = 1', [codigo])
+    expect(r.rows).toEqual([{ id: expect.any(String), vigente: false }])
+    expect(plantillas[codigo]?.version).toBe(2)
+    return { plantilla_id: r.rows[0]?.id, plantilla_version: 1 }
+  }
+
+  async function nuevaParvada(codigo: string, hembras: number, machos: number) {
+    const id = randomUUID()
+    await base.db.query(
+      `insert into public.parvadas (id, centro_id, area_id, codigo, fecha_nacimiento, hembras_iniciales, machos_iniciales, etapa)
+       values ($1, $2, $3, $4, $5::date, $6, $7, 'crecimiento')`,
+      [id, VER, AREA_CRE1_VER, codigo, fechaMx(-63), hembras, machos],
+    )
+    return id
+  }
+
+  it('un descarte de 12 sin decir el sexo se acepta y baja 12 hembras; reenviarlo no cambia nada', async () => {
+    const id = await nuevaParvada('CRE-PRUEBA-V1', 100, 10)
+    const c = captura('R-07', VER, { parvada: id, tipo: 'descarte', aves: 12 }, await versionUno('R-07'))
+    expect((await enviar(u.respVer, c))?.resultado).toBe('creada')
+    expect(await aves(id)).toEqual({ hembras_actuales: 88, machos_actuales: 10 })
+    expect((await enviar(u.respVer, c))?.resultado).toBe('sin_cambios')
+    expect(await aves(id)).toEqual({ hembras_actuales: 88, machos_actuales: 10 })
+  })
+
+  it('una vacunación se acepta y queda aplicada en el calendario', async () => {
+    const id = await nuevaParvada('CRE-PRUEBA-V1-VAC', 300, 0)
+    const datos = { parvada: id, vacuna: 'viruela', via: 'puncion_ala', frascos: 1, lote_biologico: 'L-INVENTADO', aves_vacunadas: 290 }
+    const c = captura('R-05', VER, datos, await versionUno('R-05'))
+    expect((await enviar(u.respVer, c))?.resultado).toBe('creada')
+    const guardada = await base.db.query('select plantilla_version, datos from public.capturas where id = $1', [c.id])
+    expect(guardada.rows).toEqual([{ plantilla_version: 1, datos: expect.objectContaining(datos) }])
+    const r = await base.db.query(`select estado from public.v_calendario_vacunas where parvada_id = $1 and vacuna = 'viruela' order by semana_edad limit 1`, [id])
+    expect(r.rows).toEqual([{ estado: 'aplicada' }])
   })
 })
 

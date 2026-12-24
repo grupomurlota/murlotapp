@@ -11,6 +11,30 @@ function plantilla(codigo: string): Plantilla {
   return p
 }
 
+/** R-07 como se publicó la primera vez: lo que quedó capturado sin señal con ella se sigue revisando igual. */
+const R07_V1: Plantilla = {
+  ...plantilla('R-07'),
+  version: 1,
+  vigente: false,
+  campos: [
+    { id: 'parvada', etiqueta: 'Parvada', tipo: 'parvada', obligatorio: true },
+    { id: 'tipo', etiqueta: 'Tipo de movimiento', tipo: 'opcion', obligatorio: true, opciones: [
+      { valor: 'traslado', etiqueta: 'Traslado' },
+      { valor: 'salida_cliente', etiqueta: 'Salida a cliente' },
+      { valor: 'descarte', etiqueta: 'Descarte' },
+      { valor: 'sexado', etiqueta: 'Sexado' },
+    ] },
+    { id: 'de_corral', etiqueta: 'De corral', tipo: 'area', obligatorio: true },
+    { id: 'a_corral', etiqueta: 'A corral', tipo: 'area', obligatorio: true, visibleSi: { campo: 'tipo', igual: ['traslado', 'sexado'] } },
+    { id: 'aves', etiqueta: 'Número de aves', tipo: 'entero', unidad: 'aves', min: 1, obligatorio: true },
+    { id: 'cliente_granja', etiqueta: 'Cliente o granja', tipo: 'texto', obligatorio: true, visibleSi: { campo: 'tipo', igual: 'salida_cliente' } },
+    { id: 'foto_salida', etiqueta: 'Foto de la salida', tipo: 'foto', obligatorio: true, visibleSi: { campo: 'tipo', igual: 'salida_cliente' } },
+  ],
+  validaciones: [
+    { tipo: 'no_mayor_que', campo: 'aves', otro: 'contexto.aves_presentes', mensaje: 'Las aves que mueves no pueden ser más que las presentes en la parvada.' },
+  ],
+}
+
 /** Bitácora de reproductoras completa y válida (números inventados). */
 const R01_OK: ValoresCaptura = {
   parvada: 'p-rep-domi',
@@ -118,6 +142,23 @@ describe('validarPlantilla rechaza estructuras malas', () => {
     const texto = validarPlantilla(mala).errores.join('\n')
     expect(texto).toMatch(/foto es obligatoria/)
     expect(texto).toMatch(/semanal sin días/)
+  })
+
+  it('condiciones mal puestas en «si» y «obligatorioSi»', () => {
+    const mala = {
+      ...base,
+      campos: [...base.campos, { id: 'extra', etiqueta: 'Extra', tipo: 'texto', obligatorioSi: { campo: 'no_existe', igual: 'x' } }],
+      validaciones: [
+        { tipo: 'rango', campo: 'agua_litros', min: 1, severidad: 'aviso', si: { campo: 'fantasma', igual: 'x' } },
+        { tipo: 'no_mayor_que', campo: 'mortalidad_hembras', otro: 'hembras_presentes', si: { campo: 'alimento_tipo' } },
+        { tipo: 'repite_ayer', campos: ['agua_litros'], si: { campo: 'alimento_tipo', igual: 'reproductora' } },
+      ],
+    }
+    const texto = validarPlantilla(mala).errores.join('\n')
+    expect(texto).toMatch(/«obligatorioSi» apunta a «no_existe»/)
+    expect(texto).toMatch(/validación 1: «si» apunta a «fantasma»/)
+    expect(texto).toMatch(/validación 2: «si» necesita «campo» e «igual»/)
+    expect(texto).toMatch(/validación 3: «si» solo aplica a no_mayor_que y rango/)
   })
 
   it('no acepta algo que no es plantilla', () => {
@@ -244,7 +285,7 @@ describe('validarCaptura', () => {
   })
 
   it('usa datos de la app (contexto): aves que se mueven contra las presentes', () => {
-    const r07 = plantilla('R-07')
+    const r07 = R07_V1
     const valores = { parvada: 'p1', tipo: 'descarte', de_corral: 'a1', aves: 600 }
     expect(validarCaptura(r07, valores, { referencias: { aves_presentes: 500 } }).errores).toContainEqual({
       campo: 'aves',
@@ -267,7 +308,7 @@ describe('validarCaptura', () => {
   })
 
   it('campos condicionales: la foto y el cliente solo se exigen en salida a cliente', () => {
-    const r07 = plantilla('R-07')
+    const r07 = R07_V1
     const traslado = { parvada: 'p1', tipo: 'traslado', de_corral: 'a1', a_corral: 'a2', aves: 10 }
     expect(validarCaptura(r07, traslado).errores).toEqual([])
     const salida = { parvada: 'p1', tipo: 'salida_cliente', de_corral: 'a1', aves: 10 }
@@ -306,5 +347,86 @@ describe('validarCaptura', () => {
       'revision',
     ])
     expect(validarCaptura(plantilla('R-21'), {}).errores).toEqual([{ campo: 'firma', mensaje: 'Marca «Reviso y firmo el reporte».' }])
+  })
+})
+
+describe('movimientos de parvada y vacunas contra las aves que calcula la app', () => {
+  const r07 = plantilla('R-07')
+  const MENOS_AVES = 'La app calcula menos aves. Si contaste bien, sigue; después registra un conteo.'
+  const de = (tipo: string, valores: ValoresCaptura): ValoresCaptura => ({ parvada: 'p1', tipo, ...valores })
+
+  it('700 vacunadas de 560 es aviso', () => {
+    const vacuna = { parvada: 'p1', vacuna: 'gumboro', via: 'agua', frascos: 1, lote_biologico: 'LOTE-DEMO-1', aves_vacunadas: 700, foto_frasco: 'f1' }
+    const r = validarCaptura(plantilla('R-05'), vacuna, { referencias: { aves_presentes: 560 } })
+    expect(r.errores).toEqual([])
+    expect(r.avisos).toEqual([{ campo: 'aves_vacunadas', mensaje: MENOS_AVES }])
+  })
+
+  it('un conteo de 0 y 0 es válido', () => {
+    expect(validarCaptura(r07, de('conteo', { hembras: 0, machos: 0 })).errores).toEqual([])
+  })
+
+  it('un conteo de 104 con 100 en la app no da error ni aviso', () => {
+    const r = validarCaptura(r07, de('conteo', { hembras: 104, machos: 0 }), { referencias: { aves_presentes: 100, hembras_actuales: 100, machos_actuales: 0 } })
+    expect(r.errores).toEqual([])
+    expect(r.avisos).toEqual([])
+    expect(r.calculados.aves).toBe(104)
+  })
+
+  it('una salida de 12 machos con hembras vacío es error, y con 0 pasa', () => {
+    const salida = de('salida_cliente', { de_corral: 'a1', machos: 12, cliente_granja: 'Granja inventada', foto_salida: 'f1' })
+    expect(validarCaptura(r07, salida).errores.map((e) => e.campo)).toEqual(['hembras'])
+    const conCero = validarCaptura(r07, { ...salida, hembras: 0 }, { referencias: { hembras_actuales: 300, machos_actuales: 40 } })
+    expect(conCero).toMatchObject({ errores: [], avisos: [], calculados: { aves: 12 } })
+  })
+
+  it('una entrada de 80 no se compara con las presentes', () => {
+    const r = validarCaptura(r07, de('entrada', { hembras: 80, machos: 0 }), { referencias: { aves_presentes: 20, hembras_actuales: 20, machos_actuales: 0 } })
+    expect(r).toMatchObject({ errores: [], avisos: [] })
+  })
+
+  it('cierre sin motivo es error, y en un conteo el motivo es opcional', () => {
+    expect(validarCaptura(r07, de('cierre', {})).errores.map((e) => e.campo)).toEqual(['motivo'])
+    expect(validarCaptura(r07, de('cierre', { motivo: 'Vendida' })).errores).toEqual([])
+  })
+
+  it('la fecha del movimiento no puede ser posterior al día de la captura', () => {
+    const con = (fecha_movimiento: string | null) =>
+      validarCaptura(r07, de('conteo', { hembras: 5, machos: 0, fecha_movimiento }), { fecha: '2026-05-10' }).errores
+    expect(con('2026-05-11')).toEqual([
+      { campo: 'fecha_movimiento', mensaje: 'El movimiento no puede tener una fecha posterior a la de esta captura. Si fue el mismo día, deja la fecha vacía.' },
+    ])
+    for (const bien of ['2026-05-10', '2026-04-30', '', null]) expect(con(bien), String(bien)).toEqual([])
+    // Sin saber el día de la captura no se revisa.
+    expect(validarCaptura(r07, de('conteo', { hembras: 5, machos: 0, fecha_movimiento: '2026-05-11' })).errores).toEqual([])
+  })
+
+  it('una regla que compara fechas necesita dos fechas y su mensaje', () => {
+    const con = (regla: Record<string, unknown>) =>
+      validarPlantilla({ ...r07, validaciones: [{ tipo: 'no_mayor_que', campo: 'fecha_movimiento', otro: 'contexto.fecha', mensaje: 'Revisa la fecha.', ...regla }] }).valida
+    expect(con({})).toBe(true)
+    expect(con({ otro: 'hembras' })).toBe(false)
+    expect(con({ campo: 'hembras' })).toBe(false)
+    expect(con({ mensaje: undefined })).toBe(false)
+  })
+
+  it.each(['separar', 'juntar', 'salida_cliente', 'salida_centro', 'descarte'])('%s: más aves que las calculadas es aviso por sexo, y cero aves es error', (tipo) => {
+    const valores = de(tipo, {
+      parvada_destino: 'p2', de_corral: 'a1', a_corral: 'a2', cliente_granja: 'Granja inventada', foto_salida: 'f1', centro_destino: 'c2',
+    })
+    const referencias = { hembras_actuales: 30, machos_actuales: 4 }
+    const demas = validarCaptura(r07, { ...valores, hembras: 31, machos: 5 }, { referencias })
+    expect(demas.errores).toEqual([])
+    expect(demas.avisos).toEqual([{ campo: 'hembras', mensaje: MENOS_AVES }, { campo: 'machos', mensaje: MENOS_AVES }])
+    expect(validarCaptura(r07, { ...valores, hembras: 0, machos: 0 }, { referencias }).errores.map((e) => e.campo)).toEqual(['aves'])
+  })
+
+  it('mover toda la parvada no pide números, solo los corrales', () => {
+    expect(validarCaptura(r07, de('traslado', {})).errores.map((e) => e.campo)).toEqual(['de_corral', 'a_corral'])
+  })
+
+  it('salida a otro centro pide el centro', () => {
+    const r = validarCaptura(r07, de('salida_centro', { de_corral: 'a1', hembras: 5, machos: 0 }))
+    expect(r.errores).toEqual([{ campo: 'centro_destino', mensaje: 'Elige «Centro al que van».' }])
   })
 })
