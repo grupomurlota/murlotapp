@@ -7,6 +7,7 @@ import {
   idTarea,
   NAMESPACE_DNS,
   NAMESPACE_TAREAS,
+  parvadaEspera,
   sha1,
   uuidV5,
   type AreaParaTareas,
@@ -249,6 +250,44 @@ describe('generarTareasDelDia', () => {
 
   it('rechaza una fecha mal escrita', () => {
     expect(() => tareas(VER, '19/12/2026')).toThrow(/AAAA-MM-DD/)
+  })
+})
+
+describe('parvadaEspera', () => {
+  const base = parvada('p-fechas', VER.id, 'a-crec1', 'crecimiento')
+  const cerrada = { ...base, activa: false, fecha_alta: '2026-05-10', cerrada_en: '2026-05-20' }
+  const esperadas = (p: ParvadaParaTareas, dias: string[]) => dias.filter((d) => parvadaEspera(p, d))
+
+  it('cuenta desde su alta, no desde su nacimiento, y hasta un día antes de su cierre', () => {
+    const conNacimiento = { ...cerrada, fecha_nacimiento: '2026-03-01' }
+    expect(esperadas(conNacimiento, ['2026-05-09', '2026-05-10', '2026-05-19', '2026-05-20', '2026-05-21'])).toEqual(['2026-05-10', '2026-05-19'])
+    expect(parvadaEspera({ ...conNacimiento, archivado_en: '2026-05-25T18:00:00Z' }, '2026-05-15')).toBe(false)
+  })
+
+  it('una separada cuenta además desde el día de México en que se registró', () => {
+    // 03:00 UTC del 14 todavía es 13 en la Ciudad de México.
+    const separada = { ...base, fecha_alta: '2026-05-10', creado_en: '2026-05-14T03:00:00Z' }
+    const dias = ['2026-05-10', '2026-05-12', '2026-05-13', '2026-05-14']
+    expect(esperadas({ ...separada, origen_parvada_id: 'p-cre-42' }, dias)).toEqual(['2026-05-13', '2026-05-14'])
+    expect(esperadas({ ...separada, origen_parvada_id: null }, dias)).toEqual(dias)
+  })
+
+  it('sin las columnas nuevas todo queda como hoy: activa siempre, inactiva nunca', () => {
+    for (const vacias of [{}, { fecha_alta: null, cerrada_en: null, origen_parvada_id: null, creado_en: '2026-05-14T03:00:00Z' }]) {
+      expect(parvadaEspera({ ...base, ...vacias }, '2026-01-01')).toBe(true)
+      expect(parvadaEspera({ ...base, ...vacias, activa: false }, '2026-01-01')).toBe(false)
+    }
+  })
+
+  it('las tareas del día respetan esas fechas y conservan su id', () => {
+    const del = (p: ParvadaParaTareas, fecha: string) =>
+      generarTareasDelDia({ centro: VER, fecha, plantillas: PLANTILLAS_FASE_1, planSemanal: [], areas: AREAS, parvadas: [p], modulos: MODULOS })
+        .filter((t) => t.parvadaId)
+        .map((t) => t.id)
+    expect(del(cerrada, '2026-05-19')).toEqual([idTarea(VER.id, 'R-02', '2026-05-19', 'p-fechas')])
+    expect(del(cerrada, '2026-05-19')).toEqual(del(base, '2026-05-19'))
+    expect(del(cerrada, '2026-05-09')).toEqual([])
+    expect(del(cerrada, '2026-05-20')).toEqual([])
   })
 })
 
