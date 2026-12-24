@@ -5,7 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { semaforoCentro } from '../src/features/mando/semaforo'
-import { cargarDatosMando, type DatosMando } from '../src/features/mando/useDatosMando'
+import { alertasFaltaCaptura, cargarDatosMando, type DatosMando, type Umbral } from '../src/features/mando/useDatosMando'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { porcentajeCumplimiento } from '../src/lib/mando/cumplimiento'
 import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
@@ -97,6 +97,27 @@ describe('lo que la base agregue después', () => {
     expect(datos.alertas.map((a) => a.clave)).toEqual(normales.alertas.map((a) => a.clave))
     expect(datos.centros.map((c) => c.alertasAbiertas.length)).toEqual(normales.centros.map((c) => c.alertasAbiertas.length))
     expect(datos.umbrales).toHaveLength(normales.umbrales.length)
+  })
+})
+
+describe('límite apagado en un centro', () => {
+  const limite = (centro_id: string | null, severidad: Umbral['severidad'], valor: number, cambios: Partial<Umbral> = {}): Umbral => ({
+    id: `${centro_id}-${severidad}`, indicador: 'falta_captura', etapa: null, centro_id, severidad, valor, por_definir: true, activo: true, notas: null, ...cambios,
+  })
+  const dias = [{ fecha: '2026-12-17', esperadas: 6, hechas: 1, tardias: 0, enBorrador: 0, faltantes: 5, estado: 'parcial' as const }]
+  const severidades = (id: string, umbrales: Umbral[]) =>
+    alertasFaltaCaptura({ id, codigo: id, nombre: id, activo: true }, dias, HOY, umbrales, new Map()).map((a) => a.severidad)
+  const red = [limite(null, 'aviso', 1), limite(null, 'critica', 4)]
+
+  it('no abre alertas ahí ni baja al límite de la red; en los demás, sí', () => {
+    const apagados = [...red, limite('c1', 'aviso', 1, { apagado: true }), limite('c1', 'critica', 4, { apagado: true })]
+    expect(severidades('c1', apagados)).toEqual([])
+    expect(severidades('c2', apagados)).toEqual(['critica'])
+  })
+
+  it('se apaga por severidad, y un renglón inactivo regresa al de la red', () => {
+    expect(severidades('c1', [...red, limite('c1', 'critica', 4, { apagado: true })])).toEqual(['aviso'])
+    expect(severidades('c1', [...red, limite('c1', 'critica', 4, { apagado: true, activo: false })])).toEqual(['critica'])
   })
 })
 

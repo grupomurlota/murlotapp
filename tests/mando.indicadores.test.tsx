@@ -150,6 +150,31 @@ describe('Indicadores: lo que se sale de su límite y la hora de los datos', () 
     expect(screen.queryByRole('columnheader', { name: 'Postura' })).not.toBeInTheDocument()
   })
 
+  it('la postura del centro cuenta cada parvada según sus gallinas; si no se sabe cuántas son, promedio simple', async () => {
+    const parvadas = [{ ...FILA, porcentaje_postura: 80 }, { ...FILA, porcentaje_postura: 60 }]
+    estado.filas = [{ ...parvadas[0], hembras: 100 }, { ...parvadas[1], hembras: 300 }]
+    const { unmount } = abrir()
+    expect(await screen.findByRole('cell', { name: '65 %' })).toBeInTheDocument()
+    expect(screen.getByText(/cada parvada cuenta según sus gallinas presentes\. «Crítica»/)).toBeInTheDocument()
+    unmount()
+    for (const filas of [parvadas, [{ ...parvadas[0], hembras: 100 }, { ...parvadas[1], hembras: null }]]) {
+      estado.filas = filas
+      const { unmount: cerrar } = abrir()
+      expect(await screen.findByRole('cell', { name: '70 %' })).toBeInTheDocument()
+      expect(screen.getByText(/la postura es el promedio de sus parvadas\./)).toBeInTheDocument()
+      cerrar()
+    }
+  })
+
+  it('la celda de postura marca también la parvada que bajó contra su promedio', async () => {
+    estado.filas = [{ ...FILA, porcentaje_postura: 60, hembras: 200 }]
+    estado.alertas = [{ ...alerta, clave: 'c', indicador: 'caida_postura', severidad: 'aviso', valor: 15 }]
+    abrir()
+    const celda = (await screen.findByText('Aviso')).closest('td')!
+    expect(celda).toHaveTextContent(/^60 %Aviso\s?REP-DEMO-01 bajó 15 puntos$/)
+    expect(screen.getByText(/^Postura fuera de límite el /)).toBeInTheDocument()
+  })
+
   it('«Actualizar» vuelve a leer las rutinas y también las aves', async () => {
     abrir()
     await screen.findByText('500')

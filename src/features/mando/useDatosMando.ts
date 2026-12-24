@@ -93,10 +93,14 @@ function filas<T>(r: { data: unknown; error: unknown }): T[] {
 
 const num = (v: unknown) => (v === null || v === undefined ? NaN : Number(v))
 
-/** Umbral que aplica a un centro para una severidad: el del centro gana sobre el de la red. */
+/**
+ * Umbral que aplica a un centro para una severidad: el del centro gana sobre el de la red. Si el que
+ * gana está apagado, ahí no se avisa y no se baja al de la red (igual que `v_alertas`).
+ */
 function umbralDe(umbrales: readonly Umbral[], indicador: Indicador, severidad: Umbral['severidad'], centroId: string): Umbral | undefined {
   const candidatos = umbrales.filter((u) => u.activo && u.indicador === indicador && u.severidad === severidad && (!u.centro_id || u.centro_id === centroId))
-  return candidatos.find((u) => u.centro_id === centroId) ?? candidatos.find((u) => !u.centro_id)
+  const elegido = candidatos.find((u) => u.centro_id === centroId) ?? candidatos.find((u) => !u.centro_id)
+  return elegido?.apagado ? undefined : elegido
 }
 
 /**
@@ -176,6 +180,7 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
     fecha: String(a.fecha).slice(0, 10),
     valor: num(a.valor),
     umbral: num(a.umbral),
+    referencia: a.referencia === null || a.referencia === undefined ? null : num(a.referencia),
     roles_aviso: Array.isArray(a.roles_aviso) ? (a.roles_aviso as string[]) : String(a.roles_aviso ?? '').replace(/[{}]/g, '').split(',').filter(Boolean),
   }))
 

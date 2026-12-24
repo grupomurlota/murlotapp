@@ -43,7 +43,7 @@ export function FilaAlerta({ id, a, alTocar, abierta, verbo, titulo, detalle, ma
       {masDetalle ? (
         <span className="col-start-1 text-base leading-snug text-tinta-2 lg:col-start-3 lg:row-start-1">{masDetalle}</span>
       ) : null}
-      <span className="col-start-2 row-start-1 row-end-4 flex flex-col items-end text-right lg:col-start-4 lg:row-end-2 lg:flex-row lg:items-baseline lg:justify-end lg:gap-2">
+      <span className="col-start-2 row-start-1 row-end-4 flex flex-col items-end text-right lg:col-start-4 lg:row-end-2 lg:flex-row lg:flex-wrap lg:items-baseline lg:justify-end lg:gap-2">
         <span className="font-titulo text-2xl leading-none font-extrabold whitespace-nowrap text-noche tabular-nums">{valor}</span>
         {limite ? <span className="text-base whitespace-nowrap text-tinta-2">{limite}</span> : null}
       </span>

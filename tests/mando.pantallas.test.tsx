@@ -327,6 +327,16 @@ describe('Alertas', () => {
     expect(screen.queryByRole('link', { name: 'Ver los límites' })).not.toBeInTheDocument()
   })
 
+  it('una caída de postura dice cuánto bajó y contra qué promedio', async () => {
+    const caida = { ...mortalidad('domi', 'c2', 1, 0), clave: `caida_postura:domi:${hace(1)}`, indicador: 'caida_postura', severidad: 'aviso', valor: '15.0', umbral: '10', referencia: '75.0' }
+    const { user } = abrir('/mando/alertas', { alertas: [caida] })
+    const fila = await screen.findByRole('button', { name: /^Atender REP-DOMI-01/ })
+    expect(fila).toHaveTextContent('Caída de postura, ayerDemo15 puntoslímite 10 puntos')
+    await user.click(fila)
+    expect(screen.getByText(/Bajó 15 puntos: 60 % contra 75 % de promedio/)).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/undefined|NaN/)
+  })
+
   it('una alerta de un indicador que esta versión no conoce no aparece ni rompe la pantalla', async () => {
     abrir('/mando/alertas', { alertas: [CRE, { ...CRE, clave: `algo_nuevo:cre:${hace(3)}`, indicador: 'algo_nuevo' }] })
     expect(await titulo('Una parvada en alerta crítica')).toBeInTheDocument()

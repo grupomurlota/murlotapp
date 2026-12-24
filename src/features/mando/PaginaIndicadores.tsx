@@ -13,21 +13,41 @@ import { fechaCorta } from '../../lib/dominio/fechas'
 import type { CumplimientoDia } from '../../lib/mando/cumplimiento'
 import { nombreCentro } from '../../lib/nombreCentro'
 import { DatosDeLas } from './DatosDeLas'
+import { conUnidad } from './formatoAlertas'
 import { useDatosMando, type Alerta, type DatosMando, type ResumenCentro } from './useDatosMando'
 import { DIAS_INDICADORES, useIndicadoresDia, type FilaIndicador } from './useIndicadoresDia'
 
 const n = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 })
 
-/** Suma por centro y día (mortalidad sobre aves presentes de todas sus parvadas; postura promedio). */
+const conPosturaDe = (filas: readonly FilaIndicador[]) => filas.filter((f) => f.porcentaje_postura !== null && f.porcentaje_postura !== undefined)
+
+/** ¿Se sabe cuántas gallinas hay detrás de cada postura? Una base anterior no trae la columna. */
+const sabeGallinas = (conPostura: readonly FilaIndicador[]) => conPostura.every((f) => f.hembras !== null && f.hembras !== undefined)
+
+/**
+ * Postura del centro en un día: cada parvada pesa según sus gallinas presentes. Si de alguna no se sabe
+ * cuántas tiene, promedio simple.
+ */
+function posturaDelCentro(filas: readonly FilaIndicador[]): number | null {
+  const suyas = conPosturaDe(filas)
+  if (suyas.length === 0) return null
+  const gallinas = sabeGallinas(suyas) ? suyas.reduce((s, f) => s + Number(f.hembras), 0) : 0
+  const promedio =
+    gallinas > 0
+      ? suyas.reduce((s, f) => s + Number(f.porcentaje_postura) * Number(f.hembras), 0) / gallinas
+      : suyas.reduce((s, f) => s + Number(f.porcentaje_postura), 0) / suyas.length
+  return Math.round(10 * promedio) / 10
+}
+
+/** Suma por centro y día (mortalidad sobre aves presentes de todas sus parvadas; postura según sus gallinas). */
 function resumirDia(filas: readonly FilaIndicador[]) {
   const aves = filas.reduce((s, f) => s + (Number(f.aves) || 0), 0)
   const muertas = filas.reduce((s, f) => s + (Number(f.mortalidad) || 0), 0)
-  const posturas = filas.map((f) => f.porcentaje_postura).filter((x): x is number => x !== null && x !== undefined).map(Number)
   const alimento = filas.reduce((s, f) => s + (Number(f.alimento_kg) || 0), 0)
   return {
     aves,
     mortalidad: aves > 0 ? Math.round((10000 * muertas) / aves) / 100 : null,
-    postura: posturas.length ? Math.round((10 * posturas.reduce((a, b) => a + b, 0)) / posturas.length) / 10 : null,
+    postura: posturaDelCentro(filas),
     alimento: filas.length ? alimento : null,
   }
 }
@@ -104,7 +124,8 @@ function Indicadores({ datos, filas }: { datos: DatosMando; filas: FilaIndicador
 
 function TablaCentro({ resumen, filas, datos }: { resumen: ResumenCentro; filas: FilaIndicador[]; datos: DatosMando }) {
   const dias = resumen.dias.slice(-DIAS_INDICADORES).reverse()
-  const conPostura = filas.some((f) => f.porcentaje_postura !== null && f.porcentaje_postura !== undefined)
+  const posturas = conPosturaDe(filas)
+  const conPostura = posturas.length > 0
   const suyas = datos.alertas.filter((a) => a.centro_id === resumen.centro.id)
   const fueraDe = (indicador: Alerta['indicador'], fecha: string) => suyas.filter((a) => a.indicador === indicador && a.fecha === fecha)
   const titulo = `${nombreCentro(resumen.centro.nombre)}, últimos ${DIAS_INDICADORES} días`
@@ -157,7 +178,7 @@ function TablaCentro({ resumen, filas, datos }: { resumen: ResumenCentro; filas:
                 </td>
                 {conPostura ? (
                   <td className={celda}>
-                    <Medida valor={r.postura} alertas={fueraDe('postura_minima', d.fecha)} />
+                    <Medida valor={r.postura} alertas={[...fueraDe('postura_minima', d.fecha), ...fueraDe('caida_postura', d.fecha)]} />
                   </td>
                 ) : null}
                 <td className={`${celda} hidden md:table-cell`}>{r.aves ? n.format(r.aves) : <SinDato />}</td>
@@ -183,7 +204,9 @@ function TablaCentro({ resumen, filas, datos }: { resumen: ResumenCentro; filas:
       <p className="max-w-prose text-base text-tinta-2">
         {conPostura || filas.length === 0 ? '' : 'En estos días no hay datos de postura. '}
         Datos de las bitácoras de reproductoras y de crecimiento. La mortalidad es sobre todas las aves presentes del centro ese día
-        {conPostura ? ' y la postura es el promedio de sus parvadas' : ''}. «Crítica» y «Aviso» marcan los días en que una parvada se salió de su límite.
+        {conPostura ? (sabeGallinas(posturas) ? ', y en la postura cada parvada cuenta según sus gallinas presentes' : ' y la postura es el promedio de sus parvadas') : ''}.
+        «Crítica» y «Aviso» marcan los días en que una parvada se salió de su límite
+        {conPostura ? '; en postura, también cuando bajó de más contra su promedio de los 7 días anteriores' : ''}.
       </p>
     </Seccion>
   )
@@ -213,7 +236,8 @@ function Medida({ valor, alertas }: { valor: number | null; alertas: Alerta[] })
           </span>
           {peores.map((a) => (
             <span key={a.clave} className="block text-pretty">
-              <SinCortar>{a.lugar ?? 'Una parvada'}</SinCortar> <span className="whitespace-nowrap">{n.format(a.valor)} %</span>
+              <SinCortar>{a.lugar ?? 'Una parvada'}</SinCortar> {a.indicador === 'caida_postura' ? 'bajó ' : ''}
+              <span className="whitespace-nowrap">{conUnidad(a.valor, a.indicador)}</span>
             </span>
           ))}
         </span>
@@ -224,8 +248,8 @@ function Medida({ valor, alertas }: { valor: number | null; alertas: Alerta[] })
 
 /** Una frase con lo que hay que ver en la tabla: qué días se salió algo de su límite. */
 function lectura(fechas: string[], fueraDe: (i: Alerta['indicador'], fecha: string) => Alerta[], conPostura: boolean): string {
-  const dias = (indicador: Alerta['indicador']) => fechas.filter((f) => fueraDe(indicador, f).length > 0)
+  const dias = (...indicadores: Alerta['indicador'][]) => fechas.filter((f) => indicadores.some((i) => fueraDe(i, f).length > 0))
   const frase = (que: string, suyos: string[]) => (suyos.length ? `${que} fuera de límite ${suyos.length === 1 ? 'el' : 'los días'} ${enLista([...suyos].reverse().map(fechaCorta))}` : '')
-  const partes = [frase('Mortalidad', dias('mortalidad_diaria')), conPostura ? frase('Postura', dias('postura_minima')) : ''].filter(Boolean)
+  const partes = [frase('Mortalidad', dias('mortalidad_diaria')), conPostura ? frase('Postura', dias('postura_minima', 'caida_postura')) : ''].filter(Boolean)
   return partes.length ? `${partes.join('. ')}.` : `Ningún día con mortalidad ${conPostura ? 'ni postura ' : ''}fuera de límite.`
 }
