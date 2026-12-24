@@ -182,13 +182,14 @@ describe('las aves de hoy salen del libro (RF-CEN-08)', () => {
 
   it('una captura de otro centro no mueve las aves de la parvada', async () => {
     const id = await historia(100, 0, [])
-    const p = plantillas['R-07']
+    // Un movimiento así se rechaza al guardar; una bitácora puede nombrarla en sus datos.
+    const p = plantillas['R-02']
     await base.db.query(
       `insert into public.capturas (id, centro_id, plantilla_id, plantilla_version, fecha, datos)
        values ($1, $2, $3, $4, '2026-05-10', $5::jsonb)`,
-      [randomUUID(), await base.idCentro('CDMX'), p?.id, p?.version, JSON.stringify({ parvada: id, tipo: 'descarte', hembras: 40, machos: 0 })],
+      [randomUUID(), await base.idCentro('CDMX'), p?.id, p?.version, JSON.stringify({ parvada: id, mortalidad: 40 })],
     )
-    expect(await aves(id)).toMatchObject({ hembras_actuales: 100, salidas_acumuladas: 0 })
+    expect(await aves(id)).toMatchObject({ hembras_actuales: 100, mortalidad_hembras_acumulada: 0, ultima_bitacora: null })
   })
 
   it('una parvada sin aves alojadas no tiene porcentaje', async () => {
@@ -271,6 +272,318 @@ describe('quién ve las aves', () => {
   it('anon no lee la vista ni llama el resumen', async () => {
     for (const sql of ['select * from public.v_aves_parvada', `select * from public.resumen_aves('${parvada}')`]) {
       await expect(base.comoAnon((tx) => tx.query(sql)), sql).rejects.toMatchObject({ code: '42501' })
+    }
+  })
+})
+
+describe('lo que provoca cada movimiento (RF-CEN-08)', () => {
+  const CORRAL_1 = 'de000000-0000-4000-8000-000000000104'
+  const CORRAL_2 = 'de000000-0000-4000-8000-000000000105'
+  const CORRAL_3 = 'de000000-0000-4000-8000-000000000101'
+  const CORRAL_CDMX = 'de000000-0000-4000-8000-000000000202'
+
+  /** Movimiento a las 9:00 del día (o a la hora dada), con id nuevo. */
+  function movimiento(parvada: string, dia: string, datos: Record<string, unknown>, hora = '09:00'): CapturaDeCaso {
+    return {
+      id: randomUUID(), codigo: 'R-07', parvadaId: parvada, fecha: `2026-05-${dia}`,
+      capturadoEn: `2026-05-${dia}T${hora}:00-06:00`, datos: { parvada, ...datos },
+    }
+  }
+
+  function bitacora(parvada: string, dia: string, mortalidad: number): CapturaDeCaso {
+    return {
+      id: randomUUID(), codigo: 'R-02', parvadaId: parvada, fecha: `2026-05-${dia}`,
+      capturadoEn: `2026-05-${dia}T17:00:00-06:00`, datos: { parvada, mortalidad },
+    }
+  }
+
+  const mover = async (c: CapturaDeCaso): Promise<CapturaDeCaso> => {
+    expect(await enviar(u.respVer, c)).toBe('creada')
+    return c
+  }
+
+  /** Corrige una captura ya enviada, un día después. */
+  const corregir = (c: CapturaDeCaso, datos: Record<string, unknown>, uid = u.respVer) =>
+    enviar(uid, { ...c, capturadoEn: new Date(Date.parse(c.capturadoEn) + 86_400_000).toISOString(), datos }, 'otro celular')
+
+  /** Como lo manda otro celular: solo los dos campos de la anulación. */
+  const anular = (c: CapturaDeCaso, uid = u.respVer) => corregir(c, { anulado: true, motivo_anulacion: 'Se registró por error' }, uid)
+
+  async function fila(id: string) {
+    const r = await base.db.query<Record<string, unknown>>(
+      `select centro_id, area_id, linea_id, codigo, lote_origen, fecha_nacimiento::text, hembras_iniciales, machos_iniciales,
+              etapa::text, destino, activa, archivado_en is not null as archivada, origen_parvada_id, fecha_alta::text,
+              cerrada_en::text, motivo_cierre, creado_por
+         from public.parvadas where id = $1`,
+      [id],
+    )
+    return r.rows[0]
+  }
+
+  const corral = async (id: string) => (await fila(id))?.area_id
+
+  async function ponerEnCorral(id: string, area: string) {
+    await base.comoUsuario(u.respVer ?? '', (tx) => tx.query('update public.parvadas set area_id = $2 where id = $1', [id, area]))
+  }
+
+  it('separar crea una parvada con el id de la captura y reenviarla no crea otra', async () => {
+    const origen = await historia(500, 50, [])
+    await base.db.query(
+      `update public.parvadas set area_id = $2, lote_origen = 'LOTE-INVENTADO', etapa = 'reproductora', destino = 'cliente',
+              linea_id = (select id from public.lineas_geneticas order by nombre limit 1) where id = $1`,
+      [origen, CORRAL_1],
+    )
+    const s = await mover(movimiento(origen, '12', { tipo: 'separar', hembras: 200, machos: 20, a_corral: CORRAL_2, codigo_nuevo: ' NUEVA-01 ', fecha_movimiento: '2026-05-10' }))
+    const madre = await fila(origen)
+    const nueva = await fila(s.id)
+    expect(nueva).toMatchObject({
+      centro_id: VER, area_id: CORRAL_2, linea_id: madre?.linea_id, codigo: 'NUEVA-01', lote_origen: 'LOTE-INVENTADO',
+      fecha_nacimiento: '2026-01-05', hembras_iniciales: 200, machos_iniciales: 20, etapa: 'reproductora', destino: 'cliente',
+      activa: true, archivada: false, origen_parvada_id: origen, fecha_alta: '2026-05-10', cerrada_en: null, creado_por: u.respVer,
+    })
+    expect(await enviar(u.respVer, s)).toBe('sin_cambios')
+    expect((await base.db.query('select 1 from public.parvadas where origen_parvada_id = $1', [origen])).rows).toHaveLength(1)
+    expect(await fila(s.id)).toEqual(nueva)
+    expect(await aves(origen)).toMatchObject({ hembras_actuales: 300, machos_actuales: 30 })
+    expect(await aves(s.id)).toMatchObject({ hembras_actuales: 200, machos_actuales: 20 })
+  })
+
+  it('una bitácora de la parvada nueva entra después de la separación, no antes', async () => {
+    const origen = await historia(100, 0, [])
+    const s = movimiento(origen, '10', { tipo: 'separar', hembras: 40, machos: 0 })
+    const b = bitacora(s.id, '11', 1)
+    await expect(enviar(u.campoVer, b)).rejects.toMatchObject({ code: '23503' })
+    await mover(s)
+    expect(await enviar(u.campoVer, b)).toBe('creada')
+    expect(await aves(s.id)).toMatchObject({ hembras_actuales: 39, mortalidad_hembras_acumulada: 1 })
+  })
+
+  it('un código repetido se numera; sin código, es el de origen más -B; un corral de otro centro no vale', async () => {
+    const origen = await historia(300, 0, [])
+    await ponerEnCorral(origen, CORRAL_1)
+    const codigo = (await fila(origen))?.codigo as string
+    const separar = async (datos: Record<string, unknown>) =>
+      fila((await mover(movimiento(origen, '10', { tipo: 'separar', hembras: 10, machos: 0, ...datos }))).id)
+    expect(await separar({ codigo_nuevo: 'SEP-01' })).toMatchObject({ codigo: 'SEP-01', area_id: CORRAL_1 })
+    expect(await separar({ codigo_nuevo: 'SEP-01', a_corral: CORRAL_CDMX })).toMatchObject({ codigo: 'SEP-01-2', area_id: CORRAL_1 })
+    expect(await separar({ codigo_nuevo: 'SEP-01' })).toMatchObject({ codigo: 'SEP-01-3' })
+    expect(await separar({})).toMatchObject({ codigo: `${codigo}-B` })
+    expect(await separar({ codigo_nuevo: '  ' })).toMatchObject({ codigo: `${codigo}-B-2` })
+  })
+
+  it('corregir las aves de una separación cambia las iniciales y no lo que se editó después', async () => {
+    const origen = await historia(100, 10, [])
+    const s = await mover(movimiento(origen, '10', { tipo: 'separar', hembras: 40, machos: 4, a_corral: CORRAL_1, codigo_nuevo: 'CORREGIDA' }))
+    await base.comoUsuario(u.respVer ?? '', (tx) =>
+      tx.query(`update public.parvadas set codigo = 'OTRO-NOMBRE', area_id = $2, etapa = 'postura' where id = $1`, [s.id, CORRAL_3]),
+    )
+    expect(await corregir(s, { ...s.datos, hembras: 38 })).toBe('fusionada')
+    expect(await fila(s.id)).toMatchObject({ hembras_iniciales: 38, machos_iniciales: 4, codigo: 'OTRO-NOMBRE', area_id: CORRAL_3, etapa: 'postura', activa: true })
+    expect(await aves(origen)).toMatchObject({ hembras_actuales: 62, machos_actuales: 6 })
+  })
+
+  it('una separación guardada no cambia de tipo ni de parvada', async () => {
+    const origen = await historia(100, 0, [])
+    const otra = await historia(100, 0, [])
+    const s = await mover(movimiento(origen, '10', { tipo: 'separar', hembras: 40, machos: 0 }))
+    await expect(corregir(s, { ...s.datos, tipo: 'descarte' })).rejects.toMatchObject({ code: '22023' })
+    await expect(corregir(s, { ...s.datos, parvada: otra })).rejects.toMatchObject({ code: '22023' })
+    expect(await aves(origen)).toMatchObject({ hembras_actuales: 60 })
+    expect(await aves(otra)).toMatchObject({ hembras_actuales: 100 })
+  })
+
+  it('un movimiento que se corrige a separación crea la parvada', async () => {
+    const origen = await historia(100, 0, [])
+    const m = await mover(movimiento(origen, '10', { tipo: 'descarte', hembras: 40, machos: 0 }))
+    expect(await corregir(m, { ...m.datos, tipo: 'separar' })).toBe('fusionada')
+    expect(await fila(m.id)).toMatchObject({ origen_parvada_id: origen, hembras_iniciales: 40 })
+  })
+
+  it('anular una separación archiva la parvada nueva y regresa las aves; quitar la anulación la recupera', async () => {
+    const origen = await historia(100, 0, [])
+    const s = await mover(movimiento(origen, '10', { tipo: 'separar', hembras: 40, machos: 0 }))
+    expect(await anular(s)).toBe('fusionada')
+    expect(await fila(s.id)).toMatchObject({ activa: false, archivada: true })
+    expect(await aves(origen)).toMatchObject({ hembras_actuales: 100, traspasos_acumulados: 0 })
+
+    const despues = { ...s, capturadoEn: '2026-05-20T09:00:00-06:00', datos: { anulado: false } }
+    expect(await enviar(u.respVer, despues)).toBe('fusionada')
+    expect(await fila(s.id)).toMatchObject({ activa: true, archivada: false })
+    expect(await aves(origen)).toMatchObject({ hembras_actuales: 60 })
+  })
+
+  it('no se anula una separación con capturas; al anularlas, sí', async () => {
+    const origen = await historia(100, 0, [])
+    const otra = await historia(100, 0, [])
+    const s = await mover(movimiento(origen, '10', { tipo: 'separar', hembras: 40, machos: 0 }))
+    const salida = await mover(movimiento(s.id, '11', { tipo: 'descarte', hembras: 1, machos: 0 }))
+    const junta = await mover(movimiento(otra, '11', { tipo: 'juntar', parvada_destino: s.id, hembras: 5, machos: 0 }))
+    await expect(anular(s)).rejects.toThrow(/Ya hay capturas en la parvada nueva. Júntala con la de origen./)
+    await anular(salida)
+    // Todavía la nombra la junta, como destino.
+    await expect(anular(s)).rejects.toMatchObject({ code: '22023' })
+    await anular(junta)
+    expect(await anular(s)).toBe('fusionada')
+    // Otro celular manda después una bitácora que tenía guardada: se acepta, y reenviar la anulación también.
+    expect(await enviar(u.campoVer, bitacora(s.id, '11', 1))).toBe('creada')
+    expect(await anular(s)).toBe('sin_cambios')
+    expect(await enviar(u.respVer, s)).toBe('sin_cambios')
+  })
+
+  it('cerrar con fecha de hace 3 días deja esa fecha y quita sus vacunas del calendario; anular el cierre reabre', async () => {
+    const id = await historia(100, 0, [])
+    const vacunas = async () => (await base.db.query('select 1 from public.v_calendario_vacunas where parvada_id = $1', [id])).rows.length
+    expect(await vacunas()).toBeGreaterThan(0)
+    const cierre = await mover(movimiento(id, '20', { tipo: 'cierre', motivo: 'Vendida', fecha_movimiento: '2026-05-17' }))
+    expect(await fila(id)).toMatchObject({ activa: false, cerrada_en: '2026-05-17', motivo_cierre: 'Vendida', archivada: false })
+    expect(await vacunas()).toBe(0)
+
+    // Con otro cierre vigente sigue cerrada.
+    const segundo = await mover(movimiento(id, '21', { tipo: 'cierre', motivo: 'Descartada' }))
+    await anular(cierre)
+    expect(await fila(id)).toMatchObject({ activa: false, cerrada_en: '2026-05-21', motivo_cierre: 'Descartada' })
+    await anular(segundo)
+    expect(await fila(id)).toMatchObject({ activa: true, cerrada_en: null, motivo_cierre: null })
+    expect(await vacunas()).toBeGreaterThan(0)
+    expect(await aves(id)).toMatchObject({ hembras_actuales: 100 })
+  })
+
+  it('cerrar con capturas sin enviar: las que llegan después se aceptan y no la reabren', async () => {
+    const id = await historia(100, 0, [])
+    await mover(movimiento(id, '18', { tipo: 'salida_cliente', hembras: 97, machos: 0 }))
+    await mover(movimiento(id, '20', { tipo: 'cierre', motivo: 'Vendida' }))
+    expect(await aves(id)).toMatchObject({ hembras_actuales: 0, ultimo_conteo_diferencia: -3 })
+    await enviar(u.campoVer, bitacora(id, '19', 1))
+    expect(await fila(id)).toMatchObject({ activa: false, cerrada_en: '2026-05-20' })
+    expect(await aves(id)).toMatchObject({ hembras_actuales: 0, mortalidad_hembras_acumulada: 1, ultimo_conteo_diferencia: -2, sin_cuadrar: 0 })
+    expect(await enviar(u.campoVer, bitacora(id, '21', 1))).toBe('creada')
+    expect(await fila(id)).toMatchObject({ activa: false, cerrada_en: '2026-05-20' })
+    expect(await aves(id)).toMatchObject({ hembras_actuales: 0, sin_cuadrar: 1 })
+  })
+
+  it('corregir una junta ya enviada: se anula y se registra en la parvada correcta', async () => {
+    const [n, q, r] = [await historia(196, 20, []), await historia(110, 0, []), await historia(50, 0, [])]
+    const junta = await mover(movimiento(n, '10', { tipo: 'juntar', parvada_destino: q, hembras: 196, machos: 20 }))
+    await enviar(u.campoVer, bitacora(q, '11', 2))
+    expect(await aves(q)).toMatchObject({ hembras_actuales: 304, machos_actuales: 20 })
+    await anular(junta)
+    expect(await aves(q)).toMatchObject({ hembras_actuales: 108, machos_actuales: 0, aves_alojadas: 110 })
+    expect(await aves(n)).toMatchObject({ hembras_actuales: 196, machos_actuales: 20 })
+    await mover(movimiento(n, '12', { tipo: 'juntar', parvada_destino: r, hembras: 196, machos: 20 }))
+    expect(await aves(r)).toMatchObject({ hembras_actuales: 246, machos_actuales: 20 })
+    expect(await aves(n)).toMatchObject({ hembras_actuales: 0, machos_actuales: 0 })
+  })
+
+  it('anular un traslado regresa el corral', async () => {
+    const id = await historia(100, 0, [])
+    await ponerEnCorral(id, CORRAL_1)
+    const t1 = await mover(movimiento(id, '10', { tipo: 'traslado', de_corral: CORRAL_1, a_corral: CORRAL_2 }))
+    const t2 = await mover(movimiento(id, '12', { tipo: 'traslado', de_corral: CORRAL_2, a_corral: CORRAL_3 }))
+    // Uno que llega tarde, de antes, no la mueve.
+    await mover(movimiento(id, '13', { tipo: 'traslado', de_corral: CORRAL_1, a_corral: CORRAL_1, fecha_movimiento: '2026-05-09' }))
+    expect(await corral(id)).toBe(CORRAL_3)
+    // Corregir el primero lo guarda con hora posterior, pero no lo vuelve el último.
+    await corregir(t1, { ...t1.datos, aves: 100 })
+    expect(await corral(id)).toBe(CORRAL_3)
+    await anular(t2)
+    expect(await corral(id)).toBe(CORRAL_2)
+  })
+
+  it('al anular el único traslado regresa al corral de su separación o, si no hay, al «de corral»', async () => {
+    const id = await historia(100, 0, [])
+    await ponerEnCorral(id, CORRAL_1)
+    const s = await mover(movimiento(id, '10', { tipo: 'separar', hembras: 40, machos: 0, a_corral: CORRAL_2 }))
+    const deLaNueva = await mover(movimiento(s.id, '11', { tipo: 'traslado', de_corral: CORRAL_1, a_corral: CORRAL_3 }))
+    await anular(deLaNueva)
+    expect(await corral(s.id)).toBe(CORRAL_2)
+    const deLaOtra = await mover(movimiento(id, '11', { tipo: 'traslado', de_corral: CORRAL_1, a_corral: CORRAL_3 }))
+    expect(await corral(id)).toBe(CORRAL_3)
+    await anular(deLaOtra)
+    expect(await corral(id)).toBe(CORRAL_1)
+  })
+
+  it('editar el corral y luego contar, sexar o descartar no mueve la parvada', async () => {
+    const id = await historia(100, 0, [])
+    await mover(movimiento(id, '10', { tipo: 'traslado', de_corral: CORRAL_1, a_corral: CORRAL_2 }))
+    await ponerEnCorral(id, CORRAL_3)
+    await mover(movimiento(id, '11', { tipo: 'conteo', hembras: 100, machos: 0 }))
+    await mover(movimiento(id, '12', { tipo: 'sexado', hembras: 90, machos: 10 }))
+    await anular(await mover(movimiento(id, '13', { tipo: 'descarte', hembras: 1, machos: 0 })))
+    expect(await corral(id)).toBe(CORRAL_3)
+  })
+
+  it('una salida de machos baja los machos; la de la versión 1, las hembras', async () => {
+    const conSexo = await historia(300, 40, [])
+    await mover(movimiento(conSexo, '10', { tipo: 'salida_cliente', hembras: 0, machos: 12, aves: 12 }))
+    expect(await aves(conSexo)).toMatchObject({ hembras_actuales: 300, machos_actuales: 28 })
+    const sinSexo = await historia(300, 40, [])
+    await mover(movimiento(sinSexo, '10', { tipo: 'salida_cliente', aves: 12 }))
+    expect(await aves(sinSexo)).toMatchObject({ hembras_actuales: 288, machos_actuales: 40 })
+  })
+
+  it('un conteo de más se guarda', async () => {
+    const id = await historia(100, 0, [])
+    await mover(movimiento(id, '10', { tipo: 'conteo', hembras: 104, machos: 0 }))
+    expect(await aves(id)).toMatchObject({ hembras_actuales: 104, ultimo_conteo_diferencia: 4 })
+  })
+
+  it('un número imposible de aves se rechaza y las aves del centro se siguen leyendo', async () => {
+    const id = await historia(100, 0, [])
+    for (const datos of [{ tipo: 'descarte', aves: 99_999_999_999 }, { tipo: 'separar', hembras: -5, machos: 0 }]) {
+      await expect(enviar(u.respVer, movimiento(id, '10', datos))).rejects.toMatchObject({ code: '22023' })
+    }
+    expect(await aves(id)).toMatchObject({ hembras_actuales: 100 })
+  })
+
+  it('separar con el id de una parvada de otro centro se rechaza y esa parvada no cambia', async () => {
+    const ajena = 'de000000-0000-4000-8000-000000000305'
+    const antes = await fila(ajena)
+    const origen = await historia(100, 0, [])
+    const s = { ...movimiento(origen, '10', { tipo: 'separar', hembras: 7, machos: 7, codigo_nuevo: 'TOMADA' }), id: ajena }
+    await expect(enviar(u.respVer, s)).rejects.toMatchObject({ code: '22023' })
+    await expect(enviar(u.respVer, { ...s, datos: { ...s.datos, anulado: true } })).rejects.toMatchObject({ code: '22023' })
+    expect(await fila(ajena)).toEqual(antes)
+    expect((await base.db.query('select 1 from public.capturas where id = $1', [ajena])).rows).toHaveLength(0)
+  })
+
+  it('la parvada, la de destino y el centro de destino se revisan', async () => {
+    const id = await historia(100, 0, [])
+    const ajena = 'de000000-0000-4000-8000-000000000305'
+    const juntar = { tipo: 'juntar', hembras: 5, machos: 0 }
+    for (const c of [
+      movimiento(ajena, '10', { tipo: 'cierre', motivo: 'Vendida' }),
+      movimiento(ajena, '10', { tipo: 'separar', hembras: 5, machos: 0 }),
+      movimiento(id, '10', { ...juntar, parvada_destino: ajena }),
+      movimiento(id, '10', { ...juntar, parvada_destino: id }),
+      movimiento(id, '10', juntar),
+      movimiento(id, '10', { tipo: 'salida_centro', hembras: 5, machos: 0, centro_destino: VER }),
+    ]) {
+      await expect(enviar(u.respVer, c), JSON.stringify(c.datos)).rejects.toMatchObject({ code: '22023' })
+    }
+    await mover(movimiento(id, '10', { tipo: 'salida_centro', hembras: 5, machos: 0, centro_destino: await base.idCentro('CDMX') }))
+    expect(await fila(ajena)).toMatchObject({ activa: true })
+    expect(await aves(id)).toMatchObject({ hembras_actuales: 95 })
+  })
+
+  it('campo y el responsable de otro centro no separan, no cierran y no anulan', async () => {
+    const respCdmx = await base.crearUsuarioDePrueba('resp.cdmx@ejemplo.test', 'responsable_centro', 'CDMX')
+    const id = await historia(100, 0, [])
+    const salida = await mover(movimiento(id, '10', { tipo: 'descarte', hembras: 1, machos: 0 }))
+    for (const quien of [u.campoVer, respCdmx]) {
+      const separar = movimiento(id, '11', { tipo: 'separar', hembras: 5, machos: 0 })
+      await expect(enviar(quien, separar)).rejects.toMatchObject({ code: '42501' })
+      expect(await fila(separar.id)).toBeUndefined()
+      await expect(enviar(quien, movimiento(id, '11', { tipo: 'cierre', motivo: 'Vendida' }))).rejects.toMatchObject({ code: '42501' })
+      await expect(anular(salida, quien)).rejects.toMatchObject({ code: '42501' })
+    }
+    expect(await fila(id)).toMatchObject({ activa: true })
+    expect(await aves(id)).toMatchObject({ hembras_actuales: 99 })
+  })
+
+  it('nadie con sesión llama las funciones que cambian la parvada', async () => {
+    const id = await historia(100, 0, [])
+    for (const sql of [`select public.recalcular_cierre_parvada($1, $2)`, `select public.recalcular_corral_parvada($1, $2, null)`]) {
+      await expect(base.comoUsuario(u.respVer ?? '', (tx) => tx.query(sql, [id, VER])), sql).rejects.toMatchObject({ code: '42501' })
     }
   })
 })
