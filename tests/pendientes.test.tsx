@@ -18,6 +18,7 @@ const cola = vi.hoisted(() => ({
   reintentarAhora: vi.fn(async () => undefined),
   descartarConError: vi.fn(async () => undefined),
   descartarBorrador: vi.fn(async () => undefined),
+  dependientesDe: vi.fn(async (): Promise<CapturaLocal[]> => []),
 }))
 vi.mock('../src/lib/offline/cola', () => ({
   listarPendientes: vi.fn(async () => cola.pendientes),
@@ -25,6 +26,7 @@ vi.mock('../src/lib/offline/cola', () => ({
   reintentarAhora: cola.reintentarAhora,
   descartarConError: cola.descartarConError,
   descartarBorrador: cola.descartarBorrador,
+  dependientesDe: cola.dependientesDe,
   esDe: (c: { autorId?: string | null }, persona: string | null | undefined) => persona === undefined || !c.autorId || c.autorId === persona,
 }))
 
@@ -356,6 +358,32 @@ describe('Pendientes: descartar y celular compartido', () => {
     expect(within(tarjeta).getByText(/No se puede deshacer/)).toBeInTheDocument()
     await user.click(within(tarjeta).getByRole('button', { name: 'Sí, descartar' }))
     expect(cola.descartarConError).toHaveBeenCalledWith('k9')
+  })
+
+  it.each([
+    [2, 'También se descartan 2 capturas de la parvada nueva.'],
+    [1, 'También se descarta 1 captura de la parvada nueva.'],
+  ])('al descartar la separación que creó una parvada avisa de lo que se va con ella (%i)', async (cuantas, texto) => {
+    const separacion = captura({ id: 's1', plantillaCodigo: 'R-07', datos: { parvada: PARVADA, tipo: 'separar' }, estado: 'error' })
+    cola.pendientes = [separacion]
+    cola.dependientesDe.mockResolvedValueOnce(Array.from({ length: cuantas }, (_, i) => captura({ id: `d${i}`, parvadaId: 's1' })))
+    const user = userEvent.setup()
+    montar()
+    await user.click(await screen.findByRole('button', { name: /Descartar/ }))
+    expect(await screen.findByText(new RegExp(texto))).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Sí, descartar' }))
+    expect(cola.descartarConError).toHaveBeenCalledWith('s1')
+  })
+
+  it('lo de una parvada nueva dice que espera al movimiento que la creó', async () => {
+    const separacion = captura({ id: 's1', plantillaCodigo: 'R-07', datos: { parvada: PARVADA, tipo: 'separar' }, estado: 'error' })
+    await db.capturas.put(separacion)
+    cola.pendientes = [separacion, captura({ id: 'b1', parvadaId: 's1' }), captura({ id: 'b2' })]
+    montar()
+    const [, espera, otra] = (await screen.findAllByRole('article')) as HTMLElement[]
+    expect(espera).toHaveTextContent('Espera al movimiento que creó esta parvada')
+    expect(espera).not.toHaveTextContent('Aún no se intenta enviar')
+    expect(otra).not.toHaveTextContent('Espera al movimiento')
   })
 
   it('un borrador también se puede descartar; una pendiente no', async () => {

@@ -1,9 +1,11 @@
 import { db, type CapturaLocal } from './db'
+import { dependeDe, faltaCrear } from './dependencias'
 import { intentarEnviar, reintentarAhora as reintentarMotor } from './sincronizar'
 
 export type { CapturaLocal, EstadoCaptura, ResultadoEnvioCaptura } from './db'
 export { esDe } from './db'
 export { capturaAnterior, type ConsultaAnterior } from './anterior'
+export { dependeDe, faltaCrear } from './dependencias'
 
 /**
  * Cola de capturas sin señal (RF-CEN-04, CLAUDE.md regla 6).
@@ -163,25 +165,54 @@ export function reintentarAhora(): Promise<void> {
   return reintentarMotor()
 }
 
-/** Borra un borrador y sus fotos. Una captura ya encolada o enviada no se toca (no se pierde nada). */
-export async function descartarBorrador(id: string): Promise<void> {
+/**
+ * Capturas del celular que solo tienen sentido si llega esta separación: las de la parvada nueva y, en
+ * cadena, las de las parvadas que se separaron de ella. Vacía si el servidor ya confirmó la separación (la
+ * parvada existe). Lo que el servidor ya tiene no cuenta.
+ */
+export async function dependientesDe(id: string): Promise<CapturaLocal[]> {
+  const raiz = await db.capturas.get(id)
+  if (!raiz || !faltaCrear(raiz)) return []
+  const candidatas = await db.capturas.filter((c) => c.id !== id && c.estado !== 'enviada' && !c.resultado).toArray()
+  const encontradas = new Map<string, CapturaLocal>()
+  const porRevisar = [id]
+  for (let parvada = porRevisar.pop(); parvada; parvada = porRevisar.pop()) {
+    for (const c of candidatas) {
+      if (encontradas.has(c.id) || !dependeDe(c).includes(parvada)) continue
+      encontradas.set(c.id, c)
+      if (faltaCrear(c)) porRevisar.push(c.id)
+    }
+  }
+  return [...encontradas.values()]
+}
+
+/**
+ * Borra una captura con sus fotos, si sigue en ese estado, y lo que depende de ella, todo o nada.
+ * SUPUESTO: también se va lo que otra persona capturó de la parvada nueva en este celular; sin la separación,
+ * el servidor nunca lo aceptaría.
+ */
+async function descartarSi(id: string, estado: 'borrador' | 'error'): Promise<void> {
   await db.transaction('rw', [db.capturas, db.fotos], async () => {
     const c = await db.capturas.get(id)
-    if (!c || c.estado !== 'borrador') return
-    await db.capturas.delete(id)
-    await db.fotos.bulkDelete(c.fotoIds)
+    if (!c || c.estado !== estado) return
+    const todas = [c, ...(await dependientesDe(id))]
+    await db.capturas.bulkDelete(todas.map((x) => x.id))
+    await db.fotos.bulkDelete(todas.flatMap((x) => x.fotoIds))
   })
 }
 
 /**
- * Borra una captura que el servidor rechazó (estado «error») y sus fotos. Para cuando la persona
- * decide no corregirla (por ejemplo, la capturó en el centro equivocado).
+ * Borra un borrador y sus fotos (y lo que depende de él, ver `dependientesDe`). Una captura ya encolada o
+ * enviada no se toca (no se pierde nada).
+ */
+export async function descartarBorrador(id: string): Promise<void> {
+  await descartarSi(id, 'borrador')
+}
+
+/**
+ * Borra una captura que el servidor rechazó (estado «error») y sus fotos, y lo que depende de ella. Para
+ * cuando la persona decide no corregirla (por ejemplo, la capturó en el centro equivocado).
  */
 export async function descartarConError(id: string): Promise<void> {
-  await db.transaction('rw', [db.capturas, db.fotos], async () => {
-    const c = await db.capturas.get(id)
-    if (!c || c.estado !== 'error') return
-    await db.capturas.delete(id)
-    await db.fotos.bulkDelete(c.fotoIds)
-  })
+  await descartarSi(id, 'error')
 }
