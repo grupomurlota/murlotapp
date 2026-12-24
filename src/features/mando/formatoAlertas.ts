@@ -3,6 +3,7 @@ import type { Alerta, Indicador } from './useDatosMando'
 export const NOMBRE_INDICADOR: Record<Indicador, string> = {
   mortalidad_diaria: 'Mortalidad del día',
   postura_minima: 'Postura baja',
+  caida_postura: 'Caída de postura',
   nacimiento_minimo: 'Nacimiento bajo',
   dias_alimento_minimo: 'Pocos días de alimento',
   falta_captura: 'Rutinas sin capturar',
@@ -20,6 +21,7 @@ export function esIndicadorConocido(x: string): x is Indicador {
 export const DESCRIPCION_INDICADOR: Record<Indicador, string> = {
   mortalidad_diaria: 'Alerta si las aves muertas en un día pasan este % de las presentes.',
   postura_minima: 'Alerta si la postura del día queda por debajo de este %.',
+  caida_postura: 'Alerta si la postura del día baja estos puntos o más contra el promedio de los 7 días anteriores de la misma parvada.',
   nacimiento_minimo: 'Alerta si un lote nace por debajo de este % de los huevos ingresados.',
   dias_alimento_minimo: 'Alerta si al centro le quedan menos de estos días de alimento.',
   falta_captura: 'Alerta si en un día quedan sin capturar estas rutinas o más.',
@@ -28,6 +30,7 @@ export const DESCRIPCION_INDICADOR: Record<Indicador, string> = {
 export const UNIDAD_INDICADOR: Record<Indicador, string> = {
   mortalidad_diaria: '%',
   postura_minima: '%',
+  caida_postura: 'puntos',
   nacimiento_minimo: '%',
   dias_alimento_minimo: 'días',
   falta_captura: 'rutinas',
@@ -51,5 +54,5 @@ export function textoMedicion(a: Pick<Alerta, 'indicador' | 'valor' | 'umbral' |
 
 /** En la mortalidad se avisa al pasar un límite; en lo demás, al quedar debajo de un mínimo. */
 export function palabraLimite(indicador: Indicador): 'límite' | 'mínimo' {
-  return indicador === 'mortalidad_diaria' ? 'límite' : 'mínimo'
+  return indicador === 'mortalidad_diaria' || indicador === 'caida_postura' ? 'límite' : 'mínimo'
 }

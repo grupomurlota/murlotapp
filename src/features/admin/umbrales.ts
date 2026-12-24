@@ -22,7 +22,7 @@ export interface GrupoUmbral {
   limites: Umbral[]
 }
 
-const ORDEN: Indicador[] = ['mortalidad_diaria', 'postura_minima', 'nacimiento_minimo', 'dias_alimento_minimo', 'falta_captura']
+const ORDEN: Indicador[] = ['mortalidad_diaria', 'postura_minima', 'caida_postura', 'nacimiento_minimo', 'dias_alimento_minimo', 'falta_captura']
 
 const ETAPAS: Record<string, string> = {
   iniciacion: 'iniciación',
@@ -34,7 +34,7 @@ const ETAPAS: Record<string, string> = {
 }
 
 /** Indicadores que alertan cuando el dato sube. Los demás alertan cuando baja. */
-const ALERTA_AL_SUBIR: readonly Indicador[] = ['mortalidad_diaria', 'falta_captura']
+const ALERTA_AL_SUBIR: readonly Indicador[] = ['mortalidad_diaria', 'caida_postura', 'falta_captura']
 
 export const NOMBRE_SEVERIDAD: Record<Severidad, string> = { aviso: 'Aviso', critica: 'Crítica' }
 

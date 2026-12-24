@@ -14,7 +14,7 @@ import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen } from '../../lib/supabase/tipos'
 import { esIndicadorConocido } from './formatoAlertas'
 
-export type Indicador = 'mortalidad_diaria' | 'postura_minima' | 'nacimiento_minimo' | 'dias_alimento_minimo' | 'falta_captura'
+export type Indicador = 'mortalidad_diaria' | 'postura_minima' | 'caida_postura' | 'nacimiento_minimo' | 'dias_alimento_minimo' | 'falta_captura'
 
 export interface Alerta {
   clave: string
@@ -25,6 +25,8 @@ export interface Alerta {
   fecha: string
   valor: number
   umbral: number
+  /** Con qué se compara: el promedio de 7 días en `caida_postura`. Nula o ausente en lo demás. */
+  referencia?: number | null
   severidad: 'aviso' | 'critica'
   por_definir: boolean
   roles_aviso: string[]
@@ -45,6 +47,10 @@ export interface Umbral {
   valor: number
   por_definir: boolean
   activo: boolean
+  /** Apagado: aquí no se avisa, y tampoco se usa el límite de la red. Ausente si la base va atrás. */
+  apagado?: boolean
+  /** Mortalidad: desde cuántas aves muertas en 3 días se avisa. 0 o ausente = desde la primera. */
+  minimo_aves?: number
   notas: string | null
 }
 

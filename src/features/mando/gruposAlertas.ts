@@ -44,6 +44,7 @@ export function agruparAlertas(alertas: readonly Alerta[]): GrupoAlertas[] {
 export const PROBLEMA: Record<Indicador, string> = {
   mortalidad_diaria: 'Mortalidad alta',
   postura_minima: 'Postura baja',
+  caida_postura: 'Caída de postura',
   nacimiento_minimo: 'Nacimiento bajo',
   dias_alimento_minimo: 'Queda poco alimento',
   falta_captura: 'Rutinas sin capturar',
@@ -146,6 +147,7 @@ export function cuentaAlertas(alertas: readonly Alerta[]): string {
 const LUGARES: Partial<Record<Indicador, [string, string, 'f' | 'm']>> = {
   mortalidad_diaria: ['parvada', 'parvadas', 'f'],
   postura_minima: ['parvada', 'parvadas', 'f'],
+  caida_postura: ['parvada', 'parvadas', 'f'],
   nacimiento_minimo: ['lote', 'lotes', 'm'],
 }
 
