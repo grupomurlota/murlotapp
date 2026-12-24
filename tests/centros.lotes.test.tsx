@@ -27,6 +27,8 @@ const EN_NACEDORA = { ...CARGA, nacedora: NACEDORA, fecha_nacedora: '2026-03-24'
 const DESCARGA = '2026-03-04T12:00:00.000Z'
 
 const r04 = PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!
+/** La única foto de la rutina va en el paso de la eclosión, pero se puede tomar desde la carga. */
+const FOTO = r04.campos.find((c) => c.tipo === 'foto')!.id
 
 function lote(datos: Record<string, unknown>, estado: LoteIncubacion['estado']): LoteIncubacion {
   return {
@@ -333,6 +335,17 @@ describe('Corregir la carga de un lote', () => {
     await waitFor(async () => expect(await guardada()).toMatchObject({ estado: 'pendiente', datos: corregida }))
   })
 
+  it('al quitar lo de un paso se queda lo que el servidor ya tiene, como la foto de la carga', async () => {
+    const conFoto = { ...EN_NACEDORA, [FOTO]: 'f1' }
+    await guardar('2026-03-25', [lote(conFoto, 'en_nacedora')])
+    const user = userEvent.setup()
+    await abrirDesdeIncubacion(user, /Registrar eclosión/)
+    await user.type(screen.getByLabelText('Nacidos vivos'), '7')
+    await user.click(screen.getByRole('button', { name: 'Quitar lo de este paso' }))
+    expect(screen.getByLabelText('Nacidos vivos')).toHaveValue('')
+    await waitFor(async () => expect((await guardada()).datos).toEqual(conFoto))
+  })
+
   it('el día de la nacedora no se ofrece quitar lo del paso: hay que registrarlo', async () => {
     await guardar('2026-03-24', [CARGADO])
     const user = userEvent.setup()
@@ -473,6 +486,15 @@ describe('«Nueva carga»', () => {
     expect(await nuevaCarga(userEvent.setup())).toHaveTextContent('Revisa y envía')
     expect(screen.getByText(AVISO)).toBeInTheDocument()
     expect(screen.getByText('Todo se ve bien.')).toBeInTheDocument()
+  })
+
+  it('una foto en el paso de la eclosión no obliga a registrarla: la carga se puede enviar', async () => {
+    await guardar('2026-03-05', [])
+    await enElCelular('borrador', { ...CARGA, [FOTO]: 'f1' }, { fotoIds: ['f1'], camposActualizadosEn: { [FOTO]: '2026-03-05T16:00:00.000Z' } })
+    const user = userEvent.setup()
+    expect(await nuevaCarga(user)).toHaveTextContent('Revisa y envía')
+    await user.click(screen.getByRole('button', { name: 'Enviar registro' }))
+    await waitFor(async () => expect(await guardada()).toMatchObject({ estado: 'pendiente', fotoIds: ['f1'] }))
   })
 
   it('un lote viejo que se registra completo no se cierra sin la fecha de eclosión', async () => {

@@ -279,8 +279,9 @@ export function conPasoPedido(plantilla: Plantilla, pedido: PasoPedido | null, v
   const paso = (principales: readonly string[]) => {
     const suyos = plantilla.campos.filter((c) => principales.includes(c.id))
     const nombres = new Set(suyos.map((c) => c.paso))
-    // Los calculados no cuentan: al borrar un número queda guardado el último resultado.
-    const empezado = plantilla.campos.some((c) => nombres.has(c.paso) && c.tipo !== 'calculado' && !vacio(valores[c.id]))
+    // Los calculados no cuentan: al borrar un número queda guardado el último resultado. Las fotos tampoco: se
+    // pueden tomar desde la carga y no dicen que el paso ya pasó.
+    const empezado = plantilla.campos.some((c) => nombres.has(c.paso) && c.tipo !== 'calculado' && c.tipo !== 'foto' && !vacio(valores[c.id]))
     return { principales: suyos, nombres, empezado }
   }
   const actual = paso(pedido.campos)

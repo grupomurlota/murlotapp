@@ -521,7 +521,7 @@ Construido en la rama `mejoras/captura-corta` y **todavía sin publicar**. Cubre
 - **Vacunas:** las que pasaron su fecha sin captura salen en «Sin registro», aparte de las vencidas. Solo las ve quien registra vacunas.
 - **Versiones de rutinas:** el celular guarda todas; un borrador, una captura con error o un lote se termina con la versión con la que empezó.
 - **Preparación:** una rutina puede decir desde qué día se espera, y Mando y Administración dejan fuera un indicador que la app no conoce.
-- **Pruebas:** 1732 en verde.
+- **Pruebas:** 1734 en verde.
 
 ### Cómo probarlo
 

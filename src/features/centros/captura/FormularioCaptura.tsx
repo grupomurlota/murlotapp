@@ -289,6 +289,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     // Lo preseleccionado cuenta como capturado al abrir (viaja con su marca de tiempo).
     return Object.fromEntries(Object.keys(valoresIniciales ?? {}).map((k) => [k, creadaEn]))
   })
+  // Lo último capturado: una foto que termina de guardarse después de otro cambio no lo deshace.
+  const ultimo = useRef({ valores, campos: actualizados })
   const [intentados, setIntentados] = useState<ReadonlySet<number>>(() => new Set())
   const [intentoEnviar, setIntentoEnviar] = useState(false)
   const [fase, setFase] = useState<'llenando' | 'enviando' | 'enviada'>('llenando')
@@ -460,10 +462,12 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
 
   const cambiar = (campoId: string, valor: ValorCampo) => {
     if (cerrado.current) return
-    aplicar({ ...valores, [campoId]: valor }, { ...actualizados, [campoId]: new Date().toISOString() })
+    const { valores: v, campos } = ultimo.current
+    aplicar({ ...v, [campoId]: valor }, { ...campos, [campoId]: new Date().toISOString() })
   }
 
   const aplicar = (nuevos: ValoresCaptura, campos: Record<string, string>) => {
+    ultimo.current = { valores: nuevos, campos }
     setValores(nuevos)
     setActualizados(campos)
     // Borrador automático en cada cambio (sin señal también). Se guardan en orden.
@@ -497,9 +501,11 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
    */
   const quitarPaso = (campos: readonly Campo[]) => {
     if (cerrado.current) return
-    const ids = new Set(campos.map((c) => c.id))
+    // Lo que el servidor ya tiene se queda: quitarlo solo de la pantalla no lo borraría de allá.
+    const sinEnviar = cambiosSinEnviar({ camposActualizadosEn: ultimo.current.campos, enviadaEn: previa?.enviadaEn })
+    const ids = new Set(campos.filter((c) => c.tipo === 'calculado' || sinEnviar.includes(c.id)).map((c) => c.id))
     const sinPaso = <T,>(x: Record<string, T>) => Object.fromEntries(Object.entries(x).filter(([id]) => !ids.has(id)))
-    aplicar(sinPaso(valores), sinPaso(actualizados))
+    aplicar(sinPaso(ultimo.current.valores), sinPaso(ultimo.current.campos))
     setCambiosDesde(previa?.enviadaEn)
     setIntentados((prev) => new Set([...prev].filter((n) => n !== pasoActual)))
     refTitulo.current?.focus()
