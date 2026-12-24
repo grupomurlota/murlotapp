@@ -219,6 +219,11 @@ export function puedeContarYCerrar(catalogo: CatalogoCentro, centro: CentroResum
   return (buscarPlantilla(catalogo, centro, 'R-07')?.version ?? 0) >= 2
 }
 
+/** ¿El celular ya tiene la rutina para aplazar o aclarar una vacuna? Sin ella no se ofrece: la liga no abriría nada. */
+export function puedeAclararVacunas(catalogo: CatalogoCentro, centro: CentroResumen): boolean {
+  return buscarPlantilla(catalogo, centro, 'R-27') !== null
+}
+
 /** Una plantilla vigente del centro por su código (R-14). */
 export function buscarPlantilla(catalogo: CatalogoCentro, centro: CentroResumen, codigo: string): PlantillaVista | null {
   return plantillasDelCentro(catalogo, centro).find((p) => p.codigo === codigo) ?? null

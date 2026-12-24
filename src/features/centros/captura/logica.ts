@@ -224,7 +224,8 @@ function sustantivo(nombre: string): Sustantivo {
   if (n.includes('reporte')) return { palabra: 'reporte', femenino: false }
   if (n.includes('inventario') || n.includes('conteo')) return { palabra: 'inventario', femenino: false }
   if (n.includes('pedido')) return { palabra: 'pedido', femenino: false }
-  if (n.includes('vacuna')) return { palabra: 'vacunación', femenino: true }
+  // «Aplazar o aclarar una vacuna» no registra una vacunación: decir que se envió una confundiría.
+  if (n.includes('vacunación')) return { palabra: 'vacunación', femenino: true }
   if (n.includes('plan')) return { palabra: 'plan', femenino: false }
   if (n.includes('limpieza')) return { palabra: 'limpieza', femenino: true }
   if (n.includes('entrega')) return { palabra: 'entrega', femenino: true }

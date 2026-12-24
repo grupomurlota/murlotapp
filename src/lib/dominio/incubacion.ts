@@ -4,6 +4,8 @@
 import { plantillaPorId, type CatalogoCentro } from '../offline/cache'
 import type { CapturaLocal, PlantillaGuardada } from '../offline/db'
 import type { LoteIncubacion, Operacion } from '../offline/operacion'
+import { aNumero } from '../routines/calcular'
+import type { ValorCampo } from '../routines/tipos'
 import { diasEntreFechas, sumarDiasFecha } from './fechas'
 
 /**
@@ -55,13 +57,32 @@ export function pasoSiguiente(lote: LoteIncubacion, hoy: string): PasoLote | nul
   return { paso, fecha, faltan: diasEntreFechas(hoy, fecha) }
 }
 
+export interface Nacimiento {
+  /** Sobre qué huevos se calcula: los que pasaron a nacedora o, si no se sabe cuántos, los que entraron. */
+  base: 'nacedora' | 'ingresados'
+  huevos: number | null
+  porcentaje: number | null
+}
+
+/**
+ * El porcentaje de nacimiento de un lote y su base, con la misma regla que `v_lotes_incubacion`. Se decide con los
+ * huevos y no con lo que dice la base, porque en este celular puede haber datos que la descarga no trae.
+ */
+export function nacimientoDelLote(lote: LoteIncubacion): Nacimiento {
+  const aNacedora = aNumero((lote.huevos_a_nacedora ?? lote.datos.huevos_a_nacedora) as ValorCampo)
+  if (aNacedora) return { base: 'nacedora', huevos: aNacedora, porcentaje: lote.porcentaje_nacimiento }
+  return { base: 'ingresados', huevos: lote.huevos_ingresados, porcentaje: lote.porcentaje_sobre_ingresados ?? lote.porcentaje_nacimiento }
+}
+
 /** Lo que cambia del lote al pasar de paso: el campo de la captura y su columna en `v_lotes_incubacion`. */
 const COLUMNAS_DEL_PASO = {
   nacedora: 'nacedora_area_id',
   fecha_nacedora: 'fecha_nacedora',
   fecha_eclosion: 'fecha_eclosion',
+  huevos_a_nacedora: 'huevos_a_nacedora',
   nacidos_vivos: 'nacidos_vivos',
   porcentaje_nacimiento: 'porcentaje_nacimiento',
+  porcentaje_sobre_ingresados: 'porcentaje_sobre_ingresados',
 } as const satisfies Record<string, keyof LoteIncubacion>
 
 /**

@@ -20,12 +20,13 @@ import { AnularMovimiento } from './operacion/AnularMovimiento'
 import { Cifra } from './operacion/Cifra'
 import { NOMBRE_MOVIMIENTO, numero, porciento } from './operacion/formato'
 import { ListaCorta } from './operacion/ListaCorta'
-import { cuandoToca, fechaCorta, numerosPegados, textoDiferencia, unir } from './operacion/textos'
+import { cuandoToca, fechaCorta, numerosPegados, porFechaQueToca, textoDiferencia, unir } from './operacion/textos'
 import { useCapturasDeMovimientos } from './operacion/useCapturasDeMovimientos'
+import { claveDosis, seMuestra, useDecisionesDeVacunas } from './operacion/useDecisionesDeVacunas'
 import { useOperacionActiva } from './operacion/useOperacionActiva'
-import { FilaVacuna, VacunasSinRegistro } from './operacion/VacunasFilas'
+import { FilaVacuna, VacunasSinRegistro, type AccionesVacuna } from './operacion/VacunasFilas'
 import { ROLES_MOVIMIENTO, ROLES_PARVADA, ROLES_VACUNA, ROLES_VEN_MOVIMIENTOS } from './permisosCentros'
-import { puedeContarYCerrar } from './rutinasCentro'
+import { puedeAclararVacunas, puedeContarYCerrar } from './rutinasCentro'
 
 /**
  * Detalle de una parvada (RF-CEN-08): lo que hay que atender, aves de hoy, vacunas, movimientos y datos. Contar,
@@ -36,6 +37,7 @@ export function PaginaDetalleParvada() {
   const { catalogo, centro, aviso, operacion, hoy } = useOperacionActiva()
   const { roles, sesion, persona } = useSesion()
   const locales = useCapturasDeMovimientos(centro?.id ?? null)
+  const decisiones = useDecisionesDeVacunas(operacion?.sincronizadoEn)
   const parvada = catalogo?.parvadas.find((p) => p.id === id)
   // La clave es el título de la barra (h1).
   usePantalla({ titulo: parvada?.codigo })
@@ -81,13 +83,15 @@ export function PaginaDetalleParvada() {
   // El plan de vacunas llega con la descarga: el de una recién separada o reabierta puede faltar todavía.
   const planPorLlegar = !operacion?.sincronizadoEn || sinCrear || cierresSinEnviar.some((m) => m.anulado)
   const registraVacuna = tieneAlgunRol(roles, ROLES_VACUNA)
-  const vacunas = (operacion?.calendario ?? []).filter((v) => v.parvada_id === parvada.id && (registraVacuna || v.estado !== 'sin_registro'))
+  const acciones: AccionesVacuna = { registra: registraVacuna, aclara: puedeAclararVacunas(catalogo, centro), decisiones }
+  const vacunas = (operacion?.calendario ?? []).filter((v) => v.parvada_id === parvada.id && seMuestra(v, registraVacuna)).sort(porFechaQueToca)
   const pendientes = vacunas.filter((v) => v.estado === 'vencida' || v.estado === 'hoy' || v.estado === 'proxima')
   const aplicadas = vacunas.filter((v) => v.estado === 'aplicada').slice(-4).reverse()
   const sinRegistro = vacunas.filter((v) => v.estado === 'sin_registro')
   const conRenglon = [...pendientes, ...aplicadas]
-  // Lo que toca ahora: la vencida más vieja o, si no hay, la de hoy.
-  const urgente = pendientes.find((v) => v.estado === 'vencida') ?? pendientes.find((v) => v.estado === 'hoy') ?? null
+  // Lo que toca ahora: la vencida más vieja o, si no hay, la de hoy. Lo que ya se aplazó o aclaró en este celular, no.
+  const porAtender = pendientes.filter((v) => !decisiones.has(claveDosis(v)))
+  const urgente = porAtender.find((v) => v.estado === 'vencida') ?? porAtender.find((v) => v.estado === 'hoy') ?? null
 
   const origen = catalogo.parvadas.find((p) => p.id === parvada.origen_parvada_id)
   const datos: [string, string][] = [
@@ -141,7 +145,7 @@ export function PaginaDetalleParvada() {
           ) : conRenglon.length > 0 ? (
             <ListaFilas>
               {conRenglon.map((v) => (
-                <FilaVacuna key={v.plan_id} vacuna={v} registra={registraVacuna} />
+                <FilaVacuna key={v.plan_id} vacuna={v} acciones={acciones} />
               ))}
             </ListaFilas>
           ) : null}
@@ -210,7 +214,7 @@ export function PaginaDetalleParvada() {
         )}
       </Seccion>
 
-      {cerrada ? null : <VacunasSinRegistro vacunas={sinRegistro} plegada />}
+      {cerrada ? null : <VacunasSinRegistro vacunas={sinRegistro} acciones={acciones} plegada />}
 
       <Seccion titulo="Datos">
         <dl>

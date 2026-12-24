@@ -1,7 +1,8 @@
 import { fechaCorta as corta } from '../../../lib/dominio/fechas'
 import type { LotesPorAtender, PasoLote } from '../../../lib/dominio/incubacion'
 import type { EstadoLote, VacunaCalendario } from '../../../lib/offline/operacion'
-import { numero } from './formato'
+import { numero, NOMBRE_MOTIVO_APLAZADA } from './formato'
+import type { DecisionLocal } from './useDecisionesDeVacunas'
 
 /** «18 dic», sin partirse entre dos renglones. */
 export function fechaCorta(fecha: string | null | undefined): string {
@@ -19,12 +20,40 @@ export function unir(...partes: (string | null | undefined)[]): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1)
 }
 
-/** «Vencida desde el 14 dic», «Tocaba el 14 nov» (sin registro), «Toca hoy», «Toca el 28 dic». */
-export function cuandoToca(v: Pick<VacunaCalendario, 'estado' | 'fecha_programada'>): string {
-  if (v.estado === 'vencida') return `Vencida desde el ${fechaCorta(v.fecha_programada)}`
-  if (v.estado === 'sin_registro') return `Tocaba el ${fechaCorta(v.fecha_programada)}`
-  if (v.estado === 'hoy') return 'Toca hoy'
-  return `Toca el ${fechaCorta(v.fecha_programada)}`
+type FechasDosis = Pick<VacunaCalendario, 'fecha_programada' | 'fecha_efectiva'>
+
+/** Cuándo toca una dosis: su nueva fecha si se aplazó. Una copia vieja del celular no la trae: vale la del plan. */
+export function fechaQueToca(v: FechasDosis): string {
+  return v.fecha_efectiva ?? v.fecha_programada
+}
+
+/** Para ordenar: primero la que toca antes. */
+export function porFechaQueToca(a: FechasDosis, b: FechasDosis): number {
+  return fechaQueToca(a).localeCompare(fechaQueToca(b))
+}
+
+/**
+ * «Vencida desde el 14 dic», «Tocaba el 14 nov» (sin registro), «Toca hoy», «Toca el 28 dic» y, si se aplazó,
+ * «Aplazada al 20 mar, no llegó el biológico».
+ */
+export function cuandoToca(v: FechasDosis & Pick<VacunaCalendario, 'estado' | 'aplazada_motivo' | 'aplazada_nota'>): string {
+  const fecha = fechaCorta(fechaQueToca(v))
+  const aplazada = fechaQueToca(v) !== v.fecha_programada || Boolean(v.aplazada_motivo)
+  if (v.estado === 'vencida') return `Vencida desde el ${fecha}${aplazada ? ', ya se había aplazado' : ''}`
+  if (v.estado === 'sin_registro') return `Tocaba el ${fecha}`
+  if (v.estado === 'hoy') return `Toca hoy${aplazada ? ', se había aplazado' : ''}`
+  return aplazada ? unir(`Aplazada al ${fecha}`, NOMBRE_MOTIVO_APLAZADA[v.aplazada_motivo ?? ''], v.aplazada_nota) : `Toca el ${fecha}`
+}
+
+/** «aplicada el 2 feb»; si el centro solo lo declaró, «aplicada el 2 feb, según el centro, sin foto». */
+export function textoAplicada(v: Pick<VacunaCalendario, 'fecha_aplicada' | 'declarada'>): string {
+  return `aplicada el ${fechaCorta(v.fecha_aplicada)}${v.declarada ? ', según el centro, sin foto' : ''}`
+}
+
+/** «Por enviar: aplazada al 20 mar»: lo que se decidió en este celular y el calendario descargado no trae. */
+export function textoDecision({ decision, fecha, porEnviar }: DecisionLocal): string {
+  const que = `${decision === 'aplazada' ? 'aplazada al' : 'ya se aplicó el'} ${fechaCorta(fecha)}`
+  return porEnviar ? `Por enviar: ${que}` : unir(que)
 }
 
 /** Lo que se avisa en el renglón de una parvada, o nulo si no tiene vacunas vencidas. */

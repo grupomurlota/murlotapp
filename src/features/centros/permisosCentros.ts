@@ -10,7 +10,7 @@ export const ROLES_CONFLICTOS: readonly RolApp[] = ['responsable_centro', 'mvz']
 export const ROLES_VEN_PARVADAS: readonly RolApp[] = ['direccion', 'mvz', 'responsable_centro', 'campo', 'compras', 'comercial']
 /** Dan de alta y editan parvadas (políticas parvadas_crear y parvadas_editar de 0004). */
 export const ROLES_PARVADA: readonly RolApp[] = ['responsable_centro', 'mvz']
-/** Registran vacunas (roles_captura de R-05). */
+/** Registran vacunas y las aplazan o aclaran (roles_captura de R-05 y R-27). */
 export const ROLES_VACUNA: readonly RolApp[] = ['responsable_centro', 'mvz']
 /** Registran lotes de incubación (roles_captura de R-04). */
 export const ROLES_INCUBACION: readonly RolApp[] = ['responsable_centro', 'campo']

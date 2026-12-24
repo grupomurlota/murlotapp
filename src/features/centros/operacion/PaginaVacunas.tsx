@@ -7,21 +7,26 @@ import type { VacunaCalendario } from '../../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../../lib/supabase/roles'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { ROLES_VACUNA } from '../permisosCentros'
+import { puedeAclararVacunas } from '../rutinasCentro'
 import { ListaCorta } from './ListaCorta'
+import { fechaQueToca, porFechaQueToca } from './textos'
+import { seMuestra, useDecisionesDeVacunas } from './useDecisionesDeVacunas'
 import { useOperacionActiva } from './useOperacionActiva'
-import { FilaVacuna, VacunasSinRegistro } from './VacunasFilas'
+import { FilaVacuna, VacunasSinRegistro, type AccionesVacuna } from './VacunasFilas'
 
 /**
  * Calendario de vacunación del centro (RF-CEN-09): lo vencido primero, luego hoy y esta semana y lo
  * que sigue en el mes, y al final lo que pasó sin registro. «Registrar» abre la captura de
- * R-05 con la parvada y la vacuna ya elegidas.
+ * R-05 con la parvada y la vacuna ya elegidas; «Aplazar» y «Ya se aplicó», la de R-27.
  */
 export function PaginaVacunas() {
-  const { catalogo, aviso, avisoOperacion, operacion, hoy } = useOperacionActiva()
+  const { catalogo, centro, aviso, avisoOperacion, operacion, hoy } = useOperacionActiva()
+  const decisiones = useDecisionesDeVacunas(operacion?.sincronizadoEn)
   const { roles } = useSesion()
-  if (aviso || !catalogo) return <>{aviso}</>
+  if (aviso || !catalogo || !centro) return <>{aviso}</>
   const registra = tieneAlgunRol(roles, ROLES_VACUNA)
-  const calendario = (operacion?.calendario ?? []).filter((v) => registra || v.estado !== 'sin_registro')
+  const acciones: AccionesVacuna = { registra, aclara: puedeAclararVacunas(catalogo, centro), decisiones }
+  const calendario = (operacion?.calendario ?? []).filter((v) => seMuestra(v, registra)).sort(porFechaQueToca)
   if (avisoOperacion && calendario.length === 0) return <>{avisoOperacion}</>
   if (calendario.length === 0) {
     return <EstadoVacio vacia nota="Aún no hay vacunas" detalle="Aparecen cuando una parvada activa tiene vacunas en el plan." />
@@ -30,12 +35,12 @@ export function PaginaVacunas() {
   const limite = sumarDiasFecha(hoy, 30)
   const vencidas = calendario.filter((v) => v.estado === 'vencida')
   const semana = calendario.filter((v) => v.estado === 'hoy' || v.estado === 'proxima')
-  const futuras = calendario.filter((v) => v.estado === 'futura' && v.fecha_programada <= limite)
+  const futuras = calendario.filter((v) => v.estado === 'futura' && fechaQueToca(v) <= limite)
   const aplicadas = calendario
     .filter((v) => v.estado === 'aplicada')
     .sort((a, b) => (b.fecha_aplicada ?? '').localeCompare(a.fecha_aplicada ?? ''))
     .slice(0, 10)
-  const filas = (vacunas: VacunaCalendario[]) => vacunas.map((v) => <FilaVacuna key={`${v.parvada_id}|${v.plan_id}`} vacuna={v} registra={registra} conParvada />)
+  const filas = (vacunas: VacunaCalendario[]) => vacunas.map((v) => <FilaVacuna key={`${v.parvada_id}|${v.plan_id}`} vacuna={v} acciones={acciones} conParvada />)
 
   return (
     <div className="flex flex-col gap-8">
@@ -56,7 +61,7 @@ export function PaginaVacunas() {
           <ListaFilas>{filas(futuras)}</ListaFilas>
         </Seccion>
       ) : null}
-      <VacunasSinRegistro vacunas={calendario.filter((v) => v.estado === 'sin_registro')} conParvada />
+      <VacunasSinRegistro vacunas={calendario.filter((v) => v.estado === 'sin_registro')} acciones={acciones} conParvada />
       {aplicadas.length > 0 ? (
         <Seccion titulo="Últimas aplicadas">
           <ListaCorta nombre="vacunas aplicadas" filas={filas(aplicadas)} />

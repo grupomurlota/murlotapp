@@ -26,6 +26,14 @@ export const NOMBRE_VIA: Record<string, string> = {
   intramuscular: 'Intramuscular',
 }
 
+/** Por qué se aplazó una vacuna (R-27), para seguir la frase «Aplazada al 20 mar, …». Con «otro» se lee la nota. */
+export const NOMBRE_MOTIVO_APLAZADA: Record<string, string> = {
+  falta_biologico: 'no llegó el biológico',
+  indicacion_mvz: 'lo indicó el MVZ',
+  clima: 'por el clima',
+  manejo: 'por manejo de la parvada',
+}
+
 export const NOMBRE_MOVIMIENTO: Record<string, string> = {
   traslado: 'Traslado',
   separar: 'Separación de aves',
