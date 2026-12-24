@@ -33,7 +33,10 @@ export interface TareaServidor {
 export interface CumplimientoDia {
   fecha: string
   esperadas: number
+  /** Las que ya están, también las que se capturaron después de su día. */
   hechas: number
+  /** De las hechas, cuántas se capturaron después de su día. */
+  tardias: number
   enBorrador: number
   faltantes: number
   estado: EstadoDiaMes
@@ -53,20 +56,24 @@ function plantillasDe(plantillas: readonly PlantillaRutinaFila[], codigoCentro: 
   return [...porCodigo.values()]
 }
 
-/** Estado de un día a partir de lo esperado y lo hecho. */
-export function estadoDelDia(esperadas: number, hechas: number, enBorrador: number): EstadoDiaMes {
+/** Estado de un día a partir de lo esperado y lo hecho. Completo es todo hecho y a tiempo. */
+export function estadoDelDia(esperadas: number, hechas: number, enBorrador: number, tardias = 0): EstadoDiaMes {
   if (esperadas === 0) return 'sin_dato'
-  if (hechas >= esperadas) return 'completo'
+  if (hechas - tardias >= esperadas) return 'completo'
   if (hechas > 0 || enBorrador > 0) return 'parcial'
   return 'faltante'
 }
 
-/** Cumplimiento de un centro en una fecha. `estados` es el estado de cada tarea del servidor por id. */
+/**
+ * Cumplimiento de un centro en una fecha. `estados` es el estado de cada tarea del servidor por id;
+ * `tardias`, los ids de las que se capturaron después de su día.
+ */
 export function cumplimientoDelDia(
   catalogo: CatalogoRed,
   centro: CentroResumen,
   fecha: string,
   estados: ReadonlyMap<string, string>,
+  tardias: ReadonlySet<string> = new Set(),
 ): CumplimientoDia {
   const tareas = generarTareasDelDia({
     centro: { id: centro.id, codigo: centro.codigo },
@@ -78,19 +85,23 @@ export function cumplimientoDelDia(
     modulos: catalogo.modulos,
   })
   let hechas = 0
+  let despues = 0
   let enBorrador = 0
   for (const t of tareas) {
     const estado = estados.get(t.id)
-    if (estado && HECHAS.has(estado)) hechas += 1
-    else if (estado === 'borrador') enBorrador += 1
+    if (estado && HECHAS.has(estado)) {
+      hechas += 1
+      if (tardias.has(t.id)) despues += 1
+    } else if (estado === 'borrador') enBorrador += 1
   }
   return {
     fecha,
     esperadas: tareas.length,
     hechas,
+    tardias: despues,
     enBorrador,
     faltantes: tareas.length - hechas,
-    estado: estadoDelDia(tareas.length, hechas, enBorrador),
+    estado: estadoDelDia(tareas.length, hechas, enBorrador, despues),
   }
 }
 
@@ -106,6 +117,7 @@ export function cumplimientoDelPeriodo(
   tareas: readonly TareaServidor[],
   arranque: string | null,
   dias = 30,
+  tardias?: ReadonlySet<string>,
 ): CumplimientoDia[] {
   const estados = new Map<string, string>()
   for (const t of tareas) if (t.centro_id === centro.id) estados.set(t.id, t.estado)
@@ -114,18 +126,18 @@ export function cumplimientoDelPeriodo(
     const fecha = sumarDiasFecha(hoy, -i)
     resultado.push(
       arranque !== null && fecha >= arranque
-        ? cumplimientoDelDia(catalogo, centro, fecha, estados)
-        : { fecha, esperadas: 0, hechas: 0, enBorrador: 0, faltantes: 0, estado: 'sin_dato' },
+        ? cumplimientoDelDia(catalogo, centro, fecha, estados, tardias)
+        : { fecha, esperadas: 0, hechas: 0, tardias: 0, enBorrador: 0, faltantes: 0, estado: 'sin_dato' },
     )
   }
   return resultado
 }
 
-/** Porcentaje de rutinas hechas de un conjunto de días (nulo si no se esperaba ninguna). */
+/** Porcentaje de rutinas hechas a tiempo de un conjunto de días (nulo si no se esperaba ninguna). */
 export function porcentajeCumplimiento(dias: readonly CumplimientoDia[]): number | null {
   const esperadas = dias.reduce((s, d) => s + d.esperadas, 0)
   if (esperadas === 0) return null
-  return Math.round((100 * dias.reduce((s, d) => s + Math.min(d.hechas, d.esperadas), 0)) / esperadas)
+  return Math.round((100 * dias.reduce((s, d) => s + Math.min(d.hechas - d.tardias, d.esperadas), 0)) / esperadas)
 }
 
 /** Lunes de la semana de `fecha` (semana de lunes a domingo). */

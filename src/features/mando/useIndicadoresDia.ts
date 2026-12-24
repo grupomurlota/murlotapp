@@ -10,6 +10,8 @@ export interface FilaIndicador {
   aves: number | null
   mortalidad: number | null
   porcentaje_postura: number | null
+  /** Gallinas presentes en la bitácora de reproductoras. Ausente si la base todavía no la trae. */
+  hembras?: number | null
   alimento_kg: number | null
 }
 
@@ -30,7 +32,7 @@ export function useIndicadoresDia() {
     leerTodo<FilaIndicador>((de, a) =>
       cliente
         .from('v_indicadores_parvada_dia')
-        .select('centro_id, fecha, aves, mortalidad, porcentaje_postura, alimento_kg')
+        .select('*')
         .gte('fecha', desde)
         .order('parvada_id')
         .order('fecha')

@@ -17,7 +17,7 @@ function alerta(indicador: Alerta['indicador'], de: string, fecha: string, valor
 const mismaParvada = [alerta('mortalidad_diaria', 'p1', '2026-12-16', 2.1), alerta('mortalidad_diaria', 'p1', '2026-12-04', 3.09)]
 
 /** «2.1 %» con el espacio duro que lleva la cifra en la pantalla. */
-const duro = (t: string) => t.replace(/(\d) (?=%|días|rutina)/g, '$1\u00a0')
+const duro = (t: string) => t.replace(/(\d) (?=%|días|rutina|punto)/g, '$1\u00a0')
 
 describe('agrupar alertas', () => {
   it('junta los días de la misma parvada e indicador, con la peor cifra y todas sus claves', () => {
@@ -40,6 +40,33 @@ describe('agrupar alertas', () => {
   it('en postura la peor es la más baja', () => {
     const [g] = agruparAlertas([alerta('postura_minima', 'p1', '2026-12-16', 55, { umbral: 60 }), alerta('postura_minima', 'p1', '2026-12-15', 41, { umbral: 60 })])
     expect(cifraGrupo(g!)).toEqual({ valor: duro('41 %'), limite: duro('mínimo 60 %') })
+  })
+})
+
+describe('caída de postura', () => {
+  const caida = (de: string, fecha: string, valor: number, cambios: Partial<Alerta> = {}) =>
+    alerta('caida_postura', de, fecha, valor, { umbral: 10, referencia: 75, severidad: 'aviso', ...cambios })
+
+  it('varios días seguidos son un solo renglón, con la baja más grande', () => {
+    const dias = [12, 14, 18.5, 16, 11].map((valor, i) => caida('p1', `2026-12-${14 + i}`, valor))
+    const grupos = agruparAlertas(dias)
+    expect(grupos).toHaveLength(1)
+    expect(grupos[0]!.alertas).toHaveLength(5)
+    expect(cifraGrupo(grupos[0]!)).toEqual({ valor: duro('18.5 puntos'), limite: duro('límite 10 puntos') })
+    expect(detalleGrupo(grupos[0]!, HOY)).toBe('Caída de postura, 5 días')
+    // Una postura debajo del mínimo es otro problema.
+    expect(agruparAlertas([...dias, alerta('postura_minima', 'p1', HOY, 50, { severidad: 'aviso' })])).toHaveLength(2)
+  })
+
+  it('dice cuánto bajó y contra qué', () => {
+    expect(textoMedicion(caida('p1', HOY, 15))).toBe(duro('Bajó 15 puntos: 60 % contra 75 % de promedio'))
+    expect(textoMedicion(caida('p1', HOY, 15.1, { referencia: 75.3 }))).toBe(duro('Bajó 15.1 puntos: 60.2 % contra 75.3 % de promedio'))
+    expect(textoMedicion(caida('p1', HOY, 1, { referencia: 61 }))).toBe(duro('Bajó 1 punto: 60 % contra 61 % de promedio'))
+    for (const referencia of [null, undefined]) {
+      expect(textoMedicion(caida('p1', HOY, 15, { referencia }))).toBe(duro('Bajó 15 puntos, el límite es 10 puntos'))
+    }
+    expect(motivoAlertas([caida('p1', HOY, 15)], HOY)).toBe(duro('Caída de postura en REP-P1-01: 15 puntos, hoy'))
+    expect(motivoAlertas([caida('p1', HOY, 15), caida('p2', HOY, 12)], HOY)).toBe('Caída de postura en dos parvadas')
   })
 })
 
