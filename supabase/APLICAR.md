@@ -22,7 +22,10 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 12. `supabase/migrations/0012_cuentas_protegidas.sql`: `admin_app` siempre es de toda la red, y Dirección, Administración y Administrador de la app solo los da o quita Dirección. Necesita 0011. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
 13. `supabase/migrations/0013_envios_en_pausa.sql`: con contraseña temporal no se ven datos ni se envía hasta cambiarla, y cada envío debe ser de la persona que tiene la sesión. Necesita 0011 y va después de 0012. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
 14. `supabase/migrations/0014_entrar_con_codigo.sql`: quien entra con un código enviado a su correo crea su contraseña aunque la temporal ya haya vencido; la base lleva el tope de 10 correos al día por dirección (`apartar_correo()`), y completa la huella y el correo que falten. Agrega una tabla y dos funciones, y cambia dos funciones; no cambia políticas. Necesita 0013. Sus pasos están en la [sección 12](#12-entrar-con-código-0014-y-correos).
-15. Las migraciones que vengan después, siempre en orden numérico.
+15. `supabase/migrations/0020_libro_de_aves.sql`: las aves de hoy de cada parvada se calculan por sexo con sus capturas, con conteos, entradas, salidas y separaciones. Agrega columnas a `parvadas` y `capturas`, y columnas al final de tres vistas. Necesita 0009. **Todavía sin aplicar** en `murlotapp-piloto`.
+16. `supabase/migrations/0021_movimientos_de_parvada.sql`: separar crea la parvada nueva, cerrar la cierra y anular lo deshace. Deja de rechazar vacunas y movimientos con más aves que las calculadas. Necesita 0020 y va el mismo día. **Todavía sin aplicar** en `murlotapp-piloto`.
+17. `supabase/migrations/0022_plantillas_aves.sql`: versión 2 de las rutinas de vacunación (R-05) y movimientos de parvada (R-07). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0021 y **va al final**, cuando los celulares ya tengan la app nueva. **Todavía sin aplicar** en `murlotapp-piloto`. Los pasos de las tres están en la [sección 13](#13-parvadas-que-cuadran-0020-a-0022).
+18. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -738,3 +741,93 @@ Apaga **Enable magic links and email OTP** (Authentication → Sign In / Provide
 **No apagues el hook para esto:** Supabase volvería a mandar sus propios correos, en inglés y con enlace.
 
 Para reanudarlos, vuelve a encender ese ajuste.
+
+## 13. Parvadas que cuadran: 0020 a 0022
+
+> **Estado de `murlotapp-piloto`:** ninguna de las tres está aplicada.
+
+Con esto, el número de aves de cada parvada sale de sus capturas y se corrige con un conteo físico. También se pueden separar y juntar parvadas, cerrarlas y anular un movimiento equivocado. Va en este orden:
+
+1. **Las migraciones `0020` y `0021`, el mismo día.** La app publicada sigue funcionando con ellas: las vistas solo agregan columnas. Desde `0021`, una vacuna o un movimiento con más aves que las calculadas ya no se rechaza.
+2. **La versión nueva de la app.** Mientras no exista la versión 2 de las rutinas, trabaja con la 1 y no muestra lo nuevo.
+3. **La migración `0022`, al final,** cuando los celulares ya tengan la app nueva. Una app anterior no sabe preguntar a qué centro van las aves, y no dejaría terminar una salida a otro centro.
+
+Si el proyecto es nuevo y todavía no hay celulares usando la app, aplica las tres seguidas (sección 1). No necesitas el resto de esta sección.
+
+**Para saber en qué punto vas**, pega esto en el SQL Editor. Solo lee; se puede repetir cuando quieras:
+
+```sql
+select '0020' as revision, to_regprocedure('public.resumen_aves(uuid)') is not null as listo
+union all
+select '0021', to_regprocedure('public.centros_de_la_red()') is not null
+union all
+select '0022', exists (select 1 from public.plantillas_rutina where codigo = 'R-07' and version = 2)
+order by revision;
+```
+
+### 13.1 Migraciones 0020 y 0021
+
+1. La consulta de arriba debe decir `false` en las tres. Si no es así, detente y pide ayuda.
+2. Guarda el resultado de esta consulta, para compararlo después. Solo lee:
+
+   ```sql
+   select parvada_id, hembras_actuales, machos_actuales from public.v_aves_parvada order by 1;
+   ```
+
+3. Aplica `supabase/migrations/0020_libro_de_aves.sql` como dice la sección 1.
+4. Repite la consulta del paso 2. Debe dar lo mismo, salvo en las parvadas que tuvieron capturas mientras tanto. Si otra cambió, detente y pide ayuda antes de seguir.
+5. Aplica `supabase/migrations/0021_movimientos_de_parvada.sql`. Repite la consulta de avance: `0020` y `0021` deben decir `true`.
+6. Mira cuántas parvadas necesitan un conteo. Solo lee:
+
+   ```sql
+   select count(*) filter (where sin_cuadrar > 0) as por_contar, count(*) as total from public.v_aves_parvada;
+   ```
+
+   Una parvada «por contar» no es una falla: ya le faltaban aves y antes solo se veía en 0.
+7. Entra a la app con tu cuenta y comprueba que Mando abre con datos.
+
+### 13.2 La app nueva
+
+1. Publica la versión nueva de la app: se fusiona su pull request en GitHub y Vercel la publica sola.
+2. Pide a cada responsable de centro y al MVZ que abran la app **con señal** en todos sus celulares. Confírmalo persona por persona: no hay una consulta que diga qué versión tiene cada celular.
+3. Avísales que el primer conteo físico de cada parvada es el que pone su número al día. Primero se sacan las muertas del día y luego se cuentan solo las vivas.
+
+### 13.3 Migración 0022
+
+1. La consulta de avance debe decir `true` en `0020` y `0021`, y `false` en `0022`.
+2. Aplica `supabase/migrations/0022_plantillas_aves.sql`.
+3. Revisa que haya una sola versión vigente de cada rutina, y que sea la 2. Solo lee:
+
+   ```sql
+   select codigo, version from public.plantillas_rutina where vigente and codigo in ('R-05', 'R-07') order by codigo;
+   ```
+
+4. Abre la app con señal con la cuenta de un responsable. En el detalle de una parvada debe aparecer «Contar aves».
+
+Lo que alguien capturó sin señal con la versión 1 se acepta y se cuenta bien aunque llegue después.
+
+**Cada semana, durante el arranque,** busca capturas que quedaron en una parvada cuya separación se anuló. Debe decir `0`; si no, avisa a quien da soporte a la app. Solo lee:
+
+```sql
+select count(*) from public.v_capturas_rutina c join public.parvadas p on p.id = c.parvada_id
+ where p.archivado_en is not null and p.origen_parvada_id is not null;
+```
+
+### 13.4 Para regresar
+
+Regresa solo la parte que falla, con el sí de Murlota.
+
+- **Las rutinas.** Esto vuelve a la versión 1 y la app deja de ofrecer lo nuevo. Lo ya capturado con la 2 sigue contando. Pégalo completo:
+
+  ```sql
+  begin;
+  update public.plantillas_rutina set vigente = false where codigo in ('R-05', 'R-07') and version = 2;
+  update public.plantillas_rutina set vigente = true where codigo in ('R-05', 'R-07') and version = 1;
+  commit;
+  ```
+
+  Para volver a la versión 2, cambia primero la 1 a `false` y después la 2 a `true`. No vuelvas a aplicar `0022`.
+- **La app.** En Vercel, vuelve al despliegue anterior. Primero regresa las rutinas a la versión 1. Las parvadas separadas y cerradas se siguen viendo, pero el cumplimiento de días pasados se cuenta como antes: puede cambiar en las parvadas que se cerraron o se separaron.
+- **La base.** No borres columnas ni funciones. Si el cálculo de aves fallara, se corrige con una migración nueva; pide ayuda.
+
+Una parvada que nació de una separación no se deshace al regresar.

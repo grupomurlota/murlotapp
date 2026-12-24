@@ -68,8 +68,8 @@ Módulos actuales según CIIDENNAS.xlsx (15 de diciembre de 2026): CDMX con plan
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `parvadas` | Cada grupo de aves | centro, área actual, línea genética, lote de origen, fecha de nacimiento, hembras iniciales, machos iniciales, `etapa` (iniciacion, crecimiento, desarrollo, prepostura, postura, reproductora), destino (propia, cliente) |
-| `movimientos_parvada` | Traslados y salidas | parvada, `tipo` (traslado, salida_cliente, descarte, sexado, baja_masiva), de área, a área, aves, granja de cliente si aplica, fecha |
+| `parvadas` | Cada grupo de aves | centro, área actual, línea genética, lote de origen, fecha de nacimiento, hembras iniciales, machos iniciales, `etapa` (iniciacion, crecimiento, desarrollo, prepostura, postura, reproductora), destino (propia, cliente), `fecha_alta` (desde qué día está en la app; vacía en las anteriores a esta columna), `cerrada_en` y `motivo_cierre`, `origen_parvada_id` (de cuál se separó, siempre del mismo centro) |
+| `movimientos_parvada` | Todo lo que cambia una parvada, además de sus muertes. En el piloto es la vista `v_movimientos_parvada` sobre las capturas de R-07 (sección 3.1) | parvada, `tipo` (traslado, separar, juntar, entrada, salida_cliente, salida_centro, descarte, sexado, conteo, cierre), fecha en que ocurrió, de área, a área, hembras, machos, aves, parvada o centro de destino, granja de cliente, motivo, anulado, diferencia (solo conteo, sexado y cierre) |
 | `registros_parvada_diarios` | Bitácora diaria por parvada o caseta | parvada, fecha, hembras presentes, machos presentes, mortalidad hembras, mortalidad machos, alimento (tipo, cantidad, unidad), agua (litros), observaciones, versión de plantilla |
 | `registros_huevo_diarios` | Huevo por clase | parvada o área, fecha, primera incubable, primera no incubable, jumbo, segunda o canica, frágil, deforme, roto, picado, total (calculado), porcentaje de postura (calculado) |
 | `lotes_incubacion` | Cada carga de incubadora | centro, incubadora, fecha y hora de ingreso, huevos ingresados, línea, descartados, nacedora, fecha de ingreso a nacedora, fecha de eclosión, nacidos vivos, nacidos muertos, no nacidos, hembras, machos, porcentaje de nacimiento (calculado) |
@@ -79,6 +79,28 @@ Módulos actuales según CIIDENNAS.xlsx (15 de diciembre de 2026): CDMX con plan
 | `movimientos_inventario` | Entradas, salidas y conteos | centro, insumo, `tipo` (entrada, salida, consumo, conteo, ajuste), cantidad, unidad, origen o destino, comprobante (foto), fecha |
 | `lotes_alimento` | Producción de la planta | centro, fecha, etapa, ingredientes y kg, total producido, responsable |
 | `limpiezas` | Limpieza y desinfección | centro, área, `tipo` (gallinaza, equipo, nidos, incubadora, nacedora, planta), fotos antes y después |
+
+### 3.1 Las aves de hoy
+
+Están en las migraciones 0020 y 0021; los pasos para aplicarlas están en [supabase/APLICAR.md, sección 13](../supabase/APLICAR.md#13-parvadas-que-cuadran-0020-a-0022). No hay una tabla de saldos: las aves se calculan cada vez con las capturas de la parvada, así que una que llega tarde, se corrige o se anula no deja nada por reparar.
+
+- **Orden:** por la fecha en que ocurrió cada cosa y, dentro del día, por la hora de su primera captura (`capturas.capturado_inicial_en`, que no cambia al corregir). La bitácora va siempre antes que los movimientos de su día: quien cuenta, cuenta las vivas.
+- **Restan:** las muertas de las bitácoras, las salidas, el descarte, y las aves que se van al separar o juntar. **Suman:** la entrada y las que se reciben al juntar. **Fijan el número:** el conteo, el sexado con hembras y machos, y el cierre (en 0). Mover toda la parvada no cambia el número.
+- **Por sexo.** Lo anotado sin sexo se cuenta como hembras.
+- **Sin cuadrar:** si salieron más aves que las calculadas, se muestra 0 y `sin_cuadrar` dice cuántas faltaron, hasta el siguiente conteo.
+- **Diferencia de un conteo:** lo contado menos lo que se calculaba justo antes.
+- **Mortalidad acumulada:** muertas entre las aves que entraron (iniciales más entradas). Las salidas y separaciones no cambian esa base. Por confirmar con el MVZ.
+- **Separar** crea la parvada nueva con el mismo id de la captura. Conserva línea, nacimiento, etapa, destino y lote, y las vacunas aplicadas hasta ese día. Si no se escribe un código, toma el de origen más «-B»; si ya existe, se numera.
+- **Anular** es enviar la misma captura con `datos.anulado = true` y su motivo. No se borra: deja de contar. Una separación no se anula si la parvada nueva ya tiene capturas; se junta con la de origen.
+- **Parvada cerrada:** acepta las capturas que lleguen tarde y no se reabre sola. Se reabre al anular su cierre.
+
+| Vista o función | Qué da | Quién la usa |
+|---|---|---|
+| `v_aves_parvada` | Aves de hoy por sexo, muertas, salidas, entradas, traspasos, aves que entraron, % de mortalidad acumulada, último conteo con su diferencia y aves sin cuadrar | Quien puede ver la parvada. Todos ven las mismas aves; Comercial recibe vacíos la mortalidad y los movimientos |
+| `v_movimientos_parvada` | La historia de movimientos, también los anulados | Quien puede ver las capturas de R-07 |
+| `resumen_aves(parvada)` | Lo mismo que `v_aves_parvada`, para una parvada | La vista y la app |
+| `libro_aves(parvada)`, `aves_de_parvada(parvada)` | Cada cambio en orden con su saldo; las aves de hoy | Uso interno: no se dan a nadie |
+| `centros_de_la_red()` | Id, código y nombre de los centros, para elegir a cuál van las aves | Personal interno |
 
 ## 4. Logística y acopio
 
@@ -95,7 +117,7 @@ Módulos actuales según CIIDENNAS.xlsx (15 de diciembre de 2026): CDMX con plan
 |---|---|---|
 | `plantillas_rutina` | Definición de cada rutina del Catálogo | código (R-01…), nombre, módulo, frecuencia, campos (JSON con tipo, unidad, rango y obligatoriedad), validaciones, foto obligatoria, SOP, versión, vigente |
 | `tareas_rutina` | La rutina que toca hoy en un centro | centro, plantilla, fecha, área o parvada, asignada a, `estado` (pendiente, borrador, enviada, revisada, omitida con motivo) |
-| `capturas` | Envío de una rutina cuando no hay tabla específica | tarea, datos (JSON), fotos, capturado en (hora del celular), recibido en (hora del servidor), dispositivo, versión de plantilla |
+| `capturas` | Envío de una rutina cuando no hay tabla específica | tarea, datos (JSON), fotos, capturado en (hora del celular), capturado por primera vez en (no cambia al corregir), recibido en (hora del servidor), dispositivo, versión de plantilla |
 | `reportes_semanales` | Reporte del sábado | centro, semana, indicadores (JSON), alertas, comentario, firmado por, fecha de firma |
 | `umbrales_alerta` | Límites que fija el MVZ | indicador, etapa, centro (o toda la red), valor, severidad |
 | `alertas` | Alertas generadas | centro, parvada, indicador, valor, umbral, `estado` (abierta, atendida, cerrada), acción tomada |

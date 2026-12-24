@@ -63,6 +63,8 @@ interface ParvadaDemo {
   machos_iniciales: number
   nacimiento: string
   etapa: string
+  activa: boolean
+  origen: string | null
 }
 
 interface AreaDemo {
@@ -194,6 +196,8 @@ function edadDias(parvada: ParvadaDemo | undefined, fecha: string): number {
 
 /** Hembras presentes verosímiles: bajan poco a poco con la edad. */
 function hembrasPresentes(azar: Azar, parvada: ParvadaDemo | undefined, fecha: string): number {
+  // Una separada empezó con esas aves hace poco, aunque hayan nacido hace meses.
+  if (parvada?.origen) return parvada.hembras_iniciales
   const iniciales = parvada?.hembras_iniciales || 400
   const edad = edadDias(parvada, fecha)
   const factor = parvada?.etapa === 'reproductora' || parvada?.etapa === 'postura' ? 0.04 : 0.02
@@ -248,7 +252,8 @@ function valoresR02(azar: Azar, e: Entorno): ValoresCaptura {
   return {
     parvada: e.tarea.parvada_id ?? undefined,
     hembras_presentes: hembras,
-    mortalidad: e.alerta === 'mortalidad_alta' ? azar.entero(9, 15) : azar.entero(0, 1),
+    // Una separada tiene pocas aves: una sola muerta al día ya daría una alerta.
+    mortalidad: e.parvada?.origen ? 0 : e.alerta === 'mortalidad_alta' ? azar.entero(9, 15) : azar.entero(0, 1),
     alimento_etapa: etapa,
     alimento_cantidad: enCostales ? Math.max(0.5, Math.round((kg / 25) * 2) / 2) : redondear(kg),
     alimento_unidad: enCostales ? 'costal_25' : 'kg',
@@ -568,14 +573,16 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
       )
     ).map((p) => [p.id, p]),
   )
-  const parvadas = await filas<ParvadaDemo>(
+  const conCerradas = await filas<ParvadaDemo>(
     ctx,
     `select id::text as id, centro_id::text as centro_id, area_id::text as area_id, hembras_iniciales, machos_iniciales,
-            to_char(fecha_nacimiento, 'YYYY-MM-DD') as nacimiento, etapa::text as etapa
-       from public.parvadas where centro_id = any($1::uuid[]) and activa and archivado_en is null order by id`,
+            to_char(fecha_nacimiento, 'YYYY-MM-DD') as nacimiento, etapa::text as etapa, activa, origen_parvada_id::text as origen
+       from public.parvadas where centro_id = any($1::uuid[]) and (activa or cerrada_en is not null) and archivado_en is null order by id`,
     [centrosIds],
   )
-  const parvadasPorId = new Map(parvadas.map((p) => [p.id, p]))
+  // Una cerrada conserva las bitácoras de cuando tenía aves; lo demás se calcula con las activas.
+  const parvadasPorId = new Map(conCerradas.map((p) => [p.id, p]))
+  const parvadas = conCerradas.filter((p) => p.activa)
   const areas = await filas<AreaDemo>(
     ctx,
     `select id::text as id, centro_id::text as centro_id, tipo_area
@@ -624,15 +631,16 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
     const capturadoMs = tarea.creado_ms - azar.entero(0, 8) * 60_000
     const rutas: string[] = []
     const lugar = tarea.parvada_id ?? tarea.area_id ?? tarea.centro_id
+    const parvada = tarea.parvada_id ? parvadasPorId.get(tarea.parvada_id) : undefined
     const entorno: Entorno = {
       tarea,
       plantilla,
-      parvada: tarea.parvada_id ? parvadasPorId.get(tarea.parvada_id) : undefined,
+      parvada,
       hembrasDelArea: parvadas
         .filter((p) => tarea.area_id !== null && p.area_id === tarea.area_id)
         .reduce((s, p) => s + p.hembras_iniciales, 0),
       areasDelCentro: areas.filter((a) => a.centro_id === tarea.centro_id),
-      alerta: alertaDelDia(lugar, tarea.fecha, fijas),
+      alerta: parvada?.origen ? null : alertaDelDia(lugar, tarea.fecha, fijas),
       capturadoMs,
       foto: (campo) => {
         const ruta = `${tarea.centro_id}/${tarea.fecha.slice(0, 7)}/${uuidV5(`foto|${idCaptura}|${campo}`, NAMESPACE_CAPTURAS_DEMO)}.jpg`
