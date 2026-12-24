@@ -22,6 +22,22 @@ export interface AvesParvada {
   mortalidad_machos_acumulada: number
   salidas_acumuladas: number
   ultima_bitacora: string | null
+  // Del libro de aves. Ausentes si la base todavía no las manda; nulas si la persona no las ve.
+  entradas_acumuladas?: number | null
+  traspasos_acumulados?: number | null
+  aves_alojadas?: number | null
+  porcentaje_mortalidad_acumulada?: number | null
+  /** Último conteo, sexado con cantidades o cierre: lo que fijó las aves. */
+  ultimo_conteo_fecha?: string | null
+  ultimo_conteo_orden?: string | null
+  ultimo_conteo_diferencia?: number | null
+  ultimo_evento_fecha?: string | null
+  ultimo_evento_orden?: string | null
+  /** Aves que faltaron: se registraron más salidas o muertas de las que había. */
+  sin_cuadrar?: number
+  /** Aves por sexo sin tope: pueden ser negativas. */
+  saldo_hembras?: number
+  saldo_machos?: number
 }
 
 export interface MovimientoParvada {

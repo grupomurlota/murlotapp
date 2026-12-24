@@ -171,6 +171,14 @@ export interface ParvadaParaTareas {
   etapa?: string
   centro_id?: string
   archivado_en?: string | null
+  /** `AAAA-MM-DD` desde el que está en la app. Vacía o ausente = siempre (parvadas de antes de la columna). */
+  fecha_alta?: string | null
+  /** `AAAA-MM-DD` en que se cerró. */
+  cerrada_en?: string | null
+  /** Parvada de la que se separó. */
+  origen_parvada_id?: string | null
+  /** Momento en que se registró, ISO. */
+  creado_en?: string | null
 }
 
 export interface PlanSemanalParaTareas {
@@ -227,6 +235,20 @@ function moduloDeParvada(
   }
 }
 
+/**
+ * ¿Se esperan rutinas de la parvada ese día? Entre su alta y su cierre, aunque hoy ya esté cerrada:
+ * así un día pasado no cambia al darla de alta, separarla o cerrarla.
+ * - Sin las fechas nuevas: si está activa, siempre; si no, nunca.
+ * - SUPUESTO: el día del cierre ya no se espera rutina; el día de la separación sí, para la nueva.
+ */
+export function parvadaEspera(p: ParvadaParaTareas, fecha: string): boolean {
+  if (p.archivado_en) return false
+  if (p.fecha_alta && fecha < p.fecha_alta) return false
+  // Una separación anotada con fecha de días atrás no abre faltantes: esos días los cubrió la original.
+  if (p.origen_parvada_id && p.creado_en && fecha < fechaHoyMexico(new Date(p.creado_en))) return false
+  return p.activa || (!!p.cerrada_en && fecha < p.cerrada_en)
+}
+
 const RE_HORA = /^([01]?\d|2[0-3]):[0-5]\d$/
 const RE_FECHA = /^(\d{4})-(\d{2})-(\d{2})$/
 
@@ -249,8 +271,8 @@ function horaDe(momento: string | undefined): string | undefined {
  *   en el centro (las de módulo general, como `centro` o `bodega`, aplican siempre).
  * - Una plantilla con `esperada_desde` no genera tareas antes de ese día: una rutina nueva no deja
  *   faltantes en días en que todavía no existía.
- * - `diaria`: una por parvada activa del módulo (por = parvada), una por área activa del módulo
- *   (por = area) o una por centro (por = centro).
+ * - `diaria`: una por parvada del módulo que se espera ese día (por = parvada; ver `parvadaEspera`),
+ *   una por área activa del módulo (por = area) o una por centro (por = centro).
  * - `semanal`: igual, pero solo en los días de `frecuencia.dias` (0 = domingo).
  * - `por_evento`, `calendario` y `trimestral`: no generan tarea aquí (calendario: bloque 3).
  * Orden: por código de plantilla y luego en el orden de áreas o parvadas recibido.
@@ -265,7 +287,7 @@ export function generarTareasDelDia<P extends PlantillaParaTareas>(entrada: Entr
   const modulosPorId = new Map(modulos.map((m) => [m.id, m]))
   const areas = entrada.areas.filter((a) => delCentro(a) && a.activa && !a.archivado_en)
   const areasPorId = new Map(entrada.areas.filter(delCentro).map((a) => [a.id, a]))
-  const parvadas = entrada.parvadas.filter((p) => delCentro(p) && p.activa && !p.archivado_en)
+  const parvadas = entrada.parvadas.filter((p) => delCentro(p) && parvadaEspera(p, fecha))
   const actividadDelDia = entrada.planSemanal.find((p) => delCentro(p) && p.dia_semana === dia)?.actividad?.trim() || undefined
 
   const plantillas = [...entrada.plantillas]

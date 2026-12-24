@@ -8,8 +8,8 @@ import type { Area, CentroResumen, ModuloCentro, Parvada, PlanSemanal, Plantilla
  * las rutinas esperadas salen de las plantillas, módulos, áreas y parvadas del centro, y se
  * comparan con las tareas que ya están en el servidor (`tareas_rutina`).
  *
- * SUPUESTO: para días pasados se usan las áreas y parvadas de hoy, sin las parvadas que aún no
- * nacían ese día. Una rutina omitida con motivo cuenta como hecha.
+ * SUPUESTO: para días pasados se usan las áreas de hoy. Cada parvada cuenta solo entre su alta y su
+ * cierre (`parvadaEspera`) y nunca antes de nacer. Una rutina omitida con motivo cuenta como hecha.
  *
  * Antes de que el centro arranque con la app no se espera nada (ver `cumplimientoDelPeriodo`).
  */

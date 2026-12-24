@@ -447,6 +447,9 @@ export async function generarDatosDemo(db: BaseDemo, opciones: OpcionesDatosDemo
   // Carga masiva sin disparadores (auditoría, columnas comunes, validaciones). Ver el encabezado.
   await db.exec('set session_replication_role = replica')
   try {
+    // Las parvadas inventadas de `seed/demo.sql` llevan en la app toda su vida: sin esto su alta sería
+    // hoy y el historial que se genera abajo no contaría en el cumplimiento.
+    await db.exec(`update public.parvadas set fecha_alta = fecha_nacimiento where id::text like 'de000000-%'`)
     const ctx = await leerContexto(db, opciones.hoy, opciones.desde ?? null)
 
     // Bloque 1 · Centros y rutinas.
