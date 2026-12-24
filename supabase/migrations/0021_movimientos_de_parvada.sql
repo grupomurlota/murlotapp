@@ -293,6 +293,8 @@ begin
       update public.parvadas p
          set hembras_iniciales = v_hembras,
              machos_iniciales = v_machos,
+             -- De ella dependen las vacunas que ya traía y desde cuándo le tocan rutinas.
+             fecha_alta = public.fecha_efectiva(new.fecha, new.datos),
              activa = case when v_anulado then false
                            when v_estaba_anulado then p.cerrada_en is null
                            else p.activa end,

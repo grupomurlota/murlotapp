@@ -22,6 +22,9 @@ export function validarParvada(v: ValoresParvada, hoy: string, codigosOcupados: 
   const m = aNumero(v.machos)
   if (h === null || h < 0 || !Number.isInteger(h)) e.hembras = 'Escribe las hembras iniciales (número entero).'
   if (v.machos.trim() !== '' && (m === null || m < 0 || !Number.isInteger(m))) e.machos = 'Los machos deben ser un número entero.'
+  // El mismo tope que la base.
+  if (!e.hembras && (h ?? 0) > 1_000_000) e.hembras = 'Revisa las hembras: el máximo es 1,000,000.'
+  if (!e.machos && (m ?? 0) > 1_000_000) e.machos = 'Revisa los machos: el máximo es 1,000,000.'
   if ((h ?? 0) + (m ?? 0) <= 0 && !e.hembras) e.hembras = 'La parvada debe tener al menos un ave.'
   if (!v.etapa) e.etapa = 'Elige la etapa.'
   // SUPUESTO: toda parvada activa está en un área; sin ella no aparece en las rutinas de su módulo.

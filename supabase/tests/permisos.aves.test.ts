@@ -168,6 +168,28 @@ describe('las aves de hoy salen del libro (RF-CEN-08)', () => {
     expect(horas.rows).toEqual([{ inicial: true, ultima: true }])
   })
 
+  it('un movimiento que llega después del conteo con su hora de antes no se resta otra vez', async () => {
+    const id = await historia(100, 0, [])
+    const de = (hora: string, datos: Record<string, unknown>): CapturaDeCaso => ({
+      id: randomUUID(), codigo: 'R-07', parvadaId: id, fecha: '2026-05-10', capturadoEn: `2026-05-10T${hora}:00-06:00`, datos: { parvada: id, ...datos },
+    })
+    await enviar(u.respVer, de('09:00', { tipo: 'conteo', hembras: 95, machos: 0 }))
+    await enviar(u.respVer, de('08:00', { tipo: 'descarte', hembras: 5, machos: 0 }))
+    expect(await aves(id)).toMatchObject({ hembras_actuales: 95, ultimo_conteo_diferencia: 0 })
+  })
+
+  it('las aves iniciales tienen tope, para que una parvada no deje sin leer las de todo el centro', async () => {
+    const id = await historia(100, 0, [])
+    for (const columna of ['hembras_iniciales', 'machos_iniciales']) {
+      await expect(
+        base.comoUsuario(u.respVer ?? '', (tx) => tx.query(`update public.parvadas set ${columna} = 1000001 where id = $1`, [id])),
+        columna,
+      ).rejects.toMatchObject({ code: '23514' })
+    }
+    await base.comoUsuario(u.respVer ?? '', (tx) => tx.query('update public.parvadas set hembras_iniciales = 1000000, machos_iniciales = 1000000 where id = $1', [id]))
+    expect(await avesComo(u.direccion, id)).toMatchObject({ aves_alojadas: 2_000_000 })
+  })
+
   it('las aves que regresan a una parvada de la que descienden, a cualquier nivel, no se alojan dos veces', async () => {
     const [abuela, madre, hija] = [randomUUID(), randomUUID(), randomUUID()]
     await insertarParvada({ id: abuela, codigo: 'NIVEL-1', hembras: 100, machos: 0, origenId: null })
@@ -255,9 +277,44 @@ describe('quién ve las aves', () => {
       base.comoUsuario(uid ?? '', async (tx) => (await tx.query(consulta, [conteo])).rows)
     expect(await como(u.respVer, sql)).toEqual([{ hembras: 78, machos: 7, motivo: 'Conteo semanal', anulado: false, diferencia: 1 }])
     expect(await como(u.campoCdmx, sql)).toEqual([])
-    const directa = 'select public.diferencia_de_conteo($1) as d'
+    const directa = `select d.diferencia as d from public.v_capturas_rutina c, public.diferencias_de_conteo(c.parvada_id) d where c.id = $1 and d.captura_id = c.id`
     expect(await como(u.respVer, directa)).toEqual([{ d: 1 }])
-    for (const quien of ['campoCdmx', 'comercial', 'logVer']) expect(await como(u[quien], directa), quien).toEqual([{ d: null }])
+    const deLaParvada = (uid: string | undefined) =>
+      base.comoUsuario(uid ?? '', async (tx) => (await tx.query('select * from public.diferencias_de_conteo($1)', [parvada])).rows)
+    expect(await deLaParvada(u.respVer)).toEqual([{ captura_id: conteo, diferencia: 1 }])
+    for (const quien of ['campoCdmx', 'comercial', 'logVer']) expect(await deLaParvada(u[quien]), quien).toEqual([])
+  })
+
+  it('leer los movimientos de un centro arma el libro una vez por parvada, no una por conteo', async () => {
+    const conteos = Array.from({ length: 120 }, (_, i) => {
+      const fecha = new Date(Date.UTC(2026, 0, 10 + i)).toISOString().slice(0, 10)
+      return { codigo: 'R-07' as const, fecha, capturadoEn: `${fecha}T09:00:00-06:00`, datos: { tipo: 'conteo', hembras: 500 - 2 * i, machos: 0 } }
+    })
+    const id = await historia(501, 0, conteos)
+    const { rows } = await base.db.query<{ n: number }>('select count(*)::int as n from public.parvadas where centro_id = $1', [VER])
+    const parvadas = rows[0]!.n
+    expect(parvadas, 'la prueba necesita más conteos que parvadas').toBeLessThan(conteos.length)
+
+    const veces = async (tx: Pick<BaseDePrueba['db'], 'query'>) =>
+      (await tx.query<{ n: number }>(
+        `select coalesce(sum(calls), 0)::int as n from pg_catalog.pg_stat_xact_user_functions where funcname = 'libro_aves'`,
+      )).rows[0]!.n
+    const leer = (uid: string | undefined) =>
+      base.comoUsuario(uid ?? '', async (tx) => {
+        const antes = await veces(tx)
+        const movs = await tx.query<{ parvada_id: string; diferencia: number | null }>(
+          'select * from public.v_movimientos_parvada where centro_id = $1 order by fecha', [VER],
+        )
+        return { diferencias: movs.rows.filter((f) => f.parvada_id === id).map((f) => f.diferencia), libros: (await veces(tx)) - antes }
+      })
+    await base.db.exec("set track_functions = 'all'")
+    try {
+      const esperadas = [-1, ...Array.from({ length: conteos.length - 1 }, () => -2)]
+      // Dirección ve todos los centros, pero solo se arman los libros del que pide.
+      for (const quien of ['respVer', 'direccion']) expect(await leer(u[quien]), quien).toEqual({ diferencias: esperadas, libros: parvadas })
+    } finally {
+      await base.db.exec('reset track_functions')
+    }
   })
 
   it('nadie con sesión ejecuta libro_aves ni aves_de_parvada', async () => {
@@ -641,6 +698,22 @@ describe('vacunas de una parvada separada (RF-CEN-09)', () => {
     const hija = await separar(madre, -2)
     expect(await viruela(abuela)).toEqual([{ estado: 'aplicada', fecha: await dia(-4) }])
     for (const id of [madre, hija]) expect(await viruela(id)).toEqual([{ estado: 'vencida', fecha: null }])
+  })
+
+  it('si se corrige la fecha de la separación, una vacuna posterior a la fecha corregida queda pendiente', async () => {
+    const origen = await parvadaDe9Semanas()
+    await vacunar(origen, -5)
+    const id = randomUUID()
+    const fecha = await dia(-1)
+    const s: CapturaDeCaso = {
+      id, codigo: 'R-07', parvadaId: origen, fecha, capturadoEn: `${fecha}T09:00:00-06:00`,
+      datos: { parvada: origen, tipo: 'separar', hembras: 10, machos: 0 },
+    }
+    await enviar(u.respVer, s)
+    expect(await viruela(id)).toEqual([{ estado: 'aplicada', fecha: await dia(-5) }])
+    const corregida = { ...s, capturadoEn: `${fecha}T10:00:00-06:00`, datos: { ...s.datos, fecha_movimiento: await dia(-10) } }
+    expect(await enviar(u.respVer, corregida)).toBe('fusionada')
+    expect(await viruela(id)).toEqual([{ estado: 'vencida', fecha: null }])
   })
 
   it('una aplicada a la nueva no cuenta para la original', async () => {

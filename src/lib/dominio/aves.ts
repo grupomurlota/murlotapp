@@ -7,6 +7,7 @@
  * - Orden: fecha efectiva, `orden`, id. La bitácora va al inicio de su día, antes que los
  *   movimientos de ese día: quien cuenta, cuenta las vivas, ya sin las muertas.
  * - Un conteo, un sexado con cantidades o un cierre FIJA las aves; lo demás suma o resta.
+ * - Una mortalidad imposible (negativa o de más de un millón) cuenta como 0.
  * - El saldo va por sexo y sin tope. Se muestra desde 0, y `sin_cuadrar` es cuánto faltó.
  */
 import type { AvesParvada } from '../offline/operacion'
@@ -58,6 +59,12 @@ function enteras(valor: unknown): number | null {
   return n === null ? null : Math.sign(n) * Math.round(Math.abs(n)) || 0
 }
 
+/** Aves muertas de una bitácora, en negativo. Un número imposible cuenta como 0. */
+function muertas(valor: unknown): number {
+  const n = aNumero(valor as ValorCampo)
+  return n === null || n < 0 || n > 1_000_000 ? 0 : 0 - (enteras(n) ?? 0)
+}
+
 /** Día en que ocurrió: el que anotó la persona, si es válido y no posterior a la captura; si no, el de la captura. */
 export function fechaEfectiva(c: CapturaParaAves): string {
   const anotada = c.datos.fecha_movimiento
@@ -80,14 +87,15 @@ export function eventosDeCaptura(c: CapturaParaAves): EventoAves[] {
           capturaId: c.id,
           parvadaId: parvada,
           fecha: fechaEfectiva(c),
-          orden: clase === 'muerte' ? inicioDelDia(c.fecha) : Date.parse(c.capturadoEn),
+          // Con el reloj mal, un movimiento puede traer una hora anterior a su día: aun así va después de la bitácora.
+          orden: clase === 'muerte' ? inicioDelDia(c.fecha) : Math.max(Date.parse(c.capturadoEn), inicioDelDia(c.fecha) + 1),
           clase,
           hembras,
           machos,
         }]
 
-  if (c.codigo === 'R-01') return evento(parvadaId, 'muerte', 0 - (enteras(datos.mortalidad_hembras) ?? 0), 0 - (enteras(datos.mortalidad_machos) ?? 0))
-  if (c.codigo === 'R-02') return evento(parvadaId, 'muerte', 0 - (enteras(datos.mortalidad) ?? 0), 0)
+  if (c.codigo === 'R-01') return evento(parvadaId, 'muerte', muertas(datos.mortalidad_hembras), muertas(datos.mortalidad_machos))
+  if (c.codigo === 'R-02') return evento(parvadaId, 'muerte', muertas(datos.mortalidad), 0)
   if (c.codigo !== 'R-07') return []
 
   const hembras = enteras(datos.hembras)
@@ -165,6 +173,7 @@ const mas = <T extends number | null | undefined>(acumulado: T, n: number): T =>
  * conteo no se corrige hasta volver a descargar.
  *
  * `regresa`: ids de juntas cuyas aves vuelven a una parvada de la que descienden (ya estaban alojadas).
+ * SUPUESTO: regresan todas las de esa junta, aunque a la descendiente le hayan entrado de otro lado.
  */
 export function aplicarEventos(base: AvesParvada, eventos: readonly EventoAves[], opciones: { regresa?: ReadonlySet<string> } = {}): AvesParvada {
   const propios = eventos

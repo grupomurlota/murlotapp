@@ -312,6 +312,42 @@ function casoMismoDia(bitacoraPrimero: boolean): CasoAves {
   }
 }
 
+function casoMortalidadImposible(): CasoAves {
+  const { P, captura: c } = idsDe(13)
+  return {
+    nombre: 'L mortalidad imposible: negativa o de más de un millón cuenta como 0',
+    enOrden: true,
+    parvadas: [parvada(P, 'CASO-L-P', 100, 10)],
+    pasos: [
+      { captura: captura(c(1), 'R-02', P, '2026-05-10', '17:00', { mortalidad: 99_999_999_999 }) },
+      { captura: captura(c(2), 'R-01', P, '2026-05-11', '17:00', { mortalidad_hembras: -3, mortalidad_machos: 2 }) },
+      { captura: captura(c(3), 'R-02', P, '2026-05-12', '17:00', { mortalidad: 1_000_001 }) },
+      { captura: captura(c(4), 'R-01', P, '2026-05-13', '17:00', { mortalidad_hembras: 1, mortalidad_machos: '5,000,000,000' }) },
+    ],
+    final: {
+      [P]: {
+        hembras_actuales: 99, machos_actuales: 8, mortalidad_hembras_acumulada: 1, mortalidad_machos_acumulada: 2,
+        porcentaje_mortalidad_acumulada: 2.7, sin_cuadrar: 0,
+      },
+    },
+  }
+}
+
+function casoRelojAdelantado(): CasoAves {
+  const { P, captura: c } = idsDe(14)
+  return {
+    nombre: 'M reloj adelantado: un conteo con hora anterior a su día sigue después de la bitácora de ese día',
+    enOrden: false,
+    parvadas: [parvada(P, 'CASO-M-P', 100, 0)],
+    pasos: [
+      // El celular creía que ya era el día 10; la base recortó la hora a la del día 9.
+      { captura: { ...captura(c(1), 'R-07', P, '2026-05-10', '08:00', { tipo: 'conteo', hembras: 98, machos: 0 }), capturadoEn: '2026-05-09T08:00:00-06:00' } },
+      { captura: captura(c(2), 'R-02', P, '2026-05-10', '17:00', { mortalidad: 2 }) },
+    ],
+    final: { [P]: { hembras_actuales: 98, machos_actuales: 0, ultimo_conteo_diferencia: 0, mortalidad_hembras_acumulada: 2 } },
+  }
+}
+
 export const CASOS_AVES: readonly CasoAves[] = [
   casoSalida(),
   casoConteo(),
@@ -325,4 +361,6 @@ export const CASOS_AVES: readonly CasoAves[] = [
   casoMachos(),
   casoMismoDia(false),
   casoMismoDia(true),
+  casoMortalidadImposible(),
+  casoRelojAdelantado(),
 ]

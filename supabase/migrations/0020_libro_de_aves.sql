@@ -14,6 +14,7 @@
 --   - El saldo se lleva por sexo y sin tope. Se muestra desde 0, y «sin_cuadrar»
 --     es cuánto faltó.
 --   - datos.anulado = true: la captura no cuenta.
+--   - Una mortalidad imposible (negativa o de más de un millón) cuenta como 0.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -26,7 +27,10 @@ alter table public.parvadas
   add column motivo_cierre text,
   add column origen_parvada_id uuid,
   add constraint parvadas_origen_mismo_centro foreign key (origen_parvada_id, centro_id)
-    references public.parvadas (id, centro_id) on delete restrict;
+    references public.parvadas (id, centro_id) on delete restrict,
+  -- SUPUESTO: mismo tope que en los movimientos. Un número imposible desbordaría la suma y dejaría sin
+  -- leer las aves de todo el centro. NOT VALID: no revisa las parvadas que ya existen.
+  add constraint parvadas_iniciales_tope check (hembras_iniciales <= 1000000 and machos_iniciales <= 1000000) not valid;
 -- Después de agregarla: las parvadas que ya existen quedan sin fecha de alta.
 alter table public.parvadas alter column fecha_alta set default public.hoy_mx();
 
@@ -115,7 +119,11 @@ as $$
     select c.id, pl.codigo, papel.recibe,
            case when pl.codigo = 'R-07' then c.datos ->> 'tipo' end as tipo,
            case when pl.codigo = 'R-07' then public.fecha_efectiva(c.fecha, c.datos) else c.fecha end as fecha,
-           case when pl.codigo = 'R-07' then coalesce(c.capturado_inicial_en, c.capturado_en)
+           -- Con el reloj del celular mal, un movimiento puede traer una hora anterior a su propio día:
+           -- aun así va después de la bitácora de ese día.
+           case when pl.codigo = 'R-07'
+                then greatest(coalesce(c.capturado_inicial_en, c.capturado_en),
+                              c.fecha::timestamp at time zone 'America/Mexico_City' + interval '1 millisecond')
                 else c.fecha::timestamp at time zone 'America/Mexico_City' end as orden,
            case pl.codigo when 'R-01' then public.numero_captura(c.datos -> 'mortalidad_hembras')
                           when 'R-02' then public.numero_captura(c.datos -> 'mortalidad')
@@ -137,11 +145,13 @@ as $$
     -- solo viven en reproductoras.
     select l.id, l.codigo, l.tipo, l.fecha, l.orden,
            coalesce(l.tipo in ('conteo', 'sexado', 'cierre'), false) as fija,
-           case when l.tipo = 'cierre' then 0
+           case when l.codigo in ('R-01', 'R-02') then case when l.h between 0 and 1000000 then -l.h else 0 end
+                when l.tipo = 'cierre' then 0
                 when l.tipo in ('conteo', 'sexado') then l.h
                 when l.recibe or l.tipo = 'entrada' then coalesce(l.h, case when l.m is null then l.sin_sexo end, 0)
                 else -coalesce(l.h, case when l.m is null then l.sin_sexo end, 0) end::integer as h,
-           case when l.tipo = 'cierre' then 0
+           case when l.codigo in ('R-01', 'R-02') then case when l.m between 0 and 1000000 then -l.m else 0 end
+                when l.tipo = 'cierre' then 0
                 when l.tipo in ('conteo', 'sexado') then l.m
                 when l.recibe or l.tipo = 'entrada' then coalesce(l.m, 0)
                 else -coalesce(l.m, 0) end::integer as m
@@ -282,6 +292,7 @@ as $$
            coalesce(u.saldo_hembras, pv.hembras_iniciales) as sh,
            coalesce(u.saldo_machos, pv.machos_iniciales) as sm,
            -- Las que regresan a una parvada de la que descienden ya estaban contadas.
+           -- SUPUESTO: regresan todas las de esa junta, aunque a la descendiente le hayan entrado de otro lado.
            pv.hembras_iniciales + pv.machos_iniciales + s.entradas - s.regresan as alojadas,
            u.fecha as evento_fecha, u.orden as evento_orden,
            k.fecha as conteo_fecha, k.orden as conteo_orden, k.diferencia as conteo_diferencia
@@ -312,21 +323,20 @@ $$;
 comment on function public.resumen_aves(uuid) is
   'Aves de hoy y acumulados de una parvada (una fila; ninguna si no puedes verla). Comercial recibe nulos la mortalidad y los movimientos.';
 
--- Diferencia de un conteo, para la vista de movimientos (que no puede leer el
--- libro). Nula para quien no ve esa captura.
-create function public.diferencia_de_conteo(captura uuid)
-returns integer
+-- Diferencia de cada conteo de una parvada, para la vista de movimientos (que no
+-- puede leer el libro). Va por parvada y no por conteo: así el libro se arma una sola
+-- vez. Sin renglones para quien no ve esas capturas.
+create function public.diferencias_de_conteo(parvada uuid)
+returns table (captura_id uuid, diferencia integer)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select l.diferencia
-    from public.capturas c
-    cross join lateral public.libro_aves(public.parvada_de_captura(c.parvada_id, c.datos)) l
-   where c.id = diferencia_de_conteo.captura
-     and l.captura_id = c.id
-     and l.fija
+  select l.captura_id, l.diferencia
+    from public.libro_aves(diferencias_de_conteo.parvada) l
+    join public.capturas c on c.id = l.captura_id
+   where l.fija
      and (auth.role() is distinct from 'authenticated' or public.puedo_ver_captura(c.centro_id, c.plantilla_id));
 $$;
 
@@ -353,25 +363,31 @@ select pv.id as parvada_id, pv.centro_id,
   from public.parvadas pv
   cross join lateral public.resumen_aves(pv.id) r;
 
+-- El centro va en la unión para que, al pedir uno, solo se armen los libros de sus parvadas.
 create or replace view public.v_movimientos_parvada with (security_invoker = true) as
-select id, centro_id, parvada_id, public.fecha_efectiva(fecha, datos) as fecha, capturado_en,
-       datos ->> 'tipo' as tipo,
-       public.uuid_o_nulo(datos ->> 'de_corral') as de_area_id,
-       public.uuid_o_nulo(datos ->> 'a_corral') as a_area_id,
-       public.numero_captura(datos -> 'aves')::integer as aves,
-       datos ->> 'cliente_granja' as cliente_granja,
-       creado_por,
-       public.numero_captura(datos -> 'hembras')::integer as hembras,
-       public.numero_captura(datos -> 'machos')::integer as machos,
-       public.uuid_o_nulo(datos ->> 'parvada_destino') as parvada_destino_id,
-       public.uuid_o_nulo(datos ->> 'centro_destino') as centro_destino_id,
-       datos ->> 'motivo' as motivo,
-       (datos -> 'anulado') is not distinct from 'true'::jsonb as anulado,
-       case when datos ->> 'tipo' in ('conteo', 'sexado', 'cierre') then public.diferencia_de_conteo(id) end as diferencia,
-       plantilla_id, plantilla_version, area_id,
-       fecha as fecha_captura, capturado_inicial_en
-  from public.v_capturas_rutina
- where codigo = 'R-07';
+select m.id, m.centro_id, m.parvada_id, public.fecha_efectiva(m.fecha, m.datos) as fecha, m.capturado_en,
+       m.datos ->> 'tipo' as tipo,
+       public.uuid_o_nulo(m.datos ->> 'de_corral') as de_area_id,
+       public.uuid_o_nulo(m.datos ->> 'a_corral') as a_area_id,
+       public.numero_captura(m.datos -> 'aves')::integer as aves,
+       m.datos ->> 'cliente_granja' as cliente_granja,
+       m.creado_por,
+       public.numero_captura(m.datos -> 'hembras')::integer as hembras,
+       public.numero_captura(m.datos -> 'machos')::integer as machos,
+       public.uuid_o_nulo(m.datos ->> 'parvada_destino') as parvada_destino_id,
+       public.uuid_o_nulo(m.datos ->> 'centro_destino') as centro_destino_id,
+       m.datos ->> 'motivo' as motivo,
+       (m.datos -> 'anulado') is not distinct from 'true'::jsonb as anulado,
+       d.diferencia,
+       m.plantilla_id, m.plantilla_version, m.area_id,
+       m.fecha as fecha_captura, m.capturado_inicial_en
+  from public.v_capturas_rutina m
+  left join (
+    select pv.id as parvada_id, pv.centro_id, k.captura_id, k.diferencia
+      from public.parvadas pv
+      cross join lateral public.diferencias_de_conteo(pv.id) k
+  ) d on d.centro_id = m.centro_id and d.parvada_id = m.parvada_id and d.captura_id = m.id
+ where m.codigo = 'R-07';
 
 -- -----------------------------------------------------------------------------
 -- 5. Permisos (explícitos: nada se da solo)
@@ -380,11 +396,11 @@ select id, centro_id, parvada_id, public.fecha_efectiva(fecha, datos) as fecha, 
 revoke all on function
   public.fijar_capturado_inicial(), public.libro_aves(uuid, uuid), public.aves_de_parvada(uuid, uuid),
   public.fecha_efectiva(date, jsonb), public.puedo_ver_parvada(uuid), public.resumen_aves(uuid),
-  public.diferencia_de_conteo(uuid)
+  public.diferencias_de_conteo(uuid)
   from public, anon, authenticated;
 grant execute on function
   public.fecha_efectiva(date, jsonb), public.puedo_ver_parvada(uuid), public.resumen_aves(uuid),
-  public.diferencia_de_conteo(uuid)
+  public.diferencias_de_conteo(uuid)
   to authenticated, service_role;
 
 revoke all on table public.v_capturas_rutina, public.v_aves_parvada, public.v_movimientos_parvada from public, anon, authenticated;
