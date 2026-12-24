@@ -197,7 +197,7 @@ export interface SincronizacionCentro {
   centroId: string
   /** Marca de tiempo ISO */
   sincronizadoEn: string
-  /** Fecha `AAAA-MM-DD` (México) de las tareas descargadas. */
+  /** Fecha `AAAA-MM-DD` (México) de la última de las tareas descargadas: el día de la descarga. */
   fechaTareas: string
   /** Lo que ya se había enviado al empezar la descarga (ver `marcasDeEnvio`). Falta en las de una versión anterior. */
   enviadas?: string[]
