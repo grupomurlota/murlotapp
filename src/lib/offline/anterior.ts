@@ -11,8 +11,8 @@ import { db as baseLocal, type BaseMurlotApp, type CapturaAnteriorGuardada, type
  * 3. si hay señal, en `capturas` del servidor (sin relaciones anidadas en el select).
  * Gana la de fecha más reciente.
  *
- * SUPUESTO: en el celular, «la misma rutina» es el mismo código (R-02) aunque cambie la versión de
- * la plantilla; en el servidor se busca por `plantilla_id`.
+ * SUPUESTO: «la misma rutina» es el mismo código (R-02) aunque cambie la versión de la plantilla. En el
+ * servidor se busca por `plantilla_id`, con los de todas las versiones guardadas en el celular.
  * SUPUESTO: «anterior» es de una fecha estrictamente menor (no otra captura del mismo día).
  */
 
@@ -71,12 +71,14 @@ async function guardarSiEsMasReciente(base: BaseMurlotApp, clave: string, candid
 async function delServidor(
   cliente: SupabaseClient,
   consulta: ConsultaAnterior,
+  /** Ids de todas las versiones de la rutina. */
+  versiones: string[],
   tiempoLimiteMs: number,
 ): Promise<Candidata | null> {
   let q = cliente
     .from('capturas')
     .select('fecha, datos, capturado_en')
-    .eq('plantilla_id', consulta.plantillaId)
+    .in('plantilla_id', versiones)
     .lt('fecha', consulta.fecha)
   q = consulta.areaId ? q.eq('area_id', consulta.areaId) : q.is('area_id', null)
   q = consulta.parvadaId ? q.eq('parvada_id', consulta.parvadaId) : q.is('parvada_id', null)
@@ -143,7 +145,9 @@ export async function capturaAnterior(
 
   if (cliente && enLinea) {
     try {
-      const remota = await delServidor(cliente, consulta, opciones.tiempoLimiteMs ?? 8_000)
+      const guardadas = codigo ? await base.plantillas.where('codigo').equals(codigo).primaryKeys() : []
+      const versiones = [...new Set([consulta.plantillaId, ...guardadas])]
+      const remota = await delServidor(cliente, consulta, versiones, opciones.tiempoLimiteMs ?? 8_000)
       if (remota) {
         mejor = masReciente(mejor, remota)
         // Se guarda para la próxima vez sin señal.

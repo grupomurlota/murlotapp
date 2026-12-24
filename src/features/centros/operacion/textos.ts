@@ -1,5 +1,6 @@
 import { fechaCorta as corta } from '../../../lib/dominio/fechas'
-import type { VacunaCalendario } from '../../../lib/offline/operacion'
+import type { LotesPorAtender, PasoLote } from '../../../lib/dominio/incubacion'
+import type { EstadoLote, VacunaCalendario } from '../../../lib/offline/operacion'
 
 /** «18 dic», sin partirse entre dos renglones. */
 export function fechaCorta(fecha: string | null | undefined): string {
@@ -17,9 +18,10 @@ export function unir(...partes: (string | null | undefined)[]): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1)
 }
 
-/** «Vencida desde el 14 dic», «Toca hoy», «Toca el 28 dic». */
+/** «Vencida desde el 14 dic», «Tocaba el 14 nov» (sin registro), «Toca hoy», «Toca el 28 dic». */
 export function cuandoToca(v: Pick<VacunaCalendario, 'estado' | 'fecha_programada'>): string {
   if (v.estado === 'vencida') return `Vencida desde el ${fechaCorta(v.fecha_programada)}`
+  if (v.estado === 'sin_registro') return `Tocaba el ${fechaCorta(v.fecha_programada)}`
   if (v.estado === 'hoy') return 'Toca hoy'
   return `Toca el ${fechaCorta(v.fecha_programada)}`
 }
@@ -36,4 +38,28 @@ export function recordatorioVacunas(vacunas: readonly Pick<VacunaCalendario, 'es
   const deHoy = vacunas.filter((v) => v.estado === 'hoy')
   if (deHoy.length === 0) return null
   return deHoy.length === 1 ? `Vacuna hoy: ${deHoy[0]?.nombre}` : `${deHoy.length} vacunas tocan hoy`
+}
+
+/** «Pasa a nacedora el 24 mar», «Nace hoy», «Debía nacer el 26 mar»: lo que sigue para un lote. */
+export function textoPasoLote({ paso, fecha, faltan }: PasoLote): string {
+  const nacedora = paso === 'nacedora'
+  if (faltan === 0) return nacedora ? 'Pasa hoy a nacedora' : 'Nace hoy'
+  if (faltan < 0) return `${nacedora ? 'Debía pasar a nacedora' : 'Debía nacer'} el ${fechaCorta(fecha)}`
+  return `${nacedora ? 'Pasa a nacedora' : 'Nace'} el ${fechaCorta(fecha)}`
+}
+
+/** «Por enviar: paso a nacedora»: lo último del lote que ya se capturó en este celular. */
+export function textoPorEnviar(estado: EstadoLote): string {
+  return `Por enviar: ${estado === 'eclosionado' ? 'eclosión' : 'paso a nacedora'}`
+}
+
+/** Lo que se avisa en Hoy de los lotes, primero lo atrasado: «1 lote pasa hoy a nacedora». Vacío si no toca nada. */
+export function avisosLotes({ nacedora, nacimiento, atrasados }: LotesPorAtender): string[] {
+  const frase = (n: number, uno: string, varios: string) => (n === 0 ? null : n === 1 ? `1 lote ${uno}` : `${n} lotes ${varios}`)
+  return [
+    frase(atrasados.nacedora, 'ya debía pasar a nacedora', 'ya debían pasar a nacedora'),
+    frase(atrasados.nacimiento, 'ya debía nacer', 'ya debían nacer'),
+    frase(nacedora - atrasados.nacedora, 'pasa hoy a nacedora', 'pasan hoy a nacedora'),
+    frase(nacimiento - atrasados.nacimiento, 'nace hoy', 'nacen hoy'),
+  ].filter((t) => t !== null)
 }

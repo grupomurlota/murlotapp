@@ -9,7 +9,7 @@ import { clasesCampo } from '../../components/estilosCampo'
 import { nombreCentro } from '../../lib/nombreCentro'
 import { useMargenBarra } from '../../lib/useMargenBarra'
 import { useSinGuardar } from '../../lib/useSinGuardar'
-import { DESCRIPCION_INDICADOR, NOMBRE_INDICADOR, conUnidad } from '../mando/formatoAlertas'
+import { DESCRIPCION_INDICADOR, NOMBRE_INDICADOR, conUnidad, esIndicadorConocido } from '../mando/formatoAlertas'
 import type { Umbral } from '../mando/useDatosMando'
 import { AvisosGuardado, ErrorCarga } from './Avisos'
 import { CampoCasilla } from './Campos'
@@ -38,7 +38,7 @@ async function leer(cliente: SupabaseClient): Promise<Datos | string> {
   ])
   if (u.error || c.error) return 'No se pudieron cargar los umbrales. Revisa tu conexión.'
   return {
-    umbrales: ((u.data ?? []) as Umbral[]).map((x) => ({ ...x, valor: Number(x.valor) })),
+    umbrales: ((u.data ?? []) as Umbral[]).filter((x) => esIndicadorConocido(x.indicador)).map((x) => ({ ...x, valor: Number(x.valor) })),
     centros: new Map(((c.data ?? []) as { id: string; nombre: string }[]).map((x) => [x.id, x.nombre])),
   }
 }

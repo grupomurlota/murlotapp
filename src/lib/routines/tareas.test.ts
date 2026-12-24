@@ -194,6 +194,18 @@ describe('generarTareasDelDia', () => {
     expect(ts.map((t) => t.plantilla.codigo)).not.toContain('R-19')
   })
 
+  it('una rutina con `esperada_desde` no se espera antes de ese día', () => {
+    const conDesde = (esperada_desde?: string | null) => (fecha: string) => {
+      const plantillas = PLANTILLAS_FASE_1.filter((p) => p.codigo === 'R-19').map((p) => (esperada_desde === undefined ? p : { ...p, esperada_desde }))
+      return generarTareasDelDia({ centro: VER, fecha, plantillas, planSemanal: PLAN, areas: AREAS, parvadas: PARVADAS, modulos: MODULOS }).length
+    }
+    const dias = ['2026-12-18', SABADO, '2026-12-20']
+    expect(dias.map(conDesde(SABADO))).toEqual([0, 1, 1])
+    // Vacía o ausente (la base todavía no la tiene) = siempre.
+    expect(dias.map(conDesde(null))).toEqual([1, 1, 1])
+    expect(dias.map(conDesde())).toEqual([1, 1, 1])
+  })
+
   it('los ids son deterministas y distintos por fecha, centro y parvada', () => {
     const a = tareas(VER, SABADO)
     const b = tareas(VER, SABADO)

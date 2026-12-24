@@ -144,7 +144,10 @@ export interface CapturaLocal {
   siguienteIntento?: string
   /** Lo agrega el motor al confirmar el servidor. */
   resultado?: ResultadoEnvioCaptura
-  /** Marca ISO de cuando el servidor confirmó (para limpiar a los 7 días). */
+  /**
+   * Marca ISO de la última vez que el servidor confirmó. Se conserva si después se vuelve a editar: así se
+   * sabe qué parte ya llegó. Ya enviada, se limpia a los 7 días.
+   */
   enviadaEn?: string
   /**
    * Sube cada vez que la captura se guarda o se encola. Si cambia mientras se envía, el motor no la
@@ -179,7 +182,7 @@ export interface CapturaAnteriorGuardada {
   datos: Record<string, unknown>
 }
 
-/** Plantilla guardada en el celular: la fila de `plantillas_rutina` tal cual (solo las vigentes). */
+/** Plantilla guardada en el celular: la fila de `plantillas_rutina` tal cual, de todas las versiones. */
 export type PlantillaGuardada = PlantillaRutinaFila
 
 /** Foto de la operación diaria de un centro (bloque 3). La define `operacion.ts`. */

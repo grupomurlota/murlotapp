@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -12,11 +12,13 @@ import { PaginaCajaChica } from '../src/features/centros/operacion/PaginaCajaChi
 import { PaginaIncubacion } from '../src/features/centros/operacion/PaginaIncubacion'
 import { PaginaVacunas } from '../src/features/centros/operacion/PaginaVacunas'
 import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from '../src/features/centros/operacion/PaginasLogistica'
-import { db } from '../src/lib/offline/db'
+import { avisoVacunas, recordatorioVacunas } from '../src/features/centros/operacion/textos'
+import { db, type CapturaLocal } from '../src/lib/offline/db'
+import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
 import { operacionVacia, type Existencia, type LoteIncubacion, type Operacion, type VacunaCalendario } from '../src/lib/offline/operacion'
 import type { RolApp } from '../src/lib/supabase/roles'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
-import type { CentroResumen, Parvada } from '../src/lib/supabase/tipos'
+import type { CentroResumen, Parvada, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
 import { crearClienteFalso } from './apoyo/clienteFalso'
 
 /* Pantallas de operación de Centros con lo guardado en el celular, sin señal. Datos INVENTADOS. */
@@ -244,6 +246,194 @@ it('Incubación: el lote con más días va primero y cada botón dice de qué ca
   )
 })
 
+it.each([
+  ['Registrar eclosión', 'en_nacedora'],
+  ['Pasar a nacedora', 'cargado'],
+] as const)('Incubación: «%s» de un lote sin versión lo abre con la primera, no con la vigente', async (boton, estado) => {
+  const r04 = PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!
+  // La vigente queda primero al leerlas del celular (van por id): no basta con tomar la primera.
+  const version = (id: string, numero: number, vigente: boolean) => ({ ...r04, id, version: numero, vigente }) as unknown as PlantillaRutinaFila
+  await guardar({ lotes: [lote('l1', { estado })] })
+  await db.plantillas.bulkPut([version('a-vigente', 2, true), version('b-anterior', 1, false)])
+  montar(<PaginaIncubacion />)
+  await userEvent.setup().click(await screen.findByRole('button', { name: new RegExp(boton) }))
+  await waitFor(async () => expect(await db.capturas.get('l1')).toMatchObject({ estado: 'borrador', plantillaId: 'b-anterior', plantillaVersion: 1 }))
+})
+
+describe('Incubación: línea y fechas de cada lote', () => {
+  async function abrir(hoy: string, datos: Partial<LoteIncubacion> = {}, operacion: Partial<Operacion> = {}) {
+    vi.setSystemTime(new Date(`${hoy}T18:00:00Z`))
+    await guardar({ lotes: [lote('l1', { fecha: '2026-03-05', fecha_ingreso: '2026-03-05', linea: 'domi', ...datos })], ...operacion })
+    await db.areas.put({ id: 'a1', centro_id: CENTRO.id, modulo_id: 'm1', nombre: 'Incubadora Ejemplo', tipo_area: 'incubadora', capacidad: 5000, activa: true })
+    // La etiqueta no se parece al valor guardado: con «Domi» y «domi» no se notaría si la página enseña el valor.
+    const r04 = PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!
+    const campos = r04.campos.map((c) => (c.id === 'linea' ? { ...c, opciones: [{ valor: 'domi', etiqueta: 'Ponedora Ejemplo' }] } : c))
+    await db.plantillas.put({ ...r04, id: 'r04', campos } as unknown as PlantillaRutinaFila)
+    montar(<PaginaIncubacion />)
+    return (await screen.findByText(/^Carga del/)).closest('li')!
+  }
+
+  it('dice la línea con su nombre, los huevos, el lugar y cuándo pasa a nacedora', async () => {
+    const fila = within(await abrir('2026-03-23'))
+    expect(fila.getByText('Ponedora Ejemplo, 900 huevos en Incubadora Ejemplo')).toBeVisible()
+    expect(fila.getByText('Pasa a nacedora el 24 mar')).toBeVisible()
+    expect(fila.queryByText(/domi/i)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['2026-03-24', {}, 'Pasa hoy a nacedora'],
+    ['2026-03-24', { estado: 'en_nacedora' }, 'Nace el 26 mar'],
+    ['2026-03-26', { estado: 'en_nacedora' }, 'Nace hoy'],
+  ] as const)('el %s, con %o, dice «%s»', async (hoy, datos, texto) => {
+    expect(within(await abrir(hoy, datos)).getByText(texto)).toBeVisible()
+  })
+
+  it.each([
+    [{}, 'Debía pasar a nacedora el 24 mar'],
+    [{ estado: 'en_nacedora' }, 'Debía nacer el 26 mar'],
+  ] as const)('lo atrasado, con %o, lleva ícono y palabra', async (datos, texto) => {
+    const aviso = within(await abrir('2026-03-28', datos)).getByText(texto)
+    expect(aviso).toBeVisible()
+    expect(aviso.querySelector('svg')).toBeInTheDocument()
+  })
+
+  /** Guarda en el celular la captura del lote: lleva su mismo id. */
+  const enElCelular = (estado: CapturaLocal['estado'], datos: Record<string, unknown>, cambios: Partial<CapturaLocal> = {}) =>
+    db.capturas.put({
+      id: 'l1', tareaId: null, centroId: CENTRO.id, plantillaId: 'r04', plantillaVersion: 1, plantillaCodigo: 'R-04', fecha: '2026-03-05',
+      areaId: null, parvadaId: null, datos, camposActualizadosEn: {}, fotoIds: [], capturadoEn: '2026-03-24T16:00:00.000Z', estado, intentos: 0, ...cambios,
+    })
+
+  it.each([
+    ['pendiente', 'cargado', { nacedora: 'a1' }, 'Por enviar: paso a nacedora'],
+    ['enviando', 'cargado', { nacedora: 'a1' }, 'Por enviar: paso a nacedora'],
+    ['pendiente', 'en_nacedora', { nacedora: 'a1', nacidos_vivos: 700 }, 'Por enviar: eclosión'],
+  ] as const)('lo ya capturado en este celular (%s, lote %s) dice que está por enviar, no que ya debía', async (local, estado, datos, texto) => {
+    await enElCelular(local, datos)
+    const fila = within(await abrir('2026-03-25', { estado }))
+    const aviso = await fila.findByText(texto)
+    expect(aviso).toBeVisible()
+    expect(aviso.parentElement?.querySelector('svg')).toBeInTheDocument()
+    expect(fila.queryByText(/Debía|Pasa /)).not.toBeInTheDocument()
+    // El botón no ofrece hacer otra vez lo mismo.
+    expect(fila.getByRole('button')).toHaveAccessibleName('Ver lo guardado de la carga del 5\u00a0mar')
+  })
+
+  it('con el paso a nacedora por enviar, sigue diciendo cuándo nace', async () => {
+    await enElCelular('pendiente', { nacedora: 'a1' })
+    const fila = within(await abrir('2026-03-28'))
+    expect(await fila.findByText('Por enviar: paso a nacedora')).toBeVisible()
+    expect(fila.getByText('Debía nacer el 26 mar')).toBeVisible()
+    expect(fila.queryByText(/Debía pasar/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['borrador', { nacedora: 'a1' }],
+    ['error', { nacedora: 'a1' }],
+    ['pendiente', { huevos_ingresados: 900 }],
+  ] as const)('una captura %s con %o no cuenta como hecha', async (local, datos) => {
+    await enElCelular(local, datos)
+    const fila = within(await abrir('2026-03-25'))
+    expect(await fila.findByText('Debía pasar a nacedora el 24 mar')).toBeVisible()
+    expect(fila.queryByText(/Por enviar/)).not.toBeInTheDocument()
+    expect(fila.getByRole('button', { name: /Pasar a nacedora/ })).toBeVisible()
+  })
+
+  it.each(['pendiente', 'enviando'] as const)('al abrir un lote con algo por enviar (%s) no se pierde lo capturado', async (local) => {
+    await enElCelular(local, { nacedora: 'a1' })
+    const fila = within(await abrir('2026-03-25'))
+    const antes = await db.capturas.get('l1')
+    await userEvent.setup().click(await fila.findByRole('button', { name: /Ver lo guardado/ }))
+    await waitFor(() => expect(screen.queryByText(/^Carga del/)).not.toBeInTheDocument())
+    expect(await db.capturas.get('l1')).toEqual(antes)
+  })
+
+  describe('lo que se envió después de la última descarga', () => {
+    const DESCARGA = { sincronizadoEn: '2026-03-24T12:00:00.000Z' }
+    const PASO = { incubadora: 'a1', huevos_ingresados: 900, nacedora: 'a1', fecha_nacedora: '2026-03-24' }
+    const MARCAS = { nacedora: '2026-03-24T16:00:00.000Z', fecha_nacedora: '2026-03-24T16:00:00.000Z' }
+    const ENVIADA = { enviadaEn: '2026-03-24T17:00:00.000Z', camposActualizadosEn: MARCAS }
+    const DEL_SERVIDOR = { datos: { incubadora: 'a1', huevos_ingresados: 900 } }
+
+    it('el lote ya sale en su paso nuevo, sin «Por enviar» y sin pedirlo otra vez', async () => {
+      await enElCelular('enviada', PASO, ENVIADA)
+      const fila = within(await abrir('2026-03-24', DEL_SERVIDOR, DESCARGA))
+      expect(fila.getByText('Nace el 26 mar')).toBeVisible()
+      expect(fila.getByText('Ponedora Ejemplo, 900 huevos en Incubadora Ejemplo')).toBeVisible()
+      expect(screen.getByRole('region', { name: 'En nacedora' })).toBeVisible()
+      expect(screen.queryByText(/Por enviar|Pasa hoy/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Pasar a nacedora/ })).not.toBeInTheDocument()
+    })
+
+    it('al abrirlo se sigue con lo enviado y su versión, no con lo descargado', async () => {
+      await enElCelular('enviada', PASO, ENVIADA)
+      const fila = within(await abrir('2026-03-24', { ...DEL_SERVIDOR, plantilla_id: 'no-esta' }, DESCARGA))
+      await userEvent.setup().click(fila.getByRole('button', { name: /Registrar eclosión/ }))
+      await waitFor(async () => expect((await db.capturas.get('l1'))?.estado).toBe('borrador'))
+      expect(await db.capturas.get('l1')).toMatchObject({ datos: PASO, camposActualizadosEn: MARCAS, plantillaId: 'r04', fecha: '2026-03-05' })
+    })
+
+    it('al abrirlo también trae lo que se descargó de otro celular', async () => {
+      await enElCelular('enviada', { incubadora: 'a1', huevos_ingresados: 890 }, { ...ENVIADA, camposActualizadosEn: { huevos_ingresados: '2026-03-24T16:00:00.000Z' } })
+      const fila = within(await abrir('2026-03-24', { estado: 'en_nacedora', datos: PASO }, DESCARGA))
+      await userEvent.setup().click(fila.getByRole('button', { name: /Registrar eclosión/ }))
+      await waitFor(async () => expect((await db.capturas.get('l1'))?.estado).toBe('borrador'))
+      expect((await db.capturas.get('l1'))?.datos).toEqual({ ...PASO, huevos_ingresados: 890 })
+    })
+
+    it('si se abrió y se dejó a medias, sigue en su paso; lo cambiado desde entonces no cuenta', async () => {
+      await enElCelular('borrador', { ...PASO, nacidos_vivos: 700 }, { ...ENVIADA, camposActualizadosEn: { ...MARCAS, nacidos_vivos: '2026-03-24T17:30:00.000Z' } })
+      const fila = within(await abrir('2026-03-24', DEL_SERVIDOR, DESCARGA))
+      expect(fila.getByText('Nace el 26 mar')).toBeVisible()
+      expect(fila.getByRole('button', { name: /Registrar eclosión/ })).toBeVisible()
+    })
+
+    it('con la eclosión enviada, pasa a los eclosionados con sus números', async () => {
+      await enElCelular('enviada', { ...PASO, nacidos_vivos: 700, porcentaje_nacimiento: 77.8 }, ENVIADA)
+      const fila = within(await abrir('2026-03-26', { ...DEL_SERVIDOR, estado: 'en_nacedora' }, DESCARGA))
+      expect(fila.getByText('Ponedora Ejemplo, 700 vivos de 900 huevos')).toBeVisible()
+      expect(fila.getByText(/77\.8/)).toBeVisible()
+    })
+
+    it('si la descarga es más nueva que el envío, manda lo descargado', async () => {
+      await enElCelular('enviada', PASO, ENVIADA)
+      const fila = within(await abrir('2026-03-25', DEL_SERVIDOR, { sincronizadoEn: '2026-03-25T12:00:00.000Z' }))
+      await userEvent.setup().click(fila.getByRole('button', { name: /Pasar a nacedora/ }))
+      await waitFor(async () => expect((await db.capturas.get('l1'))?.estado).toBe('borrador'))
+      expect((await db.capturas.get('l1'))?.datos).toEqual(DEL_SERVIDOR.datos)
+    })
+  })
+
+  it('el lote que ya nació dice su línea y no lo que sigue', async () => {
+    const fila = within(await abrir('2026-03-28', { estado: 'eclosionado', nacidos_vivos: 700, porcentaje_nacimiento: 77.8 }))
+    expect(fila.getByText('Ponedora Ejemplo, 700 vivos de 900 huevos')).toBeVisible()
+    expect(fila.queryByText(/nacedora|Nace /)).not.toBeInTheDocument()
+  })
+})
+
+it('Incubación: si la versión del lote no está en el celular, lo dice y no crea nada', async () => {
+  await guardar({ lotes: [lote('l1', { plantilla_id: 'incubacion-v3' })] })
+  montar(<PaginaIncubacion />)
+  await userEvent.setup().click(await screen.findByRole('button', { name: /Pasar a nacedora/ }))
+  expect(await screen.findByText('Conéctate a internet para descargar la rutina de este lote y vuelve a abrirlo.')).toBeVisible()
+  expect(screen.queryByText('No pudimos abrir el lote en tu celular')).not.toBeInTheDocument()
+  expect(await db.capturas.count()).toBe(0)
+})
+
+it('Incubación: si el celular no pudo guardar, lo dice sin pedir internet', async () => {
+  await guardar({ lotes: [lote('l1', {})] })
+  await db.plantillas.put({ ...PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!, id: 'r04' } as unknown as PlantillaRutinaFila)
+  const guardarFalla = vi.spyOn(db.capturas, 'put').mockRejectedValue(new Error('Sin espacio'))
+  try {
+    montar(<PaginaIncubacion />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Pasar a nacedora/ }))
+    expect(await screen.findByText('No pudimos abrir el lote en tu celular')).toBeVisible()
+    expect(screen.queryByText(/Conéctate a internet/)).not.toBeInTheDocument()
+  } finally {
+    guardarFalla.mockRestore()
+  }
+})
+
 it('Más: renglones con palabras simples, sin anuncios de lo que falta', async () => {
   await guardar()
   montar(<PaginaMas />)
@@ -274,4 +464,88 @@ it('Caja chica: al guardar, la confirmación toma el lugar del formulario y «Re
   expect(screen.getByLabelText('Concepto')).toHaveValue('')
   expect(screen.getByLabelText('Monto')).toHaveValue('')
   expect(await db.cola.count()).toBe(1)
+})
+
+describe('Vacunas sin registro', () => {
+  const CODIGO = 'CRE-EJEMPLO'
+  // Semana 2 de una parvada nacida el 31 oct (inventada).
+  const gumboro = (datos: Partial<VacunaCalendario> = {}) =>
+    vacuna({ parvada_codigo: CODIGO, plan_id: 'g2', vacuna: 'gumboro', nombre: 'Gumboro', via: 'ocular', semana_edad: 2, fecha_programada: '2026-11-14', estado: 'sin_registro', ...datos })
+  const aplicada = vacuna({ parvada_codigo: CODIGO, plan_id: 'v0', nombre: 'Marek', semana_edad: 0, estado: 'aplicada', fecha_programada: '2026-10-31', fecha_aplicada: '2026-10-31' })
+  const DETALLE = 'Pasó su fecha y no sabemos si se aplicó.'
+  const parvadas = [parvada(P1, CODIGO)]
+  const antes = (a: Element, b: Element) => expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  it('quien registra vacunas las ve antes de las aplicadas, con su fecha y sin rojo', async () => {
+    await guardar({ calendario: [aplicada, gumboro(), vacuna({ parvada_codigo: CODIGO })] }, parvadas)
+    montar(<PaginaVacunas />)
+    const seccion = await screen.findByRole('region', { name: 'Sin registro' })
+    expect(seccion).toHaveTextContent(DETALLE)
+    const renglon = within(seccion).getByRole('listitem')
+    expect(renglon).toHaveTextContent('Gumboro')
+    expect(renglon).toHaveTextContent(CODIGO)
+    expect(renglon).toHaveTextContent('Tocaba el 14 nov')
+    expect(renglon.querySelector('.text-error')).toBeNull()
+    // R-05 la guardaría con fecha de hoy: el renglón solo se lee.
+    expect(within(seccion).queryByRole('link')).not.toBeInTheDocument()
+    antes(seccion, screen.getByRole('region', { name: 'Últimas aplicadas' }))
+    // No cuenta como vencida.
+    expect(screen.getByRole('region', { name: '1 vacuna vencida' })).not.toHaveTextContent('Gumboro')
+  })
+
+  it('campo no las ve', async () => {
+    await guardar({ calendario: [aplicada, gumboro()] }, parvadas)
+    montar(<PaginaVacunas />, ['campo'])
+    expect(await screen.findByRole('region', { name: 'Últimas aplicadas' })).toBeVisible()
+    expect(screen.queryByText('Sin registro')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Gumboro/)).not.toBeInTheDocument()
+  })
+
+  it('si solo hay de esas, no dice que no hay vacunas', async () => {
+    await guardar({ calendario: [gumboro()] }, parvadas)
+    montar(<PaginaVacunas />)
+    expect(await screen.findByRole('region', { name: 'Sin registro' })).toBeVisible()
+    expect(screen.getByText('No hay vacunas vencidas')).toBeVisible()
+    expect(screen.queryByText('Aún no hay vacunas')).not.toBeInTheDocument()
+  })
+
+  it('si son muchas, empieza con las más recientes y el resto se pide', async () => {
+    const varias = Array.from({ length: 9 }, (_, i) => gumboro({ plan_id: `s${i}`, nombre: `Dosis ${i + 1}`, fecha_programada: `2026-11-0${i + 1}` }))
+    await guardar({ calendario: varias }, parvadas)
+    montar(<PaginaVacunas />)
+    const seccion = within(await screen.findByRole('region', { name: 'Sin registro' }))
+    expect(seccion.getAllByRole('listitem')).toHaveLength(5)
+    expect(seccion.getAllByRole('listitem')[0]).toHaveTextContent('Dosis 9')
+    await userEvent.setup().click(seccion.getByRole('button', { name: 'Ver 4 más vacunas sin registro' }))
+    expect(seccion.getAllByRole('listitem')).toHaveLength(9)
+  })
+
+  it('el detalle de la parvada las deja al final y no las toma como lo urgente', async () => {
+    await guardar({ calendario: [aplicada, gumboro()] }, parvadas)
+    montar(<PaginaDetalleParvada />, ['responsable_centro'], `/parvadas/${P1}`)
+    const vacunas = within(await screen.findByRole('region', { name: 'Vacunas' }))
+    const sinRegistro = vacunas.getByRole('region', { name: 'Sin registro' })
+    expect(sinRegistro).toHaveTextContent(DETALLE)
+    expect(within(sinRegistro).getByRole('listitem')).toHaveTextContent('Tocaba el 14 nov')
+    antes(vacunas.getByText('Marek'), sinRegistro)
+    expect(screen.queryByRole('link', { name: 'Registrar Gumboro' })).not.toBeInTheDocument()
+    expect(amarillos()).toHaveLength(0)
+    expect(vacunas.getByRole('link', { name: 'Registrar vacuna' })).toBeVisible()
+  })
+
+  it('el detalle no dice que no hay plan si solo hay de esas; a campo no se las muestra', async () => {
+    await guardar({ calendario: [gumboro()] }, parvadas)
+    montar(<PaginaDetalleParvada />, ['mvz'], `/parvadas/${P1}`)
+    expect(await screen.findByRole('region', { name: 'Sin registro' })).toBeVisible()
+    expect(screen.queryByText(/Sin vacunas en el plan/)).not.toBeInTheDocument()
+    cleanup()
+    montar(<PaginaDetalleParvada />, ['campo'], `/parvadas/${P1}`)
+    expect(await screen.findByRole('region', { name: 'Vacunas' })).toBeVisible()
+    expect(screen.queryByText('Sin registro')).not.toBeInTheDocument()
+  })
+
+  it('no suman en los avisos de la parvada', () => {
+    expect(avisoVacunas([gumboro()])).toBeNull()
+    expect(recordatorioVacunas([gumboro()])).toBeNull()
+  })
 })

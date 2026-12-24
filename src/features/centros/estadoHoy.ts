@@ -3,8 +3,9 @@
  * capturado en este celular (tabla `capturas` de Dexie). Lógica pura.
  */
 import type { EstadoHuevoDia } from '../../components/trenteraConteo'
-import type { EstadoCaptura } from '../../lib/offline/db'
+import type { CapturaLocal, EstadoCaptura } from '../../lib/offline/db'
 import type { EstadoTareaRutina } from '../../lib/supabase/tipos'
+import type { CapturaDelDia } from './useCapturasDelDia'
 
 /**
  * Lo que muestra la tarjeta: los estados de la tarea más «Por enviar» (guardada en el celular, se envía
@@ -13,24 +14,34 @@ import type { EstadoTareaRutina } from '../../lib/supabase/tipos'
 export type EstadoTarjeta = EstadoTareaRutina | 'por_enviar' | 'con_error'
 
 /**
- * Gana lo más avanzado: si el servidor ya la tiene enviada o revisada, eso; si no, lo del celular
- * (borrador → «A medias»; pendiente o enviando → «Por enviar»; error → «Con error»; enviada → «Enviada»).
+ * Lo que sigue en el celular sin llegar gana siempre (error → «Con error»; pendiente o enviando → «Por
+ * enviar»): una rutina puede tener varias capturas en el día, y que el servidor ya tenga una no quiere decir
+ * que tenga todas. Después, lo que el servidor tiene enviado o revisado: ni un borrador ni lo enviado desde
+ * este celular se lo bajan. Si no lo tiene, lo del celular (enviada → «Enviada»; borrador → «A medias»).
  */
 export function combinarEstado(servidor: EstadoTareaRutina, local: EstadoCaptura | undefined): EstadoTarjeta {
+  if (local === 'error') return 'con_error'
+  if (local === 'pendiente' || local === 'enviando') return 'por_enviar'
   if (servidor === 'enviada' || servidor === 'revisada') return servidor
-  switch (local) {
-    case 'enviada':
-      return 'enviada'
-    case 'pendiente':
-    case 'enviando':
-      return 'por_enviar'
-    case 'error':
-      return 'con_error'
-    case 'borrador':
-      return servidor === 'omitida' ? servidor : 'borrador'
-    default:
-      return servidor
-  }
+  if (local === 'enviada') return 'enviada'
+  if (local === 'borrador' && servidor !== 'omitida') return 'borrador'
+  return servidor
+}
+
+const ORDEN_CAPTURA: Record<EstadoCaptura, number> = { error: 0, pendiente: 1, enviando: 1, enviada: 2, borrador: 3 }
+
+/**
+ * Cuál de las capturas de una rutina dice cómo va (puede haber varias en el día, una por área): la que no
+ * se pudo enviar, luego lo que está por enviar, lo enviado y al final un borrador, porque empezar otra área
+ * no deshace lo ya enviado. Entre iguales, la más nueva. Lo usan Hoy y la rutina al abrirla, para decir lo mismo.
+ */
+export function compararCapturas(a: CapturaLocal, b: CapturaLocal): number {
+  return ORDEN_CAPTURA[a.estado] - ORDEN_CAPTURA[b.estado] || b.capturadoEn.localeCompare(a.capturadoEn)
+}
+
+/** La primera según `compararCapturas`. */
+export function elegirCapturaDeTarea(lista: readonly CapturaDelDia[]): CapturaDelDia | undefined {
+  return [...lista].sort((a, b) => compararCapturas(a.captura, b.captura))[0]
 }
 
 /**

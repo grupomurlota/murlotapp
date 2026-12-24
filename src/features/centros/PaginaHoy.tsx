@@ -1,26 +1,32 @@
 import { EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
-import { FilaLista, ListaFilas } from '../../components/FilaLista'
+import { ListaFilas } from '../../components/FilaLista'
 import { Icono } from '../../components/Icono'
 import { SinCortar } from '../../components/SinCortar'
 import { TarjetaRutina } from '../../components/TarjetaRutina'
 import { Trentera } from '../../components/Trentera'
 import type { EstadoHuevoDia } from '../../components/trenteraConteo'
 import { diaDeLaSemana, fechaLarga } from '../../lib/dominio/fechas'
+import { loteEnElCelular, lotesPorAtender } from '../../lib/dominio/incubacion'
+import { plantillaPorId } from '../../lib/offline/cache'
+import { esDe } from '../../lib/offline/db'
 import type { ValoresCaptura } from '../../lib/routines/tipos'
 import { validarCaptura } from '../../lib/routines/validar'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { AvisosHoy, type AvisoHoy } from './AvisosHoy'
 import { aPlantillaMotor, valoresDesdeDatos } from './captura/logica'
-import { combinarEstado, faltaCapturar, huevoDe, momentoCorto, ordenarRutinas, type EstadoTarjeta } from './estadoHoy'
+import { combinarEstado, elegirCapturaDeTarea, faltaCapturar, huevoDe, momentoCorto, ordenarRutinas, type EstadoTarjeta } from './estadoHoy'
 import { horaDe } from './formatoHora'
 import { rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
 import { useCapturasDelDia, type CapturaDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
-import { useOperacionCentro } from '../../lib/offline/operacion'
+import { useOperacionCentro, type Operacion } from '../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
-import { ROLES_VACUNA } from './permisosCentros'
+import { avisosLotes } from './operacion/textos'
+import { useCapturasDeLotes } from './operacion/useCapturasDeLotes'
+import { ROLES_INCUBACION, ROLES_VACUNA } from './permisosCentros'
 
 /** La charola se va llenando de izquierda a derecha: lo enviado, lo que sigue en el celular, lo empezado y lo que falta. */
 const ORDEN_HUEVO: Record<EstadoHuevoDia, number> = { alerta: 0, enviado: 1, por_enviar: 2, con_error: 3, borrador: 4, vacio: 5 }
@@ -37,10 +43,11 @@ interface RutinaVista extends RutinaDeHoy {
  */
 export function PaginaHoy() {
   const { centro, catalogo, aviso } = useCatalogoActivo()
-  const { roles } = useSesion()
+  const { roles, sesion } = useSesion()
   const hoy = fechaHoyMexico()
   // Lo capturado en este celular hoy (borradores, por enviar y enviadas), en vivo.
   const locales = useCapturasDelDia(centro?.id ?? null, hoy)
+  const capturasDeLotes = useCapturasDeLotes()
   const { operacion } = useOperacionCentro(centro?.id ?? null, hoy)
 
   const dia = diaDeLaSemana(hoy)
@@ -61,7 +68,7 @@ export function PaginaHoy() {
     )
   }
   // Sin saber qué hay en el celular no se dice qué sigue: mandaría a empezar algo ya capturado.
-  if (locales === null) {
+  if (locales === null || capturasDeLotes === null) {
     return (
       <>
         {encabezado}
@@ -70,22 +77,22 @@ export function PaginaHoy() {
     )
   }
 
-  const porTarea = new Map<string, CapturaDelDia>()
+  // Una rutina puede tener varias capturas (una por área).
+  const porTarea = new Map<string, CapturaDelDia[]>()
   for (const l of locales) {
     const id = l.captura.tareaId
-    // Una rutina puede tener varias capturas (una por área): la que tiene error no se tapa con otra.
-    if (id && porTarea.get(id)?.captura.estado !== 'error') porTarea.set(id, l)
+    if (id) porTarea.set(id, [...(porTarea.get(id) ?? []), l])
   }
   // Solo las rutinas que tu rol captura (roles_captura), igual que revisa la base al guardar.
   const rutinas = ordenarRutinas(
     rutinasDeHoy(catalogo, centro, hoy, roles).map((r): RutinaVista => {
-      const local = porTarea.get(r.id)
-      // Avisos de validación (por ejemplo, «igual que ayer») de lo ya capturado.
+      const local = elegirCapturaDeTarea(porTarea.get(r.id) ?? [])
+      // Avisos de validación (por ejemplo, «igual que ayer») de lo ya capturado, con la versión con la que se hizo.
       // SUPUESTO: las alertas por umbral del MVZ llegan con el bloque 4.
       const conAviso =
         local !== undefined &&
         local.captura.estado !== 'borrador' &&
-        validarCaptura(aPlantillaMotor(r.plantilla), valoresDesdeDatos(local.captura.datos), {
+        validarCaptura(aPlantillaMotor(plantillaPorId(catalogo, local.captura.plantillaId) ?? r.plantilla), valoresDesdeDatos(local.captura.datos), {
           ayer: local.ayer ? (valoresDesdeDatos(local.ayer) as ValoresCaptura) : undefined,
         }).avisos.length > 0
       return {
@@ -102,14 +109,23 @@ export function PaginaHoy() {
   const faltan = rutinas.filter((r) => faltaCapturar(r.estadoTarjeta)).length
   const porEnviar = rutinas.filter((r) => r.estadoTarjeta === 'por_enviar').length
   const conError = rutinas.filter((r) => r.estadoTarjeta === 'con_error').length
+  // Otra área que quedó a medias no le baja el estado a su rutina, pero no se envía sola: se dice aparte.
+  const aMedias = rutinas
+    .filter((r) => r.estadoTarjeta !== 'borrador')
+    .flatMap((r) => (porTarea.get(r.id) ?? []).map((l) => l.captura))
+    .filter((c) => c.estado === 'borrador' && esDe(c, sesion?.user?.id))
   // El botón lleva a lo que sigue por capturar; sin nada pendiente, a lo que no se pudo enviar.
   const sigue = rutinas.find((r) => faltaCapturar(r.estadoTarjeta)) ?? rutinas.find((r) => r.estadoTarjeta === 'con_error')
 
-  const vacunas = (
-    <AvisoVacunas
-      vencidas={(operacion?.calendario ?? []).filter((v) => v.estado === 'vencida').length}
-      hoy={(operacion?.calendario ?? []).filter((v) => v.estado === 'hoy').length}
-      registra={tieneAlgunRol(roles, ROLES_VACUNA)}
+  const tieneIncubacion = catalogo.modulos.some((m) => m.tipo === 'incubacion' && m.activo)
+  // Lo que ya se capturó en este celular no se vuelve a pedir, aunque falte enviarlo o descargarlo de vuelta.
+  const lotes = (operacion?.lotes ?? []).map((l) => loteEnElCelular(l, capturasDeLotes.get(l.id), operacion?.sincronizadoEn ?? null).alEnviar)
+  const avisos = (
+    <AvisosHoy
+      avisos={[
+        avisoVacunas(operacion?.calendario ?? [], tieneAlgunRol(roles, ROLES_VACUNA)),
+        tieneIncubacion ? avisoIncubacion(lotes, hoy, tieneAlgunRol(roles, ROLES_INCUBACION)) : null,
+      ].filter((a) => a !== null)}
     />
   )
 
@@ -117,7 +133,7 @@ export function PaginaHoy() {
     return (
       <div data-recorrido-lista="hoy" className="flex flex-col gap-2">
         {encabezado}
-        {vacunas}
+        {avisos}
         <EstadoVacio
           vacia
           nota="Hoy no tienes rutinas programadas"
@@ -141,10 +157,10 @@ export function PaginaHoy() {
       <section aria-labelledby="titulo-trentera" className="-mx-4 mt-3 flex flex-col gap-3 bg-pulpa px-4 pt-3.5 pb-4">
         {/* Lo que señala el recorrido, de orilla a orilla de la franja: sus márgenes no mueven nada. */}
         <div data-recorrido="hoy-trentera" className="-mx-4 -mt-3.5 flex flex-col gap-3 px-4 pt-3.5">
-          <Trentera variante="dia" huevos={huevos} charola={false} resumen={false} />
+          <Trentera variante="dia" huevos={huevos} charola={false} resumen={false} celebrar={aMedias.length === 0} />
           <div className="flex flex-col gap-1">
             <h2 id="titulo-trentera" className="text-xl">
-              {tituloAvance(faltan, rutinas.length, porEnviar, conError)}
+              {tituloAvance(faltan, rutinas.length, porEnviar, conError, aMedias.length)}
             </h2>
             {conError > 0 ? (
               <p className="flex items-start gap-1.5 text-base leading-snug font-bold text-tinta">
@@ -158,6 +174,19 @@ export function PaginaHoy() {
                   ? '1 guardada en tu celular, se envía sola.'
                   : `${porEnviar} guardadas en tu celular, se envían solas.`}
               </p>
+            ) : null}
+            {aMedias.length > 0 ? (
+              <EnlaceBoton
+                to={aMedias.length === 1 ? `/centros/capturas/${encodeURIComponent(aMedias[0].id)}` : '/centros/pendientes'}
+                variante="enlace"
+                sobre="pulpa"
+                className="self-start"
+              >
+                <Icono nombre="capturar" className="size-5" />
+                {aMedias.length === 1
+                  ? '1 a medias en tu celular. Termínala para que se envíe.'
+                  : `${aMedias.length} a medias en tu celular. Termínalas para que se envíen.`}
+              </EnlaceBoton>
             ) : null}
           </div>
         </div>
@@ -173,7 +202,7 @@ export function PaginaHoy() {
         ) : null}
       </section>
 
-      {vacunas}
+      {avisos}
 
       <section aria-labelledby="titulo-rutinas">
         <h2 id="titulo-rutinas" className="sr-only">
@@ -203,12 +232,13 @@ export function PaginaHoy() {
 const VERBO_BOTON: Partial<Record<EstadoTarjeta, string>> = { borrador: 'Seguir con ', con_error: 'Revisar ' }
 
 /** «Te faltan 4 de 5 rutinas»; sin nada por capturar, lo dice sin confundirlo con que ya llegó todo. */
-function tituloAvance(faltan: number, total: number, porEnviar: number, conError: number): string {
+function tituloAvance(faltan: number, total: number, porEnviar: number, conError: number, aMedias: number): string {
   if (faltan > 0) {
     if (total === 1) return 'Te falta 1 rutina'
     return faltan === 1 ? `Te falta 1 de ${total} rutinas` : `Te faltan ${faltan} de ${total} rutinas`
   }
   if (conError > 0) return conError === 1 ? 'Te falta revisar 1 rutina' : `Te falta revisar ${conError} rutinas`
+  if (aMedias > 0) return aMedias === 1 ? 'Te falta terminar 1 captura' : `Te falta terminar ${aMedias} capturas`
   return porEnviar > 0 ? 'Todo lo de hoy ya está capturado' : 'Todo lo de hoy ya se envió'
 }
 
@@ -224,22 +254,35 @@ function enMinuscula(texto: string): string {
 }
 
 /** Vacunas vencidas o de hoy (RF-CEN-09): un renglón con ícono y palabra, no solo color. */
-function AvisoVacunas({ vencidas, hoy, registra }: { vencidas: number; hoy: number; registra: boolean }) {
+function avisoVacunas(calendario: Operacion['calendario'], registra: boolean): AvisoHoy | null {
+  const vencidas = calendario.filter((v) => v.estado === 'vencida').length
+  const hoy = calendario.filter((v) => v.estado === 'hoy').length
   if (vencidas === 0 && hoy === 0) return null
   const textoHoy = hoy === 1 ? '1 vacuna toca hoy' : `${hoy} vacunas tocan hoy`
   const textoVencidas = vencidas === 1 ? '1 vacuna vencida' : `${vencidas} vacunas vencidas`
-  return (
-    <section aria-label="Vacunas">
-      <FilaLista
-        como="div"
-        sinLinea
-        a="/centros/vacunas"
-        icono={vencidas > 0 ? 'alertas' : 'jeringa'}
-        tono={vencidas > 0 ? 'error' : 'normal'}
-        titulo={vencidas > 0 ? textoVencidas : textoHoy}
-        detalle={vencidas > 0 && hoy > 0 ? textoHoy : undefined}
-        textoAccion={registra ? 'Registrar' : 'Ver'}
-      />
-    </section>
-  )
+  return {
+    id: 'vacunas',
+    icono: vencidas > 0 ? 'alertas' : 'jeringa',
+    tono: vencidas > 0 ? 'error' : 'normal',
+    titulo: vencidas > 0 ? textoVencidas : textoHoy,
+    detalle: vencidas > 0 && hoy > 0 ? textoHoy : undefined,
+    a: '/centros/vacunas',
+    textoAccion: registra ? 'Registrar' : 'Ver',
+  }
+}
+
+/** Lotes que hoy pasan a nacedora o nacen, y los atrasados (RF-CEN-11). Nunca en rojo: los días son un supuesto. */
+function avisoIncubacion(lotes: Operacion['lotes'], hoy: string, registra: boolean): AvisoHoy | null {
+  const cuenta = lotesPorAtender(lotes, hoy)
+  const [titulo, ...demas] = avisosLotes(cuenta)
+  if (!titulo) return null
+  return {
+    id: 'incubacion',
+    icono: cuenta.atrasados.nacedora + cuenta.atrasados.nacimiento > 0 ? 'alertas' : 'incubadora',
+    tono: 'normal',
+    titulo,
+    detalle: demas.join(', ') || undefined,
+    a: '/centros/incubacion',
+    textoAccion: registra ? 'Registrar' : 'Ver',
+  }
 }

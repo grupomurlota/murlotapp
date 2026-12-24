@@ -143,7 +143,10 @@ export function idTarea(centroId: string, codigoPlantilla: string, fecha: string
  * ---------------------------------------------------------------------------------------- */
 
 /** Lo mínimo de una plantilla para decidir sus tareas. Sirve con `Plantilla` o con la fila de la base. */
-export type PlantillaParaTareas = Pick<Plantilla, 'codigo' | 'vigente' | 'centros' | 'frecuencia' | 'por' | 'modulo'>
+export type PlantillaParaTareas = Pick<Plantilla, 'codigo' | 'vigente' | 'centros' | 'frecuencia' | 'por' | 'modulo'> & {
+  /** Primer día (`AAAA-MM-DD`) en que se espera la rutina. Vacío o ausente = siempre. */
+  esperada_desde?: string | null
+}
 
 /** Filas tal como vienen de Supabase o de la caché del celular (snake_case, ver lib/supabase/tipos). */
 export interface ModuloParaTareas {
@@ -244,6 +247,8 @@ function horaDe(momento: string | undefined): string | undefined {
  * Rutinas que tocan en un centro en una fecha:
  * - Solo plantillas vigentes, cuyo `centros` incluye el código del centro y cuyo módulo está activo
  *   en el centro (las de módulo general, como `centro` o `bodega`, aplican siempre).
+ * - Una plantilla con `esperada_desde` no genera tareas antes de ese día: una rutina nueva no deja
+ *   faltantes en días en que todavía no existía.
  * - `diaria`: una por parvada activa del módulo (por = parvada), una por área activa del módulo
  *   (por = area) o una por centro (por = centro).
  * - `semanal`: igual, pero solo en los días de `frecuencia.dias` (0 = domingo).
@@ -269,6 +274,7 @@ export function generarTareasDelDia<P extends PlantillaParaTareas>(entrada: Entr
 
   const tareas: TareaDelDia<P>[] = []
   for (const plantilla of plantillas) {
+    if (plantilla.esperada_desde && fecha < plantilla.esperada_desde) continue
     const { tipo, dias } = plantilla.frecuencia
     if (tipo === 'semanal') {
       if (!dias?.includes(dia)) continue

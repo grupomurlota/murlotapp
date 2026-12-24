@@ -313,6 +313,12 @@ describe('Alertas', () => {
     expect(screen.queryByRole('link', { name: 'Ver los límites' })).not.toBeInTheDocument()
   })
 
+  it('una alerta de un indicador que esta versión no conoce no aparece ni rompe la pantalla', async () => {
+    abrir('/mando/alertas', { alertas: [CRE, { ...CRE, clave: `algo_nuevo:cre:${hace(3)}`, indicador: 'algo_nuevo' }] })
+    expect(await titulo('Una parvada en alerta crítica')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Atender REP-CRE-01/ })).toHaveLength(1)
+  })
+
   it('sin nada abierto lo dice, sin botón amarillo', async () => {
     abrir('/mando/alertas', { alertas: [] })
     expect(await screen.findByText('Nada por atender')).toBeInTheDocument()

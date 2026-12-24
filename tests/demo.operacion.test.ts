@@ -103,6 +103,26 @@ describe('operación diaria inventada', () => {
     expect((await ramiro.schema('finanzas').from('movimientos_caja').select('id')).data ?? []).toEqual([])
   })
 
+  it('un lote inventado se completa como desde el celular: con su incubadora como lugar', async () => {
+    const graciela = await entrarComo('graciela')
+    const [lote] = await consulta<{ id: string; centro_id: string; plantilla_id: string; plantilla_version: number; fecha: string; datos: Record<string, unknown> }>(
+      `select c.id::text as id, c.centro_id::text as centro_id, c.plantilla_id::text as plantilla_id, c.plantilla_version,
+              to_char(c.fecha, 'YYYY-MM-DD') as fecha, c.datos
+         from public.capturas c join public.v_lotes_incubacion l on l.id = c.id where l.estado = 'cargado' order by c.fecha limit 1`,
+    )
+    if (!lote) throw new Error('Falta un lote en incubadora')
+    const { data, error } = await graciela.rpc('enviar_captura', {
+      p: {
+        ...lote, area_id: lote.datos.incubadora, dispositivo: 'celular-prueba', capturado_en: new Date().toISOString(),
+        datos: { ...lote.datos, nacedora: lote.datos.incubadora, fecha_nacedora: HOY },
+      },
+    })
+    expect(error).toBeNull()
+    expect(data).toMatchObject({ resultado: 'fusionada' })
+    const [despues] = await consulta<{ estado: string }>('select estado from public.v_lotes_incubacion where id = $1::uuid', [lote.id])
+    expect(despues?.estado).toBe('en_nacedora')
+  })
+
   it('al ponerse al día al día siguiente no duplica y todo sigue cuadrando', async () => {
     const antes = await consulta<{ n: number }>('select count(*)::int as n from public.capturas where tarea_id is null')
     const manana = sumarDias(HOY, 1)
@@ -113,5 +133,20 @@ describe('operación diaria inventada', () => {
     await revisarKilometraje()
     const negativas = await consulta('select * from public.v_aves_parvada where hembras_actuales <= 0')
     expect(negativas).toHaveLength(0)
+  })
+
+  it('una semana después cada lote sigue en su incubadora, que es el lugar de su captura', async () => {
+    const leer = () => consulta<{ id: string; area: string; incubadora: string }>(
+      `select c.id::text as id, c.area_id::text as area, l.incubadora_area_id::text as incubadora
+         from public.capturas c join public.v_lotes_incubacion l on l.id = c.id order by c.id`,
+    )
+    const antes = new Map((await leer()).map((l) => [l.id, l.incubadora]))
+    await generarDatosDemo(base.db, { hoy: sumarDias(HOY, 7), desde: HOY })
+    const despues = await leer()
+    expect(new Set(antes.values()).size).toBeGreaterThan(1)
+    for (const l of despues) {
+      expect(l.area).toBe(l.incubadora)
+      if (antes.has(l.id)) expect(l.incubadora).toBe(antes.get(l.id))
+    }
   })
 })

@@ -2,19 +2,40 @@ import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { EnlaceBoton } from '../../components/Boton'
 import { EstadoVacio } from '../../components/EstadoVacio'
+import { plantillaPorId } from '../../lib/offline/cache'
 import { leerCapturaLocal, listarCapturasDeTarea } from '../../lib/offline/cola'
 import type { CapturaLocal } from '../../lib/offline/db'
 import { nombreCentro } from '../../lib/nombreCentro'
-import { fechaHoyMexico } from '../../lib/supabase/tipos'
+import { fechaHoyMexico, type PlantillaRutinaFila } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { Cargando } from '../../components/Cargando'
 import { DescartarCaptura } from './captura/DescartarCaptura'
 import { FormularioCaptura } from './captura/FormularioCaptura'
-import { vaAFinanzas, valoresDeBusqueda, type Lugar } from './captura/logica'
-import { buscarPlantilla, buscarRutinaDeHoy } from './rutinasCentro'
+import { aPlantillaMotor, capturaPorTerminar, eligeLugar, vaAFinanzas, valoresDeBusqueda, type Lugar } from './captura/logica'
+import { buscarPlantilla, buscarRutinaDeHoy, rutinasDeHoy, tareaDondeSeElige } from './rutinasCentro'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 const SIN_LUGAR: Lugar = { areaId: null, parvadaId: null }
+
+/**
+ * `?otra=1`, `?otra=2`…: cuántas veces se ha tocado «Registrar otra área». Solo vale si la persona elige el
+ * área o la parvada; en las demás rutinas es 0. El número cambia la dirección en cada área: si fuera fijo,
+ * de la segunda en adelante quedaría en pantalla el formulario ya enviado.
+ */
+function numeroDeOtra(busqueda: URLSearchParams, fila: PlantillaRutinaFila, lugar: Lugar): number {
+  const texto = busqueda.get('otra') ?? ''
+  return /^[1-9]\d{0,5}$/.test(texto) && eligeLugar(aPlantillaMotor(fila), lugar) ? Number(texto) : 0
+}
+
+/**
+ * Botón «Registrar otra área» al terminar. SUPUESTO: solo en rutinas programadas en las que se elige el
+ * área (hoy, la limpieza). Las que pasan por evento se vuelven a abrir desde Capturar.
+ */
+function botonOtraArea(fila: PlantillaRutinaFila, lugar: Lugar, ruta: string, numero: number): { a: string; texto: string } | undefined {
+  const motor = aPlantillaMotor(fila)
+  if (fila.frecuencia?.tipo === 'por_evento' || !eligeLugar(motor, lugar) || !motor.campos.some((c) => c.tipo === 'area')) return undefined
+  return { a: `${ruta}?otra=${numero + 1}`, texto: 'Registrar otra área' }
+}
 
 /**
  * Captura del celular de una tarea que ya no está en la lista de hoy (borrador o con error).
@@ -28,7 +49,7 @@ function useCapturaDeTarea(tareaId: string | null): CapturaLocal | null | undefi
     const leer = async () => {
       const propia = await leerCapturaLocal(tareaId)
       const lista = propia ? [propia] : await listarCapturasDeTarea(tareaId)
-      return lista.find((c) => c.estado === 'borrador' || c.estado === 'error') ?? null
+      return capturaPorTerminar(lista)
     }
     leer()
       .catch(() => null)
@@ -43,13 +64,31 @@ function useCapturaDeTarea(tareaId: string | null): CapturaLocal | null | undefi
   return lectura?.de === tareaId ? lectura.captura : undefined
 }
 
-/** /centros/capturar/:tareaId — una rutina de hoy (la tarea que calcula Hoy). */
+/**
+ * El día de la captura en pantalla. Se fija al abrirla (a las 00:00 no cambia a la mitad) y se vuelve a leer
+ * si cambia `clave`: «Registrar otra área» no cierra la página, y se puede tocar otro día.
+ */
+function useDiaDeCaptura(clave: string): string {
+  const [dia, setDia] = useState(() => ({ clave, fecha: fechaHoyMexico() }))
+  if (dia.clave === clave) return dia.fecha
+  const fecha = fechaHoyMexico()
+  setDia({ clave, fecha })
+  return fecha
+}
+
+/** /centros/capturar/:tareaId — una rutina de hoy (la tarea que calcula Hoy). Con `?otra=N`, otra área. */
 export function PaginaCapturaTarea() {
   const { tareaId } = useParams()
+  return <CapturaDeTarea key={tareaId} tareaId={tareaId} />
+}
+
+function CapturaDeTarea({ tareaId }: { tareaId: string | undefined }) {
+  const [busqueda] = useSearchParams()
   const { centro, catalogo, aviso } = useCatalogoActivo()
   const { roles } = useSesion()
-  // El día se fija al abrir: a las 00:00 el formulario no se cierra a la mitad de la captura.
+  // El día de la tarea se fija al abrir: a las 00:00 el formulario no se cierra a la mitad de la captura.
   const [hoy] = useState(fechaHoyMexico)
+  const diaDeCaptura = useDiaDeCaptura(busqueda.get('otra') ?? '')
   const rutina = useMemo(
     () => (catalogo && centro && tareaId ? buscarRutinaDeHoy(catalogo, centro, hoy, tareaId, roles) : null),
     [catalogo, centro, tareaId, hoy, roles],
@@ -76,8 +115,17 @@ export function PaginaCapturaTarea() {
     )
   }
   if (vaAFinanzas(rutina.plantilla)) return <Navigate to="/centros/caja" replace />
+  const otra = numeroDeOtra(busqueda, rutina.plantilla, lugar)
+  if (otra > 0 && diaDeCaptura !== hoy) {
+    // La página se quedó abierta y ya es otro día: la nueva va a la tarea de ese día o, si no toca, sin tarea.
+    const deEseDia = tareaDondeSeElige(rutinasDeHoy(catalogo, centro, diaDeCaptura, roles), rutina.codigo)
+    return <Navigate to={`/centros/capturar/${deEseDia?.id ?? `nueva/${encodeURIComponent(rutina.codigo)}`}?otra=1`} replace />
+  }
   return (
     <FormularioCaptura
+      key={otra}
+      otraArea={otra > 0}
+      otra={botonOtraArea(rutina.plantilla, lugar, `/centros/capturar/${rutina.id}`, otra)}
       fila={rutina.plantilla}
       centro={centro}
       catalogo={catalogo}
@@ -98,6 +146,9 @@ export function PaginaCapturaNueva() {
   const [busqueda] = useSearchParams()
   const valoresIniciales = useMemo(() => valoresDeBusqueda(busqueda), [busqueda])
   const { centro, catalogo, aviso } = useCatalogoActivo()
+  const { roles } = useSesion()
+  const [alAbrir] = useState(fechaHoyMexico)
+  const diaDeCaptura = useDiaDeCaptura(`${codigo}?${busqueda}`)
   if (aviso || !catalogo || !centro) return <>{aviso}</>
   const plantilla = codigo ? buscarPlantilla(catalogo, centro, codigo) : null
   if (!plantilla) {
@@ -113,16 +164,24 @@ export function PaginaCapturaNueva() {
     )
   }
   if (vaAFinanzas(plantilla)) return <Navigate to="/centros/caja" replace />
+  const otra = numeroDeOtra(busqueda, plantilla, SIN_LUGAR)
+  if (otra > 0 && diaDeCaptura !== alAbrir) {
+    // La página se quedó abierta y ya es otro día: si ese día toca, la nueva cuenta para su tarea.
+    const deEseDia = tareaDondeSeElige(rutinasDeHoy(catalogo, centro, diaDeCaptura, roles), plantilla.codigo)
+    if (deEseDia) return <Navigate to={`/centros/capturar/${deEseDia.id}?otra=1`} replace />
+  }
   return (
     <FormularioCaptura
       key={busqueda.toString()}
+      otraArea={otra > 0}
+      otra={botonOtraArea(plantilla, SIN_LUGAR, `/centros/capturar/nueva/${plantilla.codigo}`, otra)}
       fila={plantilla}
       centro={centro}
       catalogo={catalogo}
       tareaId={null}
       capturaExistenteId={busqueda.get('captura')}
       valoresIniciales={valoresIniciales}
-      fecha={fechaHoyMexico()}
+      fecha={diaDeCaptura}
       lugar={SIN_LUGAR}
       textoLugar={null}
       volverA="/centros/hoy"
@@ -196,9 +255,8 @@ export function PaginaCapturaGuardada() {
       />
     )
   }
-  // SUPUESTO: si la rutina cambió de versión, se abre con la versión guardada en el celular (la
-  // vigente); la captura se vuelve a validar con ella al enviar.
-  const fila = catalogo.plantillas.find((p) => p.id === captura.plantillaId) ?? null
+  // Si la rutina cambió de versión, la captura se termina con la suya.
+  const fila = plantillaPorId(catalogo, captura.plantillaId)
   if (!fila) {
     return (
       <div className="flex flex-col gap-2">

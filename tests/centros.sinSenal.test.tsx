@@ -309,13 +309,13 @@ describe('Hoy sin señal', () => {
       sincronizadoEn: '2026-12-18T12:00:00.000Z',
     })
     montar('/centros/hoy', ['campo'])
-    const aviso = await screen.findByRole('region', { name: 'Vacunas' })
+    const aviso = await screen.findByRole('region', { name: 'Avisos' })
     expect(aviso).toHaveTextContent('1 vacuna vencida')
     expect(aviso).toHaveTextContent('1 vacuna toca hoy')
     expect(within(aviso).getByRole('link', { name: /Ver$/ })).toHaveAttribute('href', '/centros/vacunas')
     cleanup()
     montar('/centros/hoy', ['campo', 'responsable_centro'])
-    expect(within(await screen.findByRole('region', { name: 'Vacunas' })).getByRole('link', { name: /Registrar$/ })).toBeInTheDocument()
+    expect(within(await screen.findByRole('region', { name: 'Avisos' })).getByRole('link', { name: /Registrar$/ })).toBeInTheDocument()
   })
 
   it('sin tareas guardadas, todas las rutinas quedan pendientes', async () => {
@@ -360,7 +360,7 @@ describe('Hoy sin señal', () => {
 })
 
 describe('Capturar sin señal', () => {
-  it('lista por módulo las rutinas por evento que tu rol puede capturar', async () => {
+  it('lista por módulo las rutinas por evento que tu rol puede capturar, y al final la limpieza', async () => {
     await guardarCatalogo()
     montar('/centros/capturar', ['campo'])
 
@@ -369,6 +369,8 @@ describe('Capturar sin señal', () => {
     expect(within(lista).getAllByRole('link').map((e) => e.textContent)).toEqual([
       'Lote de incubaciónIncubación',
       'Movimiento de parvadaCrecedora y reproductora',
+      // Siempre a la mano, también los días sin limpieza programada.
+      'Limpieza y desinfecciónCualquier día, una por cada área',
     ])
     expect(screen.getByRole('link', { name: /Lote de incubación/ })).toHaveAttribute('href', '/centros/capturar/nueva/R-04')
     // La clave interna no se muestra.

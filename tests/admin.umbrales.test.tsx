@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SeccionUmbrales } from '../src/features/admin/SeccionUmbrales'
@@ -18,12 +18,13 @@ const umbral = (id: string, indicador: Umbral['indicador'], severidad: Umbral['s
   ...extra,
 })
 
-function crearCliente() {
+function crearCliente(otros: Umbral[] = []) {
   let filas = [
     umbral('m-a', 'mortalidad_diaria', 'aviso', 0.3),
     umbral('m-c', 'mortalidad_diaria', 'critica', 1),
     umbral('p-a', 'postura_minima', 'aviso', 60, { etapa: 'reproductora' }),
     umbral('p-c', 'postura_minima', 'critica', 45, { etapa: 'reproductora', por_definir: false }),
+    ...otros,
   ]
   const control = { fallaEn: null as string | null, error: { message: 'Failed to fetch' } as object, fallaLectura: false, sinEfecto: false, espera: null as Promise<void> | null }
   const cambios: [string, object][] = []
@@ -48,8 +49,8 @@ function crearCliente() {
   return { cliente: { from } as unknown as SupabaseClient, control, cambios }
 }
 
-async function montar({ puedeEditar = true } = {}) {
-  const falso = crearCliente()
+async function montar({ puedeEditar = true, otros = [] as Umbral[] } = {}) {
+  const falso = crearCliente(otros)
   render(<SeccionUmbrales cliente={falso.cliente} puedeEditar={puedeEditar} />)
   await screen.findByRole('heading', { name: 'Límites que disparan alertas' })
   return { ...falso, user: userEvent.setup() }
@@ -77,6 +78,18 @@ describe('Administración · Umbrales (RF-ADM-04)', () => {
     }
     expect(screen.getByText('1 de 4 confirmados por el MVZ')).toBeVisible()
     sinBarra()
+  })
+
+  it('un límite de un indicador que esta versión no conoce no se muestra ni se cuenta', async () => {
+    const nuevo = umbral('n-a', 'algo_nuevo' as Umbral['indicador'], 'aviso', 5, { por_definir: false })
+    const { user } = await montar({ otros: [nuevo] })
+    expect(screen.getByText('1 de 4 confirmados por el MVZ')).toBeVisible()
+    expect(within(screen.getByRole('list', { name: 'Límites por indicador' })).getAllByRole('listitem')).toHaveLength(2)
+    // Tampoco después de guardar, cuando se vuelve a leer.
+    await escribir(user, AVISO, '0.5')
+    await user.click(guardar())
+    expect(await screen.findByText('Guardamos el cambio.')).toBeVisible()
+    expect(screen.getByText('1 de 4 confirmados por el MVZ')).toBeVisible()
   })
 
   it('una sola barra guarda todos los cambios, y solo los cambios', async () => {

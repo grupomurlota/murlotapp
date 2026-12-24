@@ -25,6 +25,8 @@ interface PropsDia extends PropsComunes {
   variante: 'dia'
   /** Un estado por rutina de hoy, en el orden en que se dibujan. */
   huevos: EstadoHuevoDia[]
+  /** `false` si, aun con la charola llena, queda algo por terminar. */
+  celebrar?: boolean
 }
 
 interface PropsMes extends PropsComunes {
@@ -77,7 +79,7 @@ export function Trentera(props: PropsTrentera) {
   const visibles = estados.slice(0, HUEVOS_POR_TRENTERA)
   // SUPUESTO: si un día hay más de 30 rutinas, se dibujan 30 y se avisa cuántas no caben.
   const noCaben = estados.length - visibles.length
-  const llena = variante === 'dia' && trenteraLlena(props.huevos)
+  const llena = variante === 'dia' && props.celebrar !== false && trenteraLlena(props.huevos)
   const conHoy = variante === 'mes' && props.hoy === true && visibles.length > 0
 
   const { huevo, separacion } = MEDIDAS[variante]

@@ -8,6 +8,14 @@ export const NOMBRE_INDICADOR: Record<Indicador, string> = {
   falta_captura: 'Rutinas sin capturar',
 }
 
+/**
+ * ¿Esta versión de la app sabe mostrar el indicador? La base puede traer uno nuevo antes de que la app
+ * se actualice: sus alertas y sus límites se dejan fuera en lugar de romper la pantalla.
+ */
+export function esIndicadorConocido(x: string): x is Indicador {
+  return Object.hasOwn(NOMBRE_INDICADOR, x)
+}
+
 /** Qué mide cada umbral, en palabras (Administración → Umbrales). */
 export const DESCRIPCION_INDICADOR: Record<Indicador, string> = {
   mortalidad_diaria: 'Alerta si las aves muertas en un día pasan este % de las presentes.',

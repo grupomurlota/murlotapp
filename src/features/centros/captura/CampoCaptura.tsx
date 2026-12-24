@@ -19,15 +19,27 @@ export interface PropsCampoCaptura {
   /** Parvadas y áreas del centro (desde la caché del celular). */
   parvadas: OpcionEleccion[]
   areas: OpcionEleccion[]
+  /** Un dato que ya no se puede cambiar: se lee, con el porqué. */
+  fijo?: { texto: string; motivo: string }
   datosFoto: Omit<DatosFoto, 'campoId'>
 }
 
 /** Un campo de la plantilla según su tipo (docs/TECNICO-PILOTO.md §6). */
-export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, errores, avisos, onCambio, parvadas, areas, datosFoto }: PropsCampoCaptura) {
+export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, errores, avisos, onCambio, parvadas, areas, fijo, datosFoto }: PropsCampoCaptura) {
   const id = idControl(campo.id)
   const valor = valores[campo.id]
   const cambiar = (v: ValorCampo) => onCambio(campo.id, v)
   const comunes = { id, etiqueta: campo.etiqueta, ayuda: campo.ayuda, obligatorio: campo.obligatorio, errores, avisos }
+
+  if (fijo) {
+    return (
+      <div id={id} tabIndex={-1} className="flex flex-col gap-1 text-lg leading-snug wrap-anywhere">
+        <p className="font-bold">{campo.etiqueta}</p>
+        <p>{fijo.texto}</p>
+        <p className="text-base text-tinta-2">{fijo.motivo}</p>
+      </div>
+    )
+  }
 
   switch (campo.tipo) {
     case 'entero':
@@ -107,8 +119,9 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
     case 'calculado':
       return (
         <div className="flex flex-col gap-1 border-t-2 border-linea pt-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <span id={`${id}-etiqueta`} className="min-w-0 text-lg leading-snug">
+          {/* Con letra grande, si el número no cabe junto a la palabra más larga de su nombre, baja de renglón. */}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <span id={`${id}-etiqueta`} className="min-w-0 grow basis-[min-content] text-lg leading-snug">
               {campo.etiqueta} <span className="block text-base text-tinta-2">Se calcula solo</span>
             </span>
             <output
@@ -116,7 +129,7 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
               tabIndex={-1}
               aria-labelledby={`${id}-etiqueta`}
               aria-live="polite"
-              className="shrink-0 text-right font-titulo text-2xl font-extrabold tabular-nums text-noche"
+              className="ml-auto text-right font-titulo text-2xl font-extrabold tabular-nums text-noche"
             >
               {textoNumero(calculados[campo.id], campo.unidad)}
             </output>

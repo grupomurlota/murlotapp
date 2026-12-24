@@ -43,6 +43,61 @@ function centro(datos: DatosMando, codigo: string) {
 const faltas = (datos: DatosMando, codigo: string) =>
   datos.alertas.filter((a) => a.indicador === 'falta_captura' && a.centro_id === centro(datos, codigo).centro.id)
 
+type Fila = Record<string, unknown>
+
+/** El mismo cliente, pero las filas de algunas tablas llegan cambiadas: como si la base ya trajera algo nuevo. */
+function conFilas(original: SupabaseClient, cambios: Record<string, (filas: Fila[]) => Fila[]>): SupabaseClient {
+  const envolver = (consulta: object, cambiar: (filas: Fila[]) => Fila[]): object =>
+    new Proxy(consulta, {
+      get(objeto, nombre) {
+        const valor = Reflect.get(objeto, nombre) as unknown
+        if (typeof valor !== 'function') return valor
+        if (nombre !== 'then') return (...args: unknown[]) => envolver(valor.apply(objeto, args) as object, cambiar)
+        return (bien: (r: unknown) => unknown, mal?: (e: unknown) => unknown) =>
+          (objeto as PromiseLike<{ data: Fila[] | null }>).then((r) => ({ ...r, data: r.data && cambiar(r.data) })).then(bien, mal)
+      },
+    })
+  return {
+    rpc: (...args: Parameters<SupabaseClient['rpc']>) => original.rpc(...args),
+    from: (tabla: string) => (cambios[tabla] ? envolver(original.from(tabla), cambios[tabla]) : original.from(tabla)),
+  } as unknown as SupabaseClient
+}
+
+describe('lo que la base agregue después', () => {
+  afterEach(() => arrancar('VER', null))
+
+  it('una rutina nueva no suma esperadas ni abre faltantes antes de su primer día', async () => {
+    await arrancar('VER', '2026-12-14')
+    const soloCierre = (esperada_desde: string | null) =>
+      cargarDatosMando(
+        conFilas(cliente, {
+          plantillas_rutina: (filas) => filas.filter((p) => p.codigo === 'R-19').map((p) => ({ ...p, esperada_desde })),
+          tareas_rutina: () => [],
+        }),
+        HOY,
+      )
+    const esperadas = (datos: DatosMando) => centro(datos, 'VER').dias.filter((d) => d.esperadas > 0).map((d) => d.fecha)
+
+    const nueva = await soloCierre('2026-12-16')
+    expect(esperadas(nueva)).toEqual(['2026-12-16', '2026-12-17', '2026-12-18'])
+    expect(faltas(nueva, 'VER').map((a) => a.fecha).sort()).toEqual(['2026-12-16', '2026-12-17'])
+
+    const deSiempre = await soloCierre(null)
+    expect(esperadas(deSiempre)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'])
+    expect(faltas(deSiempre, 'VER')).toHaveLength(4)
+  })
+
+  it('una alerta o un límite de un indicador que esta versión no conoce no llega a las pantallas', async () => {
+    const normales = await cargarDatosMando(cliente, HOY)
+    expect(normales.alertas.length).toBeGreaterThan(0)
+    const conNuevo = (filas: Fila[]) => [...filas, { ...filas[0], id: 'nuevo', clave: 'algo_nuevo:x', indicador: 'algo_nuevo', severidad: 'critica', estado: 'abierta' }]
+    const datos = await cargarDatosMando(conFilas(cliente, { v_alertas: conNuevo, umbrales_alerta: conNuevo }), HOY)
+    expect(datos.alertas.map((a) => a.clave)).toEqual(normales.alertas.map((a) => a.clave))
+    expect(datos.centros.map((c) => c.alertasAbiertas.length)).toEqual(normales.centros.map((c) => c.alertasAbiertas.length))
+    expect(datos.umbrales).toHaveLength(normales.umbrales.length)
+  })
+})
+
 describe('arranque de un centro', () => {
   it('con fecha de arranque, los días anteriores no esperan rutinas ni abren alertas', async () => {
     await arrancar('CDMX', '2026-12-16')

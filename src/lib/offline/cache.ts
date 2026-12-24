@@ -28,7 +28,10 @@ export interface CatalogoCentro {
   lineas: LineaGenetica[]
   planSemanal: PlanSemanal[]
   parvadas: Parvada[]
+  /** Solo las vigentes: con ellas empieza todo lo nuevo. */
   plantillas: PlantillaGuardada[]
+  /** Versiones que ya no están vigentes. Lo ya capturado se abre con la suya: ver `plantillaPorId`. */
+  plantillasAnteriores: PlantillaGuardada[]
   tareas: TareaRutina[]
   /** Marca de tiempo ISO de la última descarga, o nulo si nunca se descargó en este celular. */
   sincronizadoEn: string | null
@@ -39,6 +42,19 @@ export class ErrorSinConexion extends Error {
     super('No hay conexión con el servidor.')
     this.name = 'ErrorSinConexion'
   }
+}
+
+/** Separa las versiones vigentes de las anteriores. */
+function separarVersiones(todas: PlantillaGuardada[]): Pick<CatalogoCentro, 'plantillas' | 'plantillasAnteriores'> {
+  return { plantillas: todas.filter((p) => p.vigente), plantillasAnteriores: todas.filter((p) => !p.vigente) }
+}
+
+/**
+ * La versión exacta de una rutina, esté vigente o no. Es la forma de abrir algo ya capturado: el
+ * servidor no acepta que una captura cambie de plantilla. Nulo si no está en el celular.
+ */
+export function plantillaPorId(catalogo: CatalogoCentro, id: string): PlantillaGuardada | null {
+  return catalogo.plantillas.find((p) => p.id === id) ?? catalogo.plantillasAnteriores.find((p) => p.id === id) ?? null
 }
 
 async function filas<T>(consulta: PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
@@ -66,7 +82,8 @@ export async function sincronizarCatalogo(
     filas<LineaGenetica>(cliente.from('lineas_geneticas').select('*')),
     filas<PlanSemanal>(cliente.from('plan_semanal').select('*').eq('centro_id', centroId)),
     filas<Parvada>(cliente.from('parvadas').select('*').eq('centro_id', centroId).is('archivado_en', null)),
-    filas<PlantillaGuardada>(cliente.from('plantillas_rutina').select('*').eq('vigente', true)),
+    // Todas las versiones: un borrador o un lote se termina con la versión con la que empezó.
+    filas<PlantillaGuardada>(cliente.from('plantillas_rutina').select('*')),
     // SUPUESTO: para la pantalla Hoy basta con las tareas de hoy; la trentera del mes (bloque 4) las consulta en línea.
     filas<TareaRutina>(cliente.from('tareas_rutina').select('*').eq('centro_id', centroId).eq('fecha', hoy)),
   ]))
@@ -110,7 +127,7 @@ export async function sincronizarCatalogo(
     lineas,
     planSemanal,
     parvadas,
-    plantillas,
+    ...separarVersiones(plantillas),
     tareas,
     sincronizadoEn,
   }
@@ -141,7 +158,7 @@ export async function leerCatalogo(centroId: string): Promise<CatalogoCentro> {
         lineas,
         planSemanal,
         parvadas,
-        plantillas,
+        ...separarVersiones(plantillas),
         tareas,
         sincronizadoEn: sincronizacion?.sincronizadoEn ?? null,
       }

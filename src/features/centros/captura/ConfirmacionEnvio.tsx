@@ -54,7 +54,8 @@ function MarcoMensaje({ titulo, texto, huevo, enVivo = false, enfocar = false, c
     <section aria-labelledby={id} className="flex flex-col gap-6 py-6">
       <div role={enVivo ? 'status' : undefined} className="flex flex-col items-start gap-3">
         <Huevo estado={huevo} className="size-20" />
-        <h2 id={id} ref={refTitulo} tabIndex={-1} className="text-3xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta">
+        {/* Con letra grande el título deja de crecer cuando «Guardada» ya llena una pantalla angosta. */}
+        <h2 id={id} ref={refTitulo} tabIndex={-1} className="max-w-full text-[min(1.875rem,16vw)] leading-tight wrap-anywhere focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta">
           {titulo}
         </h2>
         <p className="text-lg leading-snug">{texto}</p>
@@ -82,12 +83,29 @@ const VerPendientes = () => (
   </EnlaceBoton>
 )
 
+interface PropsConfirmacion {
+  nombre: string
+  volverA: string
+  volverTexto: string
+  /** Otra cosa que se puede hacer al terminar («Registrar otra área»). Siempre es botón secundario. */
+  otra?: { a: string; texto: string }
+}
+
+/** Igual que a Hoy: reemplaza esta pantalla, para que «atrás» no regrese a un formulario ya enviado. */
+function Otra({ a, texto }: { a: string; texto: string }) {
+  return (
+    <EnlaceBoton to={a} replace variante="secundario" tamano="captura" ancho>
+      {texto}
+    </EnlaceBoton>
+  )
+}
+
 /**
  * Pantalla después de «Enviar»: «Enviando…» mientras la cola la manda, «Enviada» solo cuando el
  * servidor confirmó (docs/05 principio 4) y, sin señal o tras un intento fallido, que quedó guardada
  * y se enviará sola.
  */
-export function ConfirmacionEnvio({ capturaId, nombre, volverA, volverTexto }: { capturaId: string; nombre: string; volverA: string; volverTexto: string }) {
+export function ConfirmacionEnvio({ capturaId, nombre, volverA, volverTexto, otra }: PropsConfirmacion & { capturaId: string }) {
   const captura = useCapturaLocal(capturaId)
   const enLinea = useEnLinea()
   // SUPUESTO: si se llegó desde Por enviar, «Volver a Por enviar» ya lleva ahí; no se repite.
@@ -95,13 +113,14 @@ export function ConfirmacionEnvio({ capturaId, nombre, volverA, volverTexto }: {
   return (
     <MarcoMensaje {...mensajeDe(captura, enLinea, nombre)} enVivo enfocar>
       <Volver a={volverA}>{volverTexto}</Volver>
+      {otra ? <Otra {...otra} /> : null}
       {conPendientes ? <VerPendientes /> : null}
     </MarcoMensaje>
   )
 }
 
 /** Al abrir una rutina que ya se envió o ya está en la cola: no se captura dos veces. */
-export function EstadoCapturaGuardada({ captura, nombre, volverA, volverTexto }: { captura: CapturaLocal | null; nombre: string; volverA: string; volverTexto: string }) {
+export function EstadoCapturaGuardada({ captura, nombre, volverA, volverTexto, otra }: PropsConfirmacion & { captura: CapturaLocal | null }) {
   const enviada = !captura || captura.estado === 'enviada'
   return (
     <MarcoMensaje
@@ -110,6 +129,7 @@ export function EstadoCapturaGuardada({ captura, nombre, volverA, volverTexto }:
       huevo={enviada ? 'enviado' : 'por_enviar'}
     >
       <Volver a={volverA}>{volverTexto}</Volver>
+      {otra ? <Otra {...otra} /> : null}
       {!enviada && volverA !== '/centros/pendientes' ? <VerPendientes /> : null}
     </MarcoMensaje>
   )

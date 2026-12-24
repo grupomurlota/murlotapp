@@ -84,9 +84,13 @@ El Inicio cambia según el tipo de cliente:
 | Pantalla | Espacio | Qué resuelve | Detalles |
 |---|---|---|---|
 | Hoy | Centros | Qué me toca y qué falta | Trentera del día arriba; lista de rutinas con hora sugerida; indicador de conexión y "3 por enviar" |
+| Avisos de Hoy | Centros | Qué más necesita atención | Debajo de la trentera, un renglón por tema (vacunas, incubación…), nunca uno por parvada o por lote. Se ven 3 como máximo, lo grave primero; el resto sale al pedirlo ("Ver 2 avisos más"). Ninguno es amarillo |
 | Bitácora de parvada | Centros | Capturar en menos de 2 minutos | Un paso por bloque (aves, mortalidad, alimento, huevo); botones +/− grandes; costales convertidos a kg; total y postura calculados; aviso si repite los números de ayer |
 | Foto obligatoria | Centros | Evidencia sin fricción | Cámara a pantalla completa, guía de encuadre (por ejemplo, el frasco con su lote), compresión automática |
 | Por enviar | Centros | Confianza sin señal | Lista de lo guardado en el celular, último intento y botón "Reintentar" |
+| Limpieza | Centros | Registrar varias áreas el mismo día | Al terminar, "Registrar otra área" es el botón secundario. En Capturar está todos los días, toque o no toque. Si un área quedó a medias, Hoy lo dice debajo del avance ("1 a medias en tu celular") y lleva a ella |
+| Vacunas | Centros | Saber qué toca y qué falta | Las que pasaron su fecha sin que nadie las capturara van en "Sin registro": no son vencidas, no van en rojo ni suman en los avisos |
+| Incubación | Centros | Saber qué sigue para cada lote | Línea, día y cuándo pasa a nacedora o nace. Lo atrasado lleva ícono y palabra, sin rojo; lo capturado que falta enviar dice "Por enviar" |
 | Reporte semanal | Centros | Revisar y firmar | Indicadores de la semana, alertas, rutinas faltantes, comentario del responsable y botón "Firmar" |
 | Red | Mando | Ver todo de un vistazo | Mapa de México con los cinco centros, semáforo y trentera del mes de cada uno; alertas abiertas a la derecha |
 | Centro | Mando | Entender un centro | Parvadas, indicadores con su tendencia, capturas recientes con fotos, reporte semanal |

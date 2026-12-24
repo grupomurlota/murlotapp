@@ -12,6 +12,7 @@ import {
 } from '../../lib/mando/cumplimiento'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen } from '../../lib/supabase/tipos'
+import { esIndicadorConocido } from './formatoAlertas'
 
 export type Indicador = 'mortalidad_diaria' | 'postura_minima' | 'nacimiento_minimo' | 'dias_alimento_minimo' | 'falta_captura'
 
@@ -152,11 +153,11 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
   ])
 
   const centros = todosLosCentros.filter((c) => c.activo !== false)
-  const listaUmbrales: Umbral[] = umbrales.map((u) => ({ ...(u as unknown as Umbral), valor: num(u.valor) }))
+  const listaUmbrales: Umbral[] = umbrales.filter((u) => esIndicadorConocido(String(u.indicador))).map((u) => ({ ...(u as unknown as Umbral), valor: num(u.valor) }))
   const catalogo: CatalogoRed = { centros, modulos, areas, parvadas, planSemanal, plantillas }
   const tareasNormales = tareas.map((t) => ({ ...t, fecha: String(t.fecha).slice(0, 10) }))
   const atencion = new Map(atenciones.map((a) => [a.clave, a]))
-  const alertas: Alerta[] = alertasServidor.map((a) => ({
+  const alertas: Alerta[] = alertasServidor.filter((a) => esIndicadorConocido(String(a.indicador))).map((a) => ({
     ...(a as unknown as Alerta),
     fecha: String(a.fecha).slice(0, 10),
     valor: num(a.valor),
