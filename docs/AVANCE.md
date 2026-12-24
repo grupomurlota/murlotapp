@@ -33,6 +33,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 8).
 - Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): publicadas el 24 de diciembre de 2026 (PR 13; ver «Centros · Mejoras de captura» al final).
 - Parvadas que cuadran (separar, juntar, contar, cerrar y anular): publicadas el 24 de diciembre de 2026, con sus migraciones 0020 a 0022 aplicadas (PR 14; ver «Parvadas · Que las aves cuadren» al final).
+- Captura y alertas (apertura y cierre, días anteriores, vacunas aplazadas, base del nacimiento y caída de postura): **construido, sin publicar**, con las migraciones 0023 a 0026 sin aplicar (ver «Centros y Mando · Captura y alertas» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -595,3 +596,57 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - Probar en un celular de gama de entrada, sin señal.
 - Avisar a los responsables que el primer conteo de cada parvada pone su número al día.
 - Copiar al Brain los cambios de docs/02, docs/04 y docs/05.
+
+---
+
+## Centros y Mando · Captura y alertas (24 de diciembre de 2026)
+
+**Construido, sin publicar.** Cubre RF-CEN-02, 09, 11 y 15, RF-MAN-02, 03 y 04, y RF-ADM-04. Cambia la base (0023 a 0026) y las rutinas: R-04, R-10 y R-19 pasan a la versión 2, y R-26 y R-27 son nuevas. Las reglas están en docs/04, secciones 3.2 y 5.1.
+
+### Qué quedó
+
+- **Apertura y cierre** son dos rutinas. La apertura se espera desde el día siguiente a que se aplique la base, y no crea faltantes de días pasados en Hoy, en días anteriores ni en Mando.
+- **Limpieza:** más tipos (paja de nidos, encalado, control de plagas y otro), con producto opcional y observaciones.
+- **Días anteriores:** se captura lo que faltó en los últimos 7 días, también sin señal. Cuenta para su día y queda como capturado después.
+- **Mando** distingue lo capturado después: no falta ni abre alerta, pero no sube el porcentaje, y dice cuántas fueron.
+- **Vacunas:** una aplicada tarde cuenta para su dosis y nunca para dos. Se puede aplazar o decir que ya se aplicó. Campo las ve, sin registrarlas.
+- **Incubación:** el porcentaje de nacimiento es sobre los huevos que pasaron a nacedora; cada lote dice su base. Los lotes de la versión anterior conservan la suya.
+- **Alertas:** caída de postura contra los 7 días anteriores de la misma parvada, mínimo de aves muertas y límites que se apagan en toda la red o en un centro. Al publicar no se calla nada: los límites que había quedan iguales, y el mínimo de aves queda en 0.
+- **Postura del centro:** cada parvada cuenta según sus gallinas.
+- **Regreso de las rutinas:** `supabase/emergencia/regresar_plantillas_captura.sql`.
+- **Pruebas:** 2108 en verde, y las 396 de la base también sin los permisos automáticos de Supabase.
+- **Ensayo del orden:** la app publicada, con la base nueva y datos inventados, abrió sin errores Hoy, Vacunas, Incubación, Parvadas, Capturar, Red, Indicadores, Alertas y Umbrales. Fue en la base local, no en Supabase.
+
+### Cómo probarlo
+
+- `npm run dev` sin variables de Supabase y «Entrar como…» con Graciela (responsable de Veranda): Hoy → «Faltan … rutinas de días anteriores»; Más → Vacunas → «Aplazar»; Más → Incubación. Con Lucía (Dirección): Red, Indicadores y Alertas. Con Ramiro (MVZ): Administración → Umbrales.
+- Automáticas: `npx vitest run tests/captura tests/mando supabase/tests`.
+
+### Supuestos
+
+- Algo queda como capturado después desde las 4:00 del día siguiente.
+- La apertura la registra solo el responsable del centro.
+- En limpieza, las dos fotos siguen siendo obligatorias en todos los tipos.
+- Una dosis empieza a contar aplicaciones 21 días antes de su fecha.
+- La caída de postura avisa a más de 10 puntos, con 7 días de promedio y al menos 3 de bitácora. No hay límite crítico hasta que el MVZ lo fije.
+- El nacimiento usa los mismos límites provisionales, aunque cambió su base.
+
+### Preguntas para Murlota
+
+1. Para Veranda: ¿la apertura la registra solo el responsable, o también campo?
+2. Para Veranda: ¿el encalado y el control de plagas también llevan las dos fotos?
+3. Para Veranda: ¿hasta qué hora cuenta como del mismo día? ¿El reporte del sábado puede entregarse el lunes sin marcarse?
+4. Para el MVZ: ¿qué caída de postura amerita aviso y cuál crítica? ¿Desde cuántas aves muertas avisar en parvadas chicas?
+5. Para el MVZ: ¿el nacimiento se mide sobre los huevos que pasan a nacedora, y con qué límites?
+6. Para el MVZ: ¿puede el responsable aplazar una vacuna o decir «ya se aplicó» sin foto?
+7. Para Dirección: ¿lo capturado después debe bajar el porcentaje de la semana? Hoy lo baja.
+
+### Pendiente
+
+- Aplicar las migraciones y publicar, en el orden de `supabase/APLICAR.md`, sección 14.
+- **Decidir antes de aplicar 0023:** «Ya se aplicó» acepta una fecha futura (la dosis sigue pendiente) y «Aplazar» acepta cualquier fecha; un año mal escrito dejaría la vacuna sin avisar. Después de aplicarla, corregirlo pide otra versión de R-27.
+- Probar en un celular de gama de entrada, sin señal.
+- Un límite propio de un centro se apaga o se cambia desde la app, pero no se puede quitar para volver al de la red.
+- Al capturar otro día, el aviso de números repetidos dice «ayer», aunque compara con el día anterior al capturado.
+- Una captura hecha a tiempo que el servidor rechaza y se corrige otro día cuenta como capturada después.
+- Copiar al Brain los cambios de docs/02, docs/04 y docs/05, y las rutinas R-04, R-10, R-19, R-26 y R-27.

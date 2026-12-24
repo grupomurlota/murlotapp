@@ -25,7 +25,11 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 15. `supabase/migrations/0020_libro_de_aves.sql`: las aves de hoy de cada parvada se calculan por sexo con sus capturas, con conteos, entradas, salidas y separaciones. Agrega columnas a `parvadas` y `capturas`, y columnas al final de tres vistas. Necesita 0009. Aplicada en `murlotapp-piloto` el 24 de diciembre de 2026.
 16. `supabase/migrations/0021_movimientos_de_parvada.sql`: separar crea la parvada nueva, cerrar la cierra y anular lo deshace. Deja de rechazar vacunas y movimientos con más aves que las calculadas. Necesita 0020 y va el mismo día. Aplicada en `murlotapp-piloto` el 24 de diciembre de 2026.
 17. `supabase/migrations/0022_plantillas_aves.sql`: versión 2 de las rutinas de vacunación (R-05) y movimientos de parvada (R-07). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0021 y **va al final**, cuando los celulares ya tengan la app nueva. Aplicada en `murlotapp-piloto` el 24 de diciembre de 2026. Los pasos de las tres están en la [sección 13](#13-parvadas-que-cuadran-0020-a-0022).
-18. Las migraciones que vengan después, siempre en orden numérico.
+18. `supabase/migrations/0023_plantillas_captura.sql`: versión 2 de incubación (R-04), limpieza (R-10) y cierre (R-19), y dos rutinas nuevas: apertura del centro (R-26) y aplazar o aclarar una vacuna (R-27). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0013 y 0022.
+19. `supabase/migrations/0024_captura_tardia.sql`: desde qué día se espera una rutina (`esperada_desde`) y qué se capturó después de su día (`v_tareas_tardias`). Necesita 0020 y 0023, y va **enseguida** de 0023.
+20. `supabase/migrations/0025_vacunas_y_lotes.sql`: vacunas aplicadas tarde, aplazadas o declaradas, y sobre qué huevos se calcula cada nacimiento. Campo ya puede ver las vacunas registradas. Necesita 0021 y 0023.
+21. `supabase/migrations/0026_alertas_utiles.sql`: caída de postura, mínimo de aves muertas y límites que se pueden apagar. No apaga ningún límite que ya avisa. Necesita 0008 y 0025. Los pasos de las cuatro están en la [sección 14](#14-captura-y-alertas-0023-a-0026).
+22. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -834,3 +838,121 @@ Regresa solo la parte que falla, con el sí de Murlota.
 - **La base.** No borres columnas ni funciones. Si el cálculo de aves fallara, se corrige con una migración nueva; pide ayuda.
 
 Una parvada que nació de una separación no se deshace al regresar.
+
+## 14. Captura y alertas: 0023 a 0026
+
+> **Estado de `murlotapp-piloto`:** construido, sin publicar. Ninguna de las cuatro está aplicada.
+
+Con esto, la apertura y el cierre del centro son dos rutinas, se puede capturar lo que faltó en los últimos 7 días, una vacuna se puede aplazar o declarar ya aplicada, y Mando avisa cuando la postura cae. Va en este orden, **la misma noche**:
+
+1. **Las cuatro migraciones, seguidas y en orden.** La app publicada sigue funcionando con ellas: las vistas solo agregan columnas.
+2. **La versión nueva de la app,** enseguida.
+
+No dependen de `0014`: se aplican igual si todavía no está.
+
+Si el proyecto es nuevo y todavía no hay celulares usando la app, aplica las cuatro seguidas (sección 1). No necesitas el resto de esta sección, salvo la 14.4.
+
+### 14.1 Antes de empezar
+
+1. Hazlo **de noche, después del cierre de los centros y antes de las 12** (hora de México). La apertura se espera desde el día siguiente al que se aplica `0024`.
+2. Pide a cada responsable de centro que abra la app **con señal** en todos sus celulares y confirme que «Por enviar» está vacío. Un cierre del mismo día capturado en dos celulares, uno con cada versión de la rutina, quedaría con error en uno de los dos.
+3. Revisa que esté lo que se necesita. Solo lee; las seis filas deben decir `true`:
+
+   ```sql
+   select '0013' as revision, to_regprocedure('public.exigir_envio_de(jsonb, text)') is not null as listo
+   union all
+   select '0020', to_regprocedure('public.libro_aves(uuid, uuid)') is not null
+   union all
+   select '0021', to_regprocedure('public.aplicar_movimiento_parvada()') is not null
+   union all
+   select '0022', exists (select 1 from public.plantillas_rutina where codigo = 'R-05' and version = 2 and vigente)
+   union all
+   select 'versiones 1', (select count(*) = 3 from public.plantillas_rutina where vigente and version = 1 and codigo in ('R-04', 'R-10', 'R-19'))
+   union all
+   select 'sin 0023 a 0026', not exists (select 1 from public.plantillas_rutina where codigo in ('R-26', 'R-27'))
+      and to_regclass('public.v_tareas_tardias') is null and to_regclass('public.v_tendencia_parvada') is null
+   order by revision;
+   ```
+
+   Si alguna dice `false`, detente y pide ayuda.
+4. Guarda el resultado de estas dos consultas, para compararlo después. Solo leen:
+
+   ```sql
+   select indicador, etapa, centro_id, severidad, valor, activo from public.umbrales_alerta order by 1, 2, 3, 4;
+   ```
+
+   ```sql
+   select indicador, severidad, count(*) from public.v_alertas group by 1, 2 order by 1, 2;
+   ```
+
+### 14.2 Las cuatro migraciones
+
+1. Aplica, en este orden y como dice la sección 1: `0023_plantillas_captura.sql`, `0024_captura_tardia.sql`, `0025_vacunas_y_lotes.sql` y `0026_alertas_utiles.sql`. No te detengas entre `0023` y `0024`: mientras falte `0024`, Mando cuenta como faltante la apertura de los días pasados.
+2. Si una falla, no sigas con la siguiente. La app publicada funciona igual con las que ya entraron. Si la que falla es `0024` y no se resuelve esa noche, regresa las rutinas (14.4).
+3. Revisa las rutinas vigentes. Solo lee:
+
+   ```sql
+   select codigo, version, esperada_desde from public.plantillas_rutina
+    where vigente and codigo in ('R-04', 'R-10', 'R-19', 'R-26', 'R-27') order by codigo;
+   ```
+
+   Deben salir cinco: las tres primeras en versión 2, y R-26 y R-27 en versión 1. Solo R-26 lleva fecha, y es la de mañana.
+4. Revisa los límites. Solo lee:
+
+   ```sql
+   select indicador, etapa, severidad, valor, activo, apagado, minimo_aves, por_definir from public.umbrales_alerta order by 1, 2, 3;
+   ```
+
+   Todo lo que guardaste en el paso 14.1 sigue igual, con `apagado` en `false` y `minimo_aves` en `0`. Hay dos renglones nuevos de `caida_postura`: el aviso, en 10, y la crítica, apagada. Los dos dicen `por_definir`.
+5. Repite la segunda consulta que guardaste. Las alertas de antes siguen; puede haber nuevas de `caida_postura`. Las de `nacimiento_minimo` no cambian mientras no haya lotes con «Huevos que pasaron a nacedora».
+6. Revisa que las vistas respeten los permisos de cada persona. Solo lee; las siete deben decir `security_invoker=true`:
+
+   ```sql
+   select relname, reloptions from pg_class
+    where oid in ('public.v_capturas_rutina'::regclass, 'public.v_tareas_tardias'::regclass, 'public.v_calendario_vacunas'::regclass,
+                  'public.v_lotes_incubacion'::regclass, 'public.v_indicadores_parvada_dia'::regclass, 'public.v_tendencia_parvada'::regclass,
+                  'public.v_alertas'::regclass)
+    order by relname;
+   ```
+
+7. Revisa quién puede leerlas y usar la función. Solo lee; `app` debe decir `true` y `visitante`, `false`, en todas:
+
+   ```sql
+   select v as nombre, has_table_privilege('authenticated', v, 'select') as app, has_table_privilege('anon', v, 'select') as visitante
+     from unnest(array['public.v_tareas_tardias', 'public.v_calendario_vacunas', 'public.v_lotes_incubacion',
+                       'public.v_indicadores_parvada_dia', 'public.v_tendencia_parvada', 'public.v_alertas']) v
+   union all
+   select f, has_function_privilege('authenticated', f, 'execute'), has_function_privilege('anon', f, 'execute')
+     from unnest(array['public.es_captura_tardia(date, timestamptz)', 'public.puedo_ver_captura(uuid, uuid)']) f;
+   ```
+
+8. Entra a la app con tu cuenta y comprueba que Red, Indicadores y Alertas abren con datos.
+
+### 14.3 La app nueva y la mañana siguiente
+
+1. Publica la versión nueva de la app: se fusiona su pull request en GitHub y Vercel la publica sola.
+2. A la mañana siguiente, con la cuenta de un responsable: en Hoy debe salir «Apertura del centro». En Mando → Red no deben aparecer aperturas faltantes de días pasados.
+3. Pide a los centros que abran la app con señal. Quien siga con la anterior puede capturar; solo no ve lo nuevo.
+4. **Con el MVZ:** en Mando → Administración → Umbrales se confirman los límites, se pone desde cuántas aves muertas avisar y, si él lo decide, se apaga uno en un centro. Nada de eso se hace solo.
+
+Lo que alguien capturó sin señal con la versión anterior de una rutina se acepta aunque llegue después, y un lote que empezó con la versión 1 se termina con la 1.
+
+### 14.4 Para regresar
+
+Regresa solo la parte que falla, con el sí de Murlota.
+
+- **Las rutinas.** Pega completo `supabase/emergencia/regresar_plantillas_captura.sql`. Quedan vigentes las versiones 1 de R-04, R-10 y R-19, y se retiran R-26 y R-27. Lo ya capturado no se toca, y un lote que empezó con la versión 2 se termina con ella. Se puede correr dos veces.
+
+  Para volver a las versiones nuevas no apliques otra vez `0023`. Pega esto; la apertura se vuelve a esperar desde el día siguiente:
+
+  ```sql
+  begin;
+  update public.plantillas_rutina set vigente = false where codigo in ('R-04', 'R-10', 'R-19') and version = 1;
+  update public.plantillas_rutina set vigente = true where (codigo in ('R-04', 'R-10', 'R-19') and version = 2) or (codigo in ('R-26', 'R-27') and version = 1);
+  update public.plantillas_rutina set esperada_desde = public.hoy_mx() + 1 where codigo = 'R-26' and version = 1;
+  commit;
+  ```
+
+- **La app.** En Vercel, vuelve al despliegue anterior: funciona con la base nueva. Una vacuna aplazada se ve con su fecha del plan, y lo capturado después se ve como a tiempo.
+- **Las alertas.** En Mando → Administración → Umbrales, quita «Avisar» a la caída de postura y pon en 0 las aves muertas. Hazlo antes de regresar la app: la anterior no tiene esas opciones.
+- **La base.** No borres columnas, vistas ni funciones.

@@ -11,13 +11,13 @@ let anterior: BaseDePrueba
 let actual: BaseDePrueba
 let sinCorreos: BaseDePrueba
 
+// Son tres bases: con la computadora ocupada tardan más que el límite normal. Sin datos base, que aquí no hacen falta.
 beforeAll(async () => {
-  ;[anterior, actual, sinCorreos] = await Promise.all([
-    crearBaseDePrueba({ permisosAutomaticos: false, migraciones: (archivo) => archivo < '0023' }),
-    crearBaseDePrueba({ permisosAutomaticos: false }),
-    crearBaseDePrueba({ permisosAutomaticos: false, migraciones: (archivo) => !archivo.startsWith('0014') }),
-  ])
-})
+  const comun = { seed: false, permisosAutomaticos: false }
+  anterior = await crearBaseDePrueba({ ...comun, migraciones: (archivo) => archivo < '0023' })
+  actual = await crearBaseDePrueba(comun)
+  sinCorreos = await crearBaseDePrueba({ ...comun, migraciones: (archivo) => !archivo.startsWith('0014') })
+}, 180_000)
 afterAll(() => Promise.all([anterior, actual, sinCorreos].map((b) => b?.cerrar())))
 
 /** Columnas de cada tabla y vista de public, en orden, con su tipo. */

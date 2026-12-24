@@ -27,20 +27,20 @@
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
 | RF-CEN-01 | Cada centro tiene sus módulos (planta de alimentos, reproductora, incubación, crecedora, ponedora, empaque, capacitación, acopio) y sus áreas (casetas y corrales). | Debe | 1 |
-| RF-CEN-02 | La pantalla Hoy muestra las rutinas del día según el plan semanal del centro y la frecuencia de cada rutina, con su estado: pendiente, en borrador, enviada, revisada. | Debe | 1 |
+| RF-CEN-02 | La pantalla Hoy muestra las rutinas del día según el plan semanal del centro y la frecuencia de cada rutina, con su estado: pendiente, en borrador, enviada, revisada. La apertura y el cierre del centro son dos rutinas. Lo que faltó en los últimos 7 días se puede capturar: cuenta para su día y queda marcado como capturado después. Una rutina nueva no se espera antes de su primer día. | Debe | 1 |
 | RF-CEN-03 | Las rutinas se definen como plantillas versionadas (campos, unidades, validaciones, foto obligatoria, SOP), sin programar, a partir del Catálogo de rutinas. | Debe | 1 |
 | RF-CEN-04 | Cada captura funciona sin conexión y se envía sola al volver la señal; la persona ve cuántos registros faltan por enviar. | Debe | 1 |
 | RF-CEN-05 | Si un registro se editó en dos celulares sin señal, gana el último cambio por campo y queda constancia del conflicto para el responsable. | Debe | 1 |
 | RF-CEN-06 | Las fotos se toman desde la app, se comprimen en el celular y guardan fecha, hora y quién la tomó. | Debe | 1 |
 | RF-CEN-07 | Validaciones de captura: totales calculados, rangos razonables por rutina, kilometraje que no baja, aviso cuando los números son idénticos al día anterior. | Debe | 1 |
 | RF-CEN-08 | Parvadas: alta, edad calculada, corral, línea genética, hembras y machos, movimientos y su historia. Los movimientos son: mover toda la parvada, separar aves en otra parvada, juntar con otra, entrada o reposición, salida a cliente, salida a otro centro, descarte, sexado, conteo y cierre. Las aves de hoy se calculan por sexo; el conteo físico fija el número y la diferencia queda a la vista. Un movimiento con más aves que las calculadas se guarda y se avisa. Un movimiento equivocado se anula con motivo y sigue en la historia. Cerrar una parvada no borra nada ni cambia el cumplimiento de los días anteriores. Comercial ve solo las aves de hoy. | Debe | 1 |
-| RF-CEN-09 | Calendario de vacunación por parvada según el plan del MVZ, con avisos de vacunas próximas y registro de aplicación con foto del frasco y lote. Una parvada separada conserva las vacunas que ya traía. | Debe | 1 |
+| RF-CEN-09 | Calendario de vacunación por parvada según el plan del MVZ, con avisos de vacunas próximas y registro de aplicación con foto del frasco y lote. Una parvada separada conserva las vacunas que ya traía. Una vacuna aplicada tarde cuenta para su dosis. El responsable o el MVZ puede aplazar una dosis, con nueva fecha y motivo, o decir que ya se aplicó; lo declarado se distingue de lo registrado con foto. El personal de campo ve las vacunas, sin registrarlas. | Debe | 1 |
 | RF-CEN-10 | Inventario de alimento e insumos: entradas, salidas, conteo físico semanal y días de alimento restantes según la tabla de consumo por etapa. | Debe | 1 |
-| RF-CEN-11 | Lotes de incubación: carga, paso a nacedora, eclosión y porcentaje de nacimiento por lote. | Debe | 1 |
+| RF-CEN-11 | Lotes de incubación: carga, paso a nacedora, eclosión y porcentaje de nacimiento por lote, sobre los huevos que pasaron a nacedora. Si el lote no tiene ese dato, se calcula sobre los que entraron, y siempre se dice cuál se usó. | Debe | 1 |
 | RF-CEN-12 | Salidas de vehículos y entregas con evidencia (foto y firma). | Debe | 1 |
 | RF-CEN-13 | Recepción de acopio por productor, con clases de huevo y merma. | Debería | 1 |
 | RF-CEN-14 | Caja chica con categoría y foto del comprobante; los montos solo los ven Administración, Dirección y quien capturó. | Debería | 1 |
-| RF-CEN-15 | El sábado la app arma el reporte semanal del centro con sus indicadores y alertas; el responsable lo revisa, comenta y firma. | Debe | 1 |
+| RF-CEN-15 | El sábado la app arma el reporte semanal del centro con sus indicadores y alertas; el responsable lo revisa, comenta y firma. Si no se hizo el sábado, se puede capturar en los 7 días siguientes y queda como capturado después. | Debe | 1 |
 | RF-CEN-16 | Incidencias internas (sanitaria, equipo, seguridad, abasto) con foto, prioridad y aviso al responsable y al MVZ. | Debe | 1 |
 | RF-CEN-17 | Pedido interno de insumos de un centro a CDMX (vacunas, alimento, etiquetas, cajas) con seguimiento. | Debería | 1 |
 | RF-CEN-18 | Registro de capacitaciones impartidas y visitas de seguimiento a granjas de clientes. | Debería | 2 |
@@ -51,9 +51,9 @@
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
 | RF-MAN-01 | Mapa de la red con los cinco centros y un semáforo por centro (captura, alertas, incidencias). | Debe | 1 |
-| RF-MAN-02 | Trentera del mes por centro: 30 días, uno por huevo, coloreados según la captura completa, parcial o faltante. | Debe | 1 |
-| RF-MAN-03 | Indicadores por centro y de la red (sección 7.2 del Análisis comercial 2027), con filtro por fecha y la fuente de cada número. | Debe | 1 |
-| RF-MAN-04 | Alertas configurables por umbral (mortalidad, postura, nacimiento, días de alimento, falta de captura) con aviso al rol que corresponde. | Debe | 1 |
+| RF-MAN-02 | Trentera del mes por centro: 30 días, uno por huevo, coloreados según la captura completa, parcial o faltante. Un día es completo si todo se capturó a tiempo; lo capturado después no falta, pero no sube el porcentaje, y se dice cuántas fueron. | Debe | 1 |
+| RF-MAN-03 | Indicadores por centro y de la red (sección 7.2 del Análisis comercial 2027), con filtro por fecha y la fuente de cada número. La postura de un centro cuenta cada parvada según sus gallinas. | Debe | 1 |
+| RF-MAN-04 | Alertas configurables por umbral (mortalidad, postura, caída de postura contra los 7 días anteriores de la misma parvada, nacimiento, días de alimento, falta de captura) con aviso al rol que corresponde. | Debe | 1 |
 | RF-MAN-05 | Bandeja de incidencias y solicitudes de clientes con folio, responsable, estado y tiempo transcurrido. | Debe | 2 |
 | RF-MAN-06 | Vista de abasto: existencias por centro, pedidos internos y propuesta de compra consolidada para cuatro semanas. | Debería | 3 |
 | RF-MAN-07 | Clientes y programas: granjas entregadas, seguimiento, sobrevivencia a 6 y 12 meses, capacitaciones. | Debería | 2 |
@@ -107,7 +107,7 @@
 | RF-ADM-01 | Alta y edición de centros, módulos, áreas y líneas genéticas. | Debe | 1 |
 | RF-ADM-02 | Editor de plantillas de rutina con vista previa y versión. | Debería | 3 |
 | RF-ADM-03 | Catálogo de productos y servicios con visibilidad por tipo de cliente. | Debe | 2 |
-| RF-ADM-04 | Umbrales de alerta por indicador, etapa y centro. | Debe | 1 |
+| RF-ADM-04 | Umbrales de alerta por indicador, etapa y centro. Un límite se puede apagar, en toda la red o en un centro, y la mortalidad puede pedir un mínimo de aves muertas en 3 días. Lo apagado se ve en la pantalla y nunca se apaga solo. | Debe | 1 |
 | RF-ADM-05 | Plantillas de mensajes (WhatsApp y correo) en un solo lugar. | Debería | 2 |
 
 ## 8. Requisitos no funcionales

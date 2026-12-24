@@ -72,7 +72,7 @@ Módulos actuales según CIIDENNAS.xlsx (15 de diciembre de 2026): CDMX con plan
 | `movimientos_parvada` | Todo lo que cambia una parvada, además de sus muertes. En el piloto es la vista `v_movimientos_parvada` sobre las capturas de R-07 (sección 3.1) | parvada, `tipo` (traslado, separar, juntar, entrada, salida_cliente, salida_centro, descarte, sexado, conteo, cierre), fecha en que ocurrió, de área, a área, hembras, machos, aves, parvada o centro de destino, granja de cliente, motivo, anulado, diferencia (solo conteo, sexado y cierre) |
 | `registros_parvada_diarios` | Bitácora diaria por parvada o caseta | parvada, fecha, hembras presentes, machos presentes, mortalidad hembras, mortalidad machos, alimento (tipo, cantidad, unidad), agua (litros), observaciones, versión de plantilla |
 | `registros_huevo_diarios` | Huevo por clase | parvada o área, fecha, primera incubable, primera no incubable, jumbo, segunda o canica, frágil, deforme, roto, picado, total (calculado), porcentaje de postura (calculado) |
-| `lotes_incubacion` | Cada carga de incubadora | centro, incubadora, fecha y hora de ingreso, huevos ingresados, línea, descartados, nacedora, fecha de ingreso a nacedora, fecha de eclosión, nacidos vivos, nacidos muertos, no nacidos, hembras, machos, porcentaje de nacimiento (calculado) |
+| `lotes_incubacion` | Cada carga de incubadora | centro, incubadora, fecha y hora de ingreso, huevos ingresados, línea, nacedora, fecha de ingreso a nacedora, descartados al pasar, huevos que pasaron a nacedora, fecha de eclosión, nacidos vivos, nacidos muertos, no nacidos, hembras, machos, porcentaje de nacimiento (calculado, sección 3.2) |
 | `planes_vacunacion` | Calendario por etapa definido por el MVZ | línea o etapa, vacuna, semana de edad, vía, dosis |
 | `vacunaciones` | Aplicación real | parvada, vacuna, fecha programada, fecha aplicada, lote del biológico, frascos usados, responsable, foto |
 | `insumos` | Catálogo interno | nombre (alimento iniciador, crecimiento, desarrollo, postura, maíz, pasta de soya, salvado, aceite, calcio fino y grueso, Hi-Shell, Caremix, vacunas, nitrógeno, gas, agua, paja, etiquetas, cajas), unidad base, equivalencia (por ejemplo, costal = 25 kg) |
@@ -102,6 +102,17 @@ Están en las migraciones 0020 y 0021; los pasos para aplicarlas están en [supa
 | `libro_aves(parvada)`, `aves_de_parvada(parvada)` | Cada cambio en orden con su saldo; las aves de hoy | Uso interno: no se dan a nadie |
 | `centros_de_la_red()` | Id, código y nombre de los centros, para elegir a cuál van las aves | Personal interno |
 
+### 3.2 Vacunas y lotes
+
+Están en la migración 0025: construida, sin publicar.
+
+- **Dosis:** una vacuna del plan en una semana de edad de una parvada. `v_calendario_vacunas` da una fila por dosis, con la fecha del plan (`fecha_programada`) y la que vale hoy (`fecha_efectiva`: la nueva si se aplazó).
+- **Qué aplicación cuenta para cada dosis.** Las dosis de una misma vacuna se reparten el tiempo en periodos seguidos que no se enciman, así que una aplicación nunca cubre dos. El de la primera empieza 21 días antes de su fecha y el de la última no termina. Entre dos dosis, el corte es 21 días antes de la siguiente, o a la mitad si están a menos de 42 días. Si en un periodo caen varias, vale la más cercana. Los 21 días están por confirmar con el MVZ.
+- **Aplazar o aclarar (R-27)** es una captura más, con parvada, vacuna, semana del plan y decisión. Vale la más reciente por hora de captura. Si el plan cambia de semana, la decisión deja de aplicar.
+- **Declarada:** «ya se aplicó» deja la dosis aplicada con `declarada = true`, sin registro ni foto. Una vacunación registrada (R-05) le gana. Una fecha posterior al día en que se capturó no la da por aplicada.
+- **Parvada separada:** hereda las aplicaciones y las decisiones hasta el día de la separación.
+- **Nacimiento:** `v_lotes_incubacion` lo calcula sobre los huevos que pasaron a nacedora o, si faltan, sobre los que entraron; `base_nacimiento` dice cuál (`nacedora` o `ingresados`). `porcentaje_sobre_ingresados` va siempre aparte. Los lotes de la versión 1 de la rutina conservan su cálculo.
+
 ## 4. Logística y acopio
 
 | Tabla | Qué guarda | Campos clave |
@@ -115,13 +126,29 @@ Están en las migraciones 0020 y 0021; los pasos para aplicarlas están en [supa
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `plantillas_rutina` | Definición de cada rutina del Catálogo | código (R-01…), nombre, módulo, frecuencia, campos (JSON con tipo, unidad, rango y obligatoriedad), validaciones, foto obligatoria, SOP, versión, vigente |
+| `plantillas_rutina` | Definición de cada rutina del Catálogo | código (R-01…), nombre, módulo, frecuencia, campos (JSON con tipo, unidad, rango y obligatoriedad), validaciones, foto obligatoria, SOP, versión, vigente, `esperada_desde` (primer día en que se espera; vacía = siempre) |
 | `tareas_rutina` | La rutina que toca hoy en un centro | centro, plantilla, fecha, área o parvada, asignada a, `estado` (pendiente, borrador, enviada, revisada, omitida con motivo) |
 | `capturas` | Envío de una rutina cuando no hay tabla específica | tarea, datos (JSON), fotos, capturado en (hora del celular), capturado por primera vez en (no cambia al corregir), recibido en (hora del servidor), dispositivo, versión de plantilla |
 | `reportes_semanales` | Reporte del sábado | centro, semana, indicadores (JSON), alertas, comentario, firmado por, fecha de firma |
-| `umbrales_alerta` | Límites que fija el MVZ | indicador, etapa, centro (o toda la red), valor, severidad |
+| `umbrales_alerta` | Límites que fija el MVZ | indicador, etapa, centro (o toda la red), valor, severidad, por definir, activo, `apagado` (no avisa y no usa el de la red), `minimo_aves` (mortalidad: aves muertas en 3 días desde las que avisa; 0 = desde la primera) |
 | `alertas` | Alertas generadas | centro, parvada, indicador, valor, umbral, `estado` (abierta, atendida, cerrada), acción tomada |
 | `conflictos_sincronizacion` | Choques entre capturas sin señal | registro, campo, valor A, valor B, valor que quedó, revisado por |
+
+### 5.1 Lo capturado después y las alertas
+
+Están en las migraciones 0024 y 0026: construidas, sin publicar.
+
+- **Capturado después:** desde las 4:00 del día siguiente, hora de México (por confirmar). Se mide con la hora de la primera captura (`capturado_inicial_en`), así que corregirla no la vuelve tardía, y lo hecho a tiempo sin señal es a tiempo aunque llegue días después. Lo anterior a esa columna cuenta como a tiempo. Si una tarea tiene varias capturas, basta una a tiempo.
+- **Caída de postura:** promedio de los 7 días de calendario anteriores menos la postura del día, en puntos, con al menos 3 días de bitácora. El promedio vuelve a empezar si las hembras suben más de 5 % y al menos 10 aves. Avisa si baja **más** que el límite.
+- **Qué límite manda,** por severidad: el activo más específico (centro y etapa, centro, etapa, red). Si está apagado, no hay alerta y no se baja al siguiente. Con `activo = false` el renglón no cuenta y manda el que sigue.
+- **Valores iniciales, por definir con el MVZ:** aviso de caída a 10 puntos; la crítica existe, apagada; el mínimo de aves es 0 en todos.
+
+| Vista o función | Qué da | Quién la usa |
+|---|---|---|
+| `v_tareas_tardias` | Las tareas cuyas capturas son todas posteriores a su día | Quien puede ver esas capturas |
+| `es_captura_tardia(fecha, hora)` | La regla de las 4:00 | La vista; `src/lib/dominio/capturaTardia.ts` la repite en el celular |
+| `v_tendencia_parvada` | Muertes de 3 días, promedio de postura de 7 y caída, de los últimos 22 días | `v_alertas` |
+| `v_alertas` | Las alertas de los últimos 14 días. `referencia` es el promedio contra el que se compara una caída | Mando |
 
 ## 6. Clientes, programas y portal
 
