@@ -8,7 +8,7 @@ Los bloques 0 a 4 están terminados y **la app ya está publicada: https://murlo
 
 Lo que ya quedó:
 
-1. **Base de datos (Supabase, `murlotapp-piloto`, región Oregon, plan gratuito).** Migraciones 0001 a 0013 y seed aplicados (0012 y 0013, aplicadas el 22 de diciembre de 2026), `finanzas` expuesto, registro público apagado, mínimo 10 caracteres, bucket `evidencias` privado. Sin datos de demostración. Permisos de 0001 a 0009 comparados con los de las pruebas: iguales.
+1. **Base de datos (Supabase, `murlotapp-piloto`, región Oregon, plan gratuito).** Migraciones 0001 a 0013 y seed aplicados (0012 y 0013, aplicadas el 22 de diciembre de 2026); 0020 a 0022, aplicadas el 24 de diciembre de 2026, `finanzas` expuesto, registro público apagado, mínimo 10 caracteres, bucket `evidencias` privado. Sin datos de demostración. Permisos de 0001 a 0009 comparados con los de las pruebas: iguales.
 2. **Primer usuario**, con `admin_app` y `direccion` de toda la red. Entró y cambió su contraseña temporal en la app publicada.
 3. **Función `admin-usuarios`** desplegada desde el panel de Supabase (un solo archivo con `_shared` incluido). Comprobado en vivo: rechaza a quien no tiene sesión y reconoce a quien administra (rechazó un alta con correo repetido). Actualizada el 22 de diciembre de 2026 con la entrega B de acceso. Esta versión también se comprobó ese día con la sesión de quien administra: un alta con un usuario que ya existe se rechaza (409) y no cambia nada. La prueba de APLICAR §11.4 cubre un alta completa, una contraseña temporal nueva y una baja. El exporte nocturno sigue **apagado** (APLICAR §10).
 4. **Vercel** conectado a `main`, con las dos variables solo en Production; *Site URL* de Supabase con la dirección publicada.
@@ -32,7 +32,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Acceso, etapa 2: listas la migración 0014 y la función `correos`, que manda por correo el código para entrar (ver «Acceso · Etapa 2» al final). Se ponen en el proyecto con `supabase/APLICAR.md`, sección 12.
 - Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 8).
 - Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): publicadas el 24 de diciembre de 2026 (PR 13; ver «Centros · Mejoras de captura» al final).
-- Parvadas que cuadran (separar, juntar, contar, cerrar y anular): en construcción en la rama `mejoras/aves`, **sin publicar** y con sus migraciones 0020 a 0022 **sin aplicar** (ver «Parvadas · Que las aves cuadren» al final).
+- Parvadas que cuadran (separar, juntar, contar, cerrar y anular): publicadas el 24 de diciembre de 2026, con sus migraciones 0020 a 0022 aplicadas (PR 14; ver «Parvadas · Que las aves cuadren» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -550,7 +550,7 @@ Una persona nueva aprende la app sobre su propia pantalla. Cubre RF-ACC-12 y RF-
 
 ## Parvadas · Que las aves cuadren (24 de diciembre de 2026)
 
-En la rama `mejoras/aves`, **todavía sin publicar** y sin aplicar sus migraciones. Cubre RF-CEN-08 y 09, y RF-MAN-02. Cambia la base (0020 a 0022) y dos rutinas (R-05 y R-07, versión 2). Las reglas están en docs/04, sección 3.1.
+Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Falta probarla en un celular real. Cubre RF-CEN-08 y 09, y RF-MAN-02. Cambia la base (0020 a 0022) y dos rutinas (R-05 y R-07, versión 2). Las reglas están en docs/04, sección 3.1.
 
 ### Qué quedó
 

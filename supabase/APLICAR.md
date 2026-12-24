@@ -22,9 +22,9 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 12. `supabase/migrations/0012_cuentas_protegidas.sql`: `admin_app` siempre es de toda la red, y Dirección, Administración y Administrador de la app solo los da o quita Dirección. Necesita 0011. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
 13. `supabase/migrations/0013_envios_en_pausa.sql`: con contraseña temporal no se ven datos ni se envía hasta cambiarla, y cada envío debe ser de la persona que tiene la sesión. Necesita 0011 y va después de 0012. Aplicada en `murlotapp-piloto` el 22 de diciembre de 2026.
 14. `supabase/migrations/0014_entrar_con_codigo.sql`: quien entra con un código enviado a su correo crea su contraseña aunque la temporal ya haya vencido; la base lleva el tope de 10 correos al día por dirección (`apartar_correo()`), y completa la huella y el correo que falten. Agrega una tabla y dos funciones, y cambia dos funciones; no cambia políticas. Necesita 0013. Sus pasos están en la [sección 12](#12-entrar-con-código-0014-y-correos).
-15. `supabase/migrations/0020_libro_de_aves.sql`: las aves de hoy de cada parvada se calculan por sexo con sus capturas, con conteos, entradas, salidas y separaciones. Agrega columnas a `parvadas` y `capturas`, y columnas al final de tres vistas. Necesita 0009. **Todavía sin aplicar** en `murlotapp-piloto`.
-16. `supabase/migrations/0021_movimientos_de_parvada.sql`: separar crea la parvada nueva, cerrar la cierra y anular lo deshace. Deja de rechazar vacunas y movimientos con más aves que las calculadas. Necesita 0020 y va el mismo día. **Todavía sin aplicar** en `murlotapp-piloto`.
-17. `supabase/migrations/0022_plantillas_aves.sql`: versión 2 de las rutinas de vacunación (R-05) y movimientos de parvada (R-07). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0021 y **va al final**, cuando los celulares ya tengan la app nueva. **Todavía sin aplicar** en `murlotapp-piloto`. Los pasos de las tres están en la [sección 13](#13-parvadas-que-cuadran-0020-a-0022).
+15. `supabase/migrations/0020_libro_de_aves.sql`: las aves de hoy de cada parvada se calculan por sexo con sus capturas, con conteos, entradas, salidas y separaciones. Agrega columnas a `parvadas` y `capturas`, y columnas al final de tres vistas. Necesita 0009. Aplicada en `murlotapp-piloto` el 24 de diciembre de 2026.
+16. `supabase/migrations/0021_movimientos_de_parvada.sql`: separar crea la parvada nueva, cerrar la cierra y anular lo deshace. Deja de rechazar vacunas y movimientos con más aves que las calculadas. Necesita 0020 y va el mismo día. Aplicada en `murlotapp-piloto` el 24 de diciembre de 2026.
+17. `supabase/migrations/0022_plantillas_aves.sql`: versión 2 de las rutinas de vacunación (R-05) y movimientos de parvada (R-07). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0021 y **va al final**, cuando los celulares ya tengan la app nueva. Aplicada en `murlotapp-piloto` el 24 de diciembre de 2026. Los pasos de las tres están en la [sección 13](#13-parvadas-que-cuadran-0020-a-0022).
 18. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
@@ -744,7 +744,7 @@ Para reanudarlos, vuelve a encender ese ajuste.
 
 ## 13. Parvadas que cuadran: 0020 a 0022
 
-> **Estado de `murlotapp-piloto`:** ninguna de las tres está aplicada.
+> **Estado de `murlotapp-piloto`:** las tres están aplicadas desde el 24 de diciembre de 2026, en el orden de abajo.
 
 Con esto, el número de aves de cada parvada sale de sus capturas y se corrige con un conteo físico. También se pueden separar y juntar parvadas, cerrarlas y anular un movimiento equivocado. Va en este orden:
 
