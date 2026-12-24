@@ -23,10 +23,14 @@ export function faltaCrear(c: CapturaLocal): boolean {
   return c.plantillaCodigo === CODIGO_MOVIMIENTOS && c.datos.tipo === 'separar' && !c.datos.anulado && c.estado !== 'enviada' && !c.resultado
 }
 
-/** Ids de las parvadas nuevas que todavía no existen en el servidor, las haya separado quien sea en este celular. */
+/**
+ * Ids de las parvadas nuevas que todavía no existen en el servidor, las haya separado quien sea en este celular.
+ * Una que ya viene en el catálogo descargado sí existe: se perdió la respuesta de su separación.
+ */
 export async function parvadasSinCrear(base: BaseMurlotApp = baseLocal): Promise<Set<string>> {
   const filas = await base.capturas.where('plantillaCodigo').equals(CODIGO_MOVIMIENTOS).filter(faltaCrear).toArray()
-  return new Set(filas.map((c) => c.id))
+  const descargadas = await base.parvadas.bulkGet(filas.map((c) => c.id))
+  return new Set(filas.filter((_, i) => !descargadas[i]).map((c) => c.id))
 }
 
 /** ¿La captura tiene que esperar a que se cree una de esas parvadas? */

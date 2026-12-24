@@ -47,6 +47,7 @@ import { comprimirFoto, fotoAceptable, guardarFoto, leerFoto, urlLocalFoto } fro
 import { leerEstadoCola, useEstadoCola } from '../src/lib/offline/useEstadoCola'
 import { alPausarAcceso } from '../src/lib/supabase/estadoAcceso'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
+import type { Parvada } from '../src/lib/supabase/tipos'
 import { crearClienteFalso } from './apoyo/clienteFalso'
 
 const CENTRO = 'c0000000-0000-4000-8000-0000000000aa'
@@ -656,6 +657,51 @@ describe('Lo de una parvada nueva espera al movimiento que la creó', () => {
     await (como === 'error' ? descartarConError : descartarBorrador)(s1.id)
     expect((await db.capturas.toArray()).map((c) => c.id)).toEqual([ajena.id])
     expect(await leerFoto(fotoId)).toBeUndefined()
+  })
+
+  describe('se perdió la respuesta de la separación y el catálogo ya trae la parvada nueva', () => {
+    const B = 'd0000000-0000-4000-8000-0000000000bb'
+    const laParvada = (id: string): Parvada => ({
+      id, centro_id: CENTRO, area_id: AREA, linea_id: null, codigo: 'PRUEBA-NUEVA', lote_origen: null, fecha_nacimiento: '2026-08-01',
+      hembras_iniciales: 60, machos_iniciales: 5, etapa: 'crecimiento', destino: 'propia', activa: true,
+    })
+    let sesionDe = PERSONA
+
+    /** A separa y se pierde la respuesta; entra B, su celular descarga el catálogo y captura la bitácora. */
+    async function separarYPerder() {
+      sesionDe = PERSONA
+      nuevoMotor({ transporte: { ...servidor.transporte, usuarioActual: async () => sesionDe } })
+      const s = { ...separar(ORIGEN), autorId: PERSONA }
+      await encolarTodas(s)
+      servidor.control.perderRespuesta = 1
+      await motor.intentar()
+      expect(await leerCapturaLocal(s.id)).toMatchObject({ estado: 'pendiente' })
+      expect(servidor.control.parvadas?.has(s.id)).toBe(true)
+      sesionDe = B
+      await db.parvadas.put(laParvada(s.id))
+      const b = { ...bitacora(s.id), autorId: B }
+      await encolarTodas(b)
+      return { s, b }
+    }
+
+    it('la bitácora de otra persona sale sin esperar a que regrese quien separó', async () => {
+      const { s, b } = await separarYPerder()
+      await motor.alVolverSenal()
+      expect(await estado(b.id)).toBe('enviada')
+      expect(await estado(s.id)).toBe('pendiente')
+    })
+
+    it('descartar la separación no se lleva las capturas de una parvada que sí existe', async () => {
+      const { s, b } = await separarYPerder()
+      sesionDe = PERSONA
+      servidor.control.fallosRpc.push({ code: '42501' })
+      await motor.alVolverSenal()
+      expect(await estado(s.id)).toBe('error')
+      expect(await dependientesDe(s.id)).toEqual([])
+      await descartarConError(s.id)
+      expect(await leerCapturaLocal(s.id)).toBeUndefined()
+      expect(await estado(b.id)).toBe('pendiente')
+    })
   })
 
   it('el rechazo por una parvada que no existe lo dice; otras referencias siguen hablando de la rutina', () => {

@@ -3,8 +3,9 @@ import { Boton } from '../../../components/Boton'
 import { Confirmar } from '../../../components/Confirmar'
 import { plural } from '../../../components/trenteraConteo'
 import { dependientesDe, descartarBorrador, descartarConError } from '../../../lib/offline/cola'
-import type { CapturaLocal } from '../../../lib/offline/db'
+import { esDe, type CapturaLocal } from '../../../lib/offline/db'
 import { faltaCrear } from '../../../lib/offline/dependencias'
+import { useSesion } from '../../../lib/supabase/sesionContexto'
 
 interface Props {
   captura: CapturaLocal
@@ -18,9 +19,10 @@ interface Props {
  * «Descartar» con confirmación para un borrador o una captura que el servidor rechazó. Borra la
  * captura y sus fotos del celular: no se envía. Las que están en la cola o enviadas no se descartan
  * (no se pierde nada que ya va en camino). Si es la separación que crea una parvada, antes dice cuántas
- * capturas de la parvada nueva se van con ella.
+ * capturas de la parvada nueva se van con ella y cuántas son de otra persona.
  */
 export function DescartarCaptura({ captura, nombre, alDescartar }: Props) {
+  const { sesion } = useSesion()
   const boton = useRef<HTMLButtonElement>(null)
   const [confirmando, setConfirmando] = useState(false)
   const [descartando, setDescartando] = useState(false)
@@ -31,8 +33,11 @@ export function DescartarCaptura({ captura, nombre, alDescartar }: Props) {
   const preguntar = async () => {
     if (faltaCrear(captura)) {
       try {
-        const n = (await dependientesDe(captura.id)).length
-        setSeVanConElla(n === 0 ? '' : `También se ${n === 1 ? 'descarta' : 'descartan'} ${plural(n, 'captura', 'capturas')} de la parvada nueva. `)
+        const seVan = await dependientesDe(captura.id)
+        const n = seVan.length
+        const ajenas = seVan.filter((c) => !esDe(c, sesion?.user?.id)).length
+        const deOtra = ajenas > 0 ? ` (${ajenas} de otra persona)` : ''
+        setSeVanConElla(n === 0 ? '' : `También se ${n === 1 ? 'descarta' : 'descartan'} ${plural(n, 'captura', 'capturas')} de la parvada nueva${deOtra}. `)
       } catch {
         setSeVanConElla('También se descarta lo que hayas capturado de la parvada nueva. ')
       }

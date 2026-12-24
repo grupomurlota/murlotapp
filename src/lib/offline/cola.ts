@@ -1,5 +1,5 @@
 import { db, type CapturaLocal } from './db'
-import { dependeDe, faltaCrear } from './dependencias'
+import { dependeDe, parvadasSinCrear } from './dependencias'
 import { intentarEnviar, reintentarAhora as reintentarMotor } from './sincronizar'
 
 export type { CapturaLocal, EstadoCaptura, ResultadoEnvioCaptura } from './db'
@@ -167,12 +167,12 @@ export function reintentarAhora(): Promise<void> {
 
 /**
  * Capturas del celular que solo tienen sentido si llega esta separación: las de la parvada nueva y, en
- * cadena, las de las parvadas que se separaron de ella. Vacía si el servidor ya confirmó la separación (la
- * parvada existe). Lo que el servidor ya tiene no cuenta.
+ * cadena, las de las parvadas que se separaron de ella. Vacía si la parvada nueva ya existe en el servidor.
+ * Lo que el servidor ya tiene no cuenta.
  */
 export async function dependientesDe(id: string): Promise<CapturaLocal[]> {
-  const raiz = await db.capturas.get(id)
-  if (!raiz || !faltaCrear(raiz)) return []
+  const sinCrear = await parvadasSinCrear()
+  if (!sinCrear.has(id)) return []
   const candidatas = await db.capturas.filter((c) => c.id !== id && c.estado !== 'enviada' && !c.resultado).toArray()
   const encontradas = new Map<string, CapturaLocal>()
   const porRevisar = [id]
@@ -180,7 +180,7 @@ export async function dependientesDe(id: string): Promise<CapturaLocal[]> {
     for (const c of candidatas) {
       if (encontradas.has(c.id) || !dependeDe(c).includes(parvada)) continue
       encontradas.set(c.id, c)
-      if (faltaCrear(c)) porRevisar.push(c.id)
+      if (sinCrear.has(c.id)) porRevisar.push(c.id)
     }
   }
   return [...encontradas.values()]
@@ -192,7 +192,7 @@ export async function dependientesDe(id: string): Promise<CapturaLocal[]> {
  * el servidor nunca lo aceptaría.
  */
 async function descartarSi(id: string, estado: 'borrador' | 'error'): Promise<void> {
-  await db.transaction('rw', [db.capturas, db.fotos], async () => {
+  await db.transaction('rw', [db.capturas, db.fotos, db.parvadas], async () => {
     const c = await db.capturas.get(id)
     if (!c || c.estado !== estado) return
     const todas = [c, ...(await dependientesDe(id))]

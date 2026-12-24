@@ -375,6 +375,20 @@ describe('Pendientes: descartar y celular compartido', () => {
     expect(cola.descartarConError).toHaveBeenCalledWith('s1')
   })
 
+  it('si lo que se va con la separación lo capturó otra persona, dice cuántas son', async () => {
+    personaSesion = 'persona-a'
+    cola.pendientes = [captura({ id: 's1', plantillaCodigo: 'R-07', datos: { parvada: PARVADA, tipo: 'separar' }, estado: 'error', autorId: 'persona-a' })]
+    cola.dependientesDe.mockResolvedValueOnce([
+      captura({ id: 'd1', parvadaId: 's1', autorId: 'persona-a' }),
+      captura({ id: 'd2', parvadaId: 's1', autorId: 'persona-b' }),
+      captura({ id: 'd3', parvadaId: 's1', autorId: 'persona-b' }),
+    ])
+    const user = userEvent.setup()
+    montar()
+    await user.click(await screen.findByRole('button', { name: /Descartar/ }))
+    expect(await screen.findByText(/También se descartan 3 capturas de la parvada nueva \(2 de otra persona\)\./)).toBeInTheDocument()
+  })
+
   it('lo de una parvada nueva dice que espera al movimiento que la creó', async () => {
     const separacion = captura({ id: 's1', plantillaCodigo: 'R-07', datos: { parvada: PARVADA, tipo: 'separar' }, estado: 'error' })
     await db.capturas.put(separacion)
