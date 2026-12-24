@@ -495,18 +495,19 @@ export function useOperacionCentro(centroId: string | null, hoy: string, { sinCa
 /**
  * Números que da la app para revisar la captura: aves presentes de la parvada elegida, último
  * kilometraje del vehículo y existencia del producto antes de una salida o consumo. Lo que no se
- * sabe no se manda (y no se revisa).
+ * sabe no se manda (y no se revisa). `conAves: false` en una captura de otro día: las aves guardadas son las de hoy.
  */
 export function referenciasDeCaptura(
   operacion: Operacion | null,
   codigo: string,
   valores: Record<string, unknown>,
   parvadaFija: string | null,
+  { conAves = true }: { conAves?: boolean } = {},
 ): Record<string, number> {
   const refs: Record<string, number> = {}
   if (!operacion) return refs
   const parvada = parvadaFija ?? (typeof valores.parvada === 'string' ? valores.parvada : typeof valores._parvada === 'string' ? valores._parvada : null)
-  if (parvada) {
+  if (parvada && conAves) {
     const a = operacion.aves.find((x) => x.parvada_id === parvada)
     if (a) {
       refs.aves_presentes = a.hembras_actuales + a.machos_actuales

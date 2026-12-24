@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Aviso } from '../../../components/Aviso'
-import { Boton } from '../../../components/Boton'
+import { Boton, EnlaceBoton } from '../../../components/Boton'
 import { Cargando } from '../../../components/Cargando'
 import type { OpcionEleccion } from '../../../components/CampoEleccion'
 import { FilaLista, ListaFilas } from '../../../components/FilaLista'
@@ -30,6 +30,7 @@ import { leerOperacion, referenciasDeCaptura, useOperacionCentro } from '../../.
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen, type EstadoTareaRutina, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { usePantalla, type DatosPantalla } from '../../../lib/usePantalla'
+import { quedaDespues } from '../diasAnteriores'
 import { compararCapturas } from '../estadoHoy'
 import { puedeContarYCerrar } from '../rutinasCentro'
 import { CampoCaptura } from './CampoCaptura'
@@ -68,7 +69,7 @@ export interface PropsFormularioCaptura {
   fila: PlantillaRutinaFila
   centro: CentroResumen
   catalogo: CatalogoCentro
-  /** Rutina de hoy (UUID v5) o nulo si es por evento. */
+  /** Rutina programada de su día (UUID v5) o nulo si es por evento. */
   tareaId: string | null
   /** Estado de la tarea en el servidor (caché), si ya existe. */
   estadoServidor?: EstadoTareaRutina | null
@@ -95,6 +96,10 @@ export interface PropsFormularioCaptura {
   otraArea?: boolean
   /** Botón secundario al terminar («Registrar otra área»). */
   otra?: { a: string; texto: string }
+  /** En una captura sin tarea, retoma solo lo que se empezó en `fecha`. */
+  soloDeHoy?: boolean
+  /** En una captura sin tarea, a dónde ir para empezar una de hoy si lo retomado es de otro día. */
+  empezarDeHoy?: string
 }
 
 /** Lo que va en la barra de arriba. Va suelto para que cada momento de la captura ponga el suyo. */
@@ -137,7 +142,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
 
   useEffect(() => {
     let activo = true
-    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales, otraArea } = entrada.current
+    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales, otraArea, soloDeHoy } = entrada.current
     const cargar = async (): Promise<Carga> => {
       let previa: CapturaLocal | null = null
       const operacion = f.codigo === 'R-04' ? await leerOperacion(c.id).catch(() => null) : null
@@ -162,6 +167,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
           previa =
             lista.find((x) => {
               if (x.tareaId !== null || x.plantillaCodigo !== f.codigo) return false
+              if (soloDeHoy && x.fecha !== fecha) return false
               // Un lote que ya existe y quedó a medias no es una carga nueva: se sigue desde Incubación o Por enviar.
               if (x.enviadaEn || operacion?.lotes.some((l) => l.id === x.id)) return false
               const datos = valoresDesdeDatos(x.datos)
@@ -264,10 +270,13 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, otraArea, otra }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, otraArea, otra, empezarDeHoy }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
   const fechaInicial = previa?.fecha ?? fechaNueva
+  const [hoyAlAbrir] = useState(fechaHoyMexico)
+  // Si el servidor ya la tiene, corregirla no cambia cuándo se capturó. Sin tarea no cuenta en el cumplimiento.
+  const [despues] = useState(() => tareaId !== null && !previa?.resultado && quedaDespues(fechaInicial))
   const plantillaBase: Plantilla = useMemo(() => conPasoLugar(aPlantillaMotor(fila), lugar), [fila, lugar])
   const fijos = useMemo(() => valoresFijos(plantillaBase, lugar), [plantillaBase, lugar])
   const idsFijos = useMemo(() => new Set(Object.keys(fijos)), [fijos])
@@ -283,7 +292,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   })
   // Aves presentes, último kilometraje y existencias guardados en el celular (RF-CEN-07, sin señal), con lo que falta
   // por enviar y sin esta misma captura: al corregirla no se compara contra lo que ella ya restó.
-  const { operacion } = useOperacionCentro(centro.id, fechaInicial, { sinCaptura: capturaId })
+  const { operacion } = useOperacionCentro(centro.id, hoyAlAbrir, { sinCaptura: capturaId })
   const [creadaEn] = useState(() => previa?.capturadoEn ?? new Date().toISOString())
   // Quién captura: el motor solo la envía con la sesión de esta persona (celular compartido).
   const autorId = sesion?.user?.id ?? persona?.id ?? null
@@ -298,7 +307,6 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   })
   // Lo que fija las aves dice cuántas hay al terminarlo: con el día en que se empezó, las muertas de en medio se
   // restarían otra vez. Lo demás que se empezó otro día, como un descarte, sí ocurrió ese día.
-  const [hoyAlAbrir] = useState(fechaHoyMexico)
   const sinIntentar = fila.codigo === 'R-07' && previa?.estado === 'borrador' && !previa.ultimoIntento && !previa.resultado
   const fechaDe = (v: ValoresCaptura): string => (sinIntentar && FIJAN_AVES.includes(String(v.tipo)) ? hoyAlAbrir : fechaInicial)
   const fecha = fechaDe(valores)
@@ -333,9 +341,11 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     [plantillaBase, pedido, valores, actualizados, cambiosDesde],
   )
 
+  // Las aves guardadas en el celular son las de hoy: en una captura de otro día darían avisos falsos. El servidor la revisa.
+  const conAves = fecha === hoyAlAbrir
   const referencias = useMemo(
-    () => referenciasDeCaptura(operacion, fila.codigo, valores, lugar.parvadaId),
-    [operacion, fila.codigo, valores, lugar.parvadaId],
+    () => referenciasDeCaptura(operacion, fila.codigo, valores, lugar.parvadaId, { conAves }),
+    [operacion, fila.codigo, valores, lugar.parvadaId, conAves],
   )
   const resultado = useMemo(
     () => validarCaptura(plantilla, valores, { ayer: ayer ?? undefined, referencias, fecha }),
@@ -669,6 +679,9 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const deOtroDia = fecha !== fechaHoyMexico()
   const contexto = [textoLugar ? fila.nombre : null, area || null, deOtroDia ? `del ${fechaLarga(fecha)}` : null].filter(Boolean)
 
+  const textoDespues = `Esta captura es del ${fechaLarga(fecha)}. Quedará como capturada después.`
+  const retomadaDeOtroDia = empezarDeHoy !== undefined && fecha !== hoyAlAbrir
+
   const avisosDelPaso = (
     <>
       {contexto.length > 0 && (enResumen || pasoActual === 0 || pasoActual === pasoInicial || deOtroDia) ? (
@@ -689,9 +702,24 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
           </Aviso>
         ) : null
       ) : quedoAMedias && pasoActual === pasoInicial ? (
-        <Aviso tipo="info" anunciar tamano="captura" titulo="Seguiste donde te quedaste.">
-          Lo que habías capturado sigue aquí.
+        <Aviso
+          tipo="info"
+          anunciar
+          tamano="captura"
+          titulo="Seguiste donde te quedaste."
+          accion={
+            retomadaDeOtroDia ? (
+              <EnlaceBoton to={empezarDeHoy} replace variante="enlace" tamano="captura">
+                Empezar una de hoy
+              </EnlaceBoton>
+            ) : undefined
+          }
+        >
+          {retomadaDeOtroDia ? 'La empezaste otro día y se guarda con esa fecha.' : 'Lo que habías capturado sigue aquí.'}
+          {despues ? ` ${textoDespues}` : null}
         </Aviso>
+      ) : despues && pasoActual === pasoInicial ? (
+        <Aviso tipo="info" tamano="captura" titulo={textoDespues} />
       ) : null}
     </>
   )

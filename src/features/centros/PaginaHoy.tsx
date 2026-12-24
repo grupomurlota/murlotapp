@@ -17,9 +17,11 @@ import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { AvisosHoy, type AvisoHoy } from './AvisosHoy'
 import { aPlantillaMotor, valoresDesdeDatos } from './captura/logica'
+import { diasConFaltantes } from './diasAnteriores'
 import { combinarEstado, elegirCapturaDeTarea, faltaCapturar, huevoDe, momentoCorto, ordenarRutinas, type EstadoTarjeta } from './estadoHoy'
 import { horaDe } from './formatoHora'
 import { rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
+import { useCapturasDeDias } from './useCapturasDeDias'
 import { useCapturasDelDia, type CapturaDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
 import { useOperacionCentro, type Operacion } from '../../lib/offline/operacion'
@@ -47,6 +49,7 @@ export function PaginaHoy() {
   const hoy = fechaHoyMexico()
   // Lo capturado en este celular hoy (borradores, por enviar y enviadas), en vivo.
   const locales = useCapturasDelDia(centro?.id ?? null, hoy)
+  const deOtrosDias = useCapturasDeDias(centro?.id ?? null, hoy)
   const capturasDeLotes = useCapturasDeLotes()
   // Con señal, la refresca en segundo plano.
   useOperacionCentro(centro?.id ?? null, hoy)
@@ -126,6 +129,7 @@ export function PaginaHoy() {
       avisos={[
         avisoVacunas(operacion?.calendario ?? [], tieneAlgunRol(roles, ROLES_VACUNA)),
         tieneIncubacion ? avisoIncubacion(lotes, hoy, tieneAlgunRol(roles, ROLES_INCUBACION)) : null,
+        deOtrosDias ? avisoDiasAnteriores(diasConFaltantes(catalogo, centro, hoy, roles, deOtrosDias).reduce((n, d) => n + d.rutinas.length, 0)) : null,
       ].filter((a) => a !== null)}
     />
   )
@@ -285,5 +289,18 @@ function avisoIncubacion(lotes: Operacion['lotes'], hoy: string, registra: boole
     detalle: demas.join(', ') || undefined,
     a: '/centros/incubacion',
     textoAccion: registra ? 'Registrar' : 'Ver',
+  }
+}
+
+/** Lo que faltó capturar en los últimos días. No cambia el avance de hoy. */
+function avisoDiasAnteriores(faltan: number): AvisoHoy | null {
+  if (faltan === 0) return null
+  return {
+    id: 'dias_anteriores',
+    icono: 'pendiente',
+    tono: 'normal',
+    titulo: faltan === 1 ? 'Falta 1 rutina de días anteriores' : `Faltan ${faltan} rutinas de días anteriores`,
+    a: '/centros/dias-anteriores',
+    textoAccion: 'Ver',
   }
 }

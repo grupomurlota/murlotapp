@@ -81,6 +81,24 @@ describe('Caché del catálogo del centro', () => {
     }
   })
 
+  it('baja las tareas de hoy y de los 7 días anteriores, y el centro con su fecha de arranque', async () => {
+    const { cliente, comoSupabase } = crearClienteFalso({ tablas: { ...tablas, centros: [{ ...tablas.centros[0], fecha_arranque: '2026-12-01' }] } })
+    const pedido: unknown[][] = []
+    const consultar = cliente.from.getMockImplementation()!
+    cliente.from.mockImplementation((tabla) => {
+      const consulta = consultar(tabla)
+      if (tabla === 'tareas_rutina') {
+        consulta.gte = (...f: unknown[]) => (pedido.push(['gte', ...f]), consulta)
+        consulta.lte = (...f: unknown[]) => (pedido.push(['lte', ...f]), consulta)
+      }
+      if (tabla === 'centros') consulta.select = (...f: unknown[]) => (pedido.push(['centros', ...f]), consulta)
+      return consulta
+    })
+    await sincronizarCatalogo(CENTRO, comoSupabase, '2027-01-03')
+    expect(pedido).toEqual([['centros', '*'], ['gte', 'fecha', '2026-12-27'], ['lte', 'fecha', '2027-01-03']])
+    expect((await leerCatalogo(CENTRO)).centro?.fecha_arranque).toBe('2026-12-01')
+  })
+
   it('sin cliente de Supabase avisa que no hay conexión', async () => {
     await expect(sincronizarCatalogo(CENTRO, null)).rejects.toBeInstanceOf(ErrorSinConexion)
   })

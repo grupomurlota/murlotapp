@@ -17,6 +17,8 @@ export interface CatalogoActivo {
   /** Pantalla que se muestra en lugar del contenido (sin centro, cargando, sin datos). Nulo si ya hay datos. */
   aviso: ReactNode | null
   sincronizando: boolean
+  /** La última descarga falló: se ve lo guardado. */
+  errorSincronizacion: boolean
 }
 
 /**
@@ -62,5 +64,5 @@ export function useCatalogoActivo(): CatalogoActivo {
     )
   }
 
-  return { centro: centroActivo, catalogo, operacion, aviso, sincronizando }
+  return { centro: centroActivo, catalogo, operacion, aviso, sincronizando, errorSincronizacion }
 }

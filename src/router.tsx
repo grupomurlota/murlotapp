@@ -13,6 +13,7 @@ import { PaginaCapturar } from './features/centros/PaginaCapturar'
 import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from './features/centros/PaginaCaptura'
 import { PaginaConflictos } from './features/centros/PaginaConflictos'
 import { PaginaDetalleParvada } from './features/centros/PaginaDetalleParvada'
+import { PaginaDiasAnteriores } from './features/centros/PaginaDiasAnteriores'
 import { PaginaHoy } from './features/centros/PaginaHoy'
 import { PaginaInventario } from './features/centros/PaginaInventario'
 import { PaginaMas } from './features/centros/PaginaMas'
@@ -67,6 +68,7 @@ export const rutas: RouteObject[] = [
             children: [
               { index: true, element: <Navigate to="hoy" replace /> },
               { path: 'hoy', element: <PaginaHoy />, handle: titulo('Hoy', { tituloPropio: true }) },
+              { path: 'dias-anteriores', element: <PaginaDiasAnteriores />, handle: titulo('Días anteriores', { volver: { a: '/centros/hoy', nombre: 'Hoy' } }) },
               { path: 'capturar', element: <PaginaCapturar />, handle: titulo('Capturar') },
               { path: 'capturar/nueva/:codigo', element: <PaginaCapturaNueva />, handle: titulo('Capturar', { volver: { a: '/centros/capturar', nombre: 'Capturar' }, sinBarra: true }) },
               { path: 'capturar/:tareaId', element: <PaginaCapturaTarea />, handle: titulo('Capturar', { volver: { a: '/centros/hoy', nombre: 'Hoy' }, sinBarra: true }) },
