@@ -42,13 +42,14 @@ interface RutinaVista extends RutinaDeHoy {
  * y la lista de rutinas. Funciona sin señal con lo guardado en el celular.
  */
 export function PaginaHoy() {
-  const { centro, catalogo, aviso } = useCatalogoActivo()
+  const { centro, catalogo, operacion, aviso } = useCatalogoActivo()
   const { roles, sesion } = useSesion()
   const hoy = fechaHoyMexico()
   // Lo capturado en este celular hoy (borradores, por enviar y enviadas), en vivo.
   const locales = useCapturasDelDia(centro?.id ?? null, hoy)
   const capturasDeLotes = useCapturasDeLotes()
-  const { operacion } = useOperacionCentro(centro?.id ?? null, hoy)
+  // Con señal, la refresca en segundo plano.
+  useOperacionCentro(centro?.id ?? null, hoy)
 
   const dia = diaDeLaSemana(hoy)
   const actividad = catalogo?.planSemanal.find((p) => p.dia_semana === dia)?.actividad?.trim() || null

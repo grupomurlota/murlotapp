@@ -33,7 +33,7 @@ export interface CatalogoCentro {
   /** Versiones que ya no están vigentes. Lo ya capturado se abre con la suya: ver `plantillaPorId`. */
   plantillasAnteriores: PlantillaGuardada[]
   tareas: TareaRutina[]
-  /** Marca de tiempo ISO de la última descarga, o nulo si nunca se descargó en este celular. */
+  /** Cuándo empezó la última descarga (ISO): lo enviado después puede no venir aquí. Nulo si nunca se descargó en este celular. */
   sincronizadoEn: string | null
 }
 
@@ -75,6 +75,8 @@ export async function sincronizarCatalogo(
 ): Promise<CatalogoCentro> {
   if (!cliente) throw new ErrorSinConexion()
 
+  // La hora de antes de preguntar: algo puede enviarse a media descarga y no alcanzar a venir en ella.
+  const sincronizadoEn = new Date().toISOString()
   const [centros, modulos, areas, lineas, planSemanal, parvadas, filasPlantillas, tareas] = await descargarParaCelular(cliente, () => Promise.all([
     filas<CentroResumen>(cliente.from('centros').select('id, codigo, nombre, activo').eq('id', centroId)),
     filas<ModuloCentro>(cliente.from('modulos_centro').select('*').eq('centro_id', centroId)),
@@ -90,7 +92,6 @@ export async function sincronizarCatalogo(
 
   // Se descartan filas incompletas para que una plantilla mal cargada no rompa la pantalla Hoy.
   const plantillas = filasPlantillas.filter((p) => p && typeof p.codigo === 'string' && Array.isArray(p.campos))
-  const sincronizadoEn = new Date().toISOString()
 
   await db.transaction(
     'rw',

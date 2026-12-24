@@ -64,8 +64,6 @@ export interface PropsFormularioCaptura {
   fila: PlantillaRutinaFila
   centro: CentroResumen
   catalogo: CatalogoCentro
-  /** Centros de la red, para una salida a otro centro. */
-  centrosRed?: readonly Pick<CentroResumen, 'id' | 'nombre'>[]
   /** Rutina de hoy (UUID v5) o nulo si es por evento. */
   tareaId: string | null
   /** Estado de la tarea en el servidor (caché), si ya existe. */
@@ -259,12 +257,10 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, otraArea, otra }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, otraArea, otra }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
   const fecha = previa?.fecha ?? fechaNueva
-  // Aves presentes, último kilometraje y existencias guardados en el celular (RF-CEN-07, sin señal).
-  const { operacion } = useOperacionCentro(centro.id, fecha)
   const plantillaBase: Plantilla = useMemo(() => conPasoLugar(aPlantillaMotor(fila), lugar), [fila, lugar])
   const fijos = useMemo(() => valoresFijos(plantillaBase, lugar), [plantillaBase, lugar])
   const idsFijos = useMemo(() => new Set(Object.keys(fijos)), [fijos])
@@ -278,6 +274,9 @@ function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaN
     if (previa) return previa.id
     return tareaId && !eligeLugar(plantillaBase, lugar) ? tareaId : nuevoId()
   })
+  // Aves presentes, último kilometraje y existencias guardados en el celular (RF-CEN-07, sin señal), con lo que falta
+  // por enviar y sin esta misma captura: al corregirla no se compara contra lo que ella ya restó.
+  const { operacion } = useOperacionCentro(centro.id, fecha, { sinCaptura: capturaId })
   const [creadaEn] = useState(() => previa?.capturadoEn ?? new Date().toISOString())
   // Quién captura: el motor solo la envía con la sesión de esta persona (celular compartido).
   const autorId = sesion?.user?.id ?? persona?.id ?? null
@@ -433,9 +432,16 @@ function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaN
   }, [catalogo, fila.modulo])
   const { areas, parvadas } = opcionesLugar
   const centros = useMemo(
-    () => (centrosRed ?? []).filter((c) => c.id !== centro.id).map((c): OpcionEleccion => ({ valor: c.id, etiqueta: c.nombre })),
-    [centrosRed, centro.id],
+    () => (operacion?.centrosRed ?? []).filter((c) => c.id !== centro.id).map((c): OpcionEleccion => ({ valor: c.id, etiqueta: c.nombre })),
+    [operacion?.centrosRed, centro.id],
   )
+
+  /** Las parvadas activas y la que ya estaba elegida en ese campo, aunque se haya cerrado mientras tanto. */
+  const parvadasPara = (campo: Campo): OpcionEleccion[] => {
+    const elegida = campo.tipo === 'parvada' ? catalogo.parvadas.find((p) => p.id === valores[campo.id]) : undefined
+    if (!elegida || parvadas.some((p) => p.valor === elegida.id)) return parvadas
+    return [...parvadas, { valor: elegida.id, etiqueta: elegida.codigo, detalle: elegida.activa ? undefined : 'Cerrada' }]
+  }
 
   /** Área y parvada de la captura: las de la tarea, o las que eligió la persona. */
   const lugarDe = (v: ValoresCaptura): Lugar => {
@@ -694,7 +700,7 @@ function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaN
               errores={mostrarErrores ? (errores.get(campo.id) ?? []) : []}
               avisos={avisos.get(campo.id) ?? []}
               onCambio={cambiar}
-              parvadas={parvadas}
+              parvadas={parvadasPara(campo)}
               areas={areas}
               centros={centros}
               atajo={atajoTodas(fila.codigo, campo.id, valores, referencias)}

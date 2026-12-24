@@ -1,7 +1,7 @@
 import { plantillasDelCentro } from '../src/features/centros/rutinasCentro'
 import { ErrorSinConexion, leerCatalogo, plantillaPorId, sincronizarCatalogo } from '../src/lib/offline/cache'
 import { db } from '../src/lib/offline/db'
-import { leerOperacion, sincronizarOperacion } from '../src/lib/offline/operacion'
+import { leerOperacion, siExiste, sincronizarOperacion } from '../src/lib/offline/operacion'
 import { ErrorAccesoPausado, alPausarAcceso } from '../src/lib/supabase/estadoAcceso'
 import { RESPUESTA_SIN_FUNCION, crearClienteFalso, respuestaEstado } from './apoyo/clienteFalso'
 
@@ -86,7 +86,7 @@ describe('Caché del catálogo del centro', () => {
   })
 })
 
-it('la operación se guarda con la hora en que empezó la descarga: lo enviado a la mitad puede no venir en ella', async () => {
+it('la operación y el catálogo se guardan con la hora en que empezó la descarga: lo enviado a la mitad puede no venir en ella', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   try {
     vi.setSystemTime(new Date('2026-12-18T12:00:00.000Z'))
@@ -98,9 +98,37 @@ it('la operación se guarda con la hora en que empezó la descarga: lo enviado a
     })
     await sincronizarOperacion(CENTRO, comoSupabase, HOY)
     expect((await leerOperacion(CENTRO)).sincronizadoEn).toBe('2026-12-18T12:00:00.000Z')
+    vi.setSystemTime(new Date('2026-12-18T12:00:00.000Z'))
+    await sincronizarCatalogo(CENTRO, comoSupabase, HOY)
+    expect((await leerCatalogo(CENTRO)).sincronizadoEn).toBe('2026-12-18T12:00:00.000Z')
   } finally {
     vi.useRealTimers()
   }
+})
+
+describe('Una base que todavía no tiene lo nuevo', () => {
+  // Las columnas de siempre de las aves; las del libro no vienen.
+  const aves = {
+    parvada_id: 'pv1', centro_id: CENTRO, hembras_actuales: 90, machos_actuales: 9, mortalidad_hembras_acumulada: 4, mortalidad_machos_acumulada: 0,
+    salidas_acumuladas: 6, ultima_bitacora: '2026-12-17',
+  }
+
+  it('la descarga termina, se ven las aves de siempre y se conserva la lista de centros que había', async () => {
+    const { comoSupabase, control } = crearClienteFalso({ tablas: { ...tablas, v_aves_parvada: [aves] } })
+    const red = [{ id: CENTRO, codigo: 'CDMX', nombre: 'CIIDENNA Ejemplo' }]
+    control.respuestasRpc.centros_de_la_red = { data: red, error: null }
+    await sincronizarOperacion(CENTRO, comoSupabase, HOY)
+    control.respuestasRpc.centros_de_la_red = RESPUESTA_SIN_FUNCION
+    await sincronizarOperacion(CENTRO, comoSupabase, HOY)
+    const guardada = await leerOperacion(CENTRO)
+    expect(guardada.aves).toEqual([aves])
+    expect(guardada.centrosRed).toEqual(red)
+  })
+
+  it('solo perdona que falte en la base: cualquier otro error detiene la descarga', async () => {
+    for (const code of ['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205']) await expect(siExiste(Promise.reject({ code }), 'previo')).resolves.toBe('previo')
+    for (const error of [{ code: '42501' }, new TypeError('Failed to fetch')]) await expect(siExiste(Promise.reject(error), 'previo')).rejects.toBe(error)
+  })
 })
 
 describe('Cuenta en pausa', () => {

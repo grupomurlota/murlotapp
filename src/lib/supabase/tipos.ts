@@ -159,6 +159,15 @@ export interface Parvada {
   /** propia | cliente */
   destino: string | null
   activa: boolean
+  creado_en?: string | null
+  // Ausentes si la base todavía no las manda.
+  /** Fecha `AAAA-MM-DD` desde la que está en la app. Nula en las parvadas de antes de esta columna. */
+  fecha_alta?: string | null
+  /** Fecha `AAAA-MM-DD` en que salió la última ave y se cerró. */
+  cerrada_en?: string | null
+  motivo_cierre?: string | null
+  /** Parvada de la que se separó. */
+  origen_parvada_id?: string | null
 }
 
 export type EstadoTareaRutina = 'pendiente' | 'borrador' | 'enviada' | 'revisada' | 'omitida'

@@ -120,7 +120,7 @@ export function PaginaDetalleParvada() {
                 key={m.id}
                 titulo={NOMBRE_MOVIMIENTO[m.tipo ?? ''] ?? m.tipo ?? 'Movimiento'}
                 detalle={lugarDe(m, areas)}
-                masDetalle={fechaCorta(m.fecha)}
+                masDetalle={m.sinEnviar ? `${fechaCorta(m.fecha)}, por enviar` : fechaCorta(m.fecha)}
                 valor={<Cifra numero={numero(m.aves)} unidad={m.aves === 1 ? 'ave' : 'aves'} />}
               />
             ))}
@@ -153,12 +153,15 @@ export function PaginaDetalleParvada() {
 /** Cifras grandes con su etiqueta abajo. Sin el cálculo del servidor solo se sabe con cuántas empezó. */
 function CifrasAves({ parvada: p, aves }: { parvada: Parvada; aves: AvesParvada | null }) {
   const conMachos = p.machos_iniciales > 0 || (aves?.machos_actuales ?? 0) > 0
+  const [muertasH, muertasM] = [aves?.mortalidad_hembras_acumulada ?? null, aves?.mortalidad_machos_acumulada ?? null]
+  const muertas = muertasH === null || muertasM === null ? null : muertasH + muertasM
   const cifras: { clave: string; cifra: number; de: string; grande?: boolean }[] = aves
     ? [
         { clave: 'h', cifra: aves.hembras_actuales, de: `hembras hoy, de\u00a0${numero(p.hembras_iniciales)}`, grande: true },
         ...(conMachos ? [{ clave: 'm', cifra: aves.machos_actuales, de: `machos hoy, de\u00a0${numero(p.machos_iniciales)}`, grande: true }] : []),
-        { clave: 'x', cifra: aves.mortalidad_hembras_acumulada + aves.mortalidad_machos_acumulada, de: 'muertas desde el inicio' },
-        { clave: 's', cifra: aves.salidas_acumuladas, de: 'en salidas y descartes' },
+        // Quien solo ve las aves de hoy recibe nulo lo demás: no se muestra.
+        ...(muertas === null ? [] : [{ clave: 'x', cifra: muertas, de: 'muertas desde el inicio' }]),
+        ...(aves.salidas_acumuladas === null ? [] : [{ clave: 's', cifra: aves.salidas_acumuladas, de: 'en salidas y descartes' }]),
       ]
     : [
         { clave: 'h', cifra: p.hembras_iniciales, de: 'hembras al inicio', grande: true },
@@ -175,6 +178,7 @@ function CifrasAves({ parvada: p, aves }: { parvada: Parvada; aves: AvesParvada 
         ))}
       </dl>
       {!aves ? <p className="text-base text-tinta-2">Con señal se calculan las aves de hoy.</p> : null}
+      {aves?.aproximado ? <p className="text-base text-tinta-2">Número aproximado. Se recalcula al enviar.</p> : null}
     </div>
   )
 }

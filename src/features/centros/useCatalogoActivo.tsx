@@ -3,6 +3,7 @@ import { Boton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import type { CatalogoCentro } from '../../lib/offline/cache'
+import type { Operacion } from '../../lib/offline/operacion'
 import { useCatalogoCentro } from '../../lib/offline/useCatalogoCentro'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
@@ -11,6 +12,8 @@ import type { CentroResumen } from '../../lib/supabase/tipos'
 export interface CatalogoActivo {
   centro: CentroResumen | null
   catalogo: CatalogoCentro | null
+  /** Lo guardado de la operación diaria (ver `EstadoCatalogo.operacion`). */
+  operacion: Operacion | null
   /** Pantalla que se muestra en lugar del contenido (sin centro, cargando, sin datos). Nulo si ya hay datos. */
   aviso: ReactNode | null
   sincronizando: boolean
@@ -24,7 +27,7 @@ export function useCatalogoActivo(): CatalogoActivo {
   const { centroActivo } = useSesion()
   const enLinea = useEnLinea()
   const estado = useCatalogoCentro(centroActivo?.id ?? null)
-  const { catalogo, cargando, sincronizando, errorSincronizacion, sinDatos, reintentar } = estado
+  const { catalogo, operacion, cargando, sincronizando, errorSincronizacion, sinDatos, reintentar } = estado
 
   let aviso: ReactNode | null = null
   if (!centroActivo) {
@@ -59,5 +62,5 @@ export function useCatalogoActivo(): CatalogoActivo {
     )
   }
 
-  return { centro: centroActivo, catalogo, aviso, sincronizando }
+  return { centro: centroActivo, catalogo, operacion, aviso, sincronizando }
 }
