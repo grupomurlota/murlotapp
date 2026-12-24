@@ -16,7 +16,9 @@ import { encolarMovimientoCaja, type MovimientoCajaNuevo } from '../src/lib/offl
 import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EnvioCola, type EstadoCola, type PlantillaGuardada } from '../src/lib/offline/db'
 import {
   encolarCaptura,
+  dependientesDe,
   descartarBorrador,
+  descartarConError,
   guardarBorrador,
   leerBorrador,
   leerCapturaLocal,
@@ -52,6 +54,13 @@ const PLANTILLA = 'p0000000-0000-4000-8000-000000000002'
 const AREA = 'a0000000-0000-4000-8000-000000000001'
 const PERSONA = 'd0000000-0000-4000-8000-0000000000ff'
 
+/** Así responde la base cuando la parvada de la captura no existe. */
+const SIN_PARVADA = {
+  code: '23503',
+  status: 409,
+  message: 'insert or update on table "capturas" violates foreign key constraint "capturas_parvada_mismo_centro"',
+}
+
 /** Servidor falso: guarda por id (idempotente) y lleva la bitácora de llamadas en orden. */
 function crearServidorFalso() {
   const capturas = new Map<string, PayloadCaptura>()
@@ -63,6 +72,8 @@ function crearServidorFalso() {
     fallosFoto: [] as unknown[],
     /** Guarda y después «se pierde la respuesta» (la red se cae antes de que llegue). */
     perderRespuesta: 0,
+    /** Parvadas dadas de alta. Con esta lista, la RPC rechaza lo de una parvada que no existe, como la base. */
+    parvadas: null as Set<string> | null,
   }
   const transporte: Transporte = {
     async subirFoto(ruta, blob) {
@@ -77,6 +88,8 @@ function crearServidorFalso() {
       llamadas.push(`rpc:${payload.id}`)
       const fallo = control.fallosRpc.shift()
       if (fallo) throw fallo
+      if (control.parvadas && payload.parvada_id && !control.parvadas.has(payload.parvada_id)) throw SIN_PARVADA
+      if (payload.datos.tipo === 'separar') control.parvadas?.add(payload.id)
       const resultado = capturas.has(payload.id) ? 'sin_cambios' : 'creada'
       capturas.set(payload.id, structuredClone(payload))
       if (control.perderRespuesta > 0) {
@@ -502,6 +515,155 @@ describe('Cola sin señal', () => {
     } finally {
       Reflect.deleteProperty(navigator, 'locks')
     }
+  })
+})
+
+describe('Lo de una parvada nueva espera al movimiento que la creó', () => {
+  const ORIGEN = 'e0000000-0000-4000-8000-000000000001'
+  const OTRA = 'e0000000-0000-4000-8000-000000000002'
+  let minuto = 0
+
+  beforeEach(() => {
+    minuto = 0
+    servidor.control.parvadas = new Set([ORIGEN, OTRA])
+  })
+
+  /** Cada captura es un minuto más nueva que la anterior. */
+  const de = (codigo: string, parvadaId: string, datos: Record<string, unknown> = {}) =>
+    nuevaCaptura({
+      plantillaCodigo: codigo,
+      parvadaId,
+      datos: { parvada: parvadaId, ...datos },
+      capturadoEn: new Date(Date.UTC(2026, 11, 18, 14, minuto++)).toISOString(),
+    })
+  const separar = (parvadaId: string) => de('R-07', parvadaId, { tipo: 'separar', hembras: 60, machos: 5 })
+  const bitacora = (parvadaId: string) => de('R-01', parvadaId, { mortalidad_hembras: 1 })
+  const encolarTodas = async (...capturas: CapturaNueva[]) => {
+    senal = false
+    for (const c of capturas) await encolarCaptura(c)
+    await motor.esperarInactivo()
+    senal = true
+  }
+
+  it('la separación falla una vez con 503: la bitácora no se le adelanta y al volver la señal salen en orden', async () => {
+    const s = separar(ORIGEN)
+    const b = bitacora(s.id)
+    await encolarTodas(s, b)
+    servidor.control.fallosRpc.push({ status: 503 })
+    await motor.intentar()
+    expect(servidor.llamadas).toEqual([`rpc:${s.id}`])
+
+    await motor.alVolverSenal()
+    expect(servidor.llamadas).toEqual([s.id, s.id, b.id].map((id) => `rpc:${id}`))
+    expect(await estado(s.id)).toBe('enviada')
+    expect(await estado(b.id)).toBe('enviada')
+  })
+
+  it.each(['error', 'borrador'] as const)('con la separación en %s, lo suyo sigue pendiente sin gastar intentos y lo de otra parvada sí sale', async (como) => {
+    const s = separar(ORIGEN)
+    const b = bitacora(s.id)
+    const junta = de('R-07', OTRA, { tipo: 'juntar', parvada_destino: s.id })
+    const vacuna = de('R-05', OTRA)
+    await encolarTodas(s, b, junta, vacuna)
+    if (como === 'borrador') await guardarBorrador(s)
+    else servidor.control.fallosRpc.push({ code: '22023', message: 'Dato inventado.' })
+    await motor.intentar()
+
+    expect(await estado(s.id)).toBe(como)
+    for (const c of [b, junta]) expect(await leerCapturaLocal(c.id)).toMatchObject({ estado: 'pendiente', intentos: 0 })
+    expect(await estado(vacuna.id)).toBe('enviada')
+
+    // Al corregirla sale todo, sin que nadie reintente lo demás.
+    await encolarCaptura({ ...s, datos: { ...s.datos, hembras: 50 } })
+    await motor.esperarInactivo()
+    for (const c of [s, b, junta]) expect(await estado(c.id)).toBe('enviada')
+  })
+
+  it('con la separación en error y una bitácora esperando, el motor no se queda intentando', async () => {
+    const s = separar(ORIGEN)
+    const b = bitacora(s.id)
+    await encolarTodas(s, b)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    servidor.control.fallosRpc.push({ code: '22023' })
+    motor.iniciar()
+    await motor.esperarInactivo()
+    expect(await estado(s.id)).toBe('error')
+    const envios = servidor.rpcs()
+
+    const intentos = vi.spyOn(motor, 'intentar')
+    await vi.advanceTimersByTimeAsync(10_000)
+    await motor.esperarInactivo()
+    expect(intentos).not.toHaveBeenCalled()
+    expect(servidor.rpcs()).toBe(envios)
+    expect(await estado(b.id)).toBe('pendiente')
+  })
+
+  it('si el servidor rechaza anular una separación ya enviada, la bitácora de la parvada nueva sale y no se borra al descartar la anulación', async () => {
+    const s = separar(ORIGEN)
+    await encolarCaptura(s)
+    await motor.esperarInactivo()
+    const b = bitacora(s.id)
+    await encolarTodas({ ...s, datos: { ...s.datos, anulado: true } }, b)
+    servidor.control.fallosRpc.push({ code: '22023' })
+    await motor.intentar()
+    expect(await estado(s.id)).toBe('error')
+    expect(await estado(b.id)).toBe('enviada')
+
+    const otra = bitacora(s.id)
+    await encolarTodas(otra)
+    expect(await dependientesDe(s.id)).toEqual([])
+    await descartarConError(s.id)
+    expect(await leerCapturaLocal(s.id)).toBeUndefined()
+    expect(await estado(otra.id)).toBe('pendiente')
+  })
+
+  it('una separación ya enviada que se corrige no detiene lo de la parvada nueva', async () => {
+    const s = separar(ORIGEN)
+    await encolarCaptura(s)
+    await motor.esperarInactivo()
+    const b = bitacora(s.id)
+    await encolarTodas({ ...s, datos: { ...s.datos, hembras: 50 } }, b)
+    servidor.control.fallosRpc.push({ code: '22023' })
+    await motor.intentar()
+    expect(await estado(b.id)).toBe('enviada')
+  })
+
+  it('separar, volver a separar de la nueva y juntar: salen en orden', async () => {
+    const s1 = separar(ORIGEN)
+    const s2 = separar(s1.id)
+    const junta = de('R-07', s2.id, { tipo: 'juntar', parvada_destino: OTRA })
+    // El reloj del celular se corrigió entre una y otra: la hora no dice cuál va primero.
+    await encolarTodas(
+      { ...s1, capturadoEn: '2026-12-18T16:00:00.000Z' },
+      { ...s2, capturadoEn: '2026-12-18T15:00:00.000Z' },
+      junta,
+    )
+    await motor.intentar()
+    expect(servidor.llamadas).toEqual([s1.id, s2.id, junta.id].map((id) => `rpc:${id}`))
+    for (const c of [s1, s2, junta]) expect(await estado(c.id)).toBe('enviada')
+  })
+
+  it.each(['error', 'borrador'] as const)('al descartar una separación en %s se borra también lo que depende de ella, en cadena y con sus fotos', async (como) => {
+    const s1 = separar(ORIGEN)
+    const s2 = separar(s1.id)
+    const fotoId = await guardarFoto(fotoFalsa(), { centroId: CENTRO, tomadaEn: '2026-12-18T14:00:00.000Z', tomadaPor: PERSONA, campoId: 'foto' })
+    const deLaSegunda = { ...bitacora(s2.id), fotoIds: [fotoId] }
+    const ajena = bitacora(ORIGEN)
+    await encolarTodas(s1, s2, deLaSegunda, ajena)
+    await db.capturas.update(s1.id, { estado: como })
+
+    expect((await dependientesDe(s1.id)).map((c) => c.id).sort()).toEqual([s2.id, deLaSegunda.id].sort())
+    await (como === 'error' ? descartarConError : descartarBorrador)(s1.id)
+    expect((await db.capturas.toArray()).map((c) => c.id)).toEqual([ajena.id])
+    expect(await leerFoto(fotoId)).toBeUndefined()
+  })
+
+  it('el rechazo por una parvada que no existe lo dice; otras referencias siguen hablando de la rutina', () => {
+    const tarea = { code: '23503', message: 'insert or update on table "tareas_rutina" violates foreign key constraint "tareas_rutina_parvada_mismo_centro"' }
+    for (const error of [SIN_PARVADA, tarea]) {
+      expect(clasificarError(error)).toEqual({ reintentar: false, mensaje: 'Esta parvada todavía no está en el servidor.' })
+    }
+    expect(clasificarError({ code: '23503', message: 'La tarea de esta captura no existe.' }).mensaje).toBe(MENSAJES_ENVIO.rutinaNoExiste)
   })
 })
 

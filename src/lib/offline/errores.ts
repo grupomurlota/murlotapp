@@ -84,6 +84,7 @@ export const MENSAJES_ENVIO = {
   permiso: 'No tienes permiso para enviar esta captura. Pide a tu responsable que revise tus permisos.',
   validacion: 'El servidor no aceptó un dato de esta captura. Revísala y vuelve a enviarla.',
   rutinaNoExiste: 'Esta rutina (o su versión) ya no existe en el servidor. Pide ayuda a tu responsable.',
+  parvadaNoExiste: 'Esta parvada todavía no está en el servidor.',
   choque: 'Esta captura choca con otra ya guardada en el servidor. Pide ayuda a tu responsable.',
   fotoFaltante: 'Falta una foto de esta captura en el celular. Abre la captura y vuelve a tomarla.',
   fotoRechazada: 'El servidor no aceptó una foto de esta captura (formato o tamaño). Abre la captura y vuelve a tomarla.',
@@ -104,6 +105,9 @@ function numero(valor: unknown): number | null {
   if (typeof valor === 'string' && /^\d{3}$/.test(valor)) return Number(valor)
   return null
 }
+
+/** Las llaves foráneas que fallan cuando la parvada de la captura o de su tarea no existe en ese centro. */
+const PARVADA_NO_EXISTE = /\b(tareas_rutina|capturas)_parvada_mismo_centro\b/
 
 const CODIGOS_DE_SESION = new Set(['42501', '55P03', 'PT401', 'PGRST301', 'PGRST303'])
 
@@ -161,6 +165,7 @@ export function clasificarError(error: unknown): Clasificacion {
     return { reintentar: false, mensaje: detalle ? `${MENSAJES_ENVIO.validacion} Detalle: ${detalle}` : MENSAJES_ENVIO.validacion }
   }
   if (code.startsWith('22')) return { reintentar: false, mensaje: MENSAJES_ENVIO.validacion }
+  if (code === '23503' && PARVADA_NO_EXISTE.test(detalle)) return { reintentar: false, mensaje: MENSAJES_ENVIO.parvadaNoExiste }
   if (code === '23503') return { reintentar: false, mensaje: MENSAJES_ENVIO.rutinaNoExiste }
   if (code.startsWith('23')) return { reintentar: false, mensaje: MENSAJES_ENVIO.choque }
   if (code === 'PGRST202') return { reintentar: false, mensaje: MENSAJES_ENVIO.sinRpc }

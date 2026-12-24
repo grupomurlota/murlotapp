@@ -12,6 +12,7 @@ import { plural } from '../../components/trenteraConteo'
 import { plantillaPorId, type CatalogoCentro } from '../../lib/offline/cache'
 import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../../lib/offline/cola'
 import { db, type CapturaLocal, type EnvioCola, type PayloadCajaLocal } from '../../lib/offline/db'
+import { esperaParvada, parvadasSinCrear } from '../../lib/offline/dependencias'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { nombreCentro } from '../../lib/nombreCentro'
 import { useSesion } from '../../lib/supabase/sesionContexto'
@@ -28,6 +29,8 @@ interface Listas {
   deOtraPersona: CapturaLocal[]
   /** Movimientos de caja chica de la persona, de todos los centros. */
   caja: EnvioCola[]
+  /** Parvadas nuevas cuya separación no ha llegado al servidor. */
+  sinCrear: Set<string>
   /** Nombre de cada centro guardado en el celular. */
   centros: Map<string, string>
 }
@@ -45,6 +48,7 @@ function useSinEnviar(personaId: string | null): Listas | 'error' | null {
         borradores: borradores.filter((c) => esDe(c, quien)),
         deOtraPersona: [...pendientes, ...borradores].filter((c) => !esDe(c, quien)),
         caja: await listarCajaSinEnviar(quien),
+        sinCrear: await parvadasSinCrear(),
         centros: new Map((await db.centros.toArray()).map((c) => [c.id, c.nombre])),
       }
     }).subscribe({
@@ -109,7 +113,7 @@ export function PaginaPendientes() {
       </Aviso>
     )
   }
-  const { pendientes, borradores, deOtraPersona, caja, centros } = listas
+  const { pendientes, borradores, deOtraPersona, caja, sinCrear, centros } = listas
   const centroDe = (e: EnvioCola) => (e.payload as PayloadCajaLocal).movimiento.centro_id
   const centroEnPalabras = (id: string) => {
     const nombre = centrosDeSesion.find((c) => c.id === id)?.nombre ?? centros.get(id)
@@ -217,7 +221,11 @@ export function PaginaPendientes() {
                         <span className="text-tinta">{c.estado === 'enviando' ? 'Enviando…' : 'Por enviar'}</span>
                         <span className="block">Capturada {cuandoFue(c.capturadoEn)}</span>
                         <span className="block">
-                          {c.ultimoIntento ? `Último intento: ${cuandoFue(c.ultimoIntento)}` : 'Aún no se intenta enviar.'}
+                          {esperaParvada(c, sinCrear)
+                            ? 'Espera al movimiento que creó esta parvada.'
+                            : c.ultimoIntento
+                              ? `Último intento: ${cuandoFue(c.ultimoIntento)}`
+                              : 'Aún no se intenta enviar.'}
                         </span>
                         {c.ultimoError ? <span className="block">{c.ultimoError}</span> : null}
                       </>
