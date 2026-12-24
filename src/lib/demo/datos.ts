@@ -225,12 +225,13 @@ async function leerContexto(db: BaseDemo, hoy: string, desde: string | null): Pr
     centros: unknown
     frecuencia: Frecuencia
     por: PorPlantilla
+    esperada_desde: string | null
     roles_captura: unknown
     fase: number
   }>(
     db,
     `select id::text as id, codigo, version, vigente, modulo, centros, frecuencia, por,
-            roles_captura::text[] as roles_captura, fase
+            to_char(esperada_desde, 'YYYY-MM-DD') as esperada_desde, roles_captura::text[] as roles_captura, fase
        from public.plantillas_rutina
       where vigente
       order by codigo, version desc`,
@@ -248,6 +249,7 @@ async function leerContexto(db: BaseDemo, hoy: string, desde: string | null): Pr
       centros: arregloDeTexto(p.centros) as CodigoCentro[],
       frecuencia: p.frecuencia,
       por: p.por,
+      esperada_desde: p.esperada_desde,
       rolesCaptura: arregloDeTexto(p.roles_captura),
     })
   }
@@ -464,6 +466,10 @@ export async function generarDatosDemo(db: BaseDemo, opciones: OpcionesDatosDemo
     // Las parvadas inventadas de `seed/demo.sql` llevan en la app toda su vida: sin esto su alta sería
     // hoy y el historial que se genera abajo no contaría en el cumplimiento.
     await db.exec(`update public.parvadas set fecha_alta = fecha_nacimiento where id::text like 'de000000-%'`)
+    // Igual con la apertura del centro: aquí se espera desde el primer día del historial. Al ponerse al día no se recorre.
+    await db.query(`update public.plantillas_rutina set esperada_desde = least(esperada_desde, $1::date) where codigo = 'R-26'`, [
+      sumarDias(opciones.hoy, -DIAS_HISTORIAL),
+    ])
     // La parvada separada y la cerrada van primero: así sus días tienen rutinas y bitácoras.
     await agregarParvadasConHistoria(await leerContexto(db, opciones.hoy, opciones.desde ?? null))
     const ctx = await leerContexto(db, opciones.hoy, opciones.desde ?? null)

@@ -592,6 +592,17 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
        values (public.id_tarea($1, 'R-01', public.hoy_mx(), $4), $1, $2, $3, public.hoy_mx(), $4)`,
       [VER, plantilla.id, plantilla.version, PARVADA_VER],
     )
+    // Y una de hace dos días que se capturó hoy.
+    await base.db.query(
+      `with tarea as (
+         insert into public.tareas_rutina (id, centro_id, plantilla_id, plantilla_version, fecha, parvada_id)
+         values (public.id_tarea($1, 'R-01', public.hoy_mx() - 2, $4), $1, $2, $3, public.hoy_mx() - 2, $4)
+         returning id, fecha
+       )
+       insert into public.capturas (id, tarea_id, centro_id, plantilla_id, plantilla_version, parvada_id, fecha, datos, capturado_en)
+       select gen_random_uuid(), id, $1, $2, $3, $4, fecha, '{}'::jsonb, now() from tarea`,
+      [VER, plantilla.id, plantilla.version, PARVADA_VER],
+    )
     // Lo propio: también se reconoce por persona, no solo por rol.
     await consultar(toda, `insert into public.dispositivos (persona_id, nombre) values ($1, 'Celular inventado')`, [toda])
     await consultar(

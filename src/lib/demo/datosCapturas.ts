@@ -135,6 +135,19 @@ function alertaDelDia(lugar: string, fecha: string, fijas: ReadonlyMap<string, A
   return null
 }
 
+/**
+ * Tareas que se capturaron a la mañana siguiente, después de las 6: una por centro cada tercer día del calendario, así
+ * en cualquier semana hay dos o tres y no cambian al ponerse al día. Las de hoy todavía no pueden ser tardías.
+ */
+function tareasTardias(tareas: readonly TareaParaCaptura[], hoy: string): ReadonlySet<string> {
+  const primeras = new Map<string, string>()
+  for (const t of tareas) {
+    const lugar = `${t.centro_id}|${t.fecha}`
+    if (t.fecha < hoy && (msDeFecha(t.fecha) / 86_400_000) % 3 === 0 && !primeras.has(lugar)) primeras.set(lugar, t.id)
+  }
+  return new Set(primeras.values())
+}
+
 /* ------------------------------------------------------------------------------------------
  * Valores por plantilla
  * ---------------------------------------------------------------------------------------- */
@@ -417,6 +430,7 @@ interface FilaCaptura {
   campos_actualizados_en: string
   fotos: string[]
   capturado_en: string
+  capturado_inicial_en: string
   recibido_en: string
   dispositivo: string
   creado_por: string | null
@@ -438,6 +452,8 @@ const COLUMNAS_CAPTURA = [
   ['campos_actualizados_en', 'jsonb'],
   ['fotos', 'text[]'],
   ['capturado_en', 'timestamptz'],
+  // Los disparadores van apagados: la primera hora se pone aquí.
+  ['capturado_inicial_en', 'timestamptz'],
   ['recibido_en', 'timestamptz'],
   ['dispositivo', 'text'],
   ['creado_en', 'timestamptz'],
@@ -624,6 +640,7 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
   const ponedoraCdmx = parvadas.find((p) => p.centro_id === cdmx?.id && p.etapa === 'postura')
   if (ponedoraCdmx?.area_id) fijas.set(`${ponedoraCdmx.area_id}|${haceDias(1)}`, 'postura_baja')
 
+  const tardias = tareasTardias(tareas, ctx.hoy)
   const capturas: FilaCaptura[] = []
   const fotos: { ruta: string; dueno: string | null; ms: number }[] = []
 
@@ -654,8 +671,10 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
       },
     }
     const datos = limpiar(conCalculados(plantilla, valoresDe(azar, entorno)))
-    const marca = new Date(capturadoMs).toISOString()
-    for (const ruta of rutas) fotos.push({ ruta, dueno: tarea.creado_por, ms: capturadoMs })
+    const tardia = tardias.has(tarea.id)
+    const guardadoMs = tardia ? msDeFecha(tarea.fecha) + 36 * 3_600_000 + azar.entero(5, 45) * 60_000 : capturadoMs
+    const marca = new Date(guardadoMs).toISOString()
+    for (const ruta of rutas) fotos.push({ ruta, dueno: tarea.creado_por, ms: guardadoMs })
 
     capturas.push({
       id: idCaptura,
@@ -670,7 +689,8 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
       campos_actualizados_en: JSON.stringify(Object.fromEntries(Object.keys(datos).map((k) => [k, marca]))),
       fotos: rutas,
       capturado_en: marca,
-      recibido_en: new Date(tarea.creado_ms).toISOString(),
+      capturado_inicial_en: marca,
+      recibido_en: new Date(tardia ? guardadoMs + 3 * 60_000 : tarea.creado_ms).toISOString(),
       dispositivo: `celular-${(tarea.creado_por ?? 'sin-persona').slice(0, 8)}`,
       creado_por: tarea.creado_por,
       codigo: plantilla.codigo,
