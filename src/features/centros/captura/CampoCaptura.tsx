@@ -19,15 +19,27 @@ export interface PropsCampoCaptura {
   /** Parvadas y áreas del centro (desde la caché del celular). */
   parvadas: OpcionEleccion[]
   areas: OpcionEleccion[]
+  /** Un dato que ya no se puede cambiar: se lee, con el porqué. */
+  fijo?: { texto: string; motivo: string }
   datosFoto: Omit<DatosFoto, 'campoId'>
 }
 
 /** Un campo de la plantilla según su tipo (docs/TECNICO-PILOTO.md §6). */
-export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, errores, avisos, onCambio, parvadas, areas, datosFoto }: PropsCampoCaptura) {
+export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, errores, avisos, onCambio, parvadas, areas, fijo, datosFoto }: PropsCampoCaptura) {
   const id = idControl(campo.id)
   const valor = valores[campo.id]
   const cambiar = (v: ValorCampo) => onCambio(campo.id, v)
   const comunes = { id, etiqueta: campo.etiqueta, ayuda: campo.ayuda, obligatorio: campo.obligatorio, errores, avisos }
+
+  if (fijo) {
+    return (
+      <div id={id} tabIndex={-1} className="flex flex-col gap-1 text-lg leading-snug wrap-anywhere">
+        <p className="font-bold">{campo.etiqueta}</p>
+        <p>{fijo.texto}</p>
+        <p className="text-base text-tinta-2">{fijo.motivo}</p>
+      </div>
+    )
+  }
 
   switch (campo.tipo) {
     case 'entero':

@@ -108,6 +108,8 @@ export interface PasoPedido {
   campos: readonly string[]
   /** Ya es el día, o ya pasó. */
   toca: boolean
+  /** Lo principal del paso que va después: solo se pide si ya se empezó, para no cerrar el lote sin su fecha. */
+  despues: readonly string[]
 }
 
 /** Con los primeros de cada lista la base cambia el lote de paso (`v_lotes_incubacion`); la fecha dice cuándo fue. */
@@ -117,14 +119,33 @@ const CAMPOS_DEL_PASO: Record<PasoLote['paso'], readonly string[]> = {
 }
 
 /**
- * El paso que hay que registrar en el borrador de un lote: el mismo que dice su botón en Incubación. Sale de lo
+ * El paso que hay que registrar en la captura de un lote: el mismo que dice su botón en Incubación. Sale de lo
  * guardado en el celular y no del botón, para que sea igual desde Por enviar o al recargar. Nulo si el servidor
- * todavía no tiene el lote (una carga nueva se envía sola) o si ya nació.
+ * todavía no tiene el lote (una carga nueva se envía sola), si ya nació o si ese paso ya espera enviarse.
  */
-export function pasoPedido(operacion: Operacion, borrador: CapturaLocal, hoy: string): PasoPedido | null {
-  const lote = operacion.lotes.find((l) => l.id === borrador.id)
-  const siguiente = lote ? pasoSiguiente(loteEnElCelular(lote, borrador, operacion.sincronizadoEn).actual, hoy) : null
-  return siguiente && { campos: CAMPOS_DEL_PASO[siguiente.paso], toca: siguiente.faltan <= 0 }
+export function pasoPedido(operacion: Operacion, captura: CapturaLocal, hoy: string): PasoPedido | null {
+  const lote = operacion.lotes.find((l) => l.id === captura.id)
+  if (!lote) return null
+  const { actual, alEnviar } = loteEnElCelular(lote, captura, operacion.sincronizadoEn)
+  const siguiente = alEnviar.estado === actual.estado ? pasoSiguiente(actual, hoy) : null
+  return (
+    siguiente && {
+      campos: CAMPOS_DEL_PASO[siguiente.paso],
+      toca: siguiente.faltan <= 0,
+      despues: siguiente.paso === 'nacedora' ? CAMPOS_DEL_PASO.nacimiento : [],
+    }
+  )
+}
+
+/**
+ * La incubadora de un lote que el servidor ya tiene; nulo si todavía no lo tiene. Es el lugar de la captura y la
+ * base no acepta que una captura cambie de lugar: con otra incubadora rechazaría también el paso que se registre.
+ */
+export function incubadoraFija(operacion: Operacion, captura: CapturaLocal): string | null {
+  const lote = operacion.lotes.find((l) => l.id === captura.id)
+  if (lote) return lote.incubadora_area_id
+  const { incubadora } = captura.datos
+  return captura.enviadaEn && typeof incubadora === 'string' && incubadora ? incubadora : null
 }
 
 export interface LotesPorAtender {

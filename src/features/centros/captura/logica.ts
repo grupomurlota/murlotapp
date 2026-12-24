@@ -269,17 +269,27 @@ export function pasoPorTerminar(pasos: readonly PasoFormulario[], pedido: PasoPe
 
 /**
  * La rutina con los campos del paso pedido como obligatorios. Solo para la pantalla: la plantilla guardada no cambia.
+ * Si en la misma visita se empezó el paso que va después, también se pide lo principal de ese.
  *
- * SUPUESTO: si todavía no es el día y la persona corrigió otro paso (por ejemplo, los huevos de la carga), puede
- * enviar solo eso. Si ya es el día, o si empezó el paso pedido, hay que terminarlo.
+ * SUPUESTO: si todavía no es el día y la persona corrigió un paso anterior (por ejemplo, los huevos de la carga),
+ * puede enviar solo eso. Si ya es el día, o si empezó el paso pedido o el de después, hay que terminarlo.
  */
 export function conPasoPedido(plantilla: Plantilla, pedido: PasoPedido | null, valores: ValoresCaptura, cambios: readonly string[]): Plantilla {
   if (!pedido) return plantilla
-  const pedidos = plantilla.campos.filter((c) => pedido.campos.includes(c.id))
-  const suPaso = new Set(pedidos.map((c) => c.paso))
-  const corrigioOtro = plantilla.campos.some((c) => cambios.includes(c.id) && !suPaso.has(c.paso))
-  if (!pedido.toca && corrigioOtro && pedidos.every((c) => vacio(valores[c.id]))) return plantilla
-  return { ...plantilla, campos: plantilla.campos.map((c) => (pedidos.includes(c) ? { ...c, obligatorio: true } : c)) }
+  const paso = (principales: readonly string[]) => {
+    const suyos = plantilla.campos.filter((c) => principales.includes(c.id))
+    const nombres = new Set(suyos.map((c) => c.paso))
+    // Los calculados no cuentan: al borrar un número queda guardado el último resultado.
+    const empezado = plantilla.campos.some((c) => nombres.has(c.paso) && c.tipo !== 'calculado' && !vacio(valores[c.id]))
+    return { principales: suyos, nombres, empezado }
+  }
+  const actual = paso(pedido.campos)
+  const despues = paso(pedido.despues)
+  const corrigioAnterior = plantilla.campos.some((c) => cambios.includes(c.id) && !actual.nombres.has(c.paso) && !despues.nombres.has(c.paso))
+  const soloCorreccion = !pedido.toca && corrigioAnterior && !actual.empezado && !despues.empezado
+  const obligatorios = new Set([...(soloCorreccion ? [] : actual.principales), ...(despues.empezado ? despues.principales : [])])
+  if (obligatorios.size === 0) return plantilla
+  return { ...plantilla, campos: plantilla.campos.map((c) => (obligatorios.has(c) ? { ...c, obligatorio: true } : c)) }
 }
 
 /**

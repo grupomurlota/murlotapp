@@ -89,6 +89,7 @@ function montar(ruta: string) {
 type Usuario = ReturnType<typeof userEvent.setup>
 const titulo = () => screen.findByRole('heading', { level: 2, name: /^Paso \d+ de \d+:/ })
 const siguiente = (user: Usuario) => user.click(screen.getByRole('button', { name: /Siguiente/ }))
+const atras = (user: Usuario) => user.click(screen.getByRole('button', { name: /Atrás/ }))
 const guardada = () => db.capturas.get(ID) as Promise<CapturaLocal>
 const AVISO = 'Seguiste donde te quedaste.'
 
@@ -192,6 +193,47 @@ describe('«Registrar eclosión»', () => {
   })
 })
 
+describe('Los dos pasos de un lote atrasado en la misma visita', () => {
+  async function hastaLaEclosion(user: Usuario) {
+    await abrirDesdeIncubacion(user, /Pasar a nacedora/)
+    await user.click(await screen.findByRole('radio', { name: 'Nacedora Ejemplo' }))
+    await user.type(screen.getByLabelText('Fecha a nacedora'), '2026-03-24')
+    await siguiente(user)
+    expect(await titulo()).toHaveTextContent('¿Cuántas aves nacieron?')
+  }
+
+  it('si se empieza la eclosión, se pide su fecha antes de seguir', async () => {
+    await guardar('2026-03-26', [CARGADO])
+    const user = userEvent.setup()
+    await hastaLaEclosion(user)
+    await user.type(screen.getByLabelText(/^Nacidos vivos/), '700')
+    await siguiente(user)
+    expect(await titulo()).toHaveTextContent('¿Cuántas aves nacieron?')
+    expect(screen.getByText('Elige «Fecha de eclosión».')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Fecha de eclosión'), '2026-03-26')
+    await siguiente(user)
+    await user.click(await screen.findByRole('button', { name: 'Enviar registro' }))
+    await waitFor(async () =>
+      expect(await guardada()).toMatchObject({ estado: 'pendiente', datos: { ...EN_NACEDORA, nacidos_vivos: 700, fecha_eclosion: '2026-03-26' } }),
+    )
+  })
+
+  it('al retomarlo se abre en la eclosión, y si se borra lo escrito deja de pedirse', async () => {
+    await guardar('2026-03-26', [CARGADO])
+    const marca = '2026-03-26T17:00:00.000Z'
+    const datos = { ...EN_NACEDORA, nacidos_vivos: 700, resultado_total: 700, porcentaje_nacimiento: 77.8 }
+    await enElCelular('borrador', datos, { camposActualizadosEn: { nacedora: marca, fecha_nacedora: marca, nacidos_vivos: marca } })
+    const user = userEvent.setup()
+    montar(`/centros/capturas/${ID}`)
+    expect(await titulo()).toHaveTextContent('¿Cuántas aves nacieron?')
+    await siguiente(user)
+    expect(screen.getByText('Elige «Fecha de eclosión».')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Nacidos vivos'))
+    await siguiente(user)
+    expect(await titulo()).toHaveTextContent('Revisa y envía')
+  })
+})
+
 describe('Volver a un lote que quedó a medias', () => {
   it.each(VOLVER)('%s abre la nacedora, que es lo que falta', async (_, volver) => {
     await guardar('2026-03-24', [CARGADO])
@@ -271,6 +313,102 @@ describe('Corregir la carga de un lote', () => {
     expect(screen.getByText('Elige «Fecha a nacedora».')).toBeInTheDocument()
   })
 
+  it('escribir y borrar la fecha a nacedora no cuenta como corregir otro paso', async () => {
+    await guardar('2026-03-10', [CARGADO])
+    const user = userEvent.setup()
+    await abrirDesdeIncubacion(user, /Pasar a nacedora/)
+    const fecha = screen.getByLabelText('Fecha a nacedora')
+    await user.type(fecha, '2026-03-10')
+    await user.clear(fecha)
+    expect(fecha).toHaveValue('')
+    await siguiente(user)
+    expect(await titulo()).toHaveTextContent('¿Cuándo pasó a la nacedora?')
+    expect(screen.getByText('Elige «Nacedora».')).toBeInTheDocument()
+  })
+
+  it('lo ya enviado desde este celular y sin descargar no cuenta como corrección', async () => {
+    await guardar('2026-03-25', [CARGADO])
+    const marca = '2026-03-24T16:00:00.000Z'
+    await enElCelular('enviada', EN_NACEDORA, { enviadaEn: '2026-03-24T17:00:00.000Z', camposActualizadosEn: { nacedora: marca, fecha_nacedora: marca } })
+    const user = userEvent.setup()
+    await abrirDesdeIncubacion(user, /Registrar eclosión/)
+    await siguiente(user)
+    expect(await titulo()).toHaveTextContent('¿Cuántas aves nacieron?')
+    expect(screen.getByText('Escribe «Nacidos vivos».')).toBeInTheDocument()
+  })
+
+  it.each(['pendiente', 'enviando'] as const)('con la corrección por enviar (%s) se puede agregar la nacedora sin señal', async (estado) => {
+    await guardar('2026-03-23', [CARGADO])
+    await enElCelular(estado, { ...CARGA, huevos_ingresados: 880 }, {
+      camposActualizadosEn: { huevos_ingresados: '2026-03-23T16:00:00.000Z' }, capturadoEn: '2026-03-23T16:05:00.000Z',
+    })
+    const antes = await guardada()
+    const user = userEvent.setup()
+    expect(await abrirDesdeIncubacion(user, /Pasar a nacedora/)).toHaveTextContent('¿Cuándo pasó a la nacedora?')
+    expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
+    // Falta un día, pero la corrección ya estaba en la cola: lo que se vino a hacer es el paso.
+    await siguiente(user)
+    expect(screen.getByText('Elige «Nacedora».')).toBeInTheDocument()
+    // Solo abrirla no la saca de la cola.
+    expect(await guardada()).toEqual(antes)
+
+    await user.click(screen.getByRole('radio', { name: 'Nacedora Ejemplo' }))
+    await user.type(screen.getByLabelText('Fecha a nacedora'), '2026-03-23')
+    await siguiente(user)
+    await siguiente(user)
+    await user.click(await screen.findByRole('button', { name: 'Enviar registro' }))
+    await waitFor(async () =>
+      expect(await guardada()).toMatchObject({ estado: 'pendiente', datos: { ...CARGA, huevos_ingresados: 880, nacedora: NACEDORA, fecha_nacedora: '2026-03-23' } }),
+    )
+  })
+
+  it('con el paso ya por enviar se ve lo guardado, no el formulario', async () => {
+    await guardar('2026-03-24', [CARGADO])
+    await enElCelular('pendiente', EN_NACEDORA)
+    montar(`/centros/capturas/${ID}`)
+    expect(await screen.findByRole('heading', { name: 'Ya está por enviar' })).toBeInTheDocument()
+  })
+
+  it('la incubadora de un lote ya enviado no se cambia, y dice por qué', async () => {
+    await guardar('2026-03-10', [CARGADO])
+    const user = userEvent.setup()
+    await abrirDesdeIncubacion(user, /Pasar a nacedora/)
+    await atras(user)
+    expect(await titulo()).toHaveTextContent('¿Qué entró a la incubadora?')
+    expect(screen.getByText('Incubadora Ejemplo')).toBeInTheDocument()
+    expect(screen.getByText('Ya no se puede cambiar: el lote se envió con esta incubadora.')).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Incubadora Ejemplo' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['descargado', [CARGADO], CARGA],
+    ['sin descargar', [], CARGA],
+  ] as const)('en una carga nueva sí se elige la incubadora; en un lote enviado (%s) no', async (_, lotes, datos) => {
+    await guardar('2026-03-10', [...lotes])
+    await enElCelular('borrador', datos, { enviadaEn: '2026-03-05T17:00:00.000Z' })
+    const user = userEvent.setup()
+    montar(`/centros/capturas/${ID}`)
+    await titulo()
+    while (!screen.queryByText(/el lote se envió con esta incubadora/)) await atras(user)
+    cleanup()
+    await db.capturas.clear()
+    montar('/centros/capturar/nueva/R-04')
+    expect(await screen.findByRole('radio', { name: 'Incubadora Ejemplo' })).toBeInTheDocument()
+  })
+
+  it('un lote rechazado por cambiar de incubadora vuelve a la suya y ya se puede enviar', async () => {
+    await guardar('2026-03-24', [CARGADO])
+    const marca = '2026-03-24T16:00:00.000Z'
+    await enElCelular('error', { ...EN_NACEDORA, incubadora: NACEDORA }, {
+      areaId: NACEDORA, ultimoError: 'Ya hay una captura con este id para otro lugar.',
+      camposActualizadosEn: { incubadora: marca, nacedora: marca, fecha_nacedora: marca },
+    })
+    const user = userEvent.setup()
+    await abrirDesdeIncubacion(user, /Pasar a nacedora/)
+    await user.click(screen.getByRole('button', { name: 'Enviar registro' }))
+    await waitFor(async () => expect(await guardada()).toMatchObject({ estado: 'pendiente', areaId: INCUBADORA, datos: EN_NACEDORA }))
+  })
+
   it('cuando ya toca la nacedora, corregir la carga no la deja sin registrar', async () => {
     await guardar('2026-03-24', [CARGADO])
     const user = userEvent.setup()
@@ -286,6 +424,12 @@ it('un lote que el servidor rechazó se abre como antes, con el motivo', async (
   expect(await abrirDesdeIncubacion(userEvent.setup(), /Pasar a nacedora/)).toHaveTextContent('Revisa y envía')
   expect(screen.getByText('El servidor no aceptó un dato de esta captura.')).toBeInTheDocument()
   expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
+  // Al enviar se dice lo que falta del paso; no se va vacío.
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Enviar registro' }))
+  const faltan = within((await screen.findByRole('heading', { name: 'Falta corregir' })).closest('section')!)
+  expect(faltan.getByText('Elige «Nacedora».')).toBeInTheDocument()
+  expect(faltan.getByText('Elige «Fecha a nacedora».')).toBeInTheDocument()
+  expect((await guardada()).estado).toBe('error')
 })
 
 describe('«Nueva carga»', () => {

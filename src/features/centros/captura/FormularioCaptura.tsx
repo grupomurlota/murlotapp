@@ -10,7 +10,7 @@ import { SinCortar } from '../../../components/SinCortar'
 import { retenerActualizacion } from '../../../lib/actualizacion'
 import { esDobleToque } from '../../../lib/dobleToque'
 import { fechaLarga } from '../../../lib/dominio/fechas'
-import { pasoPedido, type PasoPedido } from '../../../lib/dominio/incubacion'
+import { incubadoraFija, pasoPedido, type PasoPedido } from '../../../lib/dominio/incubacion'
 import { plantillaPorId, type CatalogoCentro } from '../../../lib/offline/cache'
 import {
   capturaAnterior,
@@ -109,7 +109,7 @@ function partesLugar(textoLugar: string | null, lugar: Lugar): [string, string] 
 type Carga =
   | { estado: 'cargando' }
   /** `fila` se fija al abrir: aunque llegue una versión nueva, la captura se termina con la que empezó. */
-  | { estado: 'listo'; fila: PlantillaRutinaFila; previa: CapturaLocal | null; ayer: ValoresCaptura | null; pedido: PasoPedido | null }
+  | { estado: 'listo'; fila: PlantillaRutinaFila; previa: CapturaLocal | null; ayer: ValoresCaptura | null; pedido: PasoPedido | null; incubadora: string | null }
   | { estado: 'guardada'; fila: PlantillaRutinaFila; captura: CapturaLocal }
   | { estado: 'yaEnviada' }
 
@@ -164,8 +164,10 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
         previa = null
       }
       const suFila = (previa && plantillaPorId(catalogo, previa.plantillaId)) ?? f
-      // Un borrador se retoma; una captura que el servidor rechazó (error) también se abre para corregirla.
-      if (previa && previa.estado !== 'borrador' && previa.estado !== 'error') return { estado: 'guardada', fila: suFila, captura: previa }
+      const pedido = operacion && previa && previa.estado !== 'enviada' ? pasoPedido(operacion, previa, fechaHoyMexico()) : null
+      // Un borrador se retoma; una captura que el servidor rechazó (error) también se abre para corregirla. Un lote
+      // con una corrección por enviar se abre para agregarle su paso: se vuelve borrador hasta que algo cambia.
+      if (previa && previa.estado !== 'borrador' && previa.estado !== 'error' && !pedido) return { estado: 'guardada', fila: suFila, captura: previa }
       // SUPUESTO: una rutina que el servidor ya tiene enviada o revisada no se vuelve a capturar aquí.
       if (!previa && !otraArea && (estadoServidor === 'enviada' || estadoServidor === 'revisada')) return { estado: 'yaEnviada' }
       let ayer: ValoresCaptura | null = null
@@ -181,9 +183,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
       } catch {
         ayer = null
       }
-      // Lo que rechazó el servidor se abre como estaba: primero hay que corregir lo que dice el motivo.
-      const pedido = operacion && previa?.estado === 'borrador' ? pasoPedido(operacion, previa, fechaHoyMexico()) : null
-      return { estado: 'listo', fila: suFila, previa, ayer, pedido }
+      return { estado: 'listo', fila: suFila, previa, ayer, pedido, incubadora: operacion && previa ? incubadoraFija(operacion, previa) : null }
     }
     cargar().then((valor) => {
       if (activo) setCarga({ de: clave, valor })
@@ -218,7 +218,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
         </>
       )
     case 'listo':
-      return <Formulario key={clave} {...props} fila={actual.fila} previa={actual.previa} ayer={actual.ayer} pedido={actual.pedido} />
+      return <Formulario key={clave} {...props} fila={actual.fila} previa={actual.previa} ayer={actual.ayer} pedido={actual.pedido} incubadora={actual.incubadora} />
   }
 }
 
@@ -227,7 +227,12 @@ interface PropsFormulario extends PropsFormularioCaptura {
   ayer: ValoresCaptura | null
   /** En un lote que ya existe, el paso que toca registrar. */
   pedido: PasoPedido | null
+  /** En un lote que el servidor ya tiene, su incubadora: ya no se puede cambiar. */
+  incubadora: string | null
 }
+
+/** El campo de R-04 que es el lugar de la captura. */
+const CAMPO_INCUBADORA = 'incubadora'
 
 function agrupar(problemas: Problema[]): Map<string, string[]> {
   const m = new Map<string, string[]>()
@@ -243,7 +248,7 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, valoresIniciales, otraArea, otra }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, valoresIniciales, otraArea, otra }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
   const fecha = previa?.fecha ?? fechaNueva
@@ -271,10 +276,14 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     // El lugar elegido en el paso «Lugar» viaja en areaId/parvadaId (no en datos): se recupera al retomar.
     if (previa?.areaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_AREA)) inicial[CAMPO_LUGAR_AREA] = previa.areaId
     if (previa?.parvadaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_PARVADA)) inicial[CAMPO_LUGAR_PARVADA] = previa.parvadaId
+    if (incubadora) inicial[CAMPO_INCUBADORA] = incubadora
     return inicial
   })
   const [actualizados, setActualizados] = useState<Record<string, string>>(() => {
-    if (previa) return { ...previa.camposActualizadosEn }
+    if (previa) {
+      // Un cambio de incubadora que el servidor no acepta se deshace al abrir: su marca tampoco cuenta.
+      return Object.fromEntries(Object.entries(previa.camposActualizadosEn).filter(([campo]) => !incubadora || campo !== CAMPO_INCUBADORA))
+    }
     // Lo preseleccionado cuenta como capturado al abrir (viaja con su marca de tiempo).
     return Object.fromEntries(Object.keys(valoresIniciales ?? {}).map((k) => [k, creadaEn]))
   })
@@ -288,9 +297,11 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const relojTarda = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
   const retomado = previa !== null
+  // Lo que ya estaba en la cola al abrir no es un cambio de esta visita ni quedó a medias.
+  const cambiosDesde = previa?.estado === 'pendiente' || previa?.estado === 'enviando' ? previa.capturadoEn : previa?.enviadaEn
   const plantilla = useMemo(
-    () => conPasoPedido(plantillaBase, pedido, valores, cambiosSinEnviar({ camposActualizadosEn: actualizados, enviadaEn: previa?.enviadaEn })),
-    [plantillaBase, pedido, valores, actualizados, previa?.enviadaEn],
+    () => conPasoPedido(plantillaBase, pedido, valores, cambiosSinEnviar({ camposActualizadosEn: actualizados, enviadaEn: cambiosDesde })),
+    [plantillaBase, pedido, valores, actualizados, cambiosDesde],
   )
 
   const referencias = useMemo(
@@ -326,11 +337,15 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const pasoDeCampo = (campoId: string): number => pasos.findIndex((p) => p.campos.some((c) => c.id === campoId))
 
   // Al retomar un borrador se abre en el primer paso con algo por corregir; si no hay, en el paso del lote que
-  // falta registrar y, si tampoco, en el resumen.
+  // falta registrar y, si tampoco, en el resumen. Lo que rechazó el servidor se abre en el resumen, con el motivo,
+  // aunque le falte el paso del lote: eso se dice al enviar.
   const [paso, setPaso] = useState(() => {
     if (!retomado) return 0
-    const primero = pasos.findIndex((p) => p.campos.some((c) => errores.has(c.id)))
+    const rechazada = previa?.estado === 'error'
+    const porCorregir = rechazada ? agrupar(validarCaptura(plantillaBase, valores, { ayer: ayer ?? undefined, referencias }).errores) : errores
+    const primero = pasos.findIndex((p) => p.campos.some((c) => porCorregir.has(c.id)))
     if (primero !== -1) return primero
+    if (rechazada) return pasos.length
     const porTerminar = pasoPorTerminar(pasos, pedido, valores)
     return porTerminar === -1 ? pasos.length : porTerminar
   })
@@ -341,7 +356,9 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   // El aviso de «seguiste donde te quedaste» solo hace falta al abrir: al cambiar de paso se quita.
   const [pasoInicial, setPasoInicial] = useState<number | null>(pasoActual)
   // Un lote abierto para completarlo es un borrador, pero si nadie le ha cambiado nada no quedó a medias.
-  const [quedoAMedias] = useState(() => previa !== null && cambiosSinEnviar(previa).length > 0)
+  const [quedoAMedias] = useState(
+    () => previa !== null && cambiosSinEnviar({ camposActualizadosEn: previa.camposActualizadosEn, enviadaEn: cambiosDesde }).length > 0,
+  )
 
   const refTitulo = useRef<HTMLHeadingElement>(null)
   const refErrores = useRef<HTMLHeadingElement>(null)
@@ -613,6 +630,14 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
               onCambio={cambiar}
               parvadas={parvadas}
               areas={areas}
+              fijo={
+                incubadora && campo.id === CAMPO_INCUBADORA
+                  ? {
+                      texto: catalogo.areas.find((a) => a.id === incubadora)?.nombre ?? 'La misma de la carga',
+                      motivo: 'Ya no se puede cambiar: el lote se envió con esta incubadora.',
+                    }
+                  : undefined
+              }
               datosFoto={{ centroId: centro.id, tomadaPor: autorId }}
             />
           ))}
