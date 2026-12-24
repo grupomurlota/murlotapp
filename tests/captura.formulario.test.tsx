@@ -495,7 +495,7 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     const bitacora: CapturaLocal = { ...base, id: 'b1', plantillaId: 't-R-01', plantillaCodigo: 'R-01', parvadaId: 's1', datos: {}, estado: 'pendiente' }
     cola.guardadas.set('b1', bitacora)
     render(<ConfirmacionEnvio capturaId="b1" nombre="Bitácora diaria" volverA="/centros/pendientes" volverTexto="Volver" />, { wrapper: MemoryRouter })
-    expect(await screen.findByText('Espera al movimiento que creó esta parvada. Se envía sola después.')).toBeInTheDocument()
+    expect(await screen.findByText('Espera a que se envíe la separación que creó la parvada nueva. Se envía sola después.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Guardada en tu celular' })).toBeInTheDocument()
   })
 
@@ -1357,6 +1357,29 @@ describe('Movimientos de parvada', () => {
       await user.click(await screen.findByRole('button', { name: /^Enviar/ }))
       await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
       expect(cola.encolarCaptura.mock.calls[0]?.[0]).toMatchObject({ id: DESCARTE, capturadoEn: esperada })
+    })
+  })
+
+  describe('un borrador de otro día que nunca se envió', () => {
+    const ID = 'e0000000-0000-4000-8000-000000000003'
+    it.each([
+      ['un conteo cuenta desde que se termina', { tipo: 'conteo', hembras: 491, machos: 0, aves: 491 }, HOY],
+      ['un cierre también', { tipo: 'cierre', motivo: 'Salieron todas' }, HOY],
+      ['un descarte se queda en su día, y lo dice', { tipo: 'descarte', de_corral: AREA_REPRO, hembras: 5, machos: 0, aves: 5 }, '2026-12-08'],
+    ])('%s', async (_nombre, propios, fecha) => {
+      await guardarMovimientos()
+      const datos = { parvada: PARVADA, ...propios }
+      cola.guardadas.set(ID, {
+        id: ID, tareaId: null, centroId: CENTRO.id, plantillaId: 't-R-07', plantillaVersion: 2, plantillaCodigo: 'R-07', fecha: '2026-12-08', areaId: null, parvadaId: PARVADA,
+        datos, camposActualizadosEn: { tipo: '2026-12-08T15:00:00.000Z' }, fotoIds: [], capturadoEn: '2026-12-08T15:00:00.000Z', estado: 'borrador', intentos: 0,
+      })
+      const user = userEvent.setup()
+      montar(`${R07}?v.parvada=${PARVADA}&v.tipo=${propios.tipo}`)
+      expect(await screen.findByText('Seguiste donde te quedaste.')).toBeInTheDocument()
+      expect(screen.queryAllByText(/del martes 8 de diciembre/)).toHaveLength(fecha === HOY ? 0 : 1)
+      await user.click(await screen.findByRole('button', { name: /^Enviar/ }))
+      await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
+      expect(cola.encolarCaptura.mock.calls[0]?.[0]).toMatchObject({ id: ID, fecha })
     })
   })
 

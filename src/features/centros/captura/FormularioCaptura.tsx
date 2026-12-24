@@ -247,6 +247,9 @@ interface PropsFormulario extends PropsFormularioCaptura {
 /** El campo de R-04 que es el lugar de la captura. */
 const CAMPO_INCUBADORA = 'incubadora'
 
+/** Movimientos de parvada (R-07) que fijan cuántas aves hay. */
+const FIJAN_AVES = ['conteo', 'sexado', 'cierre']
+
 function agrupar(problemas: Problema[]): Map<string, string[]> {
   const m = new Map<string, string[]>()
   for (const p of problemas) {
@@ -264,7 +267,7 @@ function vacio(v: ValorCampo): boolean {
 function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, otraArea, otra }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
-  const fecha = previa?.fecha ?? fechaNueva
+  const fechaInicial = previa?.fecha ?? fechaNueva
   const plantillaBase: Plantilla = useMemo(() => conPasoLugar(aPlantillaMotor(fila), lugar), [fila, lugar])
   const fijos = useMemo(() => valoresFijos(plantillaBase, lugar), [plantillaBase, lugar])
   const idsFijos = useMemo(() => new Set(Object.keys(fijos)), [fijos])
@@ -280,7 +283,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   })
   // Aves presentes, último kilometraje y existencias guardados en el celular (RF-CEN-07, sin señal), con lo que falta
   // por enviar y sin esta misma captura: al corregirla no se compara contra lo que ella ya restó.
-  const { operacion } = useOperacionCentro(centro.id, fecha, { sinCaptura: capturaId })
+  const { operacion } = useOperacionCentro(centro.id, fechaInicial, { sinCaptura: capturaId })
   const [creadaEn] = useState(() => previa?.capturadoEn ?? new Date().toISOString())
   // Quién captura: el motor solo la envía con la sesión de esta persona (celular compartido).
   const autorId = sesion?.user?.id ?? persona?.id ?? null
@@ -293,6 +296,12 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     if (incubadora) inicial[CAMPO_INCUBADORA] = incubadora
     return inicial
   })
+  // Lo que fija las aves dice cuántas hay al terminarlo: con el día en que se empezó, las muertas de en medio se
+  // restarían otra vez. Lo demás que se empezó otro día, como un descarte, sí ocurrió ese día.
+  const [hoyAlAbrir] = useState(fechaHoyMexico)
+  const sinIntentar = fila.codigo === 'R-07' && previa?.estado === 'borrador' && !previa.ultimoIntento && !previa.resultado
+  const fechaDe = (v: ValoresCaptura): string => (sinIntentar && FIJAN_AVES.includes(String(v.tipo)) ? hoyAlAbrir : fechaInicial)
+  const fecha = fechaDe(valores)
   const [actualizados, setActualizados] = useState<Record<string, string>>(() => {
     if (previa) {
       // Un cambio de incubadora que el servidor no acepta se deshace al abrir: su marca tampoco cuenta.
@@ -475,7 +484,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
       plantillaId: fila.id,
       plantillaVersion: fila.version,
       plantillaCodigo: fila.codigo,
-      fecha,
+      fecha: fechaDe(v),
       areaId: l.areaId,
       parvadaId: l.parvadaId,
       datos: datosParaGuardar(plantilla, v),
@@ -496,7 +505,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     const aves = operacion?.aves.find((a) => a.parvada_id === c.parvadaId)
     if (!aves || !catalogo.parvadas.some((p) => p.id === c.parvadaId && p.activa)) return null
     const queda = aplicarEventos(aves, eventosDeCaptura({ id: c.id, codigo: 'R-07', fecha: c.fecha, capturadoEn: c.capturadoEn, parvadaId: c.parvadaId, datos: c.datos }))
-    return queda.hembras_actuales + queda.machos_actuales === 0 ? c.parvadaId : null
+    return !queda.aproximado && queda.hembras_actuales + queda.machos_actuales === 0 ? c.parvadaId : null
   }
 
   /** Lo que ya no se puede cambiar, con su valor en palabras y el porqué. */

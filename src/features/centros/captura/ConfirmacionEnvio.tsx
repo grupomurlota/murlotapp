@@ -29,7 +29,7 @@ function mensajeDe(captura: CapturaLocal | null, enLinea: boolean, nombre: strin
     return { titulo: 'Guardada en tu celular', texto: `No hay señal. ${fraseGuardadaSinSenal(nombre)}`, huevo: 'por_enviar' }
   }
   if (captura && esperaParvada(captura, sinCrear)) {
-    return { titulo: 'Guardada en tu celular', texto: 'Espera al movimiento que creó esta parvada. Se envía sola después.', huevo: 'por_enviar' }
+    return { titulo: 'Guardada en tu celular', texto: 'Espera a que se envíe la separación que creó la parvada nueva. Se envía sola después.', huevo: 'por_enviar' }
   }
   // Con señal pero ya falló un intento (señal débil, red sin internet): espera su reintento.
   if (captura && (captura.intentos > 0 || captura.ultimoError)) {
