@@ -6,6 +6,8 @@
  * Las tareas del día calculadas en el celular caben tal cual en public.tareas_rutina (la base
  * comprueba que su id sea el mismo UUID v5).
  */
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { leerMigracionesDePlantillas } from '../../../scripts/importar-catalogo.ts'
 import { crearBaseDePrueba, type BaseDePrueba } from '../../../supabase/tests/harness'
@@ -109,5 +111,70 @@ describe('migraciones de plantillas', () => {
     await insertar() // reenviar no duplica
     const r = await base.db.query<{ n: number }>("select count(*)::int as n from public.tareas_rutina where fecha = '2026-12-19'")
     expect(r.rows[0].n).toBe(tareas.length)
+  })
+})
+
+describe('regresar las rutinas de captura (supabase/emergencia)', () => {
+  const REGRESO = readFileSync(new URL('../../../supabase/emergencia/regresar_plantillas_captura.sql', import.meta.url), 'utf8')
+  const CODIGOS = ['R-04', 'R-10', 'R-19', 'R-26', 'R-27']
+  const AREA_INC1 = 'de000000-0000-4000-8000-000000000107'
+  const AREA_NACEDORA = 'de000000-0000-4000-8000-000000000108'
+  let otra: BaseDePrueba
+
+  beforeAll(async () => {
+    otra = await crearBaseDePrueba({ demo: true })
+  })
+  afterAll(async () => {
+    await otra?.cerrar()
+  })
+  const vigentes = async () =>
+    (await otra.db.query<{ v: string }>(`select codigo || '@' || version as v from public.plantillas_rutina where vigente and codigo = any ($1) order by 1`, [CODIGOS])).rows.map((f) => f.v)
+
+  it('deja vigentes las versiones anteriores, se puede correr dos veces y lo capturado con la nueva sigue y se termina', async () => {
+    const campo = await otra.crearUsuarioDePrueba('campo.veranda@ejemplo.test', 'campo', 'VER')
+    const centro = await otra.idCentro('VER')
+    const lote = (await otra.db.query<{ id: string }>(`select id from public.plantillas_rutina where codigo = 'R-04' and version = 2`)).rows[0]!.id
+    const id = randomUUID()
+    const enviar = async (datos: Record<string, unknown>) => {
+      const ahora = new Date().toISOString()
+      const captura = {
+        id, tarea_id: null, centro_id: centro, plantilla_id: lote, plantilla_version: 2, fecha: '2026-03-10', area_id: AREA_INC1, datos,
+        campos_actualizados_en: Object.fromEntries(Object.keys(datos).map((k) => [k, ahora])), capturado_en: ahora, dispositivo: 'prueba',
+      }
+      return otra.comoUsuario(campo, async (tx) => (await tx.query<{ r: { resultado: string } }>('select public.enviar_captura($1::jsonb) as r', [JSON.stringify(captura)])).rows[0]?.r.resultado)
+    }
+    expect(await enviar({ incubadora: AREA_INC1, huevos_ingresados: 1000 })).toBe('creada')
+    expect(await vigentes()).toEqual(['R-04@2', 'R-10@2', 'R-19@2', 'R-26@1', 'R-27@1'])
+    const demas = async () => (await otra.db.query('select codigo, version, vigente from public.plantillas_rutina where not codigo = any ($1) order by 1, 2', [CODIGOS])).rows
+    const antes = await demas()
+
+    for (let vez = 0; vez < 2; vez += 1) {
+      await otra.db.exec(REGRESO)
+      expect(await vigentes()).toEqual(['R-04@1', 'R-10@1', 'R-19@1'])
+    }
+    expect(await demas()).toEqual(antes)
+
+    expect(await enviar({ nacedora: AREA_NACEDORA, huevos_a_nacedora: 900 })).toBe('fusionada')
+    expect(await enviar({ nacidos_vivos: 720 })).toBe('fusionada')
+    const fin = await otra.db.query('select plantilla_version, huevos_a_nacedora, porcentaje_nacimiento::float as nacimiento from public.v_lotes_incubacion where id = $1', [id])
+    expect(fin.rows).toEqual([{ plantilla_version: 2, huevos_a_nacedora: 900, nacimiento: 80 }])
+  })
+
+  it('sin las versiones que espera, o con una más nueva, no cambia nada', async () => {
+    const nueva = `insert into public.plantillas_rutina (codigo, version, vigente, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos, validaciones, foto, sop, indicador, fase)
+      select codigo, 3, false, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos, validaciones, foto, sop, indicador, fase
+        from public.plantillas_rutina where codigo = 'R-10' and version = 2`
+    const antes = await vigentes()
+    await otra.db.exec(nueva)
+    await expect(otra.db.exec(REGRESO)).rejects.toThrow(/versión más nueva/)
+    await otra.db.exec('rollback')
+    expect(await vigentes()).toEqual(antes)
+
+    const anterior = await crearBaseDePrueba({ migraciones: (archivo) => archivo < '0023' })
+    try {
+      await expect(anterior.db.exec(REGRESO)).rejects.toThrow(/Falta aplicar 0023/)
+    } finally {
+      await anterior.cerrar()
+    }
   })
 })

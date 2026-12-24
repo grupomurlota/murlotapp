@@ -123,6 +123,8 @@ export interface OpcionesBaseDePrueba {
    * solo vale lo que las migraciones otorgan. Por omisión true (detecta permisos sin quitar).
    */
   permisosAutomaticos?: boolean
+  /** Qué migraciones aplicar (por omisión, todas): para comparar con una base anterior. */
+  migraciones?: (archivo: string) => boolean
 }
 
 /** El sustituto sin los permisos por omisión de Supabase en el esquema public. */
@@ -150,7 +152,7 @@ export async function crearBaseDePrueba(opciones: OpcionesBaseDePrueba = {}): Pr
   const automaticos = opciones.permisosAutomaticos ?? process.env.PERMISOS_AUTOMATICOS !== '0'
   await db.exec(automaticos ? SUSTITUTO_SUPABASE : sinPermisosAutomaticos(SUSTITUTO_SUPABASE))
 
-  for (const archivo of listarMigraciones()) {
+  for (const archivo of listarMigraciones().filter(opciones.migraciones ?? (() => true))) {
     const sql = readFileSync(`${DIR_MIGRACIONES}${archivo}`, 'utf8')
     try {
       await db.exec(sql)
