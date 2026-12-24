@@ -22,6 +22,7 @@ import { DescartarCaptura } from './captura/DescartarCaptura'
 import { listarCajaSinEnviar } from '../../lib/offline/cajaChica'
 import { MovimientoSinEnviar } from './MovimientoSinEnviar'
 import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
+import { NOMBRE_MOVIMIENTO } from './operacion/formato'
 
 interface Listas {
   pendientes: CapturaLocal[]
@@ -79,9 +80,13 @@ function describir(c: CapturaLocal, catalogo: CatalogoCentro | null): Descripcio
   const idArea = c.areaId ?? parvada?.area_id ?? null
   const area = idArea ? catalogo?.areas.find((a) => a.id === idArea) : undefined
   const lugar = [parvada?.codigo, area?.nombre].filter(Boolean).join(', ')
-  const rutina = esAnulacion(c) ? 'Anulación de un movimiento' : (plantilla?.nombre ?? 'Rutina guardada')
-  if (!lugar) return { titulo: rutina, detalle: null, completo: rutina }
-  return { titulo: lugar, detalle: rutina, completo: `${rutina} de ${parvada?.codigo ?? lugar}` }
+  const movimiento = c.plantillaCodigo === 'R-07' ? NOMBRE_MOVIMIENTO[String(c.datos.tipo)] : undefined
+  const rutina = esAnulacion(c)
+    ? movimiento ? `Anulación: ${movimiento.toLowerCase()}` : 'Anulación de un movimiento'
+    : (movimiento ?? plantilla?.nombre ?? 'Rutina guardada')
+  const conAves = movimiento && typeof c.datos.aves === 'number' ? `${rutina}, ${plural(c.datos.aves, 'ave', 'aves')}` : rutina
+  if (!lugar) return { titulo: conAves, detalle: null, completo: rutina }
+  return { titulo: lugar, detalle: conAves, completo: `${rutina} de ${parvada?.codigo ?? lugar}` }
 }
 
 /** Alinea lo que va debajo de un renglón con su texto (huevo de 40 px y 12 de separación). */
@@ -228,7 +233,7 @@ export function PaginaPendientes() {
                         <span className="block">Capturada {cuandoFue(c.capturadoEn)}</span>
                         <span className="block">
                           {esperaParvada(c, sinCrear)
-                            ? 'Espera al movimiento que creó esta parvada.'
+                            ? 'Espera a que se envíe la separación que creó la parvada nueva.'
                             : c.ultimoIntento
                               ? `Último intento: ${cuandoFue(c.ultimoIntento)}`
                               : 'Aún no se intenta enviar.'}

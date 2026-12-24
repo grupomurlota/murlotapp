@@ -16,6 +16,8 @@ interface Props {
   /** Aves actuales (iniciales − mortalidad − salidas), si ya se calcularon. */
   hembrasActuales?: number | null
   machosActuales?: number | null
+  /** El celular no sabe el número exacto hasta enviar lo que tiene. */
+  aproximado?: boolean
   /** Lo que hay que atender («Vacuna vencida»): va en rojo con ícono. */
   alerta?: string | null
   /** Algo que toca, pero no es un problema («Vacuna hoy»): neutro, con ícono. */
@@ -29,7 +31,7 @@ interface Props {
 const numero = new Intl.NumberFormat('es-MX')
 
 /** Renglón de parvada (docs/05 §9): clave, dónde está y su edad, cuántas aves y lo que hay que atender. */
-export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, machos, hembrasActuales, machosActuales, alerta, recordatorio, cerrada, a }: Props) {
+export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, machos, hembrasActuales, machosActuales, aproximado, alerta, recordatorio, cerrada, a }: Props) {
   const conActuales = hembrasActuales !== undefined && hembrasActuales !== null
   const h = conActuales ? hembrasActuales : hembras
   const m = conActuales ? (machosActuales ?? machos) : machos
@@ -46,7 +48,7 @@ export function TarjetaParvada({ codigo, linea, area, etapa, edad, hembras, mach
       masDetalle={
         <>
           <span className="block">{cerrada ?? `${etapa}, ${edad}`}</span>
-          {cerrada ? null : <span className="block">{conActuales ? aves : `${aves} al inicio`}</span>}
+          {cerrada ? null : <span className="block">{conActuales ? `${aves}${aproximado ? ', número aproximado' : ''}` : `${aves} al inicio`}</span>}
           {alerta ? (
             <span className="mt-1 block">
               <Insignia estado="alerta" texto={alerta} />

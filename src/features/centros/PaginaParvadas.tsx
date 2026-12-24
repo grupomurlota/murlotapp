@@ -71,6 +71,7 @@ export function PaginaParvadas() {
             machos={p.machos_iniciales}
             hembrasActuales={aves.get(p.id)?.hembras_actuales ?? null}
             machosActuales={aves.get(p.id)?.machos_actuales ?? null}
+            aproximado={aves.get(p.id)?.aproximado}
             alerta={avisoVacunas(calendario.filter((v) => v.parvada_id === p.id))}
             recordatorio={recordatorioVacunas(calendario.filter((v) => v.parvada_id === p.id))}
             cerrada={!p.activa && p.cerrada_en ? `Cerrada el ${fechaConAnio(p.cerrada_en)}` : null}

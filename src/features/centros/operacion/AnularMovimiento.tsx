@@ -16,6 +16,8 @@ interface Props {
   conError: boolean
   /** Es una separación y la parvada nueva ya tiene capturas: la base no la dejaría sin su parvada. */
   nuevaConCapturas: boolean
+  /** La parvada nueva ya se cerró: no hay nada que juntar. */
+  nuevaCerrada: boolean
 }
 
 function consecuencia(m: MovimientoParvada): string {
@@ -34,7 +36,7 @@ function consecuencia(m: MovimientoParvada): string {
 }
 
 /** «Anular» un movimiento ya enviado, con su motivo y una confirmación. Corregirlo es anular y registrar de nuevo. */
-export function AnularMovimiento({ movimiento: m, nombre, centroId, autorId, conError, nuevaConCapturas }: Props) {
+export function AnularMovimiento({ movimiento: m, nombre, centroId, autorId, conError, nuevaConCapturas, nuevaCerrada }: Props) {
   const id = useId()
   const boton = useRef<HTMLButtonElement>(null)
   const listo = useRef<HTMLParagraphElement>(null)
@@ -62,11 +64,12 @@ export function AnularMovimiento({ movimiento: m, nombre, centroId, autorId, con
   if (hecho) {
     return (
       <p ref={listo} tabIndex={-1} className="text-base focus:outline-none">
-        Quedó anulado. Se envía solo cuando haya señal.
+        {m.anulado && !m.sinEnviar ? 'Quedó anulado.' : 'Quedó anulado. Se envía solo cuando haya señal.'}
       </p>
     )
   }
   if (!sePuedeEnviarAnulacion(m)) return null
+  if (nuevaConCapturas && nuevaCerrada) return null
   if (nuevaConCapturas) return <p className="text-base">Ya hay capturas en la parvada nueva. Júntala con la de origen.</p>
   if (!abierto) {
     return (

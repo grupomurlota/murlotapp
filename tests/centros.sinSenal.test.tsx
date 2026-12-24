@@ -413,7 +413,7 @@ describe('Parvadas sin señal', () => {
 
   it('el detalle muestra los datos y muestra que aún no hay movimientos', async () => {
     await guardarCatalogo()
-    montar(`/centros/parvadas/${PARVADA_REPRO}`)
+    montar(`/centros/parvadas/${PARVADA_REPRO}`, ['responsable_centro'])
     expect(await screen.findByRole('heading', { name: 'REP-DEMO-01' })).toBeInTheDocument()
     expect(screen.getByText('19 de diciembre de 2025')).toBeInTheDocument()
     expect(screen.getByText('Línea Demo (huevo café)')).toBeInTheDocument()
@@ -454,7 +454,18 @@ describe('Aves sin señal: lo capturado se ve al momento', () => {
 
     montar('/centros/pendientes')
     expect(await screen.findByRole('heading', { name: /CRE-DEMO-03/ })).toBeInTheDocument()
-    expect(screen.getByText('Espera al movimiento que creó esta parvada.')).toBeInTheDocument()
+    expect(screen.getByText('Espera a que se envíe la separación que creó la parvada nueva.')).toBeInTheDocument()
+  })
+
+  it('la parvada nueva hereda la vacuna vencida de su origen; sin nada que heredar no dice que no debe ninguna', async () => {
+    const vencida = { parvada_id: PARVADA_CRECE, parvada_codigo: 'CRE-DEMO-02', plan_id: 'v1', vacuna: 'viruela', nombre: 'Viruela', via: null, semana_edad: 8, fecha_programada: '2026-12-14', fecha_aplicada: null, estado: 'vencida' }
+    await guardarAves()
+    await db.capturas.put(separar())
+    montar(`/centros/parvadas/${NUEVA}`)
+    expect(await screen.findByText('Con señal verás aquí sus vacunas.')).toBeInTheDocument()
+    expect(screen.queryByText(/Sin vacunas en el plan/)).not.toBeInTheDocument()
+    await db.operacion.update(CENTRO.id, { calendario: [vencida] })
+    expect(await screen.findByText(/Viruela: vencida desde el 14\sdic/)).toBeInTheDocument()
   })
 
   it('el detalle marca lo que falta por enviar y avisa si el número es aproximado', async () => {
@@ -473,7 +484,11 @@ describe('Aves sin señal: lo capturado se ve al momento', () => {
     expect(screen.queryByText('en salidas y descartes')).not.toBeInTheDocument()
   })
 
-  it('al enviarse un movimiento se vuelven a descargar una vez la operación y el catálogo', async () => {
+  it.each([
+    ['', '2026-12-18T18:00:09.000Z'],
+    [', aunque el reloj estuviera una hora adelantado', '2026-12-18T19:00:09.000Z'],
+    [', aunque el reloj estuviera adelantado en la descarga anterior', '2026-12-18T17:00:09.000Z'],
+  ])('al enviarse un movimiento se vuelven a descargar una vez la operación y el catálogo%s', async (_, enviadaEn) => {
     await guardarAves()
     fijarEnLinea(true)
     const { cliente, comoSupabase } = crearClienteFalso({ tablas: { centros: [CENTRO] } })
@@ -484,11 +499,11 @@ describe('Aves sin señal: lo capturado se ve al momento', () => {
     })
     await waitFor(() => expect([veces('v_aves_parvada'), veces('parvadas')]).toEqual([1, 1]))
     vi.setSystemTime(new Date('2026-12-18T18:00:10Z'))
-    await db.capturas.put(separar({ estado: 'enviada', enviadaEn: '2026-12-18T18:00:09.000Z' }))
+    await db.capturas.put(separar({ estado: 'enviada', enviadaEn }))
     await waitFor(() => expect([veces('v_aves_parvada'), veces('parvadas')]).toEqual([2, 2]), { timeout: 4000 })
-    await new Promise((listo) => setTimeout(listo, 1300))
+    await new Promise((listo) => setTimeout(listo, 2500))
     expect([veces('v_aves_parvada'), veces('parvadas')]).toEqual([2, 2])
-  })
+  }, 10_000)
 })
 
 describe('Operación sin señal (bloque 3)', () => {

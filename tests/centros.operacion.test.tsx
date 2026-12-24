@@ -628,6 +628,64 @@ describe('Aves de una parvada: contar, cerrar y anular', () => {
     expect(amarillos()).toEqual([cerrar])
   })
 
+  it('con 0 aves y sin cuadrar: dice cuándo cerrar y cuándo contar, y el botón yema sigue siendo Cerrar parvada', async () => {
+    await preparar({ aves: [aves({ ...vacia, saldo_hembras: -41, sin_cuadrar: 41 })] })
+    detalle()
+    expect(await screen.findByText('Faltan 41 aves por cuadrar. Si ya no queda ninguna, cierra la parvada; si quedan, haz un conteo.')).toBeVisible()
+    expect(amarillos()).toEqual([screen.getByRole('link', { name: 'Cerrar parvada' })])
+    expect(screen.getByRole('link', { name: 'Contar aves' })).toBeVisible()
+  })
+
+  it('al anular un cierre sin señal no se ofrece volver a cerrar: el celular no sabe cuántas aves hay', async () => {
+    const hora = { ultimo_conteo_fecha: '2026-12-20', ultimo_conteo_orden: '2026-12-21T16:00:00+00:00' }
+    await preparar({ aves: [aves({ ...vacia, ...hora })], movimientos: [mov({ tipo: 'cierre', aves: null, hembras: null, machos: null })] }, { parvadas: [cerrada()] })
+    detalle()
+    await anular(/Cierre de la parvada/, 'Se cerró por error')
+    expect(await screen.findByText('Número aproximado. Se recalcula al enviar.')).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Cerrar parvada' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Contar aves' })).toBeVisible()
+    expect(screen.getByText('Con señal verás aquí sus vacunas.')).toBeVisible()
+    cleanup()
+    montar(<PaginaParvadas />)
+    expect(await screen.findByRole('link', { name: /CRE-DEMO-01/ })).toHaveTextContent('0 hembras, número aproximado')
+  })
+
+  it('una junta que trajo aves también sale en la parvada que las recibió, y se anula desde la otra', async () => {
+    await preparar({ movimientos: [mov({ tipo: 'juntar', parvada_id: P2, parvada_destino_id: P1, aves: 60, hembras: 60 }), mov({ id: M2, tipo: 'entrada' })] })
+    detalle()
+    const fila = (await screen.findByText(/^Llegaron de/)).closest('li')!
+    expect(fila).toHaveTextContent('Llegaron de CRE-DEMO-02')
+    expect(fila).toHaveTextContent('60 aves')
+    expect(fila).toHaveTextContent('Se anula desde CRE-DEMO-02.')
+    // Solo se anula lo que salió de esta parvada.
+    expect(within(await filaDe(/^Entrada$/)).getByRole('button', { name: /^Anular/ })).toBeVisible()
+    expect(within(fila).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('una separación cuya parvada nueva ya se cerró no pide juntarla', async () => {
+    await preparar({ movimientos: [mov({ tipo: 'separar' }), mov({ id: M2, tipo: 'cierre', parvada_id: M1 })] }, { parvadas: [parvada(P1, 'CRE-DEMO-01'), { ...cerrada(M1), codigo: 'CRE-DEMO-01-B', origen_parvada_id: P1 }] })
+    detalle()
+    expect(await filaDe(/Separación de aves/)).toHaveTextContent('CRE-DEMO-01-B')
+    expect(screen.queryByText(/Júntala/)).not.toBeInTheDocument()
+  })
+
+  it('con el cierre por enviar no pide anularlo: dice que todavía no se envía', async () => {
+    await preparar({ aves: [aves(vacia)], movimientos: [mov()] })
+    await db.capturas.put(enElCelular({ id: M2, estado: 'pendiente', enviadaEn: undefined, datos: { parvada: P1, tipo: 'cierre', motivo: 'Salieron todas' } }))
+    detalle()
+    expect(await screen.findByText('El cierre todavía no se envía. Cuando llegue podrás anularlo.')).toBeVisible()
+    expect(screen.queryByText(/anula primero el cierre/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [['campo'], 'Los movimientos los lleva el responsable del centro.'],
+    [['responsable_centro'], 'Sin traslados, salidas ni descartes registrados.'],
+  ] as [RolApp[], string][])('sin movimientos descargados, a %s le dice lo que sí sabe', async (roles, texto) => {
+    await preparar()
+    detalle(roles)
+    expect(await screen.findByText(texto)).toBeVisible()
+  })
+
   it('con R-07 versión 1 no aparecen Contar, Cerrar ni Anular', async () => {
     await preparar({ aves: [aves({ ...vacia, sin_cuadrar: 5 })], movimientos: [mov()] }, { version: 1 })
     detalle()

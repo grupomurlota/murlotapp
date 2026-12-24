@@ -16,5 +16,7 @@ export const ROLES_VACUNA: readonly RolApp[] = ['responsable_centro', 'mvz']
 export const ROLES_INCUBACION: readonly RolApp[] = ['responsable_centro', 'campo']
 /** Registran movimientos de parvada (roles_captura de R-07). */
 export const ROLES_MOVIMIENTO: readonly RolApp[] = ['responsable_centro', 'mvz']
+/** Ven los movimientos de todos (puedo_ver_captura de 0007, para R-07). */
+export const ROLES_VEN_MOVIMIENTOS: readonly RolApp[] = ['admin_app', 'direccion', 'mvz', 'compras', 'responsable_centro']
 /** Manejan caja chica (política movimientos_caja_crear de 0002, sin dirección: lo ve en Mando). */
 export const ROLES_CAJA: readonly RolApp[] = ['responsable_centro', 'campo', 'logistica', 'administracion']

@@ -411,9 +411,19 @@ describe('Pendientes: descartar y celular compartido', () => {
     cola.pendientes = [separacion, captura({ id: 'b1', parvadaId: 's1' }), captura({ id: 'b2' })]
     montar()
     const [, espera, otra] = (await screen.findAllByRole('article')) as HTMLElement[]
-    expect(espera).toHaveTextContent('Espera al movimiento que creó esta parvada')
+    expect(espera).toHaveTextContent('Espera a que se envíe la separación que creó la parvada nueva')
     expect(espera).not.toHaveTextContent('Aún no se intenta enviar')
-    expect(otra).not.toHaveTextContent('Espera al movimiento')
+    expect(otra).not.toHaveTextContent('Espera a que se envíe')
+  })
+
+  it('dos movimientos de la misma parvada se distinguen por su tipo y sus aves', async () => {
+    const m = (id: string, datos: Record<string, unknown>) => captura({ id, plantillaCodigo: 'R-07', datos })
+    cola.pendientes = [m('m1', { tipo: 'descarte', aves: 60 }), m('m2', { tipo: 'cierre' }), m('m3', { tipo: 'juntar', aves: 5, anulado: true })]
+    montar()
+    const [descarte, cierre, anulada] = (await screen.findAllByRole('article')) as HTMLElement[]
+    expect(descarte).toHaveTextContent('Descarte, 60 aves')
+    expect(cierre).toHaveTextContent('Cierre de la parvada')
+    expect(anulada).toHaveTextContent('Anulación: junta con otra parvada, 5 aves')
   })
 
   it('un borrador también se puede descartar; una pendiente no', async () => {

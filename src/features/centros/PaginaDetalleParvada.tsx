@@ -24,7 +24,7 @@ import { cuandoToca, fechaCorta, numerosPegados, textoDiferencia, unir } from '.
 import { useCapturasDeMovimientos } from './operacion/useCapturasDeMovimientos'
 import { useOperacionActiva } from './operacion/useOperacionActiva'
 import { FilaVacuna, VacunasSinRegistro } from './operacion/VacunasFilas'
-import { ROLES_MOVIMIENTO, ROLES_PARVADA, ROLES_VACUNA } from './permisosCentros'
+import { ROLES_MOVIMIENTO, ROLES_PARVADA, ROLES_VACUNA, ROLES_VEN_MOVIMIENTOS } from './permisosCentros'
 import { puedeContarYCerrar } from './rutinasCentro'
 
 /**
@@ -63,18 +63,23 @@ export function PaginaDetalleParvada() {
     // Se muestra la fecha tal cual si no tiene el formato esperado.
   }
   const aves = operacion?.aves.find((a) => a.parvada_id === parvada.id) ?? null
+  /** Una junta que trajo aves a esta parvada. Se anula desde la otra. */
+  const llegaron = (m: MovimientoParvada) => m.tipo === 'juntar' && m.parvada_destino_id === parvada.id
   // Por su fecha: anular uno viejo no lo sube al principio.
   const movimientos = (operacion?.movimientos ?? [])
-    .filter((m) => m.parvada_id === parvada.id)
+    .filter((m) => m.parvada_id === parvada.id || llegaron(m))
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || horaDe(b) - horaDe(a))
   const cerrada = !parvada.activa && Boolean(parvada.cerrada_en)
   const conConteo = puedeContarYCerrar(catalogo, centro)
   const mueve = tieneAlgunRol(roles, ROLES_MOVIMIENTO)
-  const ofreceCerrar = conConteo && mueve && parvada.activa && aves !== null && aves.hembras_actuales + aves.machos_actuales === 0
+  const ofreceCerrar = conConteo && mueve && parvada.activa && aves !== null && !aves.aproximado && aves.hembras_actuales + aves.machos_actuales === 0
   const anula = conConteo && mueve && locales !== null
   const lugares: Lugares = { areas, parvadas: catalogo.parvadas, centros: operacion?.centrosRed ?? [] }
   // Mientras la separación que la creó no llegue, el servidor no conoce esta parvada.
   const sinCrear = (operacion?.movimientos ?? []).some((m) => m.id === parvada.id && m.sinEnviar && !m.anulado)
+  const cierresSinEnviar = movimientos.filter((m) => m.tipo === 'cierre' && m.sinEnviar)
+  // El plan de vacunas llega con la descarga: el de una recién separada o reabierta puede faltar todavía.
+  const planPorLlegar = !operacion?.sincronizadoEn || sinCrear || cierresSinEnviar.some((m) => m.anulado)
   const registraVacuna = tieneAlgunRol(roles, ROLES_VACUNA)
   const vacunas = (operacion?.calendario ?? []).filter((v) => v.parvada_id === parvada.id && (registraVacuna || v.estado !== 'sin_registro'))
   const pendientes = vacunas.filter((v) => v.estado === 'vencida' || v.estado === 'hoy' || v.estado === 'proxima')
@@ -84,10 +89,12 @@ export function PaginaDetalleParvada() {
   // Lo que toca ahora: la vencida más vieja o, si no hay, la de hoy.
   const urgente = pendientes.find((v) => v.estado === 'vencida') ?? pendientes.find((v) => v.estado === 'hoy') ?? null
 
+  const origen = catalogo.parvadas.find((p) => p.id === parvada.origen_parvada_id)
   const datos: [string, string][] = [
     ['Línea genética', linea ? `${linea.nombre}${linea.color_huevo ? ` (huevo ${linea.color_huevo.toLowerCase()})` : ''}` : 'Sin línea'],
     ['Nacimiento', nacimiento],
     ['Lote de origen', parvada.lote_origen ?? 'Sin dato'],
+    ...(origen ? [['Se separó de', origen.codigo] as [string, string]] : []),
     ['Destino', parvada.destino === 'cliente' ? 'Cliente' : 'Propia'],
   ]
 
@@ -101,7 +108,7 @@ export function PaginaDetalleParvada() {
           </span>
         </p>
         {cerrada ? <Cerrada parvada={parvada} aves={aves} /> : null}
-        {conConteo && parvada.activa && (aves?.sin_cuadrar ?? 0) > 0 ? <SinCuadrar aves={aves?.sin_cuadrar ?? 0} cuenta={mueve} /> : null}
+        {conConteo && parvada.activa && (aves?.sin_cuadrar ?? 0) > 0 ? <SinCuadrar aves={aves?.sin_cuadrar ?? 0} cuenta={mueve} vacia={ofreceCerrar} /> : null}
         {ofreceCerrar ? (
           <EnlaceBoton to={urlCaptura('R-07', { parvada: parvada.id, tipo: 'cierre' })} tamano="captura" ancho>
             Cerrar parvada
@@ -130,7 +137,7 @@ export function PaginaDetalleParvada() {
       {cerrada ? null : (
         <Seccion titulo="Vacunas">
           {vacunas.length === 0 ? (
-            <p className="text-base text-tinta-2">{operacion?.sincronizadoEn ? 'Sin vacunas en el plan para esta parvada.' : 'Con señal verás aquí sus vacunas.'}</p>
+            <p className="text-base text-tinta-2">{planPorLlegar ? 'Con señal verás aquí sus vacunas.' : 'Sin vacunas en el plan para esta parvada.'}</p>
           ) : conRenglon.length > 0 ? (
             <ListaFilas>
               {conRenglon.map((v) => (
@@ -148,19 +155,27 @@ export function PaginaDetalleParvada() {
       )}
 
       <Seccion titulo="Movimientos">
-        {anula && cerrada && movimientos.some((m) => m.tipo !== 'cierre' && !m.anulado) ? <p className="text-base">Para anular otro movimiento, anula primero el cierre.</p> : null}
+        {anula && cerrada && cierresSinEnviar.some((m) => !m.anulado) ? (
+          <p className="text-base">El cierre todavía no se envía. Cuando llegue podrás anularlo.</p>
+        ) : anula && cerrada && movimientos.some((m) => m.tipo !== 'cierre' && !m.anulado && !llegaron(m)) ? (
+          <p className="text-base">Para anular otro movimiento, anula primero el cierre.</p>
+        ) : null}
         {movimientos.length === 0 ? (
-          <p className="text-base text-tinta-2">Sin traslados, salidas ni descartes registrados.</p>
+          <p className="text-base text-tinta-2">
+            {tieneAlgunRol(roles, ROLES_VEN_MOVIMIENTOS) ? 'Sin traslados, salidas ni descartes registrados.' : 'Los movimientos los lleva el responsable del centro.'}
+          </p>
         ) : (
           <ListaCorta
             nombre="movimientos"
             filas={movimientos.map((m) => {
-              const nombre = NOMBRE_MOVIMIENTO[m.tipo ?? ''] ?? m.tipo ?? 'Movimiento'
+              const recibidas = llegaron(m)
+              const otra = catalogo.parvadas.find((p) => p.id === m.parvada_id)?.codigo ?? 'otra parvada'
+              const nombre = recibidas ? `Llegaron de ${otra}` : (NOMBRE_MOVIMIENTO[m.tipo ?? ''] ?? m.tipo ?? 'Movimiento')
               return (
                 <FilaLista
                   key={m.id}
                   titulo={nombre}
-                  detalle={detalleDe(m, lugares)}
+                  detalle={recibidas ? undefined : detalleDe(m, lugares)}
                   masDetalle={
                     m.anulado ? (
                       <>
@@ -175,14 +190,16 @@ export function PaginaDetalleParvada() {
                   }
                   valor={m.aves === null ? undefined : <Cifra numero={numero(m.aves)} unidad={m.aves === 1 ? 'ave' : 'aves'} />}
                 >
+                  {recibidas && anula && !m.anulado ? <p className="text-base">{`Se anula desde ${otra}.`}</p> : null}
                   {/* Con la parvada cerrada, las aves que regresaran se quedarían en 0. */}
-                  {anula && (!m.sinEnviar || m.anulado) && (!cerrada || m.tipo === 'cierre') ? (
+                  {anula && !recibidas && (!m.sinEnviar || m.anulado) && (!cerrada || m.tipo === 'cierre') ? (
                     <AnularMovimiento
                       movimiento={m}
                       nombre={`${nombre} del ${fechaCorta(m.fecha)}`}
                       centroId={centro.id}
                       autorId={sesion?.user?.id ?? persona?.id ?? null}
                       conError={locales.anulacionConError.has(m.id)}
+                      nuevaCerrada={catalogo.parvadas.some((p) => p.id === m.id && !p.activa)}
                       nuevaConCapturas={m.tipo === 'separar' && (locales.conCapturas.has(m.id) || yaTieneCapturas(m.id, operacion))}
                     />
                   ) : null}
@@ -244,10 +261,11 @@ function Cerrada({ parvada, aves }: { parvada: Parvada; aves: AvesParvada | null
   )
 }
 
-/** Se registraron más salidas o muertas que las aves que había. */
-function SinCuadrar({ aves, cuenta }: { aves: number; cuenta: boolean }) {
+/** Se registraron más salidas o muertas que las aves que había. `vacia`: en la app ya no queda ninguna y se puede cerrar. */
+function SinCuadrar({ aves, cuenta, vacia }: { aves: number; cuenta: boolean; vacia: boolean }) {
   const faltan = aves === 1 ? 'Falta 1 ave por cuadrar.' : `Faltan ${numero(aves)} aves por cuadrar.`
-  return <Aviso tipo="atencion" titulo={`${faltan} ${cuenta ? 'Haz un conteo.' : 'Pide un conteo a tu responsable.'}`} />
+  const que = vacia ? 'Si ya no queda ninguna, cierra la parvada; si quedan, haz un conteo.' : cuenta ? 'Haz un conteo.' : 'Pide un conteo a tu responsable.'
+  return <Aviso tipo="atencion" titulo={`${faltan} ${que}`} />
 }
 
 /** Cifras grandes con su etiqueta abajo. Sin el cálculo del servidor solo se sabe con cuántas empezó. */
