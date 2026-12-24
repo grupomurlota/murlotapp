@@ -115,7 +115,8 @@ export function FilaLista({
         ) : null}
       </span>
       {valor !== undefined && valor !== null ? (
-        <span className="ml-auto max-w-[50%] shrink-0 text-right font-titulo text-xl font-extrabold leading-tight tabular-nums text-noche">{valor}</span>
+        // `min-w-min`: la mitad del renglón, pero nunca menos que su palabra más larga («nacimiento» con letra grande).
+        <span className="ml-auto max-w-[50%] min-w-min shrink-0 text-right font-titulo text-xl font-extrabold leading-tight tabular-nums text-noche">{valor}</span>
       ) : null}
       {textoAccion ? (
         <span className={`ml-auto shrink-0 text-base font-bold underline underline-offset-4 ${tono === 'error' ? 'text-error' : 'text-enlace'}`}>{textoAccion}</span>

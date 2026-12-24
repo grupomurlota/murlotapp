@@ -35,7 +35,10 @@ interface Props {
   className?: string
 }
 
-/** Mensaje de la pantalla o del formulario: error, atención, éxito o información. */
+/**
+ * Mensaje de la pantalla o del formulario: error, atención, éxito o información. El margen y el ícono no crecen
+ * con la letra: a 200 % en 320 px, ese lugar es para las palabras.
+ */
 export function Aviso({ tipo, titulo, children, accion, onCerrar, anunciar, icono, tamano = 'normal', id, className = '' }: Props) {
   const e = ESTILOS[tipo]
   const anuncia = anunciar ?? (tipo === 'error' || tipo === 'exito')
@@ -43,10 +46,10 @@ export function Aviso({ tipo, titulo, children, accion, onCerrar, anunciar, icon
     <div
       id={id}
       role={anuncia ? (tipo === 'error' ? 'alert' : 'status') : undefined}
-      className={`flex items-start gap-2.5 border-2 bg-costal p-3 leading-snug text-tinta ${tamano === 'captura' ? 'text-lg' : 'text-base'} ${e.borde} ${className}`.trim()}
+      className={`flex items-start gap-[min(0.625rem,10px)] border-2 bg-costal p-[min(0.75rem,12px)] leading-snug text-tinta ${tamano === 'captura' ? 'text-lg' : 'text-base'} ${e.borde} ${className}`.trim()}
     >
-      <Icono nombre={icono ?? e.icono} className={`size-6 shrink-0 ${e.texto}`} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <Icono nombre={icono ?? e.icono} className={`size-[min(1.5rem,28px)] shrink-0 ${e.texto}`} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
         <span className="sr-only">{`${e.palabra}: `}</span>
         {titulo ? <p className={`font-bold ${e.texto}`}>{titulo}</p> : null}
         {children ? <div>{children}</div> : null}
@@ -56,7 +59,7 @@ export function Aviso({ tipo, titulo, children, accion, onCerrar, anunciar, icon
         <button
           type="button"
           onClick={onCerrar}
-          className="-m-3 inline-flex size-12 shrink-0 items-center justify-center text-tinta focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-tinta"
+          className="-m-[min(0.75rem,12px)] inline-flex size-[min(3rem,48px)] shrink-0 items-center justify-center text-tinta focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-tinta"
         >
           <Icono nombre="cerrar" className="size-6" />
           <span className="sr-only">Cerrar aviso</span>

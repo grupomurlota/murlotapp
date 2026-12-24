@@ -93,7 +93,8 @@ export function CampoTexto({
           ref={ref as Ref<HTMLInputElement>}
           type={TIPO_NATIVO[tipo]}
           onChange={(e) => onCambio(e.target.value)}
-          className={clases}
+          // Con letra grande en pantalla angosta, el calendario del celular tapaba el final del año.
+          className={tipo === 'fecha' ? `${clases} px-[min(0.75rem,12px)]! ${tamano === 'captura' ? 'text-[min(1.125rem,9vw)]!' : 'text-[min(1rem,9vw)]!'}` : clases}
         />
       )}
     </MarcoCampo>

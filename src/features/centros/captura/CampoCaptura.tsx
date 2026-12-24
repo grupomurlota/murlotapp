@@ -119,8 +119,9 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
     case 'calculado':
       return (
         <div className="flex flex-col gap-1 border-t-2 border-linea pt-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <span id={`${id}-etiqueta`} className="min-w-0 text-lg leading-snug">
+          {/* Con letra grande, si el número no cabe junto a la palabra más larga de su nombre, baja de renglón. */}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <span id={`${id}-etiqueta`} className="min-w-0 grow basis-[min-content] text-lg leading-snug">
               {campo.etiqueta} <span className="block text-base text-tinta-2">Se calcula solo</span>
             </span>
             <output
@@ -128,7 +129,7 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
               tabIndex={-1}
               aria-labelledby={`${id}-etiqueta`}
               aria-live="polite"
-              className="shrink-0 text-right font-titulo text-2xl font-extrabold tabular-nums text-noche"
+              className="ml-auto text-right font-titulo text-2xl font-extrabold tabular-nums text-noche"
             >
               {textoNumero(calculados[campo.id], campo.unidad)}
             </output>

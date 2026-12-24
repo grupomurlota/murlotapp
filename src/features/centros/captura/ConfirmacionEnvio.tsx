@@ -54,7 +54,8 @@ function MarcoMensaje({ titulo, texto, huevo, enVivo = false, enfocar = false, c
     <section aria-labelledby={id} className="flex flex-col gap-6 py-6">
       <div role={enVivo ? 'status' : undefined} className="flex flex-col items-start gap-3">
         <Huevo estado={huevo} className="size-20" />
-        <h2 id={id} ref={refTitulo} tabIndex={-1} className="text-3xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta">
+        {/* Con letra grande el título deja de crecer cuando «Guardada» ya llena una pantalla angosta. */}
+        <h2 id={id} ref={refTitulo} tabIndex={-1} className="max-w-full text-[min(1.875rem,16vw)] leading-tight wrap-anywhere focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta">
           {titulo}
         </h2>
         <p className="text-lg leading-snug">{texto}</p>
