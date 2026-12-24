@@ -14,6 +14,7 @@ import { incubadoraFija, PASO_DE_CARGA_NUEVA, pasoPedido, type PasoPedido } from
 import { plantillaPorId, type CatalogoCentro } from '../../../lib/offline/cache'
 import {
   capturaAnterior,
+  dependientesDe,
   encolarCaptura,
   guardarBorrador,
   leerCapturaLocal,
@@ -114,7 +115,7 @@ function partesLugar(textoLugar: string | null, lugar: Lugar): [string, string] 
 type Carga =
   | { estado: 'cargando' }
   /** `fila` se fija al abrir: aunque llegue una versión nueva, la captura se termina con la que empezó. */
-  | { estado: 'listo'; fila: PlantillaRutinaFila; previa: CapturaLocal | null; ayer: ValoresCaptura | null; pedido: PasoPedido | null; incubadora: string | null }
+  | { estado: 'listo'; fila: PlantillaRutinaFila; previa: CapturaLocal | null; ayer: ValoresCaptura | null; pedido: PasoPedido | null; incubadora: string | null; conDependientes: boolean }
   | { estado: 'guardada'; fila: PlantillaRutinaFila; captura: CapturaLocal }
   | { estado: 'yaEnviada' }
 
@@ -190,7 +191,8 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
       }
       // Aquí llega sin paso pedido lo que no es un lote por atender: una carga nueva o uno que ya nació.
       const suPedido = pedido ?? (f.codigo === 'R-04' ? PASO_DE_CARGA_NUEVA : null)
-      return { estado: 'listo', fila: suFila, previa, ayer, pedido: suPedido, incubadora: operacion && previa ? incubadoraFija(operacion, previa) : null }
+      const conDependientes = f.codigo === 'R-07' && previa !== null && (await dependientesDe(previa.id).catch(() => [])).length > 0
+      return { estado: 'listo', fila: suFila, previa, ayer, pedido: suPedido, incubadora: operacion && previa ? incubadoraFija(operacion, previa) : null, conDependientes }
     }
     cargar().then((valor) => {
       if (activo) setCarga({ de: clave, valor })
@@ -225,7 +227,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
         </>
       )
     case 'listo':
-      return <Formulario key={clave} {...props} fila={actual.fila} previa={actual.previa} ayer={actual.ayer} pedido={actual.pedido} incubadora={actual.incubadora} />
+      return <Formulario key={clave} {...props} fila={actual.fila} previa={actual.previa} ayer={actual.ayer} pedido={actual.pedido} incubadora={actual.incubadora} conDependientes={actual.conDependientes} />
   }
 }
 
@@ -236,6 +238,8 @@ interface PropsFormulario extends PropsFormularioCaptura {
   pedido: PasoPedido | null
   /** En un lote que el servidor ya tiene, su incubadora: ya no se puede cambiar. */
   incubadora: string | null
+  /** Es una separación que no ha llegado y en el celular ya hay capturas de la parvada nueva. */
+  conDependientes: boolean
 }
 
 /** El campo de R-04 que es el lugar de la captura. */
@@ -255,7 +259,7 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, valoresIniciales, otraArea, otra }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, otraArea, otra }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
   const fecha = previa?.fecha ?? fechaNueva
@@ -469,6 +473,23 @@ function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaN
     }
   }
 
+  /** Lo que ya no se puede cambiar, con su valor en palabras y el porqué. */
+  const fijoDe = (campo: Campo): { texto: string; motivo: string } | undefined => {
+    if (incubadora && campo.id === CAMPO_INCUBADORA) {
+      return {
+        texto: catalogo.areas.find((a) => a.id === incubadora)?.nombre ?? 'La misma de la carga',
+        motivo: 'Ya no se puede cambiar: el lote se envió con esta incubadora.',
+      }
+    }
+    // Con otro tipo o de otra parvada, las capturas de la parvada nueva se quedarían sin la suya.
+    if (!conDependientes) return undefined
+    const motivo = 'Ya no se puede cambiar: en este celular hay capturas de la parvada nueva.'
+    const valor = valores[campo.id]
+    if (campo.id === 'tipo') return { texto: campo.opciones?.find((o) => o.valor === valor)?.etiqueta ?? 'El mismo movimiento', motivo }
+    if (campo.id === campoParvada(plantilla)?.id) return { texto: catalogo.parvadas.find((p) => p.id === valor)?.codigo ?? 'La misma parvada', motivo }
+    return undefined
+  }
+
   const cambiar = (campoId: string, valor: ValorCampo) => {
     if (cerrado.current) return
     const { valores: v, campos } = ultimo.current
@@ -677,14 +698,7 @@ function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaN
               areas={areas}
               centros={centros}
               atajo={atajoTodas(fila.codigo, campo.id, valores, referencias)}
-              fijo={
-                incubadora && campo.id === CAMPO_INCUBADORA
-                  ? {
-                      texto: catalogo.areas.find((a) => a.id === incubadora)?.nombre ?? 'La misma de la carga',
-                      motivo: 'Ya no se puede cambiar: el lote se envió con esta incubadora.',
-                    }
-                  : undefined
-              }
+              fijo={fijoDe(campo)}
               datosFoto={{ centroId: centro.id, tomadaPor: autorId }}
             />
           ))}

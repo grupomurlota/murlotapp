@@ -14,6 +14,7 @@ import { PERSONAS_DEMO } from '../src/lib/demo/personas'
 import { fechaHoyMexico } from '../src/lib/supabase/tipos'
 import { db } from '../src/lib/offline/db'
 import { encolarCaptura, leerCapturaLocal } from '../src/lib/offline/cola'
+import { MENSAJES_ENVIO } from '../src/lib/offline/errores'
 import { guardarFoto } from '../src/lib/offline/fotos'
 import { encolarMovimientoCaja } from '../src/lib/offline/cajaChica'
 import type { PayloadCajaLocal } from '../src/lib/offline/db'
@@ -350,5 +351,139 @@ describe.skipIf(!hayRpc)('cola sin señal contra la base de demostración', () =
     // Nada de caja chica en la tabla general de capturas.
     const enCapturas = await base.db.query<{ n: number }>(`select count(*)::int as n from public.capturas where id = $1`, [id])
     expect(enCapturas.rows[0]?.n).toBe(0)
+  })
+})
+
+describe('movimientos de parvada sin señal contra la base de demostración', () => {
+  let base: BaseDemo
+  let real: Transporte
+  let centroId = ''
+  let autorId = ''
+  let senal = false
+  const plantillas = new Map<string, { id: string; version: number }>()
+
+  beforeAll(async () => {
+    base = await abrirBaseDemo({ enMemoria: true, hoy: fechaHoyMexico() })
+    const demo = crearClienteDemo({ obtenerBase: async () => base })
+    // Los movimientos los captura quien es responsable del centro.
+    const entrada = await demo.auth.signInWithPassword({ email: 'graciela.montiel@ejemplo.test', password: CONTRASENA_DEMO })
+    expect(entrada.error).toBeNull()
+    const cliente = demo as unknown as SupabaseClient
+    real = crearTransporteSupabase(() => cliente)
+    autorId = (await cliente.auth.getSession()).data.session!.user.id
+    centroId = (await base.db.query<{ id: string }>(`select id from public.centros where codigo = 'VER'`)).rows[0]!.id
+    const filas = await base.db.query<{ codigo: string; id: string; version: number }>('select codigo, id, version from public.plantillas_rutina where vigente')
+    for (const f of filas.rows) plantillas.set(f.codigo, f)
+  })
+  afterAll(async () => {
+    detenerSincronizacion()
+    await base?.cerrar()
+  })
+  beforeEach(async () => {
+    await Promise.all(db.tables.map((t) => t.clear()))
+    senal = false
+  })
+
+  const motorCon = (transporte: Transporte, dispositivo: string) =>
+    configurarSincronizacion({ transporte, enLinea: () => senal, usarLocks: false, dispositivo: () => dispositivo })
+
+  async function parvadaDe(codigo: string, hembras: number): Promise<string> {
+    const id = crypto.randomUUID()
+    await base.db.query(
+      `insert into public.parvadas (id, centro_id, codigo, fecha_nacimiento, hembras_iniciales, etapa) values ($1, $2, $3, '2026-01-05', $4, 'crecimiento')`,
+      [id, centroId, codigo, hembras],
+    )
+    return id
+  }
+
+  /** Guarda la captura en el celular y regresa su id. */
+  async function capturar(codigo: 'R-02' | 'R-07', parvada: string, datos: Record<string, unknown>): Promise<string> {
+    const id = crypto.randomUUID()
+    const ahora = new Date().toISOString()
+    const plantilla = plantillas.get(codigo)!
+    const todos = { parvada, ...datos }
+    await encolarCaptura({
+      id,
+      tareaId: null,
+      centroId,
+      plantillaId: plantilla.id,
+      plantillaVersion: plantilla.version,
+      plantillaCodigo: codigo,
+      fecha: fechaHoyMexico(),
+      areaId: null,
+      parvadaId: parvada,
+      datos: todos,
+      camposActualizadosEn: Object.fromEntries(Object.keys(todos).map((k) => [k, ahora])),
+      fotoIds: [],
+      autorId,
+      capturadoEn: ahora,
+    })
+    return id
+  }
+
+  const separar = (parvada: string, hembras: number, codigo_nuevo: string) =>
+    capturar('R-07', parvada, { tipo: 'separar', codigo_nuevo, hembras, machos: 0, aves: hembras })
+
+  const aves = async (parvada: string) =>
+    (await base.db.query('select hembras_actuales, sin_cuadrar from public.v_aves_parvada where parvada_id = $1', [parvada])).rows[0]
+
+  it('dos celulares separan 60 y 50 de una parvada de 100: se aceptan las dos y quedan 10 sin cuadrar', async () => {
+    const origen = await parvadaDe('PRUEBA-DOS', 100)
+    // Cada celular guarda la suya sin saber de la otra; la base del celular se vacía para hacer de segundo.
+    const enviarDesde = async (celular: string, hembras: number) => {
+      senal = false
+      await db.capturas.clear()
+      const motor = motorCon(real, celular)
+      const id = await separar(origen, hembras, `PRUEBA-DOS-${hembras}`)
+      senal = true
+      await motor.alVolverSenal()
+      const local = await leerCapturaLocal(id)
+      expect(local?.estado, local?.ultimoError).toBe('enviada')
+      return id
+    }
+    const primera = await enviarDesde('celular-1', 60)
+    const segunda = await enviarDesde('celular-2', 50)
+    expect(await aves(origen)).toEqual({ hembras_actuales: 0, sin_cuadrar: 10 })
+    expect(await aves(primera)).toEqual({ hembras_actuales: 60, sin_cuadrar: 0 })
+    expect(await aves(segunda)).toEqual({ hembras_actuales: 50, sin_cuadrar: 0 })
+  })
+
+  it('mientras la separación falla, la bitácora de la parvada nueva espera; después llegan en orden', async () => {
+    const origen = await parvadaDe('PRUEBA-ORDEN', 100)
+    const salieron: string[] = []
+    let caida = true
+    const motor = motorCon(
+      {
+        ...real,
+        async enviarCaptura(payload) {
+          salieron.push(payload.id)
+          if (caida) throw new TypeError('Failed to fetch')
+          return real.enviarCaptura(payload)
+        },
+      },
+      'celular-1',
+    )
+    const nueva = await separar(origen, 40, 'PRUEBA-ORDEN-B')
+    const bitacora = await capturar('R-02', nueva, { hembras_presentes: 40, mortalidad: 1 })
+    senal = true
+    await motor.alVolverSenal()
+    expect(new Set(salieron)).toEqual(new Set([nueva]))
+    expect((await leerCapturaLocal(bitacora))?.estado).toBe('pendiente')
+
+    caida = false
+    salieron.length = 0
+    await motor.alVolverSenal()
+    expect(salieron).toEqual([nueva, bitacora])
+    for (const id of [nueva, bitacora]) expect((await leerCapturaLocal(id))?.estado).toBe('enviada')
+    expect(await aves(origen)).toEqual({ hembras_actuales: 60, sin_cuadrar: 0 })
+    expect(await aves(nueva)).toEqual({ hembras_actuales: 39, sin_cuadrar: 0 })
+  })
+
+  it('una bitácora de una parvada que el servidor no tiene dice que la parvada todavía no está', async () => {
+    const motor = motorCon(real, 'celular-1')
+    const id = await capturar('R-02', crypto.randomUUID(), { hembras_presentes: 40, mortalidad: 0 })
+    senal = true
+    await motor.alVolverSenal()
+    expect(await leerCapturaLocal(id)).toMatchObject({ estado: 'error', ultimoError: MENSAJES_ENVIO.parvadaNoExiste })
   })
 })

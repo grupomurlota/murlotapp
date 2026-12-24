@@ -32,6 +32,7 @@ const cola = vi.hoisted(() => {
   return {
     guardadas,
     ayer: null as Record<string, unknown> | null,
+    dependientes: [] as Partial<CapturaLocal>[],
     guardarBorrador: vi.fn(async (c: CapturaLocal) => {
       guardadas.set(c.id, { ...c, estado: 'borrador' })
     }),
@@ -48,6 +49,7 @@ vi.mock('../src/lib/offline/cola', () => ({
   listarBorradores: vi.fn(async () => [...cola.guardadas.values()].filter((c) => c.estado === 'borrador')),
   listarCapturasDeTarea: vi.fn(async (tareaId: string) => [...cola.guardadas.values()].filter((c) => c.tareaId === tareaId)),
   capturaAnterior: vi.fn(async () => cola.ayer),
+  dependientesDe: vi.fn(async () => cola.dependientes),
 }))
 
 const fotos = vi.hoisted(() => ({
@@ -232,6 +234,7 @@ beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()))
   cola.guardadas.clear()
   cola.ayer = null
+  cola.dependientes = []
   vi.clearAllMocks()
 })
 
@@ -1237,6 +1240,64 @@ describe('Movimientos de parvada', () => {
     await siguiente(user)
     expect(await screen.findByLabelText('Hembras')).toBeInTheDocument()
     expect(screen.queryByText(AYUDA)).not.toBeInTheDocument()
+  })
+
+  describe('corregir una separación que el servidor rechazó', () => {
+    const SEPARACION = 'e0000000-0000-4000-8000-000000000001'
+
+    async function abrirMovimiento(datos: Record<string, unknown> = {}, estado: CapturaLocal['estado'] = 'error') {
+      await guardarMovimientos()
+      const completos = { parvada: PARVADA, tipo: 'separar', de_corral: AREA_REPRO, a_corral: AREA_REPRO, codigo_nuevo: 'REP-DEMO-04', hembras: 60, machos: 5, aves: 65, ...datos }
+      cola.guardadas.set(SEPARACION, {
+        id: SEPARACION,
+        tareaId: null,
+        centroId: CENTRO.id,
+        plantillaId: 't-R-07',
+        plantillaVersion: 2,
+        plantillaCodigo: 'R-07',
+        fecha: HOY,
+        areaId: null,
+        parvadaId: PARVADA,
+        datos: completos,
+        camposActualizadosEn: Object.fromEntries(Object.keys(completos).map((k) => [k, `${HOY}T17:00:00.000Z`])),
+        fotoIds: [],
+        capturadoEn: `${HOY}T17:00:00.000Z`,
+        estado,
+        intentos: 1,
+        ultimoError: estado === 'error' ? 'El servidor no aceptó un dato de esta captura.' : undefined,
+      })
+      const user = userEvent.setup()
+      montar(`/centros/capturas/${SEPARACION}`)
+      await screen.findByRole('heading', { level: 2, name: /^Paso \d+ de \d+:/ })
+      for (let atras = screen.queryByRole('button', { name: /Atrás/ }); atras; atras = screen.queryByRole('button', { name: /Atrás/ })) await user.click(atras)
+      return user
+    }
+
+    it.each(['error', 'borrador'] as const)('en «%s», con capturas que dependen de ella, no se puede cambiar el tipo ni la parvada', async (estado) => {
+      cola.dependientes = [{ id: 'bitacora-nueva' }]
+      const user = await abrirMovimiento({}, estado)
+      expect(screen.queryByRole('radio', { name: 'Conteo de aves' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('radio', { name: /REP-DEMO-02/ })).not.toBeInTheDocument()
+      expect(screen.getByText('Separar aves en otra parvada')).toBeInTheDocument()
+      expect(screen.getByText('REP-DEMO-01')).toBeInTheDocument()
+      expect(screen.getAllByText('Ya no se puede cambiar: en este celular hay capturas de la parvada nueva.')).toHaveLength(2)
+
+      // Lo demás sí se corrige, y lo fijo viaja igual.
+      await siguiente(user)
+      await escribir(user, 'Hembras', '50')
+      await waitFor(() =>
+        expect(cola.guardarBorrador.mock.calls.at(-1)?.[0]).toMatchObject({ id: SEPARACION, parvadaId: PARVADA, datos: { parvada: PARVADA, tipo: 'separar', hembras: 50, machos: 5 } }),
+      )
+    })
+
+    it('sin capturas que dependan de ella, sí se pueden cambiar', async () => {
+      const user = await abrirMovimiento()
+      expect(screen.getByRole('radio', { name: 'Separar aves en otra parvada' })).toBeChecked()
+      expect(screen.getByRole('radio', { name: 'Conteo de aves' })).toBeEnabled()
+      const lista = within(screen.getByRole('group', { name: /^Parvada$/ }))
+      await user.click(lista.getByRole('radio', { name: /REP-DEMO-02/ }))
+      await waitFor(() => expect(cola.guardarBorrador.mock.calls.at(-1)?.[0]).toMatchObject({ parvadaId: DESTINO }))
+    })
   })
 
   it('en el cierre el motivo es obligatorio y en el conteo dice que es opcional', async () => {

@@ -232,6 +232,46 @@ describe('vacunación (RF-CEN-09)', () => {
   })
 })
 
+describe('capturas hechas sin señal con la versión anterior de la rutina (RF-CEN-08, 09)', () => {
+  /** Los datos de plantilla de la versión 1, que ya no es la vigente. */
+  async function versionUno(codigo: string) {
+    const r = await base.db.query<{ id: string; vigente: boolean }>('select id, vigente from public.plantillas_rutina where codigo = $1 and version = 1', [codigo])
+    expect(r.rows).toEqual([{ id: expect.any(String), vigente: false }])
+    expect(plantillas[codigo]?.version).toBe(2)
+    return { plantilla_id: r.rows[0]?.id, plantilla_version: 1 }
+  }
+
+  async function nuevaParvada(codigo: string, hembras: number, machos: number) {
+    const id = randomUUID()
+    await base.db.query(
+      `insert into public.parvadas (id, centro_id, area_id, codigo, fecha_nacimiento, hembras_iniciales, machos_iniciales, etapa)
+       values ($1, $2, $3, $4, $5::date, $6, $7, 'crecimiento')`,
+      [id, VER, AREA_CRE1_VER, codigo, fechaMx(-63), hembras, machos],
+    )
+    return id
+  }
+
+  it('un descarte de 12 sin decir el sexo se acepta y baja 12 hembras; reenviarlo no cambia nada', async () => {
+    const id = await nuevaParvada('CRE-PRUEBA-V1', 100, 10)
+    const c = captura('R-07', VER, { parvada: id, tipo: 'descarte', aves: 12 }, await versionUno('R-07'))
+    expect((await enviar(u.respVer, c))?.resultado).toBe('creada')
+    expect(await aves(id)).toEqual({ hembras_actuales: 88, machos_actuales: 10 })
+    expect((await enviar(u.respVer, c))?.resultado).toBe('sin_cambios')
+    expect(await aves(id)).toEqual({ hembras_actuales: 88, machos_actuales: 10 })
+  })
+
+  it('una vacunación se acepta y queda aplicada en el calendario', async () => {
+    const id = await nuevaParvada('CRE-PRUEBA-V1-VAC', 300, 0)
+    const datos = { parvada: id, vacuna: 'viruela', via: 'puncion_ala', frascos: 1, lote_biologico: 'L-INVENTADO', aves_vacunadas: 290 }
+    const c = captura('R-05', VER, datos, await versionUno('R-05'))
+    expect((await enviar(u.respVer, c))?.resultado).toBe('creada')
+    const guardada = await base.db.query('select plantilla_version, datos from public.capturas where id = $1', [c.id])
+    expect(guardada.rows).toEqual([{ plantilla_version: 1, datos: expect.objectContaining(datos) }])
+    const r = await base.db.query(`select estado from public.v_calendario_vacunas where parvada_id = $1 and vacuna = 'viruela' order by semana_edad limit 1`, [id])
+    expect(r.rows).toEqual([{ estado: 'aplicada' }])
+  })
+})
+
 describe('incubación (RF-CEN-11)', () => {
   it('carga → nacedora → eclosión actualizan el mismo lote y calculan el %', async () => {
     const c = captura('R-04', VER, { incubadora: AREA_INC1_VER, fecha_ingreso: fechaMx(-21), hora_ingreso: '08:00', huevos_ingresados: 1000, linea: 'domi' })
