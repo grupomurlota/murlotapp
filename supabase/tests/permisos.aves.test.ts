@@ -333,7 +333,7 @@ describe('lo que provoca cada movimiento (RF-CEN-08)', () => {
               linea_id = (select id from public.lineas_geneticas order by nombre limit 1) where id = $1`,
       [origen, CORRAL_1],
     )
-    const s = await mover(movimiento(origen, '12', { tipo: 'separar', hembras: 200, machos: 20, a_corral: CORRAL_2, codigo_nuevo: ' NUEVA-01 ', fecha_movimiento: '2026-05-10' }))
+    const s = await mover(movimiento(origen, '12', { tipo: 'separar', hembras: 200, machos: 20, aves: 220, a_corral: CORRAL_2, codigo_nuevo: ' NUEVA-01 ', fecha_movimiento: '2026-05-10' }))
     const madre = await fila(origen)
     const nueva = await fila(s.id)
     expect(nueva).toMatchObject({
