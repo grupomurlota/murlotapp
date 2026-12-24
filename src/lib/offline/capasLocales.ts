@@ -226,6 +226,8 @@ export function aplicarCapasLocales(
   const ultimaBitacora = new Map(operacion.aves.map((a) => [a.parvada_id, a.ultima_bitacora?.slice(0, 10)]))
   const nuevos: MovimientoParvada[] = []
   const anulados = new Map<string, MovimientoParvada>()
+  /** Llegaron al servidor después de la descarga y ya se anularon: solo se quedan en la lista. */
+  const sinContar: MovimientoParvada[] = []
   const eventos: EventoAves[] = []
   for (const c of propias) {
     if (!puedeFaltar(c, operacion.sincronizadoEn)) continue
@@ -238,11 +240,15 @@ export function aplicarCapasLocales(
       if (!m) nuevos.push(movimientoDe(c))
     } else if (m && !m.anulado) {
       anulados.set(m.id, { ...m, anulado: true, ...(c.estado === 'enviada' ? {} : { sinEnviar: true }) })
+    } else if (!m && c.resultado) {
+      sinContar.push({ ...movimientoDe(c), anulado: true })
     }
   }
 
   const movimientos =
-    nuevos.length + anulados.size === 0 ? operacion.movimientos : [...[...nuevos].reverse(), ...operacion.movimientos.map((m) => anulados.get(m.id) ?? m)]
+    nuevos.length + anulados.size + sinContar.length === 0
+      ? operacion.movimientos
+      : [...[...nuevos, ...sinContar].reverse(), ...operacion.movimientos.map((m) => anulados.get(m.id) ?? m)]
   const parvadas = parvadasConCapas(catalogo, propias, movimientos)
 
   // Las aves que se juntan con una parvada de la que descienden ya estaban alojadas en ella.

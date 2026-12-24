@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
-import { EnlaceBoton } from '../../components/Boton'
+import { Boton, EnlaceBoton } from '../../components/Boton'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { plantillaPorId } from '../../lib/offline/cache'
-import { leerCapturaLocal, listarCapturasDeTarea } from '../../lib/offline/cola'
+import { leerCapturaLocal, listarCapturasDeTarea, reintentarAhora } from '../../lib/offline/cola'
 import type { CapturaLocal } from '../../lib/offline/db'
 import { nombreCentro } from '../../lib/nombreCentro'
 import { fechaHoyMexico, type PlantillaRutinaFila } from '../../lib/supabase/tipos'
@@ -12,6 +12,7 @@ import { Cargando } from '../../components/Cargando'
 import { DescartarCaptura } from './captura/DescartarCaptura'
 import { FormularioCaptura } from './captura/FormularioCaptura'
 import { aPlantillaMotor, capturaPorTerminar, eligeLugar, vaAFinanzas, valoresDeBusqueda, type Lugar } from './captura/logica'
+import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
 import { buscarPlantilla, buscarRutinaDeHoy, rutinasDeHoy, tareaDondeSeElige } from './rutinasCentro'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
@@ -253,6 +254,27 @@ export function PaginaCapturaGuardada() {
         detalle={otro ? `Elige ${nombreCentro(otro.nombre)} arriba para abrirla.` : 'Ya no tienes ese centro asignado.'}
         accion={volver}
       />
+    )
+  }
+  if (esAnulacion(captura) && captura.estado === 'error') {
+    // El formulario la guardaría sin la marca de anulada, como si fuera el movimiento.
+    const reintentar = () => {
+      void reintentarAhora()
+      void navegar('/centros/pendientes')
+    }
+    return (
+      <div className="flex flex-col gap-2">
+        <EstadoVacio
+          nota="No se pudo anular el movimiento"
+          detalle={porQueNoSeAnulo(captura)}
+          accion={
+            <Boton tamano="captura" onClick={reintentar}>
+              Reintentar
+            </Boton>
+          }
+        />
+        <DescartarCaptura captura={captura} nombre="la anulación" alDescartar={() => navegar('/centros/pendientes')} />
+      </div>
     )
   }
   // Si la rutina cambió de versión, la captura se termina con la suya.

@@ -9,6 +9,7 @@ import { PasoCaptura } from '../../../components/PasoCaptura'
 import { SinCortar } from '../../../components/SinCortar'
 import { retenerActualizacion } from '../../../lib/actualizacion'
 import { esDobleToque } from '../../../lib/dobleToque'
+import { aplicarEventos, eventosDeCaptura } from '../../../lib/dominio/aves'
 import { fechaLarga } from '../../../lib/dominio/fechas'
 import { incubadoraFija, PASO_DE_CARGA_NUEVA, pasoPedido, type PasoPedido } from '../../../lib/dominio/incubacion'
 import { plantillaPorId, type CatalogoCentro } from '../../../lib/offline/cache'
@@ -30,6 +31,7 @@ import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen, type EstadoTareaRutina, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { usePantalla, type DatosPantalla } from '../../../lib/usePantalla'
 import { compararCapturas } from '../estadoHoy'
+import { puedeContarYCerrar } from '../rutinasCentro'
 import { CampoCaptura } from './CampoCaptura'
 import { ConfirmacionEnvio, EstadoCapturaGuardada } from './ConfirmacionEnvio'
 import {
@@ -37,6 +39,7 @@ import {
   CAMPO_LUGAR_PARVADA,
   aPlantillaMotor,
   atajoTodas,
+  avisoAlCerrar,
   calcularPasos,
   cambiosSinEnviar,
   campoParvada,
@@ -53,6 +56,7 @@ import {
   pasoPorTerminar,
   preguntaPaso,
   textoNumero,
+  urlCaptura,
   valoresDesdeDatos,
   valoresFijos,
   verboEnviar,
@@ -302,6 +306,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const [intentados, setIntentados] = useState<ReadonlySet<number>>(() => new Set())
   const [intentoEnviar, setIntentoEnviar] = useState(false)
   const [fase, setFase] = useState<'llenando' | 'enviando' | 'enviada'>('llenando')
+  /** La parvada que se quedó sin aves con este movimiento: al terminar se ofrece cerrarla. */
+  const [porCerrar, setPorCerrar] = useState<string | null>(null)
   const [errorBorrador, setErrorBorrador] = useState(false)
   // Para la barra: hay algo en el celular, y si el último cambio está tardando en guardarse.
   const [hayGuardado, setHayGuardado] = useState(previa !== null)
@@ -479,6 +485,15 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     }
   }
 
+  /** La parvada, si este movimiento la deja en 0 aves. Se calcula al enviar: después la descarga ya lo trae contado. */
+  const parvadaSinAves = (c: CapturaLocal): string | null => {
+    if (c.plantillaCodigo !== 'R-07' || c.datos.tipo === 'cierre' || !puedeContarYCerrar(catalogo, centro)) return null
+    const aves = operacion?.aves.find((a) => a.parvada_id === c.parvadaId)
+    if (!aves || !catalogo.parvadas.some((p) => p.id === c.parvadaId && p.activa)) return null
+    const queda = aplicarEventos(aves, eventosDeCaptura({ id: c.id, codigo: 'R-07', fecha: c.fecha, capturadoEn: c.capturadoEn, parvadaId: c.parvadaId, datos: c.datos }))
+    return queda.hembras_actuales + queda.machos_actuales === 0 ? c.parvadaId : null
+  }
+
   /** Lo que ya no se puede cambiar, con su valor en palabras y el porqué. */
   const fijoDe = (campo: Campo): { texto: string; motivo: string } | undefined => {
     if (incubadora && campo.id === CAMPO_INCUBADORA) {
@@ -600,7 +615,9 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
       // Que ningún borrador pendiente pise la captura ya encolada.
       cerrado.current = true
       await guardando.current
-      await encolarCaptura(armarCaptura(valores, actualizados, 'pendiente'))
+      const captura = armarCaptura(valores, actualizados, 'pendiente')
+      setPorCerrar(parvadaSinAves(captura))
+      await encolarCaptura(captura)
       soltarSinGuardar()
       setFase('enviada')
     } catch {
@@ -613,10 +630,11 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
 
   const titulo = tituloBarra(textoLugar, lugar, fila.nombre)
   if (fase === 'enviada') {
+    const cerrar = porCerrar ? { a: urlCaptura('R-07', { parvada: porCerrar, tipo: 'cierre' }), texto: 'Cerrar parvada' } : undefined
     return (
       <>
         <EnLaBarra titulo={titulo} />
-        <ConfirmacionEnvio capturaId={capturaId} nombre={fila.nombre} volverA={volverA} volverTexto={volverTexto} otra={otra} />
+        <ConfirmacionEnvio capturaId={capturaId} nombre={fila.nombre} volverA={volverA} volverTexto={volverTexto} otra={otra ?? cerrar} />
       </>
     )
   }
@@ -721,7 +739,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   // Resumen final: calculados, avisos y, si quedó algo pendiente, los errores con su paso.
   const calculados = plantilla.campos.filter((c) => c.tipo === 'calculado' && pasos.some((p) => p.campos.includes(c)))
   // El mismo aviso en dos campos (hembras y machos) se lee una sola vez.
-  const listaAvisos = resultado.avisos.filter((a, i, todos) => todos.findIndex((b) => b.mensaje === a.mensaje) === i)
+  const alCerrar = avisoAlCerrar(fila.codigo, valores, referencias)
+  const listaAvisos = [...resultado.avisos, ...(alCerrar ? [{ campo: 'tipo', mensaje: alCerrar }] : [])].filter(
+    (a, i, todos) => todos.findIndex((b) => b.mensaje === a.mensaje) === i,
+  )
   const listaErrores = [...errores.entries()]
   const fotos = fotosDe(plantilla, valores).length
 

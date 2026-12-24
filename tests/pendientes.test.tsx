@@ -375,6 +375,22 @@ describe('Pendientes: descartar y celular compartido', () => {
     expect(cola.descartarConError).toHaveBeenCalledWith('s1')
   })
 
+  it('una anulación con error no abre el formulario: se reintenta o se descarta', async () => {
+    cola.pendientes = [captura({ id: 'k9', plantillaCodigo: 'R-07', datos: { anulado: true, motivo_anulacion: 'Prueba' }, estado: 'error', ultimoError: 'El servidor no aceptó un dato de esta captura. Detalle: Ya hay capturas en la parvada nueva. Júntala con la de origen.' })]
+    const user = userEvent.setup()
+    montar()
+    const tarjeta = (await screen.findAllByRole('article'))[0] as HTMLElement
+    expect(tarjeta).toHaveTextContent('Anulación de un movimiento')
+    expect(within(tarjeta).getByText('Ya hay capturas en la parvada nueva. Júntala con la de origen.')).toBeInTheDocument()
+    expect(within(tarjeta).queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Ábrela/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    await user.click(within(tarjeta).getByRole('button', { name: /Descartar/ }))
+    expect(within(tarjeta).getByRole('alertdialog')).toHaveTextContent('El movimiento se queda como estaba.')
+    await user.click(within(tarjeta).getByRole('button', { name: 'Sí, descartar' }))
+    expect(cola.descartarConError).toHaveBeenCalledWith('k9')
+  })
+
   it('lo de una parvada nueva dice que espera al movimiento que la creó', async () => {
     const separacion = captura({ id: 's1', plantillaCodigo: 'R-07', datos: { parvada: PARVADA, tipo: 'separar' }, estado: 'error' })
     await db.capturas.put(separacion)

@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
 import { resumenInicial } from '../src/lib/dominio/aves'
+import { encolarAnulacion, sePuedeEnviarAnulacion } from '../src/features/centros/operacion/anulacion'
 import { sincronizarCatalogo, type CatalogoCentro } from '../src/lib/offline/cache'
 import { aplicarCapasLocales } from '../src/lib/offline/capasLocales'
 import { encolarCaptura, leerCapturaLocal } from '../src/lib/offline/cola'
@@ -228,6 +229,13 @@ describe('anular sin señal', () => {
     expect(aplicar([anulacion(7)], operacionCon({ movimientos: [traslado, anterior] }), enDos).catalogo.parvadas[0]?.area_id).toBe(AREA_2)
   })
 
+  it('enviado después de la descarga y luego anulado: sigue en la lista como anulado y no cuenta', () => {
+    const c = captura(9, { tipo: 'descarte', hembras: 30, machos: 0, aves: 30 }, { resultado: { id: id(9), resultado: 'creada', conflictos: 0 }, enviadaEn: '2026-05-12T19:01:00.000Z' })
+    const r = aplicar([{ ...c, datos: { ...c.datos, anulado: true } }])
+    expect(aves(r)?.hembras_actuales).toBe(500)
+    expect(r.operacion.movimientos).toEqual([expect.objectContaining({ id: id(9), tipo: 'descarte', anulado: true, sinEnviar: true })])
+  })
+
   it('algo que nunca se envió y se anula no cuenta', () => {
     const c = separar()
     expect(aplicar([{ ...c, datos: { ...c.datos, anulado: true } }]).catalogo.parvadas).toHaveLength(1)
@@ -384,6 +392,32 @@ describe('dos celulares contra la base de demostración', () => {
     await descargar()
     expect([await enElCelular(de), await enElCelular(a)]).toEqual(final)
     expect([await enLaBase(de), await enLaBase(a)]).toEqual(final)
+  })
+
+  it.each([1, 2])('lo que encola «Anular» con el renglón descargado lo acepta la base, también con la versión %i', async (version) => {
+    const motor = configurarSincronizacion({ transporte: real, enLinea: () => senal, usarLocks: false, dispositivo: () => 'celular-1' })
+    const de = await crearParvada(`PRUEBA-ANULA-${version}`, 100, 0)
+    const { rows } = await base.db.query<{ id: string; area: string }>(
+      `select (select id from public.plantillas_rutina where codigo = 'R-07' and version = $1) as id, (select id from public.areas where centro_id = $2 limit 1) as area`, [version, centroId])
+    const { id: plantillaId, area: areaId } = rows[0]!
+    const ayer = new Date(Date.parse(`${hoy}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+    const cantidad = version === 1 ? { aves: 30 } : { hembras: 30, machos: 0, aves: 30 }
+    const descarte = { ...nuevaCaptura('R-07', de, { tipo: 'descarte', de_corral: areaId, ...cantidad }), plantillaId, plantillaVersion: version, areaId, fecha: ayer }
+    await desdeOtroCelular(descarte)
+    await descargar()
+    expect(await enElCelular(de)).toEqual([70, 0, 0])
+
+    const renglon = (await leerConCapas(centroId, autorId)).operacion.movimientos.find((m) => m.id === descarte.id)!
+    if (!sePuedeEnviarAnulacion(renglon)) throw new Error('Al renglón le falta algo para anularse.')
+    await encolarAnulacion(renglon, 'Se anotó dos veces', centroId, autorId)
+    expect(await enElCelular(de)).toEqual([100, 0, 0])
+    senal = true
+    await motor.alVolverSenal()
+    expect(await leerCapturaLocal(descarte.id)).toMatchObject({ estado: 'enviada', resultado: { resultado: 'fusionada' } })
+    await descargar()
+    expect([await enElCelular(de), await enLaBase(de)]).toEqual([[100, 0, 0], [100, 0, 0]])
+    const guardada = await base.db.query<{ datos: Record<string, unknown> }>('select datos from public.capturas where id = $1', [descarte.id])
+    expect(guardada.rows[0]!.datos).toMatchObject({ tipo: 'descarte', de_corral: areaId, anulado: true, motivo_anulacion: 'Se anotó dos veces' })
   })
 
   it('la descarga trae los centros de la red', async () => {
