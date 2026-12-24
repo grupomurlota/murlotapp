@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
-import { buscarRutinaReciente, diasConFaltantes, quedaDespues } from '../src/features/centros/diasAnteriores'
+import { buscarRutinaReciente, diasConFaltantes } from '../src/features/centros/diasAnteriores'
 import { PaginaCapturaNueva, PaginaCapturaTarea } from '../src/features/centros/PaginaCaptura'
 import { PaginaDiasAnteriores } from '../src/features/centros/PaginaDiasAnteriores'
 import { PaginaHoy } from '../src/features/centros/PaginaHoy'
@@ -222,12 +222,6 @@ describe('Qué días y qué rutinas faltan', () => {
     expect(await buscar('2026-03-04')).toBeNull()
   })
 
-  it('queda como capturada después desde las 4:00 del día siguiente', () => {
-    const el = (iso: string) => quedaDespues('2026-03-10', new Date(iso))
-    expect(el('2026-03-10T23:30:00-06:00')).toBe(false)
-    expect(el('2026-03-11T03:59:59-06:00')).toBe(false)
-    expect(el('2026-03-11T04:00:00-06:00')).toBe(true)
-  })
 })
 
 describe('Capturar un día anterior sin señal', () => {
@@ -274,6 +268,17 @@ describe('Capturar un día anterior sin señal', () => {
     expect(await screen.findByText(/Esta captura es del jueves 12 de marzo\. Quedará como capturada después\./)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^Enviar/ }))
     await waitFor(async () => expect(await db.capturas.get(r02('2026-03-12'))).toMatchObject({ estado: 'pendiente', fecha: '2026-03-12' }))
+  })
+
+  it.each([
+    ['2026-03-13T09:59:59Z', false],
+    ['2026-03-13T10:00:00Z', true],
+  ])('la de ayer avisa que queda después solo desde las 4:00 (%s: %s)', async (ahora, avisa) => {
+    vi.setSystemTime(new Date(ahora))
+    await guardar()
+    montar(`/centros/capturar/${r02('2026-03-12')}`)
+    await screen.findByLabelText('Hembras presentes')
+    expect(Boolean(screen.queryByText(/Quedará como capturada después/))).toBe(avisa)
   })
 
   it('la de hoy no dice nada de otro día', async () => {

@@ -10,6 +10,7 @@ import { SinCortar } from '../../../components/SinCortar'
 import { retenerActualizacion } from '../../../lib/actualizacion'
 import { esDobleToque } from '../../../lib/dobleToque'
 import { aplicarEventos, eventosDeCaptura } from '../../../lib/dominio/aves'
+import { esCapturaTardia } from '../../../lib/dominio/capturaTardia'
 import { fechaLarga } from '../../../lib/dominio/fechas'
 import { incubadoraFija, PASO_DE_CARGA_NUEVA, pasoPedido, type PasoPedido } from '../../../lib/dominio/incubacion'
 import { plantillaPorId, type CatalogoCentro } from '../../../lib/offline/cache'
@@ -30,7 +31,6 @@ import { leerOperacion, referenciasDeCaptura, useOperacionCentro } from '../../.
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen, type EstadoTareaRutina, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { usePantalla, type DatosPantalla } from '../../../lib/usePantalla'
-import { quedaDespues } from '../diasAnteriores'
 import { compararCapturas } from '../estadoHoy'
 import { puedeContarYCerrar } from '../rutinasCentro'
 import { CampoCaptura } from './CampoCaptura'
@@ -276,7 +276,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const fechaInicial = previa?.fecha ?? fechaNueva
   const [hoyAlAbrir] = useState(fechaHoyMexico)
   // Si el servidor ya la tiene, corregirla no cambia cuándo se capturó. Sin tarea no cuenta en el cumplimiento.
-  const [despues] = useState(() => tareaId !== null && !previa?.resultado && quedaDespues(fechaInicial))
+  const [despues] = useState(() => tareaId !== null && !previa?.resultado && esCapturaTardia(fechaInicial, new Date().toISOString()))
   const plantillaBase: Plantilla = useMemo(() => conPasoLugar(aPlantillaMotor(fila), lugar), [fila, lugar])
   const fijos = useMemo(() => valoresFijos(plantillaBase, lugar), [plantillaBase, lugar])
   const idsFijos = useMemo(() => new Set(Object.keys(fijos)), [fijos])

@@ -7,7 +7,7 @@
 import { fechaLarga, sumarDiasFecha } from '../../lib/dominio/fechas'
 import { DIAS_ATRAS, type CatalogoCentro } from '../../lib/offline/cache'
 import type { CapturaLocal } from '../../lib/offline/db'
-import { fechaHoyMexico, type CentroResumen } from '../../lib/supabase/tipos'
+import type { CentroResumen } from '../../lib/supabase/tipos'
 import { combinarEstado, compararCapturas } from './estadoHoy'
 import { buscarRutinaDeHoy, rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
 
@@ -91,12 +91,4 @@ export function buscarRutinaReciente(
     if (rutina) return { rutina, fecha }
   }
   return null
-}
-
-/**
- * ¿Lo que se capture en este momento para ese día queda como capturado después?
- * SUPUESTO: desde las 4:00 del día siguiente, para no contar a quien empieza de noche y termina pasada la medianoche.
- */
-export function quedaDespues(fecha: string, ahora: Date = new Date()): boolean {
-  return fechaHoyMexico(new Date(ahora.getTime() - 4 * 60 * 60 * 1000)) > fecha
 }

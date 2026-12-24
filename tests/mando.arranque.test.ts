@@ -193,7 +193,7 @@ describe('arranque de un centro', () => {
     await arrancar('CDMX', '2026-12-01')
     const suma = (datos: DatosMando, desde: string, hasta: string) => {
       const dias = centro(datos, 'CDMX').dias.filter((d) => d.fecha >= desde && d.fecha <= hasta)
-      return Math.round((100 * dias.reduce((s, d) => s + d.hechas, 0)) / dias.reduce((s, d) => s + d.esperadas, 0))
+      return Math.round((100 * dias.reduce((s, d) => s + d.hechas - d.tardias, 0)) / dias.reduce((s, d) => s + d.esperadas, 0))
     }
     const viernes = await cargarDatosMando(cliente, HOY)
     expect(viernes.semanaPasada).toBe(false)

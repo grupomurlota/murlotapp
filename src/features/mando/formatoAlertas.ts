@@ -22,7 +22,7 @@ export const DESCRIPCION_INDICADOR: Record<Indicador, string> = {
   mortalidad_diaria: 'Alerta si las aves muertas en un día pasan este % de las presentes.',
   postura_minima: 'Alerta si la postura del día queda por debajo de este %.',
   caida_postura: 'Alerta si la postura del día baja más de estos puntos contra el promedio de los 7 días anteriores de la misma parvada.',
-  nacimiento_minimo: 'Alerta si un lote nace por debajo de este % de los huevos ingresados.',
+  nacimiento_minimo: 'Alerta si un lote nace por debajo de este % de los huevos que pasaron a nacedora. Si no se anotaron, cuenta los que entraron.',
   dias_alimento_minimo: 'Alerta si al centro le quedan menos de estos días de alimento.',
   falta_captura: 'Alerta si en un día quedan sin capturar estas rutinas o más.',
 }
