@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { descargarParaCelular } from '../supabase/estadoAcceso'
 import { useSesion } from '../supabase/sesionContexto'
 import { leerCatalogo, type CatalogoCentro } from './cache'
-import { aplicarCapasLocales, RUTINAS_DE_AVES } from './capasLocales'
+import { aplicarCapasLocales, enviadoSinDescargar, marcasDeEnvio, RUTINAS_DE_AVES } from './capasLocales'
 import { db } from './db'
 import { useEnLinea } from './useEnLinea'
 
@@ -201,6 +201,8 @@ export interface Operacion {
   centroId: string
   /** Cuándo empezó la descarga: lo que se envió después puede no venir aquí. Nulo si nunca se descargó. */
   sincronizadoEn: string | null
+  /** Lo que ya se había enviado al empezar esa descarga (ver `marcasDeEnvio`). */
+  enviadas?: string[]
   aves: AvesParvada[]
   movimientos: MovimientoParvada[]
   calendario: VacunaCalendario[]
@@ -292,6 +294,7 @@ function haceDias(hoy: string, dias: number): string {
 export async function sincronizarOperacion(centroId: string, cliente: SupabaseClient, hoy: string): Promise<Operacion> {
   // La hora de antes de preguntar: algo puede enviarse a media descarga y no alcanzar a venir en ella.
   const sincronizadoEn = new Date().toISOString()
+  const enviadas = await marcasDeEnvio(centroId)
   const desde = haceDias(hoy, DIAS_HISTORIAL_OPERACION)
   const { centrosRed: centrosPrevios } = await leerOperacion(centroId)
   const [aves, movimientos, calendario, lotes, existencias, dias, inventario, vehiculos, ultimoKm, salidas, entregas, acopio, insumos, centrosRed] =
@@ -314,6 +317,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
   const operacion: Operacion = {
     centroId,
     sincronizadoEn,
+    enviadas,
     aves: conNumeros(
       aves,
       ['hembras_actuales', 'machos_actuales', 'mortalidad_hembras_acumulada', 'mortalidad_machos_acumulada', 'salidas_acumuladas'],
@@ -345,8 +349,8 @@ export async function leerOperacion(centroId: string): Promise<Operacion> {
 export interface CentroConCapas {
   catalogo: CatalogoCentro
   operacion: Operacion
-  /** Última vez que se envió algo que cambia las aves de una parvada (ISO). */
-  ultimoEnvio: string | null
+  /** Lo que cambia las aves de una parvada, ya se envió y puede faltar en cada descarga (ver `enviadoSinDescargar`). */
+  sinDescargar: { catalogo: string; operacion: string }
 }
 
 /**
@@ -364,28 +368,55 @@ export async function leerConCapas(centroId: string, personaId: string | null | 
       .filter((c) => c.centroId === centroId && RUTINAS_DE_AVES.includes(c.plantillaCodigo))
       .toArray(),
   ])
-  const ultimoEnvio = capturas.reduce<string | null>((a, c) => (c.estado === 'enviada' && c.enviadaEn && (!a || c.enviadaEn > a) ? c.enviadaEn : a), null)
-  return { ...aplicarCapasLocales(catalogo, operacion, capturas, personaId, opciones), ultimoEnvio }
+  return {
+    ...aplicarCapasLocales(catalogo, operacion, capturas, personaId, opciones),
+    sinDescargar: { catalogo: enviadoSinDescargar(capturas, catalogo), operacion: enviadoSinDescargar(capturas, operacion) },
+  }
 }
 
 /** Lo que se espera después de un envío antes de descargar: si salen varias capturas seguidas, se descarga una vez. */
 const ESPERA_TRAS_ENVIO_MS = 1_000
 
+interface DescargaTrasEnvio {
+  /** Al iniciar cada descarga. */
+  alEmpezar: () => void
+  /** Al terminarla, si no se canceló. */
+  alTerminar: (ok: boolean) => void
+  /** Cada vez que se lee el celular, con lo enviado que falta descargar. */
+  revisar: (sinDescargar: string) => void
+}
+
 /**
- * Vuelve a descargar después de enviar algo que cambia las aves. `alEmpezar` se llama al iniciar cada descarga y
- * `revisar` cada vez que se lee el celular.
+ * Vuelve a descargar después de enviar algo que cambia las aves. No mira la hora: por los mismos envíos pide una sola
+ * descarga, y si falla no insiste hasta que haya otro envío o vuelva la señal.
  */
-export function useDescargaTrasEnvio(pedir: () => void): { alEmpezar: () => void; revisar: (ultimoEnvio: string | null) => void } {
+export function useDescargaTrasEnvio(pedir: () => void): DescargaTrasEnvio {
   const [estado] = useState(() => {
-    let inicio = ''
+    let descargando = false
+    let falta = ''
+    let atendido = ''
     let reloj: ReturnType<typeof setTimeout> | undefined
+    const programar = () => {
+      clearTimeout(reloj)
+      if (descargando || !falta || falta === atendido) return
+      reloj = setTimeout(() => {
+        atendido = falta
+        pedir()
+      }, ESPERA_TRAS_ENVIO_MS)
+    }
     return {
       alEmpezar: () => {
-        inicio = new Date().toISOString()
-      },
-      revisar: (ultimoEnvio: string | null) => {
+        descargando = true
         clearTimeout(reloj)
-        if (ultimoEnvio && ultimoEnvio > inicio) reloj = setTimeout(pedir, ESPERA_TRAS_ENVIO_MS)
+      },
+      alTerminar: (ok: boolean) => {
+        descargando = false
+        if (!ok) atendido = falta
+        programar()
+      },
+      revisar: (sinDescargar: string) => {
+        falta = sinDescargar
+        programar()
       },
       detener: () => clearTimeout(reloj),
     }
@@ -413,14 +444,14 @@ export function useOperacionCentro(centroId: string | null, hoy: string, { sinCa
   const [lectura, setLectura] = useState<{ de: string; operacion: Operacion } | null>(null)
   const [terminada, setTerminada] = useState<{ clave: string; ok: boolean } | null>(null)
   const [intento, setIntento] = useState(0)
-  const { alEmpezar, revisar } = useDescargaTrasEnvio(() => setIntento((n) => n + 1))
+  const { alEmpezar, alTerminar, revisar } = useDescargaTrasEnvio(() => setIntento((n) => n + 1))
 
   useEffect(() => {
     if (!centroId) return
     const s = liveQuery(() => leerConCapas(centroId, personaId, { sinCaptura })).subscribe({
-      next: ({ operacion, ultimoEnvio }) => {
+      next: ({ operacion, sinDescargar }) => {
         setLectura({ de: centroId, operacion })
-        revisar(ultimoEnvio)
+        revisar(sinDescargar.operacion)
       },
       error: () => undefined,
     })
@@ -432,13 +463,19 @@ export function useOperacionCentro(centroId: string | null, hoy: string, { sinCa
     if (!centroId || !cliente || !enLinea) return
     let activo = true
     alEmpezar()
-    sincronizarOperacion(centroId, cliente, hoy)
-      .then(() => activo && setTerminada({ clave, ok: true }))
-      .catch(() => activo && setTerminada({ clave, ok: false }))
+    const terminar = (ok: boolean) => {
+      if (!activo) return
+      setTerminada({ clave, ok })
+      alTerminar(ok)
+    }
+    sincronizarOperacion(centroId, cliente, hoy).then(
+      () => terminar(true),
+      () => terminar(false),
+    )
     return () => {
       activo = false
     }
-  }, [centroId, cliente, enLinea, hoy, clave, alEmpezar])
+  }, [centroId, cliente, enLinea, hoy, clave, alEmpezar, alTerminar])
 
   return {
     operacion: centroId && lectura?.de === centroId ? lectura.operacion : null,

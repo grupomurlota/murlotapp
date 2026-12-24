@@ -3,7 +3,7 @@ import { aNumero } from '../routines/calcular'
 import type { ValorCampo } from '../routines/tipos'
 import type { Parvada } from '../supabase/tipos'
 import type { CatalogoCentro } from './cache'
-import { esDe, type CapturaLocal } from './db'
+import { db, esDe, type CapturaLocal } from './db'
 import type { AvesParvada, MovimientoParvada, Operacion } from './operacion'
 
 /**
@@ -11,7 +11,8 @@ import type { AvesParvada, MovimientoParvada, Operacion } from './operacion'
  * separó, el corral al que la movió, la que cerró y las aves que quedan. Se calcula cada vez que se lee; lo
  * descargado nunca se modifica.
  *
- * - Cuenta lo que está por enviar o con error, y lo enviado después de que empezó la última descarga.
+ * - Cuenta lo que está por enviar o con error, y lo que se terminó de enviar después de empezar la última descarga. Eso
+ *   se sabe por una lista y no por la hora: el reloj del celular puede corregirse entre una cosa y otra.
  * - Un movimiento que ya vino en la descarga no se aplica otra vez (la respuesta pudo perderse); una bitácora
  *   se reconoce por su fecha.
  * - Una anulación deshace el movimiento descargado. Si el servidor la rechaza, el movimiento sigue valiendo.
@@ -22,9 +23,26 @@ export const RUTINAS_DE_AVES: readonly string[] = ['R-01', 'R-02', 'R-07']
 
 const texto = (valor: unknown): string | null => (typeof valor === 'string' && valor.trim() !== '' ? valor.trim() : null)
 
-/** ¿Puede faltar en lo que se empezó a descargar a esa hora? */
-function puedeFaltar(c: CapturaLocal, descarga: string | null): boolean {
-  return c.estado !== 'enviada' || !descarga || (c.enviadaEn ?? '') >= descarga
+/** Un envío confirmado. Si la captura se corrige y se envía otra vez, es otro. */
+const marcaDeEnvio = (c: CapturaLocal): string => `${c.id}|${c.enviadaEn ?? ''}`
+
+/** Los envíos confirmados del centro que cambian aves. Se leen antes de descargar: todos vienen en esa descarga. */
+export async function marcasDeEnvio(centroId: string): Promise<string[]> {
+  const capturas = await db.capturas.where('estado').equals('enviada').toArray()
+  return capturas.filter((c) => c.centroId === centroId && RUTINAS_DE_AVES.includes(c.plantillaCodigo)).map(marcaDeEnvio)
+}
+
+type Descarga = Pick<Operacion, 'sincronizadoEn' | 'enviadas'>
+
+/** ¿Puede faltar en esa descarga? Las de una versión anterior no traen la lista: se compara la hora. */
+function puedeFaltar(c: CapturaLocal, { sincronizadoEn, enviadas }: Descarga): boolean {
+  if (c.estado !== 'enviada' || !sincronizadoEn) return true
+  return enviadas ? !enviadas.includes(marcaDeEnvio(c)) : (c.enviadaEn ?? '') >= sincronizadoEn
+}
+
+/** Lo ya enviado que puede faltar en esa descarga, en un texto que solo cambia si cambian los envíos. Vacío si no falta nada. */
+export function enviadoSinDescargar(capturas: readonly CapturaLocal[], descarga: Descarga): string {
+  return capturas.filter((c) => c.estado === 'enviada' && puedeFaltar(c, descarga)).map(marcaDeEnvio).sort().join()
 }
 
 /** Anulada en el celular y no rechazada por el servidor. */
@@ -97,8 +115,7 @@ function conLoLocal(base: AvesParvada, nuevos: readonly EventoAves[], anulados: 
   const deshechos = anulados.filter((e) => e.parvadaId === base.parvada_id)
   if (propios.length + deshechos.length === 0) return base
 
-  const alReves = deshechos.filter((e) => e.clase !== 'fija').map((e) => ({ ...e, hembras: 0 - e.hembras, machos: 0 - e.machos }))
-  let r = aplicarEventos(base, alReves, { regresa })
+  let r = base
   let fijado = momento(base.ultimo_conteo_fecha, base.ultimo_conteo_orden)
   let aproximado = false
   if (deshechos.some((e) => e.clase === 'fija' && (!fijado || comparar(e, fijado) >= 0))) {
@@ -107,6 +124,9 @@ function conLoLocal(base: AvesParvada, nuevos: readonly EventoAves[], anulados: 
     fijado = null
     r = { ...r, ultimo_conteo_fecha: null, ultimo_conteo_orden: null, ultimo_conteo_diferencia: null }
   }
+  // Ya sin el conteo o cierre anulado: lo que se anuló antes de él también regresa sus aves.
+  const alReves = deshechos.filter((e) => e.clase !== 'fija').map((e) => ({ ...e, hembras: 0 - e.hembras, machos: 0 - e.machos }))
+  r = aplicarEventos(r, alReves, { regresa })
   const conteo = propios.filter((e) => e.clase === 'fija').reduce<EventoAves | null>((a, e) => (a && comparar(a, e) > 0 ? a : e), null)
   if (conteo && (!fijado || comparar(conteo, fijado) >= 0)) {
     const ultimo = momento(base.ultimo_evento_fecha, base.ultimo_evento_orden)
@@ -126,7 +146,7 @@ function parvadasConCapas(catalogo: CatalogoCentro, capturas: readonly CapturaLo
   const conTraslado = new Map<string, MovimientoParvada | null>()
 
   for (const captura of capturas) {
-    if (captura.plantillaCodigo !== 'R-07' || !puedeFaltar(captura, catalogo.sincronizadoEn)) continue
+    if (captura.plantillaCodigo !== 'R-07' || !puedeFaltar(captura, catalogo)) continue
     let m = movimientos.find((x) => x.id === captura.id)
     if (!m) {
       m = { ...movimientoDe(captura), anulado: anula(captura) }
@@ -217,7 +237,7 @@ export function aplicarCapasLocales(
         c.estado !== 'borrador' &&
         RUTINAS_DE_AVES.includes(c.plantillaCodigo) &&
         esDe(c, personaId) &&
-        (puedeFaltar(c, operacion.sincronizadoEn) || puedeFaltar(c, catalogo.sincronizadoEn)),
+        (puedeFaltar(c, operacion) || puedeFaltar(c, catalogo)),
     )
     .sort((a, b) => a.capturadoEn.localeCompare(b.capturadoEn))
   if (propias.length === 0) return { catalogo, operacion }
@@ -230,7 +250,7 @@ export function aplicarCapasLocales(
   const sinContar: MovimientoParvada[] = []
   const eventos: EventoAves[] = []
   for (const c of propias) {
-    if (!puedeFaltar(c, operacion.sincronizadoEn)) continue
+    if (!puedeFaltar(c, operacion)) continue
     if (c.plantillaCodigo !== 'R-07') {
       eventos.push(...eventosDeCaptura(paraAves(c)).filter((e) => ultimaBitacora.get(e.parvadaId) !== e.fecha))
       continue
@@ -273,6 +293,14 @@ export function aplicarCapasLocales(
   // El calendario solo trae parvadas activas: las que aquí se cerraron o se quitaron ya no piden vacunas.
   const activas = new Set(parvadas.filter((p) => p.activa).map((p) => p.id))
   const yaNo = new Set(catalogo.parvadas.filter((p) => p.activa && !activas.has(p.id)).map((p) => p.id))
+  // La recién separada hereda el de su origen, como en la base. Lo que se le aplicó al origen después de separarla no
+  // se copia: si a la nueva le falta, se sabe al descargar.
+  let calendario = operacion.calendario
+  for (const p of parvadas) {
+    if (catalogo.parvadas.some((x) => x.id === p.id) || calendario.some((v) => v.parvada_id === p.id)) continue
+    const heredado = calendario.filter((v) => v.parvada_id === p.origen_parvada_id && (v.fecha_aplicada ?? '') <= (p.fecha_alta ?? ''))
+    if (heredado.length > 0) calendario = [...calendario, ...heredado.map((v) => ({ ...v, parvada_id: p.id, parvada_codigo: p.codigo }))]
+  }
 
   return {
     catalogo: { ...catalogo, parvadas },
@@ -280,7 +308,7 @@ export function aplicarCapasLocales(
       ...operacion,
       movimientos,
       aves: aves.map((a) => conLoLocal(a, eventos, deshechos, regresa)),
-      calendario: yaNo.size === 0 ? operacion.calendario : operacion.calendario.filter((v) => !yaNo.has(v.parvada_id)),
+      calendario: yaNo.size === 0 ? calendario : calendario.filter((v) => !yaNo.has(v.parvada_id)),
     },
   }
 }

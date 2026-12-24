@@ -33,6 +33,14 @@ export async function parvadasSinCrear(base: BaseMurlotApp = baseLocal): Promise
   return new Set(filas.filter((_, i) => !descargadas[i]).map((c) => c.id))
 }
 
+/**
+ * ¿Es una anulación y hay otra anterior por enviar? Salen en el orden en que se hicieron: la base no deja anular una
+ * separación mientras la parvada nueva tenga movimientos vigentes. La que se rechazó ya no detiene a las demás.
+ */
+export function esperaOtraAnulacion(c: CapturaLocal, pendientes: readonly CapturaLocal[]): boolean {
+  return c.datos.anulado === true && pendientes.some((x) => x.datos.anulado === true && x.capturadoEn < c.capturadoEn)
+}
+
 /** ¿La captura tiene que esperar a que se cree una de esas parvadas? */
 export function esperaParvada(c: CapturaLocal, sinCrear: ReadonlySet<string>): boolean {
   return dependeDe(c).some((id) => sinCrear.has(id))

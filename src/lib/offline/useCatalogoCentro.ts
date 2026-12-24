@@ -37,15 +37,15 @@ export function useCatalogoCentro(centroId: string | null, clienteForzado?: Supa
   // del intento actual no termine, se considera «sincronizando» (se deriva en el render).
   const [terminada, setTerminada] = useState<{ clave: string; ok: boolean } | null>(null)
   const [intento, setIntento] = useState(0)
-  const { alEmpezar, revisar } = useDescargaTrasEnvio(() => setIntento((n) => n + 1))
+  const { alEmpezar, alTerminar, revisar } = useDescargaTrasEnvio(() => setIntento((n) => n + 1))
 
   // 1. Lectura en vivo de Dexie.
   useEffect(() => {
     if (!centroId) return
     const suscripcion = liveQuery(() => leerConCapas(centroId, personaId)).subscribe({
-      next: ({ catalogo, operacion, ultimoEnvio }) => {
+      next: ({ catalogo, operacion, sinDescargar }) => {
         setLectura({ de: centroId, catalogo, operacion })
-        revisar(ultimoEnvio)
+        revisar(sinDescargar.catalogo)
       },
       error: () => undefined,
     })
@@ -59,18 +59,20 @@ export function useCatalogoCentro(centroId: string | null, clienteForzado?: Supa
     if (!centroId || !cliente || !enLinea) return
     let activo = true
     alEmpezar()
-    sincronizarCatalogo(centroId, cliente)
-      .then(() => {
-        if (activo) setTerminada({ clave: claveIntento, ok: true })
-      })
-      .catch(() => {
-        // Sin señal real o error del servidor: se queda lo guardado.
-        if (activo) setTerminada({ clave: claveIntento, ok: false })
-      })
+    const terminar = (ok: boolean) => {
+      if (!activo) return
+      setTerminada({ clave: claveIntento, ok })
+      alTerminar(ok)
+    }
+    sincronizarCatalogo(centroId, cliente).then(
+      () => terminar(true),
+      // Sin señal real o error del servidor: se queda lo guardado.
+      () => terminar(false),
+    )
     return () => {
       activo = false
     }
-  }, [centroId, cliente, enLinea, claveIntento, alEmpezar])
+  }, [centroId, cliente, enLinea, claveIntento, alEmpezar, alTerminar])
 
   const actual = centroId && lectura?.de === centroId ? lectura : null
   const catalogo = actual?.catalogo ?? null

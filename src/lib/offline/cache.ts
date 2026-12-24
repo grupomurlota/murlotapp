@@ -11,6 +11,7 @@ import {
   type PlanSemanal,
   type TareaRutina,
 } from '../supabase/tipos'
+import { marcasDeEnvio } from './capasLocales'
 import { db, type PlantillaGuardada } from './db'
 
 /**
@@ -35,6 +36,8 @@ export interface CatalogoCentro {
   tareas: TareaRutina[]
   /** Cuándo empezó la última descarga (ISO): lo enviado después puede no venir aquí. Nulo si nunca se descargó en este celular. */
   sincronizadoEn: string | null
+  /** Lo que ya se había enviado al empezar esa descarga (ver `marcasDeEnvio`). */
+  enviadas?: string[]
 }
 
 export class ErrorSinConexion extends Error {
@@ -77,6 +80,7 @@ export async function sincronizarCatalogo(
 
   // La hora de antes de preguntar: algo puede enviarse a media descarga y no alcanzar a venir en ella.
   const sincronizadoEn = new Date().toISOString()
+  const enviadas = await marcasDeEnvio(centroId)
   const [centros, modulos, areas, lineas, planSemanal, parvadas, filasPlantillas, tareas] = await descargarParaCelular(cliente, () => Promise.all([
     filas<CentroResumen>(cliente.from('centros').select('id, codigo, nombre, activo').eq('id', centroId)),
     filas<ModuloCentro>(cliente.from('modulos_centro').select('*').eq('centro_id', centroId)),
@@ -115,7 +119,7 @@ export async function sincronizarCatalogo(
         db.parvadas.bulkPut(parvadas),
         db.plantillas.bulkPut(plantillas),
         db.tareas.bulkPut(tareas),
-        db.sincronizaciones.put({ centroId, sincronizadoEn, fechaTareas: hoy }),
+        db.sincronizaciones.put({ centroId, sincronizadoEn, fechaTareas: hoy, enviadas }),
       ])
     },
   )
@@ -131,6 +135,7 @@ export async function sincronizarCatalogo(
     ...separarVersiones(plantillas),
     tareas,
     sincronizadoEn,
+    enviadas,
   }
 }
 
@@ -162,6 +167,7 @@ export async function leerCatalogo(centroId: string): Promise<CatalogoCentro> {
         ...separarVersiones(plantillas),
         tareas,
         sincronizadoEn: sincronizacion?.sincronizadoEn ?? null,
+        enviadas: sincronizacion?.enviadas,
       }
     },
   )

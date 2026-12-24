@@ -618,6 +618,26 @@ describe('Lo de una parvada nueva espera al movimiento que la creó', () => {
     expect(await estado(otra.id)).toBe('pendiente')
   })
 
+  it('las anulaciones salen en el orden en que se hicieron, aunque la primera falle una vez por señal', async () => {
+    const s = separar(ORIGEN)
+    const m = de('R-07', s.id, { tipo: 'descarte', hembras: 5 })
+    await encolarTodas(s, m)
+    await motor.intentar()
+    const anular = (c: CapturaNueva) => ({ ...de('R-07', c.parvadaId!), id: c.id, datos: { anulado: true, motivo_anulacion: 'Prueba' } })
+    await encolarTodas(anular(m), anular(s))
+    servidor.llamadas.length = 0
+    servidor.control.fallosRpc.push({ status: 503 })
+    await motor.intentar()
+    await motor.alVolverSenal()
+    expect(servidor.llamadas).toEqual([m.id, m.id, s.id].map((id) => `rpc:${id}`))
+
+    // Si la primera se rechaza, la segunda ya no la espera.
+    await encolarTodas({ ...anular(m), datos: { anulado: true, motivo_anulacion: 'Otro' } }, { ...anular(s), datos: { anulado: true, motivo_anulacion: 'Otro' } })
+    servidor.control.fallosRpc.push({ code: '22023', message: 'Dato inventado.' })
+    await motor.intentar()
+    expect([await estado(m.id), await estado(s.id)]).toEqual(['error', 'enviada'])
+  })
+
   it('una separación ya enviada que se corrige no detiene lo de la parvada nueva', async () => {
     const s = separar(ORIGEN)
     await encolarCaptura(s)

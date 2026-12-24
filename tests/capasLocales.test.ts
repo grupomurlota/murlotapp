@@ -109,6 +109,17 @@ describe('movimientos y bitácoras sin enviar', () => {
     expect(r.catalogo.parvadas.find((p) => p.id === N)?.codigo).toBe('PRUEBA-P-B-2')
   })
 
+  it('la parvada separada trae el calendario de su origen, sin lo que se le aplicó después de separarla', () => {
+    const vacuna = (cambios: object) => ({ parvada_id: P, parvada_codigo: 'PRUEBA-P', plan_id: 'v1', estado: 'vencida', fecha_aplicada: null, ...cambios }) as Operacion['calendario'][number]
+    const calendario = [vacuna({}), vacuna({ plan_id: 'v2', estado: 'aplicada', fecha_aplicada: '2026-05-01' }), vacuna({ plan_id: 'v3', estado: 'aplicada', fecha_aplicada: '2026-05-13' })]
+    const N2 = id(101)
+    const r = aplicar([separar(), captura(101, { tipo: 'separar', hembras: 20, machos: 0 }, { parvadaId: N })], operacionCon({ calendario }))
+    const de = (parvadaId: string) => r.operacion.calendario.filter((v) => v.parvada_id === parvadaId).map((v) => `${v.parvada_codigo} ${v.plan_id} ${v.estado}`)
+    expect(de(P)).toHaveLength(3)
+    expect(de(N)).toEqual(['PRUEBA-N v1 vencida', 'PRUEBA-N v2 aplicada'])
+    expect(de(N2)).toEqual(['PRUEBA-N-B v1 vencida', 'PRUEBA-N-B v2 aplicada'])
+  })
+
   it('un traslado cambia el corral y un cierre cierra la parvada en 0', () => {
     const vacuna = { parvada_id: P, estado: 'vencida' } as Operacion['calendario'][number]
     const mover = aplicar([captura(2, { tipo: 'traslado', a_corral: AREA_2 })])
@@ -140,6 +151,16 @@ describe('no se cuenta dos veces', () => {
     const enviada = (enviadaEn: string) => aves(aplicar([separar({ estado: 'enviada', enviadaEn })]))?.hembras_actuales
     expect(enviada('2026-05-12T17:59:00.000Z')).toBe(500)
     expect(enviada('2026-05-12T18:00:05.000Z')).toBe(440)
+  })
+
+  it('con el reloj adelantado y luego corregido, lo que ya venía en la descarga no se repite y lo que no venía no desaparece', () => {
+    const conMarcas = (enviadas: string[]) => [{ ...operacionCon(), enviadas }, { ...catalogoCon(), enviadas }] as const
+    const adelantada = separar({ estado: 'enviada', enviadaEn: '2026-05-12T19:30:00.000Z' })
+    expect(aves(aplicar([adelantada], ...conMarcas([`${N}|2026-05-12T19:30:00.000Z`])))?.hembras_actuales).toBe(500)
+    // La descarga se hizo con el reloj adelantado: el envío, posterior, parece de antes.
+    const r = aplicar([separar({ estado: 'enviada', enviadaEn: '2026-05-12T17:30:00.000Z' })], ...conMarcas([]))
+    expect(aves(r)?.hembras_actuales).toBe(440)
+    expect(r.catalogo.parvadas.map((p) => p.codigo)).toEqual(['PRUEBA-P', 'PRUEBA-N'])
   })
 
   it('la respuesta se perdió pero la descarga ya trae el movimiento y la bitácora', () => {
@@ -219,6 +240,18 @@ describe('anular sin señal', () => {
     const abierta = aplicar([anulacion(6)], cerrada, catalogoCon([parvada({ activa: false, cerrada_en: '2026-05-11', motivo_cierre: 'Prueba' })]))
     expect(abierta.catalogo.parvadas[0]).toMatchObject({ activa: true, cerrada_en: null, motivo_cierre: null })
     expect(aves(abierta)?.aproximado).toBe(true)
+  })
+
+  it('anular el cierre y luego la salida que la vació regresa las aves de esa salida', () => {
+    const operacion = operacionCon({
+      aves: [avesDe(parvada(), {
+        hembras_actuales: 0, machos_actuales: 0, saldo_hembras: 0, saldo_machos: 0, salidas_acumuladas: 412,
+        ultimo_conteo_fecha: '2026-05-11', ultimo_conteo_orden: '2026-05-11T16:00:00+00:00',
+      })],
+      movimientos: [movimiento(6, { tipo: 'cierre' }), movimiento(7, { tipo: 'salida_centro', fecha: '2026-05-10', hembras: 412, machos: 0, aves: 412, capturado_inicial_en: '2026-05-10T16:00:00+00:00' })],
+    })
+    const r = aplicar([anulacion(6), anulacion(7)], operacion, catalogoCon([parvada({ activa: false, cerrada_en: '2026-05-11' })]))
+    expect(aves(r)).toMatchObject({ hembras_actuales: 412, machos_actuales: 0, salidas_acumuladas: 0, aproximado: true })
   })
 
   it('anular un traslado regresa la parvada al corral del traslado anterior o, si no hay, al de donde salió', () => {
