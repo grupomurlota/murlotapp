@@ -387,7 +387,7 @@ values (
     "etiqueta": "Cliente o granja",
     "tipo": "texto",
     "obligatorio": true,
-    "paso": "Salida",
+    "paso": "Salida de aves",
     "visibleSi": {
       "campo": "tipo",
       "igual": "salida_cliente"
@@ -398,7 +398,7 @@ values (
     "etiqueta": "Foto de la salida",
     "tipo": "foto",
     "obligatorio": true,
-    "paso": "Salida",
+    "paso": "Salida de aves",
     "visibleSi": {
       "campo": "tipo",
       "igual": "salida_cliente"
@@ -409,7 +409,7 @@ values (
     "etiqueta": "Centro al que van",
     "tipo": "centro",
     "obligatorio": true,
-    "paso": "Salida",
+    "paso": "Salida de aves",
     "visibleSi": {
       "campo": "tipo",
       "igual": "salida_centro"
@@ -434,6 +434,13 @@ values (
   }
 ]'::jsonb,
   '[
+  {
+    "tipo": "no_mayor_que",
+    "campo": "fecha_movimiento",
+    "otro": "contexto.fecha",
+    "severidad": "error",
+    "mensaje": "El movimiento no puede tener una fecha posterior a la de esta captura. Si fue el mismo día, deja la fecha vacía."
+  },
   {
     "tipo": "rango",
     "campo": "aves",

@@ -1252,7 +1252,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "etiqueta": "Cliente o granja",
         "tipo": "texto",
         "obligatorio": true,
-        "paso": "Salida",
+        "paso": "Salida de aves",
         "visibleSi": {
           "campo": "tipo",
           "igual": "salida_cliente"
@@ -1263,7 +1263,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "etiqueta": "Foto de la salida",
         "tipo": "foto",
         "obligatorio": true,
-        "paso": "Salida",
+        "paso": "Salida de aves",
         "visibleSi": {
           "campo": "tipo",
           "igual": "salida_cliente"
@@ -1274,7 +1274,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "etiqueta": "Centro al que van",
         "tipo": "centro",
         "obligatorio": true,
-        "paso": "Salida",
+        "paso": "Salida de aves",
         "visibleSi": {
           "campo": "tipo",
           "igual": "salida_centro"
@@ -1299,6 +1299,13 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
       }
     ],
     "validaciones": [
+      {
+        "tipo": "no_mayor_que",
+        "campo": "fecha_movimiento",
+        "otro": "contexto.fecha",
+        "severidad": "error",
+        "mensaje": "El movimiento no puede tener una fecha posterior a la de esta captura. Si fue el mismo día, deja la fecha vacía."
+      },
       {
         "tipo": "rango",
         "campo": "aves",

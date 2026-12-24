@@ -390,6 +390,26 @@ describe('movimientos de parvada y vacunas contra las aves que calcula la app', 
     expect(validarCaptura(r07, de('cierre', { motivo: 'Vendida' })).errores).toEqual([])
   })
 
+  it('la fecha del movimiento no puede ser posterior al día de la captura', () => {
+    const con = (fecha_movimiento: string | null) =>
+      validarCaptura(r07, de('conteo', { hembras: 5, machos: 0, fecha_movimiento }), { fecha: '2026-05-10' }).errores
+    expect(con('2026-05-11')).toEqual([
+      { campo: 'fecha_movimiento', mensaje: 'El movimiento no puede tener una fecha posterior a la de esta captura. Si fue el mismo día, deja la fecha vacía.' },
+    ])
+    for (const bien of ['2026-05-10', '2026-04-30', '', null]) expect(con(bien), String(bien)).toEqual([])
+    // Sin saber el día de la captura no se revisa.
+    expect(validarCaptura(r07, de('conteo', { hembras: 5, machos: 0, fecha_movimiento: '2026-05-11' })).errores).toEqual([])
+  })
+
+  it('una regla que compara fechas necesita dos fechas y su mensaje', () => {
+    const con = (regla: Record<string, unknown>) =>
+      validarPlantilla({ ...r07, validaciones: [{ tipo: 'no_mayor_que', campo: 'fecha_movimiento', otro: 'contexto.fecha', mensaje: 'Revisa la fecha.', ...regla }] }).valida
+    expect(con({})).toBe(true)
+    expect(con({ otro: 'hembras' })).toBe(false)
+    expect(con({ campo: 'hembras' })).toBe(false)
+    expect(con({ mensaje: undefined })).toBe(false)
+  })
+
   it.each(['separar', 'juntar', 'salida_cliente', 'salida_centro', 'descarte'])('%s: más aves que las calculadas es aviso por sexo, y cero aves es error', (tipo) => {
     const valores = de(tipo, {
       parvada_destino: 'p2', de_corral: 'a1', a_corral: 'a2', cliente_granja: 'Granja inventada', foto_salida: 'f1', centro_destino: 'c2',

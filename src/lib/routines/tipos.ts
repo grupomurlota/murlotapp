@@ -121,6 +121,8 @@ export type Severidad = 'error' | 'aviso'
  * Si la app no lo da, la validación no se evalúa.
  */
 export const PREFIJO_CONTEXTO = 'contexto.'
+/** El día de la captura: la única referencia que es una fecha y no un número. */
+export const CONTEXTO_FECHA = 'contexto.fecha'
 
 interface ValidacionBase {
   /** Mensaje para la persona (español de México, de «tú»). Si falta se arma uno genérico. */
@@ -135,7 +137,10 @@ export interface ValidacionSumaIgual extends ValidacionBase {
   severidad?: Severidad
 }
 
-/** `campo` no puede ser mayor que `otro` (cualquiera de los dos puede ser `contexto.*`). */
+/**
+ * `campo` no puede ser mayor que `otro` (cualquiera de los dos puede ser `contexto.*`). También compara dos
+ * fechas (campos de fecha o `contexto.fecha`, el día de la captura); entonces el mensaje es obligatorio.
+ */
 export interface ValidacionNoMayorQue extends ValidacionBase {
   tipo: 'no_mayor_que'
   campo: string
@@ -228,6 +233,8 @@ export type ValoresCaptura = Record<string, ValorCampo>
 export interface ContextoCaptura {
   /** Captura de ayer de la misma tarea (misma plantilla y misma área o parvada), si existe. */
   ayer?: ValoresCaptura
+  /** Día de la captura, `AAAA-MM-DD` (se usa como `contexto.fecha`). */
+  fecha?: string
   /** Datos que da la app: `aves_presentes`, `km_anterior`, ... (se usan como `contexto.aves_presentes`). */
   referencias?: Record<string, number | null | undefined>
 }

@@ -161,7 +161,7 @@ const PREGUNTA_PASO: Record<string, string> = {
   Merma: '¿Cuánta merma hubo?',
   Movimiento: '¿Qué movimiento fue?',
   'Número de aves': '¿Cuántas aves son?',
-  Salida: '¿A dónde van?',
+  'Salida de aves': '¿A dónde van?',
   Motivo: '¿Por qué?',
   Cantidad: '¿Cuánto fue?',
   Destino: '¿A dónde va?',

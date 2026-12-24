@@ -12,6 +12,7 @@ import { esRol } from '../supabase/roles.ts'
 import { aNumero, analizarFormula, calcularCampos, FUNCIONES_CALCULO } from './calcular.ts'
 import {
   CODIGOS_CENTRO,
+  CONTEXTO_FECHA,
   PREFIJO_CONTEXTO,
   TIPOS_CAMPO,
   TIPOS_FRECUENCIA,
@@ -218,6 +219,7 @@ export function validarPlantilla(p: unknown): ResultadoPlantilla {
         typeof ref === 'string' &&
         (porId.has(ref) || (ref.startsWith(PREFIJO_CONTEXTO) && RE_ID_CAMPO.test(ref.slice(PREFIJO_CONTEXTO.length))))
       const esNumerico = (ref: string): boolean => ref.startsWith(PREFIJO_CONTEXTO) || TIPOS_NUMERICOS.has(porId.get(ref)?.tipo ?? '')
+      const esFecha = (ref: unknown): boolean => ref === CONTEXTO_FECHA || porId.get(String(ref))?.tipo === 'fecha'
       p.validaciones.forEach((v, i) => {
         const pv = `${pref}validación ${i + 1}: `
         if (!esObjeto(v) || !(TIPOS_VALIDACION as readonly unknown[]).includes(v.tipo)) {
@@ -241,6 +243,11 @@ export function validarPlantilla(p: unknown): ResultadoPlantilla {
             revisar(v.total, true)
             break
           case 'no_mayor_que':
+            if (esFecha(v.campo) && esFecha(v.otro)) {
+              if (v.mensaje === undefined) error(`${pv}una regla de fechas necesita «mensaje».`)
+              break
+            }
+            if (esFecha(v.campo) || esFecha(v.otro)) error(`${pv}una fecha solo se compara con otra fecha.`)
             revisar(v.campo, true)
             revisar(v.otro, true)
             break
@@ -433,13 +440,15 @@ export function validarCaptura(plantilla: Plantilla, valores: ValoresCaptura, co
   }
 
   // 2. Validaciones de la plantilla.
+  const dia = (v: unknown): number | null => (typeof v === 'string' && RE_FECHA.test(v) ? Date.parse(v) || null : null)
   const leer = (ref: string): number | null => {
+    if (ref === CONTEXTO_FECHA) return dia(contexto.fecha)
     if (ref.startsWith(PREFIJO_CONTEXTO)) {
       const n = contexto.referencias?.[ref.slice(PREFIJO_CONTEXTO.length)]
       return typeof n === 'number' && Number.isFinite(n) ? n : null
     }
     if (!visibles.has(ref)) return null
-    return aNumero(todos[ref])
+    return porId.get(ref)?.tipo === 'fecha' ? dia(todos[ref]) : aNumero(todos[ref])
   }
   const etiqueta = (ref: string): string => {
     if (ref.startsWith(PREFIJO_CONTEXTO)) return ref.slice(PREFIJO_CONTEXTO.length).replaceAll('_', ' ')

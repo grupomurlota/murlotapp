@@ -27,12 +27,13 @@
     { "id": "hembras", "etiqueta": "Hembras", "tipo": "entero", "unidad": "aves", "min": 0, "obligatorio": true, "paso": "Número de aves", "ayuda": "Pon 0 si no hay", "visibleSi": { "campo": "tipo", "igual": ["separar", "juntar", "entrada", "salida_cliente", "salida_centro", "descarte", "sexado", "conteo"] } },
     { "id": "machos", "etiqueta": "Machos", "tipo": "entero", "unidad": "aves", "min": 0, "obligatorio": true, "paso": "Número de aves", "ayuda": "Pon 0 si no hay", "visibleSi": { "campo": "tipo", "igual": ["separar", "juntar", "entrada", "salida_cliente", "salida_centro", "descarte", "sexado", "conteo"] } },
     { "id": "aves", "etiqueta": "Total de aves", "tipo": "calculado", "unidad": "aves", "formula": "suma(hembras, machos)", "paso": "Número de aves", "visibleSi": { "campo": "tipo", "igual": ["separar", "juntar", "entrada", "salida_cliente", "salida_centro", "descarte", "sexado", "conteo"] } },
-    { "id": "cliente_granja", "etiqueta": "Cliente o granja", "tipo": "texto", "obligatorio": true, "paso": "Salida", "visibleSi": { "campo": "tipo", "igual": "salida_cliente" } },
-    { "id": "foto_salida", "etiqueta": "Foto de la salida", "tipo": "foto", "obligatorio": true, "paso": "Salida", "visibleSi": { "campo": "tipo", "igual": "salida_cliente" } },
-    { "id": "centro_destino", "etiqueta": "Centro al que van", "tipo": "centro", "obligatorio": true, "paso": "Salida", "visibleSi": { "campo": "tipo", "igual": "salida_centro" } },
+    { "id": "cliente_granja", "etiqueta": "Cliente o granja", "tipo": "texto", "obligatorio": true, "paso": "Salida de aves", "visibleSi": { "campo": "tipo", "igual": "salida_cliente" } },
+    { "id": "foto_salida", "etiqueta": "Foto de la salida", "tipo": "foto", "obligatorio": true, "paso": "Salida de aves", "visibleSi": { "campo": "tipo", "igual": "salida_cliente" } },
+    { "id": "centro_destino", "etiqueta": "Centro al que van", "tipo": "centro", "obligatorio": true, "paso": "Salida de aves", "visibleSi": { "campo": "tipo", "igual": "salida_centro" } },
     { "id": "motivo", "etiqueta": "Motivo", "tipo": "texto", "paso": "Motivo", "obligatorioSi": { "campo": "tipo", "igual": "cierre" }, "visibleSi": { "campo": "tipo", "igual": ["conteo", "cierre"] } }
   ],
   "validaciones": [
+    { "tipo": "no_mayor_que", "campo": "fecha_movimiento", "otro": "contexto.fecha", "severidad": "error", "mensaje": "El movimiento no puede tener una fecha posterior a la de esta captura. Si fue el mismo día, deja la fecha vacía." },
     { "tipo": "rango", "campo": "aves", "min": 1, "severidad": "error", "mensaje": "Escribe cuántas aves son: por lo menos una.", "si": { "campo": "tipo", "igual": ["separar", "juntar", "entrada", "salida_cliente", "salida_centro", "descarte"] } },
     { "tipo": "no_mayor_que", "campo": "hembras", "otro": "contexto.hembras_actuales", "severidad": "aviso", "mensaje": "La app calcula menos aves. Si contaste bien, sigue; después registra un conteo.", "si": { "campo": "tipo", "igual": ["separar", "juntar", "salida_cliente", "salida_centro", "descarte"] } },
     { "tipo": "no_mayor_que", "campo": "machos", "otro": "contexto.machos_actuales", "severidad": "aviso", "mensaje": "La app calcula menos aves. Si contaste bien, sigue; después registra un conteo.", "si": { "campo": "tipo", "igual": ["separar", "juntar", "salida_cliente", "salida_centro", "descarte"] } }

@@ -324,8 +324,8 @@ function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaN
     [operacion, fila.codigo, valores, lugar.parvadaId],
   )
   const resultado = useMemo(
-    () => validarCaptura(plantilla, valores, { ayer: ayer ?? undefined, referencias }),
-    [plantilla, valores, ayer, referencias],
+    () => validarCaptura(plantilla, valores, { ayer: ayer ?? undefined, referencias, fecha }),
+    [plantilla, valores, ayer, referencias, fecha],
   )
   const pasos = useMemo(() => calcularPasos(plantilla, valores, idsFijos), [plantilla, valores, idsFijos])
   const porId = useMemo(() => new Map(plantilla.campos.map((c) => [c.id, c])), [plantilla])
@@ -345,8 +345,8 @@ function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaN
     [plantilla],
   )
   const avisos = useMemo(
-    () => agrupar(validarCaptura(plantillaSinAyer, valores, { ayer: ayer ?? undefined, referencias }).avisos),
-    [plantillaSinAyer, valores, ayer, referencias],
+    () => agrupar(validarCaptura(plantillaSinAyer, valores, { ayer: ayer ?? undefined, referencias, fecha }).avisos),
+    [plantillaSinAyer, valores, ayer, referencias, fecha],
   )
 
   const pasoDeCampo = (campoId: string): number => pasos.findIndex((p) => p.campos.some((c) => c.id === campoId))
@@ -357,7 +357,7 @@ function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaN
   const [paso, setPaso] = useState(() => {
     if (!retomado) return 0
     const rechazada = previa?.estado === 'error'
-    const porCorregir = rechazada ? agrupar(validarCaptura(plantillaBase, valores, { ayer: ayer ?? undefined, referencias }).errores) : errores
+    const porCorregir = rechazada ? agrupar(validarCaptura(plantillaBase, valores, { ayer: ayer ?? undefined, referencias, fecha }).errores) : errores
     const primero = pasos.findIndex((p) => p.campos.some((c) => porCorregir.has(c.id)))
     if (primero !== -1) return primero
     if (rechazada) return pasos.length
@@ -449,6 +449,11 @@ function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaN
     return { areaId: lugar.areaId ?? elegida('area'), parvadaId: lugar.parvadaId ?? elegida('parvada') }
   }
 
+  // Un movimiento que ya se quiso enviar y el servidor no tiene conserva su hora al corregirlo: de ella depende si va
+  // antes o después de un conteo (si el servidor ya lo tiene, él guarda la primera).
+  // SUPUESTO: un borrador que nunca se envió cuenta desde que se termina.
+  const conservaHora = fila.codigo === 'R-07' && !!previa && !previa.resultado && (previa.estado === 'error' || !!previa.ultimoIntento)
+
   const armarCaptura = (v: ValoresCaptura, campos: Record<string, string>, estado: CapturaLocal['estado']): CapturaLocal => {
     const l = lugarDe(v)
     return {
@@ -467,7 +472,7 @@ function Formulario({ fila, centro, catalogo, centrosRed, tareaId, fecha: fechaN
       // SUPUESTO: si otra persona retoma un borrador o una captura con error en este celular, pasa a
       // ser suya (la envía con su sesión).
       autorId,
-      capturadoEn: estado === 'borrador' ? creadaEn : new Date().toISOString(),
+      capturadoEn: estado === 'borrador' || conservaHora ? creadaEn : new Date().toISOString(),
       estado,
       intentos: 0,
     }

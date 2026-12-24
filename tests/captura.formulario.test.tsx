@@ -1,10 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { LayoutCentros } from '../src/features/centros/LayoutCentros'
+import { ConfirmacionEnvio } from '../src/features/centros/captura/ConfirmacionEnvio'
 import { FormularioCaptura } from '../src/features/centros/captura/FormularioCaptura'
+import { preguntaPaso } from '../src/features/centros/captura/logica'
 import { rutinasDeHoy, rutinasPorEvento } from '../src/features/centros/rutinasCentro'
 import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from '../src/features/centros/PaginaCaptura'
 import { capturaAnterior as buscarAnterior } from '../src/lib/offline/anterior'
@@ -481,6 +483,20 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     await user.click(screen.getByRole('button', { name: /Enviar bitácora/ }))
     expect(await screen.findByRole('heading', { name: 'Guardada en tu celular' })).toBeInTheDocument()
     expect(screen.getByText(/Todavía no se ha enviado/)).toBeInTheDocument()
+  })
+
+  it('con señal, si espera a que se cree su parvada, no dice «Enviando…»', async () => {
+    fijarEnLinea(true)
+    const base = {
+      tareaId: null, centroId: CENTRO.id, plantillaVersion: 1, fecha: HOY, areaId: null, camposActualizadosEn: {}, fotoIds: [],
+      capturadoEn: `${HOY}T17:00:00.000Z`, intentos: 0,
+    }
+    await db.capturas.put({ ...base, id: 's1', plantillaId: 't-R-07', plantillaCodigo: 'R-07', parvadaId: PARVADA, datos: { parvada: PARVADA, tipo: 'separar' }, estado: 'error' })
+    const bitacora: CapturaLocal = { ...base, id: 'b1', plantillaId: 't-R-01', plantillaCodigo: 'R-01', parvadaId: 's1', datos: {}, estado: 'pendiente' }
+    cola.guardadas.set('b1', bitacora)
+    render(<ConfirmacionEnvio capturaId="b1" nombre="Bitácora diaria" volverA="/centros/pendientes" volverTexto="Volver" />, { wrapper: MemoryRouter })
+    expect(await screen.findByText('Espera al movimiento que creó esta parvada. Se envía sola después.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Guardada en tu celular' })).toBeInTheDocument()
   })
 
   it('una rutina que ya está por enviar no se vuelve a capturar', async () => {
@@ -1298,6 +1314,53 @@ describe('Movimientos de parvada', () => {
       await user.click(lista.getByRole('radio', { name: /REP-DEMO-02/ }))
       await waitFor(() => expect(cola.guardarBorrador.mock.calls.at(-1)?.[0]).toMatchObject({ parvadaId: DESTINO }))
     })
+  })
+
+  describe('la hora de un movimiento que se corrige antes de llegar al servidor', () => {
+    const DESCARTE = 'e0000000-0000-4000-8000-000000000002'
+    const CAPTURADO = `${HOY}T15:00:00.000Z`
+    const AHORA = `${HOY}T18:00:00.000Z`
+
+    it.each<[string, Partial<CapturaLocal>, string]>([
+      ['lo rechazó el servidor: conserva la hora en que se capturó', { estado: 'error', ultimoIntento: CAPTURADO }, CAPTURADO],
+      ['se empezó a corregir y quedó como borrador: también', { estado: 'borrador', ultimoIntento: CAPTURADO }, CAPTURADO],
+      ['un borrador que nunca se envió: la hora en que se termina', { estado: 'borrador' }, AHORA],
+      [
+        'el servidor ya la tenía: la hora de la corrección',
+        { estado: 'error', ultimoIntento: CAPTURADO, enviadaEn: CAPTURADO, resultado: { id: DESCARTE, resultado: 'creada', conflictos: 0 } },
+        AHORA,
+      ],
+    ])('%s', async (_nombre, cambios, esperada) => {
+      await guardarMovimientos()
+      const datos = { parvada: PARVADA, tipo: 'descarte', de_corral: AREA_REPRO, hembras: 5, machos: 0, aves: 5 }
+      cola.guardadas.set(DESCARTE, {
+        id: DESCARTE, tareaId: null, centroId: CENTRO.id, plantillaId: 't-R-07', plantillaVersion: 2, plantillaCodigo: 'R-07', fecha: HOY,
+        areaId: null, parvadaId: PARVADA, datos, camposActualizadosEn: Object.fromEntries(Object.keys(datos).map((k) => [k, CAPTURADO])),
+        fotoIds: [], capturadoEn: CAPTURADO, estado: 'error', intentos: 1, ...cambios,
+      })
+      const user = userEvent.setup()
+      montar(`/centros/capturas/${DESCARTE}`)
+      await user.click(await screen.findByRole('button', { name: /^Enviar/ }))
+      await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
+      expect(cola.encolarCaptura.mock.calls[0]?.[0]).toMatchObject({ id: DESCARTE, capturadoEn: esperada })
+    })
+  })
+
+  it('una fecha del movimiento que todavía no llega no deja avanzar y dice qué hacer', async () => {
+    await guardarMovimientos()
+    const user = userEvent.setup()
+    montar(`${R07}?v.parvada=${PARVADA}&v.tipo=conteo&v.fecha_movimiento=2026-12-19`)
+    await screen.findByRole('radio', { name: 'Conteo de aves' })
+    await siguiente(user)
+    expect(screen.getByText(/El movimiento no puede tener una fecha posterior a la de esta captura/)).toBeInTheDocument()
+    expect(pasoActual()).toHaveTextContent('¿Qué movimiento fue?')
+  })
+
+  it('la salida de aves pregunta a dónde van; la de un vehículo conserva su título', () => {
+    const titulos = (codigo: string) => [...new Set(plantilla(codigo).campos.map((c) => preguntaPaso(c.paso ?? '')))]
+    expect(titulos('R-07')).toContain('¿A dónde van?')
+    expect(titulos('R-14')).toContain('Salida')
+    expect(titulos('R-14')).not.toContain('¿A dónde van?')
   })
 
   it('en el cierre el motivo es obligatorio y en el conteo dice que es opcional', async () => {
