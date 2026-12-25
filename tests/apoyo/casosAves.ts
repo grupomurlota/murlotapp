@@ -198,6 +198,25 @@ function casoRegreso(): CasoAves {
   }
 }
 
+function casoRegresoConAjenas(): CasoAves {
+  const { P, N, c, parvadas, pasos } = separacion(15, 'O')
+  return {
+    nombre: 'O regreso con ajenas: a la parvada nueva le entraron 100 de fuera antes de regresar',
+    enOrden: true,
+    parvadas,
+    pasos: [
+      ...pasos,
+      { captura: captura(c(3), 'R-07', N, '2026-05-12', '09:00', { tipo: 'entrada', hembras: 100, machos: 0 }) },
+      { captura: captura(c(4), 'R-07', N, '2026-05-12', '10:00', { tipo: 'juntar', parvada_destino: P, hembras: 296, machos: 20 }) },
+    ],
+    final: {
+      // Salieron 220 y regresan 316: 96 son nuevas aquí.
+      [P]: { hembras_actuales: 596, machos_actuales: 50, entradas_acumuladas: 316, traspasos_acumulados: 220, aves_alojadas: 646 },
+      [N]: { hembras_actuales: 0, machos_actuales: 0, aves_alojadas: 320 },
+    },
+  }
+}
+
 function casoFaltan(): CasoAves {
   const { P, captura: c } = idsDe(6)
   return {
@@ -354,6 +373,7 @@ export const CASOS_AVES: readonly CasoAves[] = [
   casoSeparar(),
   casoJuntar(),
   casoRegreso(),
+  casoRegresoConAjenas(),
   casoFaltan(),
   casoVersion1(),
   casoAnulado(),

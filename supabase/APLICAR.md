@@ -35,7 +35,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 25. `supabase/migrations/0030_informe_semanal.sql`: el informe semanal de cada centro, su copia al firmarlo y quién puede leerlo. Necesita 0020, 0026 y 0028.
 26. `supabase/migrations/0032_tableros_red.sql`: las cifras de cada centro por semana para Indicadores y Reportes. Necesita 0030. En un proyecto con la app en uso va **antes** que 0031.
 27. `supabase/migrations/0031_plantilla_r21_v2.sql`: versión 2 de la firma del informe (R-21). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0030 y **va después de la app**. Los pasos de las tres están en la [sección 16](#16-informe-semanal-y-tableros-0030-a-0032).
-28. Las migraciones que vengan después, siempre en orden numérico.
+28. `supabase/migrations/0033_separaciones_en_cualquier_orden.sql`: si llega una captura a una parvada cuya separación ya se había anulado, la separación vuelve a valer y queda el aviso. Corrige también la mortalidad cuando regresan aves que entraron de fuera. Necesita 0021. No depende de 0030 a 0032. Los pasos están en la [sección 17](#17-separaciones-anuladas-0033).
+29. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -816,7 +817,7 @@ order by revision;
 
 Lo que alguien capturó sin señal con la versión 1 se acepta y se cuenta bien aunque llegue después.
 
-**Cada semana, durante el arranque,** busca capturas que quedaron en una parvada cuya separación se anuló. Debe decir `0`; si no, avisa a quien da soporte a la app. Solo lee:
+**Cada semana, durante el arranque y mientras no esté `0033`,** busca capturas que quedaron en una parvada cuya separación se anuló. Debe decir `0`; si no, avisa a quien da soporte a la app. Solo lee:
 
 ```sql
 select count(*) from public.v_capturas_rutina c join public.parvadas p on p.id = c.parvada_id
@@ -1246,3 +1247,39 @@ Regresa solo la parte que falla, con el sí de Murlota, y en este orden si son v
 - **La firma.** Pega completo `supabase/emergencia/regresar_plantilla_informe.sql`, con «Por enviar» vacío en los celulares. Queda vigente la versión 1 de R-21. Las firmas, sus comentarios y las copias se quedan. Se puede correr dos veces. En su encabezado dice cómo volver a la versión 2; no apliques otra vez `0031`.
 - **La app.** Primero regresa la firma, si ya aplicaste `0031`. Después, en Vercel, vuelve al despliegue anterior: funciona con la base nueva. Lo que se firme con ella también guarda su copia.
 - **La base.** No borres tablas, columnas ni funciones: la app anterior no las usa y las copias firmadas no se pueden volver a calcular igual.
+
+## 17. Separaciones anuladas: 0033
+
+> **Estado de `murlotapp-piloto`:** sin aplicar.
+
+Hoy, si alguien anula una separación y después llega una captura que otro celular tenía guardada para la parvada nueva, esas aves cuentan dos veces o la parvada queda oculta. Con esta migración la separación vuelve a valer, la captura cuenta y el responsable lo ve en «Datos distintos», con el aviso de juntarla con la de origen si no se separó. Funciona con la app publicada y se puede aplicar antes o después de publicar la nueva.
+
+1. Busca capturas que ya hayan quedado así. Solo lee; debe decir `0`. Si no, detente y pide ayuda: la migración no corrige lo ya guardado.
+
+   ```sql
+   select count(*)
+     from public.capturas c
+     join public.parvadas p on p.centro_id = c.centro_id and p.id <> c.id
+      and p.id in (public.parvada_de_captura(c.parvada_id, c.datos), public.uuid_o_nulo(c.datos ->> 'parvada_destino'))
+    where p.archivado_en is not null and p.origen_parvada_id is not null
+      and (c.datos -> 'anulado') is distinct from 'true'::jsonb;
+   ```
+
+2. Guarda las aves de hoy para compararlas. Solo lee:
+
+   ```sql
+   select pv.codigo, r.hembras_actuales, r.machos_actuales, r.aves_alojadas, r.porcentaje_mortalidad_acumulada
+     from public.parvadas pv cross join lateral public.resumen_aves(pv.id) r where pv.archivado_en is null order by 1;
+   ```
+
+3. Aplica `supabase/migrations/0033_separaciones_en_cualquier_orden.sql`, como dice la sección 1.
+4. Repite la consulta del paso 2. Las aves de hoy deben ser las mismas. La mortalidad solo puede bajar, y solo en parvadas a las que regresaron más aves de las que habían salido.
+5. Revisa que quedó puesta y que nadie la pueda llamar. Solo lee; debe decir `true`, `false` y `false`:
+
+   ```sql
+   select exists (select 1 from pg_trigger where tgname = 'capturas_recuperar_separacion' and tgenabled = 'O') as puesta,
+          has_function_privilege('authenticated', 'public.recuperar_separacion()', 'execute') as app,
+          has_function_privilege('anon', 'public.recuperar_separacion()', 'execute') as visitante;
+   ```
+
+**Para regresar,** con el sí de Murlota: `drop trigger capturas_recuperar_separacion on public.capturas;`. Las separaciones que ya volvieron a valer se quedan así, y otra vez hace falta la consulta semanal de la sección 13.3.
