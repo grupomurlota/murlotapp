@@ -13,6 +13,8 @@ let base: BaseDemo
 
 beforeAll(async () => {
   base = await abrirBaseDemo({ enMemoria: true, hoy: HOY })
+  // La base también está en ese día: sus vistas miran los últimos 7 y 14 días.
+  await base.db.exec(`create or replace function public.hoy_mx() returns date language sql stable set search_path = '' as $$ select date '${HOY}' $$`)
 })
 
 afterAll(async () => {
