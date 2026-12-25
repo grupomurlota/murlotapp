@@ -1079,28 +1079,32 @@ Mientras no esté `0029`, los bultos de 40 y 50 kg se anotan en kilos.
 ### 15.4 Migración 0029, días después
 
 1. La consulta de avance debe decir `true` en `0027` y `0028`, y `false` en `0029`. No sigas si falta algún celular del paso 15.3.2.
-2. Aplica `supabase/migrations/0029_plantillas_alimento.sql`.
-3. Revisa que haya una sola versión vigente de cada rutina, y que sea la 2. Solo lee:
+2. Hazlo **de noche, después del cierre de los centros**. Antes, pide a cada responsable de centro que abra la app **con señal** en todos sus celulares y confirme que «Por enviar» está vacío. La bitácora de una parvada capturada en dos celulares, uno con cada versión de la rutina, no se junta: queda con error en el segundo que la envía, y su mortalidad y su alimento no llegan.
+3. Aplica `supabase/migrations/0029_plantillas_alimento.sql`.
+4. Pide a los centros que abran la app **con señal** en todos sus celulares antes de la primera bitácora del día siguiente, por la misma razón: el que no lo haga sigue con la versión 1.
+5. Revisa que haya una sola versión vigente de cada rutina, y que sea la 2. Solo lee:
 
    ```sql
    select codigo, version from public.plantillas_rutina where vigente and codigo in ('R-01', 'R-02', 'R-08') order by codigo;
    ```
 
-4. Abre la app con señal con la cuenta de un responsable. En una bitácora debe salir «¿Cómo sacaste la cantidad?».
-5. **A los dos días,** busca bitácoras con alimento y sin kilos: son de un celular con la app anterior. Debe decir `0`; si no, busca ese celular y actualiza su app. Esos kilos sí se descuentan de lo esperado en la bodega, pero no cuentan en los días de alimento ni en los indicadores hasta que se corrija la bitácora. Solo lee:
+6. Abre la app con señal con la cuenta de un responsable. En una bitácora debe salir «¿Cómo sacaste la cantidad?».
+7. **A los dos días,** busca bitácoras con alimento y sin kilos: son de un celular con la app anterior. Debe decir `0`; si no, busca ese celular y actualiza su app. Esos kilos sí se descuentan de lo esperado en la bodega, pero no cuentan en los días de alimento ni en los indicadores hasta que se corrija la bitácora. Solo lee:
 
    ```sql
    select count(*) from public.v_capturas_rutina
     where codigo in ('R-01', 'R-02') and datos ? 'alimento_cantidad' and datos ->> 'alimento_kg' is null;
    ```
 
-Lo que alguien capturó sin señal con la versión 1 se acepta aunque llegue después, y se corrige con la 1.
+Lo que alguien capturó sin señal con la versión 1 se acepta aunque llegue después, y se corrige con la 1, salvo que otro celular ya haya enviado la misma bitácora con la 2. En ese caso, lo que falte se agrega corrigiendo la que sí se envió.
 
 ### 15.5 Para regresar
 
 Regresa solo la parte que falla, con el sí de Murlota.
 
 - **Las rutinas.** Pega completo `supabase/emergencia/regresar_plantillas_alimento.sql`. Quedan vigentes las versiones 1 de R-01, R-02 y R-08. Lo ya capturado no se toca y sigue contando. Se puede correr dos veces.
+
+  Cambia las versiones **de noche y con «Por enviar» vacío** en todos los celulares, igual que en 15.4 (pasos 2 y 4), tanto al regresar como al volver a las nuevas: la misma bitácora con dos versiones queda con error en uno de los dos celulares.
 
   Para volver a las versiones nuevas no apliques otra vez `0029`. Pega esto:
 

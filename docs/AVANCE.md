@@ -671,7 +671,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - **Lo que todavía no está en el catálogo** es una sola existencia aunque se escriba con otro acento o espacio, igual en la base y en el celular.
 - **Ayuda:** cuatro dudas nuevas, de Inventario y de Productos.
 - **Regreso de las rutinas:** `supabase/emergencia/regresar_plantillas_alimento.sql`.
-- **Pruebas:** 2260 en verde, y las 426 de la base también sin los permisos automáticos de Supabase. Una captura la misma bodega en la base de antes y en la nueva, y comprueba que la app publicada lee lo mismo.
+- **Pruebas:** 2261 en verde, y las 427 de la base también sin los permisos automáticos de Supabase. Una captura la misma bodega en la base de antes y en la nueva, y comprueba que la app publicada lee lo mismo.
 
 ### Cómo probarlo
 
@@ -702,8 +702,8 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- Aplicar las migraciones y publicar, en el orden de `supabase/APLICAR.md`, sección 15. `0029` va días después de la app.
-- Probar en un celular de gama de entrada: el conteo y la lista de productos con el teclado abierto, letra grande y lector de pantalla. No se ha revisado en un celular ni en un navegador.
+- Aplicar las migraciones y publicar, en el orden de `supabase/APLICAR.md`, sección 15. `0029` va días después de la app, de noche y con «Por enviar» vacío en todos los celulares.
+- Probar en un celular de gama de entrada: el conteo y la lista de productos con el teclado abierto, letra grande y lector de pantalla. No se ha revisado en un celular real; en Chromium a 360 px se comprobó que un solo toque envía el conteo.
 - Contar un solo producto ya quita el aviso del día.
 - Un conteo de otro día que se sigue vuelve a preguntar si se cierra y se abre otra vez.
 - Copiar al Brain los cambios de docs/02, docs/04 y docs/05, y las rutinas R-01, R-02 y R-08.

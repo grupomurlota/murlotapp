@@ -7,7 +7,8 @@
 -- No es una migración: no se aplica sola ni va en migrations/. Se pega completo en el SQL Editor.
 --
 -- Qué se queda: todo lo capturado, los productos, los nombres ligados y las existencias. Lo que venga
--- en camino desde un celular con la versión 2 se acepta y cuenta igual.
+-- en camino desde un celular con la versión 2 se acepta y cuenta igual, salvo que otro celular ya haya enviado
+-- la misma bitácora con la versión 1: por eso se corre de noche y con «Por enviar» vacío.
 --
 -- Se puede aplicar más de una vez.
 -- =============================================================================

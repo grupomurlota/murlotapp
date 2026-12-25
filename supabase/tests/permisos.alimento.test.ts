@@ -369,6 +369,18 @@ describe('bitácoras sin agua y con alimento pesado o calculado', () => {
   })
 })
 
+describe('la misma bitácora en dos celulares', () => {
+  it('con la misma versión se juntan; con dos versiones, la segunda se rechaza: por eso las rutinas se cambian con «Por enviar» vacío (supabase/APLICAR.md, 15.4 y 15.5)', async () => {
+    const version1 = (await base.db.query<{ id: string }>(`select id from public.plantillas_rutina where codigo = 'R-02' and version = 1`)).rows[0]!.id
+    const id = (await base.db.query<{ id: string }>(`select public.id_tarea($1, 'R-02', $2::date, $3) as id`, [TET, fechaMx(-3), parvada])).rows[0]!.id
+    const comun = { id, tarea_id: id, parvada_id: parvada }
+    await enviar('R-02', 3, '08:00', { mortalidad: 1 }, { ...comun, dispositivo: 'responsable' })
+    await expect(enviar('R-02', 3, '09:00', { alimento_cantidad: 2 }, { ...comun, plantilla_id: version1, plantilla_version: 1, dispositivo: 'campo' })).rejects.toThrow(/Ya hay una captura con este id/)
+    await enviar('R-02', 3, '09:00', { alimento_cantidad: 2 }, { ...comun, dispositivo: 'campo' })
+    expect(await ver(u.resp!, `select (datos ->> 'mortalidad')::int as mortalidad, (datos ->> 'alimento_cantidad')::int as alimento from public.capturas where id = $1`, [id])).toEqual([{ mortalidad: 1, alimento: 2 }])
+  })
+})
+
 describe('un catálogo que ya traía dos productos con el mismo nombre', () => {
   let previa: BaseDePrueba
   beforeAll(async () => {

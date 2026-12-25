@@ -229,9 +229,11 @@ describe('lo que esperaba la app', () => {
     montar()
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Alimento crecimiento'), '150')
-    expect(screen.queryByText(/La app esperaba/)).not.toBeInTheDocument()
+    // Mientras se escribe ya tiene su lugar: si apareciera al salir del cuadro, movería «Enviar conteo» a medio toque y ese toque se perdería.
+    expect(within(renglon('Alimento crecimiento')).getByText(/La app esperaba/)).not.toBeVisible()
     await user.type(screen.getByLabelText('Maíz'), '35')
     expect(renglon('Alimento crecimiento')).toHaveTextContent(/La app esperaba 155\skg, contaste 150\skg: faltan 5\skg\./)
+    expect(within(renglon('Alimento crecimiento')).getByText(/La app esperaba/)).toBeVisible()
     await user.type(screen.getByLabelText('Cajas'), '3')
     expect(renglon('Maíz')).toHaveTextContent(/se usaron o faltan 120\skg\./)
     // Sin esperado (tampoco lo tiene logística en el alimento) no hay comparación.

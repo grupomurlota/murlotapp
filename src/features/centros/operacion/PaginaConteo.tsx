@@ -323,7 +323,8 @@ interface PropsRenglon {
 /** Un producto: su cantidad, en qué se cuenta y, ya contado, lo que esperaba la app. */
 function Renglon({ fila, hoy, unidades, cantidad, comparacion, errores, onCambio }: PropsRenglon) {
   const [eligeUnidad, setEligeUnidad] = useState(fila.unidad === '')
-  // Lo esperado sale al terminar de escribir: verlo con la primera cifra invita a copiarlo.
+  // Lo esperado se ve al terminar de escribir: con la primera cifra invita a copiarlo. Su lugar se guarda desde antes:
+  // si apareciera al salir del cuadro, bajaría «Enviar conteo» a medio toque y ese toque se perdería.
   const [escribiendo, setEscribiendo] = useState(false)
   const diaContado = fila.contadoEn ? fechaHoyMexico(new Date(fila.contadoEn)) : hoy
   const sinUnidad = fila.unidad === ''
@@ -344,7 +345,7 @@ function Renglon({ fila, hoy, unidades, cantidad, comparacion, errores, onCambio
         />
       </div>
       {diaContado !== hoy ? <p className="text-base text-tinta-2">Contado el {fechaCorta(diaContado)}</p> : null}
-      {comparacion && !escribiendo ? <p>{comparacion}</p> : null}
+      {comparacion ? <p style={{ visibility: escribiendo ? 'hidden' : undefined }}>{comparacion}</p> : null}
       {unidades.length > 1 && !sinUnidad ? (
         <Boton variante="enlace" tamano="captura" className="self-start" aria-expanded={eligeUnidad} onClick={() => setEligeUnidad(!eligeUnidad)}>
           <span>
