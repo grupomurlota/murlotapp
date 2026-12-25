@@ -197,7 +197,7 @@ describe('Hoy con lo capturado en el celular', () => {
       { id: reproductora, centro_id: CENTRO.id, tipo: 'reproductora', activo: true },
     ])
     await db.areas.update(AREAS[0], { modulo_id: reproductora })
-    await db.plantillas.bulkPut([diaria('R-01', 'crecedora'), diaria('R-02', 'reproductora')])
+    await db.plantillas.bulkPut([diaria('R-01', 'reproductora'), diaria('R-02', 'crecedora')])
     await db.parvadas.put({ id: parvada, centro_id: CENTRO.id, codigo: 'P-PRUEBA', area_id: AREAS[0], etapa: 'reproductora', activa: true } as never)
 
     const sinHacer = montar()
@@ -205,8 +205,8 @@ describe('Hoy con lo capturado en el celular', () => {
     sinHacer.unmount()
 
     // Se hizo la de crecedora por la mañana, todavía sin enviar, y luego se movió la parvada.
-    const id = idTarea(CENTRO.id, 'R-01', HOY, parvada)
-    const hecha = { ...captura(AREAS[0], 'pendiente'), id, tareaId: id, plantillaId: 't-R-01', plantillaCodigo: 'R-01', parvadaId: parvada }
+    const id = idTarea(CENTRO.id, 'R-02', HOY, parvada)
+    const hecha = { ...captura(AREAS[0], 'pendiente'), id, tareaId: id, plantillaId: 't-R-02', plantillaCodigo: 'R-02', parvadaId: parvada }
     cola.delDia = [hecha]
     const enCola = montar()
     await screen.findAllByText('Revisión de bebederos')
