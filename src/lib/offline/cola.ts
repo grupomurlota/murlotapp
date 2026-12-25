@@ -99,21 +99,42 @@ export async function guardarBorrador(c: CapturaNueva): Promise<void> {
  */
 export async function encolarCaptura(c: CapturaNueva): Promise<void> {
   validar(c)
-  await db.transaction('rw', [db.capturas, db.fotos], async () => {
-    const actual = await db.capturas.get(c.id)
-    if (actual && actual.estado !== 'borrador' && actual.estado !== 'error' && mismoContenido(actual, c)) return
-    await db.capturas.put({
-      ...soloContenido(c),
-      estado: 'pendiente',
-      intentos: 0,
-      ultimoIntento: actual?.ultimoIntento,
-      resultado: actual?.resultado,
-      enviadaEn: actual?.enviadaEn,
-      revision: (actual?.revision ?? 0) + 1,
-    })
-    await ligarFotos(c)
-  })
+  await db.transaction('rw', [db.capturas, db.fotos], () => ponerPendiente(c))
   // No se espera el envío: la pantalla sigue al instante (sin señal, la captura ya quedó guardada).
+  void intentarEnviar()
+}
+
+/** Dentro de una transacción de `capturas` y `fotos`. */
+async function ponerPendiente(c: CapturaNueva): Promise<void> {
+  const actual = await db.capturas.get(c.id)
+  if (actual && actual.estado !== 'borrador' && actual.estado !== 'error' && mismoContenido(actual, c)) return
+  await db.capturas.put({
+    ...soloContenido(c),
+    estado: 'pendiente',
+    intentos: 0,
+    ultimoIntento: actual?.ultimoIntento,
+    resultado: actual?.resultado,
+    enviadaEn: actual?.enviadaEn,
+    revision: (actual?.revision ?? 0) + 1,
+  })
+  await ligarFotos(c)
+}
+
+/**
+ * Pone en la cola todas las capturas de un conteo de la bodega y borra su borrador, todo o nada: si una no se puede
+ * guardar, no se guarda ninguna y el conteo sigue a medias. Un doble toque manda los mismos ids y no duplica.
+ */
+export async function encolarConteo(centroId: string, capturas: CapturaNueva[]): Promise<void> {
+  if (capturas.length === 0) throw new Error('El conteo no tiene productos contados.')
+  const autorId = capturas[0]?.autorId ?? null
+  for (const c of capturas) {
+    validar(c)
+    if (c.centroId !== centroId || (c.autorId ?? null) !== autorId) throw new Error('El conteo trae capturas de otro centro o de otra persona.')
+  }
+  await db.transaction('rw', [db.capturas, db.fotos, db.conteos], async () => {
+    for (const c of capturas) await ponerPendiente(c)
+    await db.conteos.delete([centroId, autorId ?? ''])
+  })
   void intentarEnviar()
 }
 

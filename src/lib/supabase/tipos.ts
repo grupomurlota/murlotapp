@@ -55,6 +55,8 @@ export interface Centro extends ColumnasComunes {
 export type CentroResumen = Pick<Centro, 'id' | 'codigo' | 'nombre' | 'activo'> & {
   /** Fecha `AAAA-MM-DD` en que empezó a usar la app. Ausente si no se descargó; nula si no está puesta. */
   fecha_arranque?: string | null
+  /** Día en que se cuenta la bodega, 0 domingo a 6 sábado. Ausente si la base todavía no lo manda. */
+  dia_conteo?: number
 }
 
 export interface Membresia extends ColumnasComunes {
