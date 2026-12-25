@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { render, screen, within } from '@testing-library/react'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { Aviso } from '../src/components/Aviso'
@@ -63,6 +64,18 @@ describe('CampoNumero con letra grande', () => {
 })
 
 describe('Pie de la captura con letra grande', () => {
+  it('un pie que taparía casi media pantalla se suelta y va al final del paso', () => {
+    const alto = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(window.innerHeight * 0.45)
+    const { container } = render(
+      <PasoCaptura numero={3} total={3} titulo="Revisa y envía" onAtras={() => undefined} accion={<Boton type="submit">Enviar registro</Boton>}>
+        <p>Campos</p>
+      </PasoCaptura>,
+    )
+    alto.mockRestore()
+    expect(container.querySelector('[data-pie-captura]')).not.toHaveClass('fixed')
+    expect(container.querySelector('section')).toHaveStyle({ paddingBottom: '0px' })
+  })
+
   it('Atrás y el botón principal se apilan cuando no caben; el texto no se sale de su botón', () => {
     const { container } = render(
       <PasoCaptura numero={2} total={7} titulo="Mortalidad" onAtras={() => undefined} accion={<Boton type="submit">Siguiente</Boton>}>
@@ -158,6 +171,14 @@ describe('Barra del Mando en el celular con letra grande', () => {
     const nombre = within(fila).getByText('MurlotApp')
     expect(clases(nombre)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'truncate']))
     expect(clases(within(fila).getByRole('img', { name: 'Grupo Murlota' }))).toContain('shrink-0')
+    // Escape cierra el menú y deja el foco en su botón.
+    const user = userEvent.setup()
+    await user.click(boton)
+    expect(boton).toHaveAttribute('aria-expanded', 'true')
+    await user.tab()
+    await user.keyboard('{Escape}')
+    expect(boton).toHaveAttribute('aria-expanded', 'false')
+    expect(boton).toHaveFocus()
   })
 })
 

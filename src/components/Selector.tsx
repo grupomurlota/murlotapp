@@ -34,7 +34,7 @@ export function Selector<V extends string>({ etiqueta, etiquetaVisible = false, 
           return (
             <label
               key={o.valor}
-              className={`relative -mb-0.5 -ml-0.5 inline-flex min-h-12 cursor-pointer items-center gap-1.5 border-2 border-noche px-3 text-base font-bold leading-tight has-[:focus-visible]:z-10 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tinta ${
+              className={`relative -mb-0.5 -ml-0.5 inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-1.5 border-2 border-noche px-3 text-base font-bold leading-tight has-[:focus-visible]:z-10 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tinta ${
                 elegida ? 'bg-noche text-white' : 'bg-costal text-noche hover:bg-pulpa'
               }`}
             >

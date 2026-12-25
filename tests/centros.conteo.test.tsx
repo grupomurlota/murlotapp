@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { vi } from 'vitest'
+import { recargarSinPerder } from '../src/lib/actualizacion'
 import { guardarConteo, leerConteo } from '../src/lib/offline/conteos'
 import { db, type CapturaLocal, type ConteoBorrador } from '../src/lib/offline/db'
 import { operacionVacia, type Existencia, type Operacion } from '../src/lib/offline/operacion'
@@ -75,6 +76,19 @@ function montar({ uid = ANA, roles = ['campo'] as RolApp[], ruta = RUTA } = {}) 
   return router
 }
 
+/**
+ * Cierra la pantalla cuando ya no tiene nada por guardar. Lo que va en camino al celular se termina de guardar aunque se
+ * cierre (así debe ser); si no se espera, cae encima de lo que se borra después y aparece en la siguiente pantalla.
+ */
+async function salir() {
+  await waitFor(() => {
+    const recargar = vi.fn()
+    recargarSinPerder(recargar)
+    expect(recargar, 'hay algo sin guardar').toHaveBeenCalled()
+  })
+  cleanup()
+}
+
 const renglon = (producto: string) => screen.getByLabelText(producto).closest('li')!
 const amarillos = () => [...document.querySelectorAll('a.bg-yema, button.bg-yema')]
 const capturas = () => db.capturas.orderBy('capturadoEn').toArray()
@@ -90,7 +104,8 @@ beforeEach(async () => {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
   await Promise.all(db.tables.map((t) => t.clear()))
 })
-afterEach(() => {
+afterEach(async () => {
+  await salir()
   vi.useRealTimers()
   Reflect.deleteProperty(navigator, 'onLine')
 })
@@ -111,7 +126,8 @@ describe('contar y enviar', () => {
     expect(amarillos()).toEqual([enviar])
     await user.dblClick(enviar)
     expect(await screen.findByText(/Contaste 2 productos\. 1 quedó sin contar\./)).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Conteo guardado en tu celular' })).toHaveFocus()
+    // El foco llega un momento después de dibujarse.
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Conteo guardado en tu celular' })).toHaveFocus())
     expect((await capturas()).map((c) => [c.datos, c.fecha, c.capturadoEn, c.plantillaId, c.estado])).toEqual([
       [{ producto: 'Alimento crecimiento', tipo_movimiento: 'conteo', cantidad: 150, unidad: 'kg', cantidad_kg: 150 }, HOY, `${HOY}T18:10:00.000Z`, `t-R-08-v${version}`, 'pendiente'],
       [{ producto: 'Cajas', tipo_movimiento: 'conteo', cantidad: 0, unidad: 'piezas' }, HOY, `${HOY}T18:20:00.000Z`, `t-R-08-v${version}`, 'pendiente'],
@@ -160,6 +176,7 @@ describe('contar y enviar', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar conteo de 2 productos' }))
     expect(await screen.findByText(/No pudimos guardar tu conteo/)).toBeVisible()
     expect(await db.capturas.count()).toBe(0)
+    // También lo último que se escribió, justo antes de enviar.
     expect((await leerConteo(CENTRO.id, ANA))?.filas.map((f) => f.cantidad)).toEqual(['80', '2', ''])
     poner.mockRestore()
     await user.click(screen.getByRole('button', { name: 'Enviar conteo de 2 productos' }))
@@ -176,13 +193,13 @@ describe('a medias', () => {
     await user.type(await screen.findByLabelText('Maíz'), '7')
     await waitFor(async () => expect((await leerConteo(CENTRO.id, ANA))?.filas[1]?.cantidad).toBe('7'))
     expect(await leerEstadoCola(db, ANA)).toMatchObject({ borradores: 1, porEnviar: 0 })
-    cleanup()
+    await salir()
     montar({ uid: BETO })
     const deBeto = await screen.findByLabelText('Maíz')
     expect(deBeto).toHaveValue('')
     await user.type(deBeto, '9')
     await waitFor(async () => expect((await leerConteo(CENTRO.id, BETO))?.filas[1]?.cantidad).toBe('9'))
-    cleanup()
+    await salir()
     montar()
     expect(await screen.findByLabelText('Maíz')).toHaveValue('7')
   })
@@ -202,7 +219,7 @@ describe('a medias', () => {
     montar()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: /Seguir con el del 19\sdic/ }))
-    expect(renglon('Alimento crecimiento')).toHaveTextContent(/Contado el 19\sdic/)
+    expect((await screen.findByLabelText('Alimento crecimiento')).closest('li')).toHaveTextContent(/Contado el 19\sdic/)
     // Lo que comieron desde el sábado no es un faltante.
     expect(renglon('Alimento crecimiento')).not.toHaveTextContent('La app esperaba')
     // Un producto que se empezó a mover después también sale.
@@ -211,6 +228,23 @@ describe('a medias', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar conteo de 2 productos' }))
     await screen.findByText(/Contaste 2 productos/)
     expect((await capturas()).map((c) => [c.datos.producto, c.fecha])).toEqual([['Alimento crecimiento', SABADO], ['Maíz', HOY]])
+  })
+
+  it('al seguirlo ya no vuelve a preguntar ese día; al otro, sí', async () => {
+    await guardar()
+    await guardarConteo(deSabado())
+    montar()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /Seguir con el del 19\sdic/ }))
+    await user.type(await screen.findByLabelText('Maíz'), '4')
+    await salir()
+    montar()
+    expect(await screen.findByLabelText('Maíz')).toHaveValue('4')
+    expect(screen.getByLabelText('Alimento crecimiento')).toHaveValue('90')
+    await salir()
+    aLas('12:00', '2026-12-24')
+    montar()
+    expect(await screen.findByRole('button', { name: /Seguir con el del 19\sdic/ })).toBeVisible()
   })
 
   it('«Empezar de nuevo» borra lo de ese día', async () => {
@@ -248,7 +282,7 @@ describe('lo que esperaba la app', () => {
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Maíz'), '35')
     await user.type(screen.getByLabelText('Alimento crecimiento'), '150')
-    expect(renglon('Maíz')).toHaveTextContent('Hay movimientos por enviar; compara cuando se envíen.')
+    await waitFor(() => expect(renglon('Maíz')).toHaveTextContent('Hay movimientos por enviar; compara cuando se envíen.'))
     await user.click(screen.getByText('Cuenta después de dar de comer.'))
     expect(renglon('Alimento crecimiento')).toHaveTextContent('La app esperaba')
   })
@@ -277,6 +311,8 @@ describe('el alimento, si faltan bitácoras', () => {
     await user.type(await screen.findByLabelText('Alimento crecimiento'), '130')
     await user.type(screen.getByLabelText('Maíz'), '150')
     await user.click(screen.getByText('Cuenta después de dar de comer.'))
+    // La comparación espera a leer lo guardado en el celular.
+    await waitFor(() => expect(renglon('Maíz')).toHaveTextContent('La app esperaba'))
   }
 
   it('sin la de hoy no dice que falta alimento: dice qué bitácora falta, y los ingredientes sí se comparan', async () => {
@@ -294,7 +330,7 @@ describe('el alimento, si faltan bitácoras', () => {
     await conParvada([HOY])
     await contar()
     expect(renglon('Alimento crecimiento')).toHaveTextContent(/Falta la bitácora del 22\sdic; compara cuando se capture\./)
-    cleanup()
+    await salir()
     await db.conteos.clear()
     await conParvada(['2026-12-22', HOY])
     await contar()
@@ -336,20 +372,21 @@ describe('agregar otro producto', () => {
 describe('el día de conteo', () => {
   const aviso = () => screen.queryByRole('link', { name: /Hoy toca contar la bodega/ })
 
-  it('avisa en Hoy el día del centro, solo a quien cuenta, y se quita con un conteo guardado sin señal', async () => {
+  it('avisa en Hoy el día del centro, solo a quien cuenta, y se quita al contarla, aunque siga sin enviarse', async () => {
     await guardar({ centro: { dia_conteo: 3 } })
     montar({ ruta: '/centros/hoy' })
     const enlace = await screen.findByRole('link', { name: /Hoy toca contar la bodega.*Contar/ })
     expect(enlace).toHaveAttribute('href', RUTA)
     expect(enlace).not.toHaveClass('bg-yema')
-    await db.capturas.put(movimientoLocal('R-08', { producto: 'Maíz', tipo_movimiento: 'conteo', cantidad: 5, unidad: 'kg' }))
+    // De tres productos, con dos ya está contada.
+    await db.capturas.bulkPut(['Maíz', 'Cajas'].map((producto) => movimientoLocal('R-08', { producto, tipo_movimiento: 'conteo', cantidad: 5, unidad: 'kg' })))
     await waitFor(() => expect(aviso()).not.toBeInTheDocument())
     await db.capturas.clear()
-    cleanup()
+    await salir()
     montar({ ruta: '/centros/hoy', roles: ['mvz'] })
     expect(await screen.findByText('Hoy no tienes rutinas programadas')).toBeVisible()
     expect(aviso()).not.toBeInTheDocument()
-    cleanup()
+    await salir()
     aLas('12:00', '2026-12-21') // lunes
     montar({ ruta: '/centros/hoy' })
     expect(await screen.findByText('Hoy no tienes rutinas programadas')).toBeVisible()
@@ -360,5 +397,33 @@ describe('el día de conteo', () => {
     await guardar()
     const router = montar({ roles: ['mvz'] })
     await waitFor(() => expect(router.state.location.pathname).toBe('/centros/inventario'))
+  })
+})
+
+describe('desde Capturar', () => {
+  it('el conteo es un renglón aparte que lleva a su pantalla', async () => {
+    await guardar({ version: 2 })
+    await db.modulos.put({ id: 'm1', centro_id: CENTRO.id, tipo: 'bodega', activo: true } as unknown as ModuloCentro)
+    montar({ ruta: '/centros/capturar' })
+    expect(await screen.findByRole('link', { name: /Inventario de alimento e insumos.*Entradas y salidas al momento$/ })).toHaveAttribute('href', '/centros/capturar/nueva/R-08')
+    expect(screen.getByRole('link', { name: /Conteo de la bodega/ })).toHaveAttribute('href', RUTA)
+  })
+
+  it('un movimiento nuevo ya no ofrece contar un solo producto, y la liga anterior lleva al conteo', async () => {
+    await guardar({ version: 2 })
+    montar({ ruta: '/centros/capturar/nueva/R-08' })
+    expect(within(await screen.findByRole('group', { name: 'Tipo de movimiento' })).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['entrada', 'salida', 'consumo'])
+    await salir()
+    const router = montar({ ruta: '/centros/capturar/nueva/R-08?v.tipo_movimiento=conteo' })
+    await waitFor(() => expect(router.state.location.pathname).toBe(RUTA))
+  })
+
+  it('un conteo de un producto que ya estaba a medias se puede terminar', async () => {
+    await guardar({ version: 2 })
+    await db.capturas.put(movimientoLocal('R-08', { producto: 'Maíz', tipo_movimiento: 'conteo' }, { plantillaId: 't-R-08-v2', plantillaVersion: 2, estado: 'borrador' }))
+    montar({ ruta: '/centros/capturar/nueva/R-08' })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /Atrás/ }))
+    expect(await screen.findByRole('radio', { name: 'Conteo físico' })).toBeChecked()
   })
 })

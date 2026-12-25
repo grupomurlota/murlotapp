@@ -49,15 +49,19 @@ export function PaginaCapturar() {
       <p className="text-lg leading-snug">Elige lo que pasó. Se guarda en tu celular aunque no haya señal.</p>
       <ListaFilas fuerte aria-label="Qué puedes capturar">
         {grupos.flatMap((grupo) =>
-          grupo.plantillas.map((p) => (
+          grupo.plantillas.flatMap((p) => [
             <FilaLista
               key={p.codigo}
               a={`/centros/capturar/nueva/${encodeURIComponent(p.codigo)}`}
               icono={ICONOS[p.codigo] ?? 'capturar'}
               titulo={p.nombre}
-              detalle={p.frecuencia?.momento || grupo.modulo}
-            />
-          )),
+              // El conteo va en su propio renglón.
+              detalle={p.codigo === 'R-08' ? 'Entradas y salidas al momento' : p.frecuencia?.momento || grupo.modulo}
+            />,
+            ...(p.codigo === 'R-08'
+              ? [<FilaLista key="conteo" a="/centros/inventario/conteo" icono="inventario" titulo="Conteo de la bodega" detalle="Todos los productos en una pantalla" />]
+              : []),
+          ]),
         )}
         {siempre.map(({ plantilla, a }) => (
           <FilaLista

@@ -7,7 +7,7 @@ import { KG_POR_UNIDAD } from '../routines/calcular'
 import { descargarParaCelular } from '../supabase/estadoAcceso'
 import { useSesion } from '../supabase/sesionContexto'
 import { leerCatalogo, type CatalogoCentro } from './cache'
-import { aplicarCapasLocales, enviadoSinDescargar, marcasDeEnvio, RUTINAS_DE_AVES } from './capasLocales'
+import { aplicarCapasLocales, enviadoSinDescargar, marcasDeEnvio, RUTINAS_CON_CAPA } from './capasLocales'
 import { db } from './db'
 import { useEnLinea } from './useEnLinea'
 
@@ -373,7 +373,7 @@ export async function leerOperacion(centroId: string): Promise<Operacion> {
 export interface CentroConCapas {
   catalogo: CatalogoCentro
   operacion: Operacion
-  /** Lo que cambia las aves de una parvada, ya se envió y puede faltar en cada descarga (ver `enviadoSinDescargar`). */
+  /** Lo que va en una capa (aves y vacunas aplazadas), ya se envió y puede faltar en cada descarga (ver `enviadoSinDescargar`). */
   sinDescargar: { catalogo: string; operacion: string }
 }
 
@@ -381,7 +381,7 @@ export interface CentroConCapas {
  * Catálogo y operación guardados, con lo que la persona capturó y el servidor todavía no confirma. Es lo que
  * leen las pantallas: todas ven las mismas aves.
  */
-export async function leerConCapas(centroId: string, personaId: string | null | undefined, opciones?: { sinCaptura?: string }): Promise<CentroConCapas> {
+export async function leerConCapas(centroId: string, personaId: string | null | undefined, opciones?: { sinCaptura?: string; hoy?: string }): Promise<CentroConCapas> {
   const [catalogo, operacion, capturas] = await Promise.all([
     leerCatalogo(centroId),
     leerOperacion(centroId),
@@ -389,7 +389,7 @@ export async function leerConCapas(centroId: string, personaId: string | null | 
     db.capturas
       .where('estado')
       .anyOf('pendiente', 'enviando', 'error', 'enviada')
-      .filter((c) => c.centroId === centroId && RUTINAS_DE_AVES.includes(c.plantillaCodigo))
+      .filter((c) => c.centroId === centroId && RUTINAS_CON_CAPA.includes(c.plantillaCodigo))
       .toArray(),
   ])
   return {
@@ -411,7 +411,7 @@ interface DescargaTrasEnvio {
 }
 
 /**
- * Vuelve a descargar después de enviar algo que cambia las aves. No mira la hora: por los mismos envíos pide una sola
+ * Vuelve a descargar después de enviar algo que cambia las aves o el calendario de vacunas. No mira la hora: por los mismos envíos pide una sola
  * descarga, y si falla no insiste hasta que haya otro envío o vuelva la señal.
  */
 export function useDescargaTrasEnvio(pedir: () => void): DescargaTrasEnvio {
@@ -475,7 +475,7 @@ export function useOperacionCentro(centroId: string | null, hoy: string, { sinCa
 
   useEffect(() => {
     if (!centroId) return
-    const s = liveQuery(() => leerConCapas(centroId, personaId, { sinCaptura })).subscribe({
+    const s = liveQuery(() => leerConCapas(centroId, personaId, { sinCaptura, hoy })).subscribe({
       next: ({ operacion, sinDescargar }) => {
         setLectura({ de: centroId, operacion })
         revisar(sinDescargar.operacion)
@@ -483,7 +483,7 @@ export function useOperacionCentro(centroId: string | null, hoy: string, { sinCa
       error: () => undefined,
     })
     return () => s.unsubscribe()
-  }, [centroId, personaId, sinCaptura, revisar])
+  }, [centroId, personaId, sinCaptura, hoy, revisar])
 
   const clave = `${centroId ?? ''}|${hoy}|${intento}`
   useEffect(() => {

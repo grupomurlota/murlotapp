@@ -6,7 +6,7 @@
  */
 import { abrirBaseDemo, ponerDatosAlDia, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo, type ClienteDemo } from '../src/lib/demo/clienteDemo'
-import { generarDatosDemo, sumarDias } from '../src/lib/demo/datos'
+import { DIAS_HISTORIAL, generarDatosDemo, sumarDias } from '../src/lib/demo/datos'
 import { idCapturaDemo } from '../src/lib/demo/datosCapturas'
 import { PERSONAS_DEMO } from '../src/lib/demo/personas'
 import { idTarea } from '../src/lib/routines/tareas'
@@ -92,7 +92,7 @@ describe('capturas de demostración (generarCapturas)', () => {
       // Ninguna cifra de dinero fuera de finanzas.
       expect(Object.keys(c.datos).some((k) => /monto|importe/.test(k))).toBe(false)
     }
-    expect(new Set(capturas.map((c) => c.centro))).toEqual(new Set(['CDMX', 'VER']))
+    expect(new Set(capturas.map((c) => c.centro))).toEqual(new Set(['CDMX', 'VER', 'VCZ', 'TET', 'COL']))
   })
 
   it('cada centro tiene dos o tres capturas tardías en la última semana, y generar otra vez no agrega nada', async () => {
@@ -103,7 +103,7 @@ describe('capturas de demostración (generarCapturas)', () => {
         [sumarDias(HOY, -7)],
       )
     const antes = await tardias()
-    expect(antes.map((f) => f.centro)).toEqual(['CDMX', 'VER'])
+    expect(antes.map((f) => f.centro)).toEqual(['CDMX', 'COL', 'TET', 'VCZ', 'VER'])
     for (const f of antes) expect([2, 3], f.centro).toContain(f.n)
     await generarDatosDemo(base.db, { hoy: HOY })
     expect(await tardias()).toEqual(antes)
@@ -112,7 +112,7 @@ describe('capturas de demostración (generarCapturas)', () => {
 
   it('la apertura del centro se espera desde el primer día del historial', async () => {
     const r = await consulta(`select to_char(esperada_desde, 'YYYY-MM-DD') as desde from public.plantillas_rutina where codigo = 'R-26'`)
-    expect(r).toEqual([{ desde: sumarDias(HOY, -30) }])
+    expect(r).toEqual([{ desde: sumarDias(HOY, -DIAS_HISTORIAL) }])
     expect(capturas.some((c) => c.codigo === 'R-26')).toBe(true)
   })
 
@@ -290,7 +290,9 @@ describe('capturas al poner los datos al día', () => {
       (
         await consulta<{ h: string; n: number }>(
           `select md5(string_agg(id::text || datos::text, ',' order by id)) as h, count(*)::int as n
-             from public.capturas where fecha < $1::date and dispositivo like 'celular-d%'`,
+             from public.capturas where fecha < $1::date and dispositivo like 'celular-d%'
+              -- Lo que llega después de firmar el informe del sábado sí es nuevo.
+              and capturado_en < $1::date + 1`,
           [HOY],
         )
       )[0]

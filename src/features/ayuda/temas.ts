@@ -1,5 +1,5 @@
-import { ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
-import { ROLES_INVENTARIO } from '../centros/permisosCentros'
+import { ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_FIRMAN_INFORME, ROLES_INVENTARIO, ROLES_VEN_INFORME } from '../centros/permisosCentros'
 import { ROLES_ATIENDEN } from '../mando/atencion'
 
 /**
@@ -82,6 +82,30 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     respuesta: 'Elige «Otro» y escribe su nombre. Se guarda igual. Avisa a Compras para que lo ligue a un producto de la lista.',
   },
   {
+    id: 'informe-dias',
+    espacio: 'centros',
+    pantalla: 'Informe semanal',
+    roles: ROLES_VEN_INFORME,
+    pregunta: '¿Qué días abarca el informe?',
+    respuesta: 'De sábado a viernes. Lo arma la app con lo que capturó tu centro. Está en Más, en Informe semanal.',
+  },
+  {
+    id: 'informe-firmar-tarde',
+    espacio: 'centros',
+    pantalla: 'Informe semanal',
+    roles: ROLES_FIRMAN_INFORME,
+    pregunta: '¿Cuándo lo firmo?',
+    respuesta: 'Desde el sábado. Si se te pasó, Hoy te lo recuerda y lo puedes firmar después. Si faltaron rutinas, escribe por qué.',
+  },
+  {
+    id: 'informe-llego-tarde',
+    espacio: 'centros',
+    pantalla: 'Informe semanal',
+    roles: ROLES_VEN_INFORME,
+    pregunta: '¿Y si algo llega después de la firma?',
+    respuesta: 'Lo firmado no cambia y no hay que firmar otra vez. El informe muestra aparte qué cambió después.',
+  },
+  {
     id: 'enviar-sin-senal',
     espacio: 'centros',
     pantalla: 'Por enviar',
@@ -134,8 +158,49 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     id: 'indicadores-de-cuando',
     espacio: 'mando',
     pantalla: 'Indicadores',
-    pregunta: '¿De cuándo son los datos?',
-    respuesta: 'De los últimos 14 días, según lo capturado en los centros. La pantalla dice a qué hora se leyeron.',
+    pregunta: '¿De qué semana son las cifras?',
+    respuesta:
+      'De la última semana completa, de sábado a viernes. Arriba puedes elegir otra; la que va en curso lo dice y no se compara. Para ver un centro día por día, toca «Ver sus últimos 14 días».',
+  },
+  {
+    id: 'indicadores-informe',
+    espacio: 'mando',
+    pantalla: 'Indicadores',
+    roles: ROLES_REPORTES,
+    pregunta: '¿Por qué coinciden con el informe semanal?',
+    respuesta:
+      'Cuentan la misma semana con las mismas reglas. Si algo llegó o se corrigió después de la firma, aquí ya cuenta. El informe conserva lo firmado y dice aparte qué cambió.',
+  },
+  {
+    id: 'indicadores-sin-dato',
+    espacio: 'mando',
+    pantalla: 'Indicadores',
+    pregunta: '¿Qué significa «Sin dato»?',
+    respuesta:
+      'Que nadie lo capturó esa semana. No es cero. «No aplica»: el centro no tiene aves de ese tipo. «No se mide»: la rutina de ese centro no pide lo que hace falta para calcularlo.',
+  },
+  {
+    id: 'indicadores-sin-permiso',
+    espacio: 'mando',
+    pantalla: 'Indicadores',
+    pregunta: 'Dice que mi rol no incluye un dato',
+    respuesta: 'No es que falte: tu rol no lo puede ver. Si lo necesitas para tu trabajo, pide a quien administra la app que revise tus roles.',
+  },
+  {
+    id: 'reportes-red',
+    espacio: 'mando',
+    pantalla: 'Reportes',
+    roles: ROLES_REPORTES,
+    pregunta: '¿Qué es «La red en una hoja»?',
+    respuesta: 'Dice qué centros firmaron su informe de la semana, cuáles faltan y las cifras de cada uno. Toca «Ver su informe» para abrir el de un centro.',
+  },
+  {
+    id: 'reportes-pdf',
+    espacio: 'mando',
+    pantalla: 'Reportes',
+    roles: ROLES_REPORTES,
+    pregunta: '¿Cómo guardo un informe en PDF?',
+    respuesta: 'Toca «Imprimir o guardar PDF». Donde se elige la impresora, escoge guardar como PDF. Sale lo que tienes abierto: la hoja de la red o el informe de un centro.',
   },
   {
     id: 'administracion-cuentas',

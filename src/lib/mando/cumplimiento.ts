@@ -1,6 +1,6 @@
 import type { EstadoDiaMes } from '../../components/trenteraConteo'
 import { diaDeLaSemana, sumarDiasFecha } from '../dominio/fechas'
-import { generarTareasDelDia, idOtraBitacora, type PlantillaParaTareas } from '../routines/tareas'
+import { generarTareasDelDia, idOtraBitacora, type PlantillaParaTareas, type TareaDelDia } from '../routines/tareas'
 import type { Area, CentroResumen, ModuloCentro, Parvada, PlanSemanal, PlantillaRutinaFila } from '../supabase/tipos'
 
 /**
@@ -64,6 +64,26 @@ export function estadoDelDia(esperadas: number, hechas: number, enBorrador: numb
   return 'faltante'
 }
 
+/** Las rutinas que tocaban en un centro ese día. */
+export function tareasEsperadas(catalogo: CatalogoRed, centro: CentroResumen, fecha: string): TareaDelDia<PlantillaRutinaFila & PlantillaParaTareas>[] {
+  return generarTareasDelDia({
+    centro: { id: centro.id, codigo: centro.codigo },
+    fecha,
+    plantillas: plantillasDe(catalogo.plantillas, centro.codigo) as unknown as (PlantillaRutinaFila & PlantillaParaTareas)[],
+    planSemanal: catalogo.planSemanal,
+    areas: catalogo.areas,
+    parvadas: catalogo.parvadas.filter((p) => !p.fecha_nacimiento || p.fecha_nacimiento.slice(0, 10) <= fecha),
+    modulos: catalogo.modulos,
+  })
+}
+
+/** El id que responde por una tarea: el suyo o, si lo que se hizo ese día fue la otra bitácora de la parvada, el de esa. */
+export function idQueCuenta(centroId: string, tarea: Pick<TareaDelDia<PlantillaParaTareas>, 'id' | 'plantilla' | 'fecha' | 'parvadaId'>, hecha: (id: string) => boolean): string {
+  if (hecha(tarea.id)) return tarea.id
+  const otra = idOtraBitacora(centroId, tarea.plantilla.codigo, tarea.fecha, tarea.parvadaId)
+  return otra !== null && hecha(otra) ? otra : tarea.id
+}
+
 /**
  * Cumplimiento de un centro en una fecha. `estados` es el estado de cada tarea del servidor por id;
  * `tardias`, los ids de las que se capturaron después de su día.
@@ -75,22 +95,12 @@ export function cumplimientoDelDia(
   estados: ReadonlyMap<string, string>,
   tardias: ReadonlySet<string> = new Set(),
 ): CumplimientoDia {
-  const tareas = generarTareasDelDia({
-    centro: { id: centro.id, codigo: centro.codigo },
-    fecha,
-    plantillas: plantillasDe(catalogo.plantillas, centro.codigo) as unknown as PlantillaParaTareas[],
-    planSemanal: catalogo.planSemanal,
-    areas: catalogo.areas,
-    parvadas: catalogo.parvadas.filter((p) => !p.fecha_nacimiento || p.fecha_nacimiento.slice(0, 10) <= fecha),
-    modulos: catalogo.modulos,
-  })
+  const tareas = tareasEsperadas(catalogo, centro, fecha)
   let hechas = 0
   let despues = 0
   let enBorrador = 0
-  const hecha = (id: string | null) => id !== null && HECHAS.has(estados.get(id) ?? '')
   for (const t of tareas) {
-    const otra = idOtraBitacora(centro.id, t.plantilla.codigo, fecha, t.parvadaId)
-    const id = !hecha(t.id) && hecha(otra) ? otra! : t.id
+    const id = idQueCuenta(centro.id, t, (x) => HECHAS.has(estados.get(x) ?? ''))
     const estado = estados.get(id)
     if (estado && HECHAS.has(estado)) {
       hechas += 1

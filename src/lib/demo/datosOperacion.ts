@@ -9,15 +9,16 @@
  *   calculadas, y una parvada que salió completa a CDMX y se cerró. `agregarParvadasConHistoria` da de
  *   alta la separada y la cerrada antes de generar las rutinas.
  * - R-05 vacunas: las dosis del plan provisional que tocaron en el historial, menos una reciente en
- *   Veranda que queda vencida (para ver el aviso).
- * - R-04 lotes de incubación en Veranda: carga los jueves, nacedora a los 19 (martes) y eclosión a los
- *   21; cada lote es una sola captura que se fue completando.
- * - R-08 inventario: conteo los lunes y entradas en bultos; CDMX queda con pocos días de alimento
- *   (para la alerta del bloque 4) y Veranda con suficiente, de crecimiento y de reproductora, y con
- *   tres ingredientes contados.
+ *   Veranda que queda vencida (para ver el aviso). Las de antes de usar la app van como «ya se aplicó»
+ *   (R-27): si no, cada parvada adulta arrastraría meses de vacunas sin registro.
+ * - R-04 lotes de incubación en Veranda y Veracruz: carga los jueves, nacedora a los 19 (martes) y
+ *   eclosión a los 21; cada lote es una sola captura que se fue completando.
+ * - R-08 inventario de las últimas semanas: conteo los lunes y entradas en bultos; CDMX queda con pocos
+ *   días de alimento (para la alerta del bloque 4) y los demás con suficiente; Veranda, con tres
+ *   ingredientes contados.
  * - R-14 salidas de vehículo en CDMX con kilometraje que siempre sube; catálogo de vehículos.
  * - R-15 entregas y R-16 acopio de cuatro productores inventados (uno con merma que sube).
- * - Caja chica: SOLO en finanzas.movimientos_caja, montos pequeños inventados.
+ * - Caja chica: SOLO en finanzas.movimientos_caja, montos pequeños inventados, de las últimas semanas.
  *
  * Reglas de `datos.ts`: todo inventado; determinista (semillas por texto, ids UUID v5); respeta
  * `ctx.desde`; corre como superusuario con los disparadores apagados.
@@ -26,6 +27,7 @@ import { uuidV5 } from '../routines/tareas'
 import { crearAzar, semillaDeTexto, type Azar } from './azar'
 import type { ContextoDemo } from './datos'
 import { insertarFotos } from './datosCapturas'
+import { insertarFilas } from './datosInsertar'
 
 /** Espacio de nombres (UUID v5) de los ids del bloque 3. No cambia. */
 const NAMESPACE_OPERACION_DEMO = '2d6c1f0a-7b3e-4c59-a8d1-5e4f3a2b1c90'
@@ -35,7 +37,7 @@ const ZONA_MX = '-06:00'
 /** Desde aquí se acumula el kilometraje inventado de los vehículos. */
 const EPOCA_KM = '2026-01-01'
 
-interface Captura {
+export interface Captura {
   id: string
   centroId: string
   codigo: string
@@ -51,9 +53,11 @@ interface Captura {
   fotos: string[]
 }
 
-function id(texto: string): string {
+export function idOperacion(texto: string): string {
   return uuidV5(texto, NAMESPACE_OPERACION_DEMO)
 }
+
+const id = idOperacion
 
 function msDeFecha(fecha: string): number {
   const [a, m, d] = fecha.split('-').map(Number)
@@ -212,29 +216,51 @@ async function hembrasAntesDe(ctx: ContextoDemo, parvadaId: string, marcaMx: str
 
 type PlantillasPorCodigo = ReadonlyMap<string, { id: string; version: number }>
 
+/** La plantilla vigente de cada rutina, por código. */
+export async function leerPlantillas(ctx: ContextoDemo): Promise<PlantillasPorCodigo> {
+  const vigentes = await filas<{ codigo: string; id: string; version: number }>(
+    ctx,
+    `select codigo, id::text as id, version from public.plantillas_rutina where vigente order by codigo, version`,
+  )
+  return new Map(vigentes.map((p) => [p.codigo, p]))
+}
+
+const COLUMNAS_CAPTURA = [
+  ['id', 'uuid'], ['centro_id', 'uuid'], ['plantilla_id', 'uuid'], ['plantilla_version', 'integer'], ['area_id', 'uuid'], ['parvada_id', 'uuid'],
+  ['fecha', 'date'], ['datos', 'jsonb'], ['campos_actualizados_en', 'jsonb'], ['fotos', 'text[]'], ['capturado_en', 'timestamptz'],
+  ['capturado_inicial_en', 'timestamptz'], ['recibido_en', 'timestamptz'], ['dispositivo', 'text'], ['creado_en', 'timestamptz'],
+  ['creado_por', 'uuid'], ['actualizado_en', 'timestamptz'], ['actualizado_por', 'uuid'],
+] as const
+
 /** Guarda las que tocan según `ctx.desde` y dice cuántas son. Solo un lote ya guardado se actualiza. */
-async function insertarCapturas(ctx: ContextoDemo, plantillas: PlantillasPorCodigo, capturas: Captura[]): Promise<number> {
+export async function insertarCapturas(ctx: ContextoDemo, plantillas: PlantillasPorCodigo, capturas: Captura[]): Promise<number> {
   const { desde } = ctx
   const nuevas = capturas.filter((c) => !desde || c.fecha >= desde || (c.codigo === 'R-04' && sumar(c.fecha, 21) >= desde))
-  for (const c of nuevas) {
-    const p = plantillas.get(c.codigo)
-    if (!p) continue
-    const m = iso(c.capturadoEn)
-    const marcas = c.marcas ?? Object.fromEntries(Object.keys(c.datos).map((k) => [k, m]))
-    await ctx.db.query(
-      `insert into public.capturas (id, tarea_id, centro_id, plantilla_id, plantilla_version, area_id, parvada_id, fecha, datos,
-                                    campos_actualizados_en, fotos, capturado_en, capturado_inicial_en, recibido_en, dispositivo,
-                                    creado_en, creado_por, actualizado_en, actualizado_por)
-       values ($1::uuid, null, $2::uuid, $3::uuid, $4, $13::uuid, $5::uuid, $6::date, $7::jsonb, $8::jsonb, $9::text[],
-               $10::timestamptz, $10::timestamptz, $10::timestamptz + interval '3 minutes', 'celular-demo', $10::timestamptz + interval '3 minutes',
-               $11::uuid, $10::timestamptz + interval '3 minutes', $11::uuid)
-       on conflict (id) do update set area_id = excluded.area_id, datos = excluded.datos, campos_actualizados_en = excluded.campos_actualizados_en
-         where $12 and public.capturas.dispositivo = 'celular-demo'`,
-      [c.id, c.centroId, p.id, p.version, c.parvadaId, c.fecha, JSON.stringify(c.datos), JSON.stringify(marcas), c.fotos, m, c.creadoPor, c.codigo === 'R-04', c.areaId ?? null],
-    )
-  }
+  const comoFilas = (lista: Captura[]) =>
+    lista.flatMap((c) => {
+      const p = plantillas.get(c.codigo)
+      if (!p) return []
+      const m = iso(c.capturadoEn)
+      const recibido = new Date(Date.parse(m) + 3 * 60_000).toISOString()
+      return [{
+        id: c.id, centro_id: c.centroId, plantilla_id: p.id, plantilla_version: p.version, area_id: c.areaId ?? null, parvada_id: c.parvadaId,
+        fecha: c.fecha, datos: c.datos, campos_actualizados_en: c.marcas ?? Object.fromEntries(Object.keys(c.datos).map((k) => [k, m])),
+        fotos: c.fotos, capturado_en: m, capturado_inicial_en: m, recibido_en: recibido, dispositivo: 'celular-demo',
+        creado_en: recibido, creado_por: c.creadoPor, actualizado_en: recibido, actualizado_por: c.creadoPor,
+      }]
+    })
+  const esLote = (c: Captura) => c.codigo === 'R-04'
+  await insertarFilas(ctx.db, 'public.capturas', COLUMNAS_CAPTURA, comoFilas(nuevas.filter((c) => !esLote(c))), 'on conflict (id) do nothing')
+  await insertarFilas(
+    ctx.db, 'public.capturas', COLUMNAS_CAPTURA, comoFilas(nuevas.filter(esLote)),
+    `on conflict (id) do update set area_id = excluded.area_id, datos = excluded.datos, campos_actualizados_en = excluded.campos_actualizados_en
+       where public.capturas.dispositivo = 'celular-demo'`,
+  )
   return nuevas.length
 }
+
+/** Días hacia atrás de lo que solo se mira de cerca: la bodega y la caja chica. */
+const DIAS_RECIENTES = 42
 
 export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
   const ver = ctx.centros.find((c) => c.codigo === 'VER')
@@ -242,22 +268,20 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
   if (!ver || !cdmx) return 0
   const hoy = ctx.hoy
   const desde = ctx.desde
-  const inicio = ctx.diasPasados[0] ?? sumar(hoy, -30)
+  const inicio = cdmx.inicio
+  const reciente = (centro: { inicio: string }) => [centro.inicio, sumar(hoy, -DIAS_RECIENTES)].sort().at(-1)!
   // Una semilla por cosa (no por día de inicio): la base se pone al día cada día y lo ya insertado
   // debe seguir cuadrando con lo nuevo.
   const az = (clave: string): Azar => crearAzar(semillaDeTexto(`demo:operacion:${clave}`))
 
-  const plantillas = new Map(
-    (await filas<{ codigo: string; id: string; version: number }>(ctx, `select codigo, id::text as id, version from public.plantillas_rutina where vigente`)).map(
-      (p) => [p.codigo, p],
-    ),
-  )
-  const parvadas = await leerParvadas(ctx, [ver.id, cdmx.id])
+  const plantillas = await leerPlantillas(ctx)
+  const idsCentros = ctx.centros.map((c) => c.id)
+  const parvadas = await leerParvadas(ctx, idsCentros)
   const areas = await filas<{ id: string; centro_id: string; nombre: string; tipo_area: string }>(
     ctx,
     `select id::text as id, centro_id::text as centro_id, nombre, tipo_area from public.areas
       where centro_id = any($1::uuid[]) and activa and archivado_en is null order by nombre`,
-    [[ver.id, cdmx.id]],
+    [idsCentros],
   )
   const capturas: Captura[] = []
   const fotos: { ruta: string; dueno: string | null; ms: number }[] = []
@@ -325,9 +349,26 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
     `select vacuna, via, semana_edad from public.planes_vacunacion where activo and linea_id is null order by semana_edad, vacuna`,
   )
   for (const p of parvadas) {
-    const dosis = plan
-      .map((d) => ({ ...d, fecha: sumar(p.nacimiento, d.semana_edad * 7) }))
-      .filter((d) => d.fecha >= sumar(hoy, -70) && d.fecha < hoy)
+    const centro = ctx.centros.find((c) => c.id === p.centro_id)
+    if (!centro) continue
+    const pasadas = plan.map((d) => ({ ...d, fecha: sumar(p.nacimiento, d.semana_edad * 7) })).filter((d) => d.fecha < hoy)
+    // Lo de antes de empezar con la app se declara el primer día; a una separada le cuenta lo de su origen.
+    if (p.origen === null) {
+      for (const d of pasadas.filter((x) => x.fecha < centro.inicio)) {
+        capturas.push({
+          id: id(`r27|${p.id}|${d.vacuna}|${d.semana_edad}`),
+          centroId: p.centro_id,
+          codigo: 'R-27',
+          fecha: centro.inicio,
+          parvadaId: p.id,
+          datos: { parvada: p.id, vacuna: d.vacuna, semana_plan: d.semana_edad, decision: 'ya_aplicada', fecha_aplicacion: d.fecha },
+          capturadoEn: marca(centro.inicio, 12, d.semana_edad),
+          creadoPor: persona(ctx, p.centro_id, ['responsable_centro']),
+          fotos: [],
+        })
+      }
+    }
+    const dosis = pasadas.filter((d) => d.fecha >= centro.inicio)
     // La dosis más reciente de la parvada de crecimiento de Veranda queda sin registrar (vencida); en la
     // que se separó de ella, también.
     const pendiente = creVer && (p.id === creVer.id || p.origen === creVer.id) ? dosis.at(-1) : undefined
@@ -354,18 +395,19 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
     }
   }
 
-  // R-04 · Lotes de incubación (Veranda) -----------------------------------------------------
-  const incubadoras = areas.filter((a) => a.centro_id === ver.id && a.tipo_area === 'incubadora')
-  const campoVer = persona(ctx, ver.id, ['campo', 'responsable_centro'])
-  for (let f = sumar(hoy, -34); f <= hoy; f = sumar(f, 1)) {
-    if (diaSemana(f) !== 4 || incubadoras.length === 0) continue
+  // R-04 · Lotes de incubación (Veranda y Veracruz) -------------------------------------------
+  const conLotes = ctx.centros.filter((c) => c.codigo === 'VER' || c.codigo === 'VCZ')
+  for (const [centro, f] of conLotes.flatMap((c) => [...ctx.diasPasados, hoy].map((dia) => [c, dia] as const))) {
+    const incubadoras = areas.filter((a) => a.centro_id === centro.id && a.tipo_area === 'incubadora')
+    if (f < centro.inicio || diaSemana(f) !== 4 || incubadoras.length === 0) continue
+    const clave = centro === ver ? f : `${centro.codigo}|${f}`
     // Se alterna por semana del calendario: un lote no cambia de incubadora cuando la base se pone al día.
     const semana = Math.floor(msDeFecha(f) / (7 * 86_400_000))
     const inc = incubadoras[semana % incubadoras.length]
     const nac = incubadoras[(semana + 1) % incubadoras.length]
     if (!inc || !nac) continue
-    const a = crearAzar(semillaDeTexto(`demo:lote:${f}`))
-    const huevos = a.entero(8, 12) * 100
+    const a = crearAzar(semillaDeTexto(`demo:lote:${clave}`))
+    const huevos = (centro === ver ? a.entero(8, 12) : a.entero(6, 9)) * 100
     const descartados = a.entero(5, 30)
     const aNacedora = huevos - descartados
     const mCarga = marca(f, 8, 20)
@@ -385,7 +427,7 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
       Object.assign(datos, { fecha_eclosion: fEcl, nacidos_vivos: vivos, nacidos_muertos: muertos, no_nacidos: Math.max(noNacidos, 0), hembras, machos: vivos - hembras, resultado_total: vivos + muertos + Math.max(noNacidos, 0), sexados: vivos, porcentaje_nacimiento: Math.round((vivos / aNacedora) * 1000) / 10, porcentaje_sobre_ingresados: Math.round((vivos / huevos) * 1000) / 10 })
       for (const k of ['fecha_eclosion', 'nacidos_vivos', 'nacidos_muertos', 'no_nacidos', 'hembras', 'machos']) marcas[k] = iso(marca(fEcl, 11))
     }
-    capturas.push({ id: id(`r04|${f}`), centroId: ver.id, codigo: 'R-04', fecha: f, areaId: inc.id, parvadaId: null, datos, marcas, capturadoEn: mCarga, creadoPor: campoVer, fotos: [] })
+    capturas.push({ id: id(`r04|${clave}`), centroId: centro.id, codigo: 'R-04', fecha: f, areaId: inc.id, parvadaId: null, datos, marcas, capturadoEn: mCarga, creadoPor: persona(ctx, centro.id, ['campo', 'responsable_centro']), fotos: [] })
   }
 
   // R-08 · Inventario ------------------------------------------------------------------------
@@ -397,31 +439,34 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
        from public.capturas c join public.plantillas_rutina p on p.id = c.plantilla_id and p.version = c.plantilla_version
       where p.codigo in ('R-01', 'R-02') and c.centro_id = any($1::uuid[])
       group by 1, 2, 3`,
-    [[ver.id, cdmx.id]],
+    [idsCentros],
   )
   const ultimoLunes = (() => {
     let f = hoy
     while (diaSemana(f) !== 1) f = sumar(f, -1)
     return f
   })()
-  const quienCuenta = (centro: typeof ver) => persona(ctx, centro.id, centro.codigo === 'CDMX' ? ['campo', 'logistica'] : ['campo'])
-  for (const [centro, producto, rutinas, diasObjetivo] of [
-    [ver, 'Alimento crecimiento', ['R-02'], 22],
-    [ver, 'Alimento reproductora', ['R-01'], 22],
-    [cdmx, 'Alimento crecimiento', ['R-01', 'R-02'], 5],
-  ] as const) {
+  const quienCuenta = (centro: typeof ver) => persona(ctx, centro.id, centro.codigo === 'CDMX' ? ['campo', 'logistica'] : ['campo', 'responsable_centro'])
+  const alimentos = ctx.centros.flatMap((centro) => {
+    if (centro === cdmx) return [{ centro, producto: 'Alimento crecimiento', rutinas: ['R-01', 'R-02'], diasObjetivo: 5 }]
+    const crecimiento = { centro, producto: 'Alimento crecimiento', rutinas: ['R-02'], diasObjetivo: 22 }
+    if (!centro.modulos.some((m) => m.tipo === 'reproductora')) return [crecimiento]
+    return [crecimiento, { centro, producto: 'Alimento reproductora', rutinas: ['R-01'], diasObjetivo: 22 }]
+  })
+  for (const { centro, producto, rutinas, diasObjetivo } of alimentos) {
     const quien = quienCuenta(centro)
     const clave = `${centro.id}|${producto}`
+    const desdeCuando = reciente(centro)
     // Lo que comen las aves de ese alimento, por día.
     const porDia = new Map<string, number>()
     for (const b of bitacoras) if (b.centro_id === centro.id && rutinas.some((r) => r === b.codigo)) porDia.set(b.fecha, (porDia.get(b.fecha) ?? 0) + b.kg)
     const servido = [...porDia].map(([fecha, kg]) => ({ fecha, kg }))
     const ultimos = servido.filter((b) => b.fecha > sumar(hoy, -7) && b.kg > 0)
     const diario = ultimos.length ? ultimos.reduce((s, b) => s + b.kg, 0) / ultimos.length : 100
-    for (let lunes = ultimoLunes; lunes >= inicio; lunes = sumar(lunes, -7)) {
+    for (let lunes = ultimoLunes; lunes >= desdeCuando; lunes = sumar(lunes, -7)) {
       const consumidoDesde = servido.filter((b) => b.fecha > lunes).reduce((s, b) => s + b.kg, 0)
       // El último conteo deja los días objetivo a hoy; los anteriores, un nivel cómodo.
-      const azar = az(`r08|${clave}|${lunes}`)
+      const azar = az(`r08|${centro.codigo}|${producto}|${lunes}`)
       const kg = lunes === ultimoLunes ? Math.round(consumidoDesde + diasObjetivo * diario) : Math.round(diario * (14 + azar.entero(0, 6)))
       capturas.push({ id: id(`r08|conteo|${clave}|${lunes}`), centroId: centro.id, codigo: 'R-08', fecha: lunes, parvadaId: null, datos: { producto, tipo_movimiento: 'conteo', cantidad: kg, unidad: 'kg', cantidad_kg: kg }, capturadoEn: marca(lunes, 7, 10), creadoPor: quien, fotos: [] })
       // Entradas el miércoles de esa semana (si ya pasó y no es de la semana en curso).
@@ -436,7 +481,8 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
   // Lo demás de la bodega: un conteo del último lunes. Los ingredientes, solo donde se prepara alimento.
   const comunes = [['Cal hidratada', 'kg', 120], ['Etiquetas', 'piezas', 2000]] as const
   const ingredientes = [['Maíz', 'kg', 800], ['Pasta de soya', 'kg', 400], ['Salvado', 'kg', 200]] as const
-  for (const centro of [ver, cdmx]) {
+  for (const centro of ctx.centros) {
+    if (ultimoLunes < centro.inicio) continue
     const quien = quienCuenta(centro)
     for (const [prod, unidad, cant] of centro === ver ? [...comunes, ...ingredientes] : comunes) {
       capturas.push({ id: id(`r08|conteo|${centro.id}|${prod}|${ultimoLunes}`), centroId: centro.id, codigo: 'R-08', fecha: ultimoLunes, parvadaId: null, datos: { producto: prod, tipo_movimiento: 'conteo', cantidad: cant, unidad, ...(unidad === 'kg' ? { cantidad_kg: cant } : {}) }, capturadoEn: marca(ultimoLunes, 7, 20), creadoPor: quien, fotos: [] })
@@ -514,29 +560,32 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
   await insertarFotos(ctx, fotos.filter((f) => !desde || new Date(f.ms).toISOString().slice(0, 10) >= desde))
 
   // Caja chica (solo finanzas) ---------------------------------------------------------------
-  let movimientos = 0
-  for (const centro of [ver, cdmx]) {
+  const caja: Record<string, unknown>[] = []
+  const comprobantes: { ruta: string; dueno: string | null; ms: number }[] = []
+  for (const centro of ctx.centros) {
     const quien = persona(ctx, centro.id, centro.codigo === 'CDMX' ? ['logistica', 'campo'] : ['campo', 'responsable_centro'])
-    for (let f = inicio; f < hoy; f = sumar(f, 1)) {
+    for (let f = reciente(centro); f < hoy; f = sumar(f, 1)) {
       const d = diaSemana(f)
       if (d !== 1 && d !== 4) continue
       if (desde && f < desde) continue
-      const a = crearAzar(semillaDeTexto(`demo:caja:${centro.id}:${f}`))
+      const a = crearAzar(semillaDeTexto(`demo:caja:${centro.codigo}:${f}`))
       const ingreso = d === 1 && a.entero(1, 4) === 1
       const c = a.elegir(CONCEPTOS)
       const idMov = id(`caja|${centro.id}|${f}`)
       const ruta = `${centro.id}/finanzas/${idMov}.jpg`
       const m = marca(f, 15, a.entero(0, 59))
-      await ctx.db.query(
-        `insert into finanzas.movimientos_caja (id, centro_id, fecha, concepto, categoria, tipo, monto, comprobante_ruta,
-                                                responsable_id, creado_en, creado_por, actualizado_en, actualizado_por)
-         values ($1::uuid, $2::uuid, $3::date, $4, $5, $6, $7, $8, $9::uuid, $10::timestamptz, $9::uuid, $10::timestamptz, $9::uuid)
-         on conflict (id) do nothing`,
-        [idMov, centro.id, f, ingreso ? 'Reposición de caja chica' : c.concepto, ingreso ? 'reposicion' : c.categoria, ingreso ? 'ingreso' : 'gasto', ingreso ? 1500 : a.entero(c.min, c.max), ruta, quien, m],
-      )
-      await insertarFotos(ctx, [{ ruta, dueno: quien, ms: Date.parse(m) }])
-      movimientos += 1
+      caja.push({
+        id: idMov, centro_id: centro.id, fecha: f, concepto: ingreso ? 'Reposición de caja chica' : c.concepto, categoria: ingreso ? 'reposicion' : c.categoria,
+        tipo: ingreso ? 'ingreso' : 'gasto', monto: ingreso ? 1500 : a.entero(c.min, c.max), comprobante_ruta: ruta, responsable_id: quien,
+        creado_en: m, creado_por: quien, actualizado_en: m, actualizado_por: quien,
+      })
+      comprobantes.push({ ruta, dueno: quien, ms: Date.parse(m) })
     }
   }
-  return insertadas + movimientos
+  await insertarFilas(ctx.db, 'finanzas.movimientos_caja', [
+    ['id', 'uuid'], ['centro_id', 'uuid'], ['fecha', 'date'], ['concepto', 'text'], ['categoria', 'text'], ['tipo', 'text'], ['monto', 'numeric'],
+    ['comprobante_ruta', 'text'], ['responsable_id', 'uuid'], ['creado_en', 'timestamptz'], ['creado_por', 'uuid'], ['actualizado_en', 'timestamptz'], ['actualizado_por', 'uuid'],
+  ], caja, 'on conflict (id) do nothing')
+  await insertarFotos(ctx, comprobantes)
+  return insertadas + caja.length
 }

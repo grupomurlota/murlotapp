@@ -21,22 +21,8 @@ import { useSinGuardar } from '../../../lib/useSinGuardar'
 import { nuevoId } from '../captura/logica'
 import { ROLES_CAJA } from '../permisosCentros'
 import { useCatalogoActivo } from '../useCatalogoActivo'
+import { CATEGORIAS, NOMBRE_CATEGORIA, pesos } from './categoriasCaja'
 import { fechaCorta, unir } from './textos'
-
-/** SUPUESTO: categorías provisionales de R-17 hasta tener el catálogo de Administración. */
-const CATEGORIAS = [
-  { valor: 'alimento_insumos', etiqueta: 'Alimento e insumos' },
-  { valor: 'combustible', etiqueta: 'Combustible' },
-  { valor: 'mantenimiento', etiqueta: 'Mantenimiento' },
-  { valor: 'servicios', etiqueta: 'Servicios' },
-  { valor: 'limpieza', etiqueta: 'Limpieza' },
-  { valor: 'papeleria', etiqueta: 'Papelería' },
-  { valor: 'reposicion', etiqueta: 'Reposición de caja' },
-  { valor: 'otro', etiqueta: 'Otro' },
-]
-const NOMBRE_CATEGORIA = Object.fromEntries(CATEGORIAS.map((c) => [c.valor, c.etiqueta]))
-
-const pesos = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
 
 interface MovimientoServidor {
   id: string

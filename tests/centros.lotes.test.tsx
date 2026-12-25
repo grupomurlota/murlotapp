@@ -346,6 +346,30 @@ describe('Corregir la carga de un lote', () => {
     await waitFor(async () => expect((await guardada()).datos).toEqual(conFoto))
   })
 
+  it('sin nada que quitar no se ofrece: la foto de la carga ya la tiene el servidor', async () => {
+    const conFoto = { ...EN_NACEDORA, [FOTO]: 'f1' }
+    await guardar('2026-03-25', [lote(conFoto, 'en_nacedora')])
+    await enElCelular('enviada', conFoto, { fotoIds: ['f1'], camposActualizadosEn: { [FOTO]: '2026-03-24T16:00:00.000Z' }, enviadaEn: '2026-03-24T16:00:10.000Z' })
+    const user = userEvent.setup()
+    await abrirDesdeIncubacion(user, /Registrar eclosión/)
+    expect(screen.getByText('Foto guardada')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Quitar lo de este paso' })).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Nacidos vivos'), '7')
+    expect(screen.getByRole('button', { name: 'Quitar lo de este paso' })).toBeInTheDocument()
+  })
+
+  it('una foto repetida y quitada regresa a la que tiene el servidor', async () => {
+    const conFoto = { ...EN_NACEDORA, [FOTO]: 'f1' }
+    await guardar('2026-03-25', [lote(conFoto, 'en_nacedora')])
+    const user = userEvent.setup()
+    await abrirDesdeIncubacion(user, /Registrar eclosión/)
+    await user.upload(screen.getByLabelText(/Repetir foto/), new File(['otra'], 'otra.jpg', { type: 'image/jpeg' }))
+    await waitFor(async () => expect((await guardada()).fotoIds).not.toEqual(['f1']))
+    await user.click(screen.getByRole('button', { name: 'Quitar lo de este paso' }))
+    expect(screen.getByText('Foto guardada')).toBeInTheDocument()
+    await waitFor(async () => expect(await guardada()).toMatchObject({ datos: conFoto, fotoIds: ['f1'] }))
+  })
+
   it('el día de la nacedora no se ofrece quitar lo del paso: hay que registrarlo', async () => {
     await guardar('2026-03-24', [CARGADO])
     const user = userEvent.setup()

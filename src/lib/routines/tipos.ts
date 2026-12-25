@@ -100,6 +100,13 @@ export interface Campo {
    * repetirlas sin contar escondería un problema.
    */
   recordar?: boolean
+  /**
+   * El dato lo pone la app si lo sabe (`valoresApp` de `FormularioCaptura`) y entonces no se pregunta. Si no lo sabe, o
+   * en una app anterior, se pregunta como cualquier otro.
+   */
+  llenaLaApp?: true
+  /** Solo para `booleano`: con «No» no se puede enviar (una firma). */
+  debeSerSi?: true
   /** Bloque de captura (un paso por pantalla: `Aves`, `Mortalidad`, `Alimento`, ...). */
   paso?: string
   /** Texto corto de ayuda debajo del campo. */
@@ -243,6 +250,8 @@ export type ValoresCaptura = Record<string, ValorCampo>
 export interface ContextoCaptura {
   /** Captura de ayer de la misma tarea (misma plantilla y misma área o parvada), si existe. */
   ayer?: ValoresCaptura
+  /** La captura no es de hoy: «ayer» se dice «el día anterior». */
+  deOtroDia?: boolean
   /** Día de la captura, `AAAA-MM-DD` (se usa como `contexto.fecha`). */
   fecha?: string
   /** Datos que da la app: `aves_presentes`, `km_anterior`, ... (se usan como `contexto.aves_presentes`). */

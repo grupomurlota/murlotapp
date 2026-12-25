@@ -501,7 +501,9 @@ it('Caja chica: al guardar, la confirmación toma el lugar del formulario y «Re
   await screen.findByText('Foto guardada en tu celular')
   await user.click(screen.getByRole('button', { name: 'Guardar movimiento' }))
 
-  expect(await screen.findByRole('heading', { name: 'Guardado en tu celular' })).toHaveFocus()
+  // El título se dibuja y el foco le llega un momento después: con la máquina cargada se alcanza a ver sin él.
+  const guardado = await screen.findByRole('heading', { name: 'Guardado en tu celular' })
+  await waitFor(() => expect(guardado).toHaveFocus())
   expect(screen.queryByLabelText('Concepto')).not.toBeInTheDocument()
   // La confirmación no repite el monto.
   expect(screen.getByRole('region', { name: 'Guardado en tu celular' })).not.toHaveTextContent('85.50')
@@ -583,6 +585,13 @@ describe('Vacunas sin registro', () => {
     expect(screen.queryByRole('link', { name: 'Registrar Gumboro' })).not.toBeInTheDocument()
     expect(amarillos()).toHaveLength(0)
     expect(vacunas.getByRole('link', { name: 'Registrar vacuna' })).toBeVisible()
+  })
+
+  it('una parvada recién dada de alta no dice que no tiene plan mientras llega el suyo', async () => {
+    await guardar({}, parvadas)
+    montar(<PaginaDetalleParvada />, ['mvz'], `/parvadas/${P1}`)
+    expect(await screen.findByText('Con señal verás aquí sus vacunas.')).toBeVisible()
+    expect(screen.queryByText(/Sin vacunas en el plan/)).not.toBeInTheDocument()
   })
 
   it('el detalle no dice que no hay plan si solo hay de esas; a campo no se las muestra', async () => {
@@ -698,12 +707,13 @@ describe('Aplazar o aclarar una vacuna', () => {
     await conR27([vacuna({}), vacuna({ plan_id: 'v16', semana_edad: 16, nombre: 'Viruela refuerzo' })])
     await db.capturas.put(enElCelular(APLAZADA))
     montar(<PaginaVacunas />)
-    const fila = await renglon('Viruela')
-    await waitFor(() => expect(fila).toHaveTextContent('Por enviar: aplazada al 4 ene'))
-    expect(within(fila).queryByRole('link', { name: /^Aplazar/ })).not.toBeInTheDocument()
-    expect(await renglon('Viruela refuerzo')).toHaveTextContent('Vencida desde el 14 dic')
+    // Ya no cuenta como vencida: pasa a lo que sigue.
+    const siguen = await screen.findByRole('region', { name: 'En las próximas semanas' })
+    await waitFor(() => expect(siguen).toHaveTextContent('Por enviar: aplazada al 4 ene'))
+    expect(within(siguen).queryByRole('link', { name: /^Aplazar/ })).not.toBeInTheDocument()
+    expect(within(await screen.findByRole('region', { name: '1 vacuna vencida' })).getByRole('listitem')).toHaveTextContent('Viruela refuerzo')
     await db.capturas.update('d1', { estado: 'error' })
-    await waitFor(() => expect(fila).toHaveTextContent('Vencida desde el 14 dic'))
+    expect(await screen.findByRole('region', { name: '2 vacunas vencidas' })).toBeVisible()
   })
 
   it('ya enviada y sin descargar, lo sigue diciendo; con una descarga más nueva manda la base', () => {
@@ -923,6 +933,7 @@ describe('Aves de una parvada: contar, cerrar y anular', () => {
     const fila = within(renglon)
     await userEvent.setup().click(await fila.findByRole('button', { name: /^Anular/ }))
     expect(fila.getByRole('alertdialog')).toHaveTextContent('Si la otra parvada ya se contó después, su número no cambia.')
+    expect(fila.getByRole('alertdialog')).toHaveTextContent('Se queda en la lista como anulada.')
   })
 
   it('lo ya anulado se queda en la lista con la palabra «Anulado»; lo que falta por enviar no se anula', async () => {

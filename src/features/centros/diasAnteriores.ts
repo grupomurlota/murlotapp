@@ -4,17 +4,16 @@
  * Qué tocaba cada día lo decide el mismo motor que Hoy y Mando, con el id de tarea de ese día: capturarla
  * después cuenta para su fecha y nunca se duplica.
  */
-import { fechaLarga, sumarDiasFecha } from '../../lib/dominio/fechas'
+import { sumarDiasFecha } from '../../lib/dominio/fechas'
 import { DIAS_ATRAS, type CatalogoCentro } from '../../lib/offline/cache'
 import type { CapturaLocal } from '../../lib/offline/db'
 import { idOtraBitacora } from '../../lib/routines/tareas'
 import type { CentroResumen } from '../../lib/supabase/tipos'
 import { combinarEstado, compararCapturas, type EstadoTarjeta } from './estadoHoy'
+import { RUTINA_INFORME } from './firmaInforme'
 import { buscarRutinaDeHoy, rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
 
 export { DIAS_ATRAS }
-
-const REPORTE_SEMANAL = 'R-21'
 
 export interface DiaConFaltantes {
   /** `AAAA-MM-DD` */
@@ -32,7 +31,7 @@ export function diasAtras(hoy: string): string[] {
  * Desde qué día espera rutinas el centro: su arranque o, si no está puesto, la tarea más antigua que tiene el
  * celular. Nulo si no hay ninguna: no se inventan faltantes.
  */
-function desdeCuando(catalogo: CatalogoCentro, centro: CentroResumen): string | null {
+export function desdeCuando(catalogo: CatalogoCentro, centro: CentroResumen): string | null {
   if (catalogo.centro?.fecha_arranque) return catalogo.centro.fecha_arranque.slice(0, 10)
   const fechas = catalogo.tareas.filter((t) => t.centro_id === centro.id).map((t) => t.fecha.slice(0, 10))
   return fechas.sort()[0] ?? null
@@ -41,9 +40,7 @@ function desdeCuando(catalogo: CatalogoCentro, centro: CentroResumen): string | 
 /** Lo que tocaba ese día, igual que lo cuenta Mando: una parvada no espera nada antes de nacer. */
 function rutinasDelDia(catalogo: CatalogoCentro, centro: CentroResumen, fecha: string, roles?: readonly string[]): RutinaDeHoy[] {
   const parvadas = catalogo.parvadas.filter((p) => !p.fecha_nacimiento || p.fecha_nacimiento.slice(0, 10) <= fecha)
-  return rutinasDeHoy({ ...catalogo, parvadas }, centro, fecha, roles).map((r) =>
-    r.codigo === REPORTE_SEMANAL ? { ...r, nombre: `Reporte del ${fechaLarga(fecha)}` } : r,
-  )
+  return rutinasDeHoy({ ...catalogo, parvadas }, centro, fecha, roles)
 }
 
 const falta = (estado: EstadoTarjeta) => estado === 'pendiente' || estado === 'borrador'
@@ -60,7 +57,7 @@ export function cubiertaPorLaOtra(centro: Pick<CentroResumen, 'id'>, fecha: stri
 /**
  * Días anteriores con rutinas sin capturar, solo las que le tocan a los roles de la persona. Lo que ya está en el
  * servidor, en la cola o con error no falta: lo que tiene error se corrige desde Por enviar. Una omitida con
- * motivo tampoco, igual que en Mando.
+ * motivo tampoco, igual que en Mando. El informe semanal no va aquí: lo recuerda su propio aviso en Hoy.
  */
 export function diasConFaltantes(
   catalogo: CatalogoCentro,
@@ -81,7 +78,7 @@ export function diasConFaltantes(
       fecha,
       rutinas: rutinasDelDia(catalogo, centro, fecha, roles).flatMap((r) => {
         const estado = estadoDe(r.id)
-        return (estado === 'pendiente' || estado === 'borrador') && !cubiertaPorLaOtra(centro, fecha, r, estadoDe) ? [{ ...r, estado }] : []
+        return r.codigo !== RUTINA_INFORME && (estado === 'pendiente' || estado === 'borrador') && !cubiertaPorLaOtra(centro, fecha, r, estadoDe) ? [{ ...r, estado }] : []
       }),
     }))
     .filter((d) => d.rutinas.length > 0)

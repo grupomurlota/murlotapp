@@ -198,7 +198,8 @@ describe('operación diaria inventada', () => {
     const [lote] = await consulta<{ id: string; centro_id: string; plantilla_id: string; plantilla_version: number; fecha: string; datos: Record<string, unknown> }>(
       `select c.id::text as id, c.centro_id::text as centro_id, c.plantilla_id::text as plantilla_id, c.plantilla_version,
               to_char(c.fecha, 'YYYY-MM-DD') as fecha, c.datos
-         from public.capturas c join public.v_lotes_incubacion l on l.id = c.id where l.estado = 'cargado' order by c.fecha limit 1`,
+         from public.capturas c join public.v_lotes_incubacion l on l.id = c.id join public.centros ce on ce.id = c.centro_id
+        where l.estado = 'cargado' and ce.codigo = 'VER' order by c.fecha limit 1`,
     )
     if (!lote) throw new Error('Falta un lote en incubadora')
     const { data, error } = await graciela.rpc('enviar_captura', {

@@ -64,8 +64,8 @@ export function PaginaInventario() {
     )
   }
 
-  // El día de conteo del centro es lo que toca, hasta que haya uno de hoy, aunque siga en el celular.
-  const tocaConteo = locales !== null && tocaContar(catalogo.centro ?? centro, hoy, operacion.inventario, locales.map((l) => l.captura))
+  // El día de conteo del centro es lo que toca, hasta que se cuente, aunque lo contado siga en el celular.
+  const tocaConteo = locales !== null && tocaContar(catalogo.centro ?? centro, hoy, operacion, locales.map((l) => l.captura))
   const orden: TipoMovimiento[] = tocaConteo ? ['conteo', 'entrada', 'salida'] : ['entrada', 'salida', 'conteo']
 
   return (

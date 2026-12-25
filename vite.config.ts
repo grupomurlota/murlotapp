@@ -34,6 +34,7 @@ function esModuloDemo(id: string): boolean {
  */
 const ARCHIVOS_GENERADOR_DEMO = [
   'src/lib/demo/azar.ts',
+  'src/lib/dominio/informe.ts',
   'src/lib/routines/tareas.ts',
   'src/lib/routines/catalogo.ts',
   'src/lib/routines/tipos.ts',

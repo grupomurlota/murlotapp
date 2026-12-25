@@ -32,7 +32,11 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 22. `supabase/migrations/0027_alimento_catalogo.sql`: otros nombres de cada producto (un nombre es de un solo producto), costales y bultos de 40 y 50 kg, la etapa de cada alimento y el día de conteo de cada centro. Necesita 0013.
 23. `supabase/migrations/0028_alimento_existencias.sql`: existencias por producto reconocido y por unidad, la diferencia de cada conteo y los nombres por ligar. Necesita 0020 y 0027.
 24. `supabase/migrations/0029_plantillas_alimento.sql`: versión 2 de las bitácoras (R-01 y R-02) y de inventario (R-08). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0028 y **va días después de la app**. Los pasos de las tres están en la [sección 15](#15-bodega-y-alimento-0027-a-0029).
-25. Las migraciones que vengan después, siempre en orden numérico.
+25. `supabase/migrations/0030_informe_semanal.sql`: el informe semanal de cada centro, su copia al firmarlo y quién puede leerlo. Necesita 0020, 0026 y 0028.
+26. `supabase/migrations/0032_tableros_red.sql`: las cifras de cada centro por semana para Indicadores y Reportes. Necesita 0030. En un proyecto con la app en uso va **antes** que 0031.
+27. `supabase/migrations/0031_plantilla_r21_v2.sql`: versión 2 de la firma del informe (R-21). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0030 y **va después de la app**. Los pasos de las tres están en la [sección 16](#16-informe-semanal-y-tableros-0030-a-0032).
+28. `supabase/migrations/0033_separaciones_en_cualquier_orden.sql`: si llega una captura a una parvada cuya separación ya se había anulado, la separación vuelve a valer y queda el aviso. Corrige también la mortalidad cuando regresan aves que entraron de fuera. Necesita 0021. No depende de 0030 a 0032. Los pasos están en la [sección 17](#17-separaciones-anuladas-0033).
+29. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -813,7 +817,7 @@ order by revision;
 
 Lo que alguien capturó sin señal con la versión 1 se acepta y se cuenta bien aunque llegue después.
 
-**Cada semana, durante el arranque,** busca capturas que quedaron en una parvada cuya separación se anuló. Debe decir `0`; si no, avisa a quien da soporte a la app. Solo lee:
+**Cada semana, durante el arranque y mientras no esté `0033`,** busca capturas que quedaron en una parvada cuya separación se anuló. Debe decir `0`; si no, avisa a quien da soporte a la app. Solo lee:
 
 ```sql
 select count(*) from public.v_capturas_rutina c join public.parvadas p on p.id = c.parvada_id
@@ -962,7 +966,7 @@ Regresa solo la parte que falla, con el sí de Murlota.
 
 ## 15. Bodega y alimento: 0027 a 0029
 
-> **Estado de `murlotapp-piloto`:** construido, sin publicar. Ninguna de las tres está aplicada.
+> **Estado de `murlotapp-piloto`:** las tres migraciones se aplicaron el 24 de diciembre de 2026. Fueron juntas, sin esperar los días del paso 3, porque todavía no había capturas ni personal con la app.
 
 Con esto, el producto se elige de una lista y se reconoce aunque se escriba distinto, hay costales de 40 y 50 kg, la bodega se cuenta en una sola pantalla y cada conteo dice cuánto faltó o sobró. Va en este orden, y **la última parte espera días**:
 
@@ -1120,3 +1124,171 @@ Regresa solo la parte que falla, con el sí de Murlota.
 - **La app.** Primero regresa las rutinas, si ya aplicaste `0029`. Luego pide a los centros que envíen o terminen sus conteos a medias: la app anterior no los muestra. Después, en Vercel, vuelve al despliegue anterior: funciona con la base nueva. Si un producto tiene existencia en dos unidades, sale en dos renglones.
 - **Un nombre mal ligado.** Se desliga en Administración → Productos. Las capturas no cambian.
 - **La base.** No borres tablas, columnas, vistas ni funciones.
+
+## 16. Informe semanal y tableros: 0030 a 0032
+
+> **Estado de `murlotapp-piloto`:** ninguna de las tres está aplicada.
+
+Con esto, la app arma el informe de cada centro con lo que capturó, el responsable lo firma y la base guarda una copia de lo firmado. En Mando, Indicadores y Reportes muestran las mismas cifras para toda la red. Va en este orden:
+
+1. **Migración 0030** (el informe) y luego **0032** (los tableros). Solo agregan: la app publicada sigue funcionando con ellas.
+2. **La versión nueva de la app.** Trabaja con la versión de la firma que ya está vigente.
+3. **Al final, 0031** (la firma nueva), cuando los responsables ya tengan la app nueva en sus celulares. La app anterior no sabe llenar sola cuántas rutinas faltaron y se lo preguntaría a la persona.
+
+Si el proyecto es nuevo y todavía no hay celulares usando la app, aplica las tres seguidas, en orden numérico (sección 1).
+
+**Para saber en qué punto vas**, pega esto en el SQL Editor. Solo lee; se puede repetir cuando quieras:
+
+```sql
+select '0030' as revision, to_regprocedure('public.informe_semanal(uuid, date)') is not null as listo
+union all
+select '0031', exists (select 1 from public.plantillas_rutina where codigo = 'R-21' and version = 2)
+union all
+select '0032', to_regprocedure('public.indicadores_red(date, integer)') is not null
+order by revision;
+```
+
+### 16.1 Antes de empezar
+
+1. La consulta de arriba debe decir `false` en las tres. Si no es así, detente y pide ayuda.
+2. Revisa que esté lo que se necesita. Solo lee; las cuatro filas deben decir `true`:
+
+   ```sql
+   select '0020' as revision, to_regprocedure('public.libro_aves(uuid, uuid)') is not null as listo
+   union all
+   select '0026', to_regclass('public.v_tendencia_parvada') is not null
+   union all
+   select '0028', to_regclass('public.v_conteos_inventario') is not null
+   union all
+   select 'firma', (select count(*) = 1 from public.plantillas_rutina where codigo = 'R-21' and version = 1 and vigente)
+   order by revision;
+   ```
+
+3. Elige un día que no sea sábado, que es cuando se firma.
+
+### 16.2 Migraciones 0030 y 0032
+
+1. Aplica `0030_informe_semanal.sql`, como dice la sección 1. Si falla, no sigas: no cambió nada.
+2. Revisa quién puede usar cada función. Solo lee; `app` y `visitante` deben decir lo mismo que `debe_app` y `false`:
+
+   ```sql
+   select f as nombre, debe_app, has_function_privilege('authenticated', f, 'execute') as app, has_function_privilege('anon', f, 'execute') as visitante
+     from (values ('public.informe_semanal(uuid, date)', true), ('public.puedo_ver_informe(uuid)', true), ('public.corte_informe(date)', true),
+                  ('public.contenido_informe(uuid, date)', false), ('public.congelar_informe()', false),
+                  ('public.hubo_incidencia(text)', false)) v (f, debe_app);
+   ```
+
+3. Revisa que nadie lea directo las copias firmadas. Solo lee; debe decir `true`, `false`, `false` y `0`:
+
+   ```sql
+   select c.relrowsecurity as rls, has_table_privilege('authenticated', c.oid, 'select') as app, has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies where schemaname = 'public' and tablename = 'reportes_semanales') as politicas
+     from pg_class c where c.oid = 'public.reportes_semanales'::regclass;
+   ```
+
+4. Revisa que el informe se pueda armar en todos los centros. Solo lee; sale un renglón por centro, con `se_arma` en `true`:
+
+   ```sql
+   select ce.codigo, public.contenido_informe(ce.id, public.corte_informe(public.hoy_mx())) is not null as se_arma from public.centros ce order by 1;
+   ```
+
+5. Aplica `0032_tableros_red.sql`. Si falla, la app nueva funciona con `0030` sola: Indicadores queda como antes y Reportes muestra el informe por centro.
+6. Revisa quién puede usar sus funciones. Solo lee; `app` debe decir `true` solo en `indicadores_red`, y `visitante`, `false` en las cuatro:
+
+   ```sql
+   select f as nombre, has_function_privilege('authenticated', f, 'execute') as app, has_function_privilege('anon', f, 'execute') as visitante
+     from unnest(array['public.indicadores_red(date, integer)', 'public.cifras_de_la_red(uuid[], date, integer)', 'public.inicio_en_la_app(uuid)',
+                       'public.vacunas_de_parvadas_cerradas(uuid[])']) f;
+   ```
+
+7. Mide cuánto tarda el periodo más largo. Solo lee; busca `Execution Time` en el último renglón. Si pasa de 3,000 ms, detente y pide ayuda antes de publicar la app:
+
+   ```sql
+   explain analyze select * from public.cifras_de_la_red((select array_agg(id) from public.centros), public.corte_informe(public.hoy_mx()), 26);
+   ```
+
+8. Entra a la app con tu cuenta y comprueba que Red, Indicadores y Alertas abren. Con la de un responsable, que se puede enviar una captura.
+
+### 16.3 La app nueva
+
+1. Publica la versión nueva de la app: se fusiona su pull request en GitHub y Vercel la publica sola.
+2. Con una cuenta de Dirección, en Mando → Reportes: elige la última semana y compara las aves y el huevo de un centro con los de su informe, en «Ver su informe». Deben ser iguales si no cambió nada después de la firma.
+3. En Mando → Indicadores, elige la misma semana: las cifras de ese centro deben ser las mismas.
+4. Con una cuenta de MVZ: en Reportes debe decir «Tu rol no incluye: acopio, entregas y vehículos».
+5. Pide a cada responsable de centro que abra la app **con señal** en todos sus celulares. Se reconoce porque en Más aparece «Informe semanal». Confírmalo persona por persona.
+
+Mientras no esté `0031`, el informe se firma con la versión 1: funciona igual, pero no obliga a escribir por qué faltaron rutinas.
+
+### 16.4 Migración 0031, al final
+
+1. La consulta de avance debe decir `true` en `0030` y `0032`, y `false` en `0031`. No sigas si falta algún celular del paso 16.3.5.
+2. Hazlo en un día que no sea sábado y con «Por enviar» vacío en los celulares de los responsables. Si dos celulares firman la misma semana, uno con cada versión, el segundo queda con error.
+3. Aplica `supabase/migrations/0031_plantilla_r21_v2.sql`.
+4. Revisa que haya una sola versión vigente, y que sea la 2. Solo lee:
+
+   ```sql
+   select codigo, version, nombre from public.plantillas_rutina where vigente and codigo = 'R-21';
+   ```
+
+5. Pide a los responsables que abran la app **con señal** antes del sábado.
+6. **El sábado,** después de la primera firma, revisa que se guardó su copia. Solo lee; `con_copia` debe decir `true`:
+
+   ```sql
+   select ce.codigo, r.corte, r.contenido is not null as con_copia, r.llegaron_despues
+     from public.reportes_semanales r join public.centros ce on ce.id = r.centro_id order by r.corte desc, ce.codigo limit 10;
+   ```
+
+   Si dice `false`, la firma vale y no se perdió nada, pero ese informe muestra las cifras de hoy en lugar de una copia. Pide ayuda.
+
+Lo que alguien firmó sin señal con la versión 1 se acepta aunque llegue después.
+
+### 16.5 Para regresar
+
+Regresa solo la parte que falla, con el sí de Murlota, y en este orden si son varias:
+
+- **La firma.** Pega completo `supabase/emergencia/regresar_plantilla_informe.sql`, con «Por enviar» vacío en los celulares. Queda vigente la versión 1 de R-21. Las firmas, sus comentarios y las copias se quedan. Se puede correr dos veces. En su encabezado dice cómo volver a la versión 2; no apliques otra vez `0031`.
+- **La app.** Primero regresa la firma, si ya aplicaste `0031`. Después, en Vercel, vuelve al despliegue anterior: funciona con la base nueva. Lo que se firme con ella también guarda su copia.
+- **La base.** No borres tablas, columnas ni funciones: la app anterior no las usa y las copias firmadas no se pueden volver a calcular igual.
+
+## 17. Separaciones anuladas: 0033
+
+> **Estado de `murlotapp-piloto`:** sin aplicar.
+
+Hoy, si alguien anula una separación y después llega una captura que otro celular tenía guardada para la parvada nueva, esas aves cuentan dos veces o la parvada queda oculta. Con esta migración la separación vuelve a valer, la captura cuenta y el responsable lo ve en «Datos distintos», con el aviso de juntarla con la de origen si no se separó. Ese movimiento lleva la **fecha de la separación**, no la de hoy: si la de origen se contó después, con otra fecha las aves contarían dos veces. Funciona con la app publicada y se puede aplicar antes o después de publicar la nueva.
+
+Si vas a aplicar también las de la sección 16, el orden es `0030`, `0032`, `0033`, la app nueva y, al final, `0031`.
+
+1. Busca capturas que ya hayan quedado así. Solo lee; debe decir `0`. Si no, detente y pide ayuda: la migración no corrige lo ya guardado.
+
+   ```sql
+   select count(*)
+     from public.capturas c
+     join public.parvadas p on p.centro_id = c.centro_id and p.id <> c.id
+      and p.id in (public.parvada_de_captura(c.parvada_id, c.datos), public.uuid_o_nulo(c.datos ->> 'parvada_destino'))
+    where p.archivado_en is not null and p.origen_parvada_id is not null
+      and (c.datos -> 'anulado') is distinct from 'true'::jsonb;
+   ```
+
+2. Guarda las aves de hoy para compararlas. Solo lee:
+
+   ```sql
+   select pv.codigo, r.hembras_actuales, r.machos_actuales, r.aves_alojadas, r.porcentaje_mortalidad_acumulada
+     from public.parvadas pv cross join lateral public.resumen_aves(pv.id) r where pv.archivado_en is null order by 1;
+   ```
+
+3. Aplica `supabase/migrations/0033_separaciones_en_cualquier_orden.sql`, como dice la sección 1.
+4. Repite la consulta del paso 2. Las aves de hoy deben ser las mismas. La mortalidad solo puede bajar, y solo en parvadas a las que regresaron más aves de las que habían salido.
+5. Revisa que quedó puesta y que nadie la pueda llamar. Solo lee; debe decir `true`, `false` y `false`:
+
+   ```sql
+   select exists (select 1 from pg_trigger where tgname = 'capturas_recuperar_separacion' and tgenabled = 'O') as puesta,
+          has_function_privilege('authenticated', 'public.recuperar_separacion()', 'execute') as app,
+          has_function_privilege('anon', 'public.recuperar_separacion()', 'execute') as visitante;
+   ```
+
+**Para regresar,** con el sí de Murlota: `drop trigger capturas_recuperar_separacion on public.capturas;`. Las separaciones que ya volvieron a valer se quedan así, y otra vez hace falta la consulta semanal de la sección 13.3. El cálculo de la mortalidad se queda como está: no cambia las aves. Para volver a ponerla no apliques otra vez el archivo; pega esto:
+
+```sql
+create trigger capturas_recuperar_separacion after insert or update on public.capturas
+  for each row execute function public.recuperar_separacion();
+```

@@ -13,7 +13,7 @@ import { leerMigracionesDePlantillas } from '../../../scripts/importar-catalogo.
 import { crearBaseDePrueba, type BaseDePrueba } from '../../../supabase/tests/harness'
 import { filaAPlantilla, type FilaPlantilla } from './catalogo'
 import { PLANTILLAS_FASE_1 } from './plantillasFase1'
-import { generarTareasDelDia, type AreaParaTareas, type ModuloParaTareas, type ParvadaParaTareas, type PlanSemanalParaTareas } from './tareas'
+import { generarTareasDelDia, idTarea, type AreaParaTareas, type ModuloParaTareas, type ParvadaParaTareas, type PlanSemanalParaTareas } from './tareas'
 
 let base: BaseDePrueba
 
@@ -45,18 +45,18 @@ describe('migraciones de plantillas', () => {
     }
   })
 
-  it('R-01, R-02, R-04, R-05, R-07, R-08, R-10 y R-19 tienen versión 2; la anterior se conserva sin vigencia y las demás no cambian', async () => {
+  it('R-01, R-02, R-04, R-05, R-07, R-08, R-10, R-19 y R-21 tienen versión 2; la anterior se conserva sin vigencia y las demás no cambian', async () => {
     const r = await base.db.query<{ codigo: string; version: number; vigente: boolean }>(
       'select codigo, version, vigente from public.plantillas_rutina order by codigo, version',
     )
     const conDos = r.rows.filter((p) => p.version > 1 || !p.vigente)
     expect(conDos).toEqual(
-      ['R-01', 'R-02', 'R-04', 'R-05', 'R-07', 'R-08', 'R-10', 'R-19'].flatMap((codigo) => [
+      ['R-01', 'R-02', 'R-04', 'R-05', 'R-07', 'R-08', 'R-10', 'R-19', 'R-21'].flatMap((codigo) => [
         { codigo, version: 1, vigente: false },
         { codigo, version: 2, vigente: true },
       ]),
     )
-    expect(r.rows).toHaveLength(PLANTILLAS_FASE_1.length + 8)
+    expect(r.rows).toHaveLength(PLANTILLAS_FASE_1.length + 9)
   })
 
   it('se pueden volver a aplicar en orden sin duplicar ni romper la vigencia', async () => {
@@ -94,7 +94,7 @@ describe('migraciones de plantillas', () => {
       parvadas: parvadas.rows,
       modulos: modulos.rows,
     })
-    // 3 reproductoras (R-01), 1 crecedora (R-02), cierre (R-19), reporte semanal (R-21) y apertura (R-26).
+    // 3 reproductoras (R-01), 1 crecedora (R-02), cierre (R-19), informe semanal (R-21) y apertura (R-26).
     expect(tareas.map((t) => t.plantilla.codigo)).toEqual(['R-01', 'R-01', 'R-01', 'R-02', 'R-19', 'R-21', 'R-26'])
     expect(tareas.every((t) => t.actividadDelDia === 'Informes')).toBe(true)
 
@@ -232,6 +232,66 @@ describe('regresar las rutinas de alimento e inventario (supabase/emergencia)', 
     const anterior = await crearBaseDePrueba({ migraciones: (archivo) => archivo < '0029' })
     try {
       await expect(anterior.db.exec(REGRESO)).rejects.toThrow(/Falta aplicar 0029/)
+    } finally {
+      await anterior.cerrar()
+    }
+  })
+})
+
+describe('regresar la firma del informe (supabase/emergencia)', () => {
+  const REGRESO = readFileSync(new URL('../../../supabase/emergencia/regresar_plantilla_informe.sql', import.meta.url), 'utf8')
+  const CORTE = '2026-03-14'
+  let otra: BaseDePrueba
+
+  beforeAll(async () => {
+    otra = await crearBaseDePrueba()
+  })
+  afterAll(async () => {
+    await otra?.cerrar()
+  })
+  const versiones = async (cuales: string) =>
+    (await otra.db.query<{ v: string }>(`select codigo || '@' || version as v from public.plantillas_rutina where vigente and codigo ${cuales} 'R-21' order by 1`)).rows.map((f) => f.v)
+
+  it('deja vigente la versión 1, se puede correr dos veces, y se firma con la 1 y con la 2 que venía en camino', async () => {
+    const responsable = await otra.crearUsuarioDePrueba('responsable.informe@ejemplo.test', 'responsable_centro', 'VER')
+    const centro = await otra.idCentro('VER')
+    const demas = await versiones('<>')
+    expect(await versiones('=')).toEqual(['R-21@2'])
+    for (let vez = 0; vez < 2; vez += 1) {
+      await otra.db.exec(REGRESO)
+      expect(await versiones('=')).toEqual(['R-21@1'])
+    }
+    expect(await versiones('<>')).toEqual(demas)
+
+    for (const [version, corte] of [[1, CORTE], [2, '2026-03-21']] as const) {
+      const plantilla = (await otra.db.query<{ id: string }>(`select id from public.plantillas_rutina where codigo = 'R-21' and version = $1`, [version])).rows[0]!.id
+      const id = idTarea(centro, 'R-21', corte)
+      const datos = { comentario: 'Semana tranquila', firma: true }
+      const firma = await otra.comoUsuario(responsable, async (tx) => {
+        await tx.query('select public.enviar_captura($1::jsonb)', [
+          JSON.stringify({
+            id, tarea_id: id, centro_id: centro, plantilla_id: plantilla, plantilla_version: version, fecha: corte, datos,
+            campos_actualizados_en: { comentario: `${corte}T16:00:00Z`, firma: `${corte}T16:00:00Z` }, capturado_en: `${corte}T16:00:00Z`, dispositivo: 'prueba',
+          }),
+        ])
+        return (await tx.query<{ firma: Record<string, unknown> }>(`select public.informe_semanal($1, $2::date) -> 'firma' as firma`, [centro, corte])).rows[0]!.firma
+      })
+      expect(firma).toMatchObject({ comentario: 'Semana tranquila', contenido: { corte } })
+    }
+  })
+
+  it('sin las versiones que espera, o con una más nueva, no cambia nada', async () => {
+    const antes = await versiones('=')
+    await otra.db.exec(`insert into public.plantillas_rutina (codigo, version, vigente, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos, validaciones, foto, sop, indicador, fase)
+      select codigo, 3, false, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos, validaciones, foto, sop, indicador, fase
+        from public.plantillas_rutina where codigo = 'R-21' and version = 2`)
+    await expect(otra.db.exec(REGRESO)).rejects.toThrow(/versión más nueva/)
+    await otra.db.exec('rollback')
+    expect(await versiones('=')).toEqual(antes)
+
+    const anterior = await crearBaseDePrueba({ migraciones: (archivo) => archivo < '0031' })
+    try {
+      await expect(anterior.db.exec(REGRESO)).rejects.toThrow(/Falta aplicar 0031/)
     } finally {
       await anterior.cerrar()
     }

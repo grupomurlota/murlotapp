@@ -109,21 +109,41 @@ describe('movimientos y bitácoras sin enviar', () => {
     expect(r.catalogo.parvadas.find((p) => p.id === N)?.codigo).toBe('PRUEBA-P-B-2')
   })
 
-  it('la parvada separada trae el calendario de su origen, sin lo que se le aplicó después de separarla', () => {
+  it('la parvada separada trae el calendario de su origen; lo que se le aplicó después de separarla le falta a la nueva', () => {
     const vacuna = (cambios: object) => ({ parvada_id: P, parvada_codigo: 'PRUEBA-P', plan_id: 'v1', estado: 'vencida', fecha_aplicada: null, ...cambios }) as Operacion['calendario'][number]
-    const calendario = [vacuna({}), vacuna({ plan_id: 'v2', estado: 'aplicada', fecha_aplicada: '2026-05-01' }), vacuna({ plan_id: 'v3', estado: 'aplicada', fecha_aplicada: '2026-05-13' })]
+    const calendario = [vacuna({}), vacuna({ plan_id: 'v2', estado: 'aplicada', fecha_aplicada: '2026-05-01' }), vacuna({ plan_id: 'v3', estado: 'aplicada', fecha_programada: '2026-05-12', fecha_aplicada: '2026-05-13' })]
     const N2 = id(101)
-    const r = aplicar([separar(), captura(101, { tipo: 'separar', hembras: 20, machos: 0 }, { parvadaId: N })], operacionCon({ calendario }))
+    const r = aplicarCapasLocales(catalogoCon(), operacionCon({ calendario }), [separar(), captura(101, { tipo: 'separar', hembras: 20, machos: 0 }, { parvadaId: N })], YO, { hoy: '2026-05-13' })
     const de = (parvadaId: string) => r.operacion.calendario.filter((v) => v.parvada_id === parvadaId).map((v) => `${v.parvada_codigo} ${v.plan_id} ${v.estado}`)
     expect(de(P)).toHaveLength(3)
-    expect(de(N)).toEqual(['PRUEBA-N v1 vencida', 'PRUEBA-N v2 aplicada'])
-    expect(de(N2)).toEqual(['PRUEBA-N-B v1 vencida', 'PRUEBA-N-B v2 aplicada'])
+    expect(de(N)).toEqual(['PRUEBA-N v1 vencida', 'PRUEBA-N v2 aplicada', 'PRUEBA-N v3 vencida'])
+    expect(de(N2)).toEqual(['PRUEBA-N-B v1 vencida', 'PRUEBA-N-B v2 aplicada', 'PRUEBA-N-B v3 vencida'])
   })
 
   it('separada y cerrada sin señal: ya no pide vacunas y la de origen conserva las suyas', () => {
     const calendario = [{ parvada_id: P, parvada_codigo: 'PRUEBA-P', plan_id: 'v1', estado: 'vencida', fecha_aplicada: null } as Operacion['calendario'][number]]
     const r = aplicar([separar(), captura(102, { tipo: 'cierre', motivo: 'Salieron todas' }, { parvadaId: N })], operacionCon({ calendario }))
     expect(r.operacion.calendario).toEqual(calendario)
+  })
+
+  it('una vacuna aplazada o aclarada sin señal deja de estar vencida; con error, demasiado lejos o de otra dosis, no', () => {
+    const dosis = (cambios: object = {}) =>
+      ({ parvada_id: P, parvada_codigo: 'PRUEBA-P', plan_id: 'v1', vacuna: 'viruela', semana_edad: 8, fecha_programada: '2026-05-08', estado: 'vencida', fecha_aplicada: null, ...cambios }) as Operacion['calendario'][number]
+    const decidir = (datos: Record<string, unknown>, cambios: Partial<CapturaLocal> = {}) =>
+      captura(103, { vacuna: 'viruela', semana_plan: 8, ...datos }, { plantillaCodigo: 'R-27', ...cambios })
+    const aplazar = { decision: 'aplazada', nueva_fecha: '2026-05-15', motivo: 'clima' }
+    const con = (capturas: CapturaLocal[], v = dosis()) =>
+      aplicarCapasLocales(catalogoCon(), operacionCon({ calendario: [v] }), capturas, YO, { hoy: '2026-05-12' }).operacion.calendario.map((x) => `${x.parvada_codigo} ${x.estado}`)
+    expect(con([decidir(aplazar)])).toEqual(['PRUEBA-P proxima'])
+    expect(con([decidir(aplazar, { estado: 'enviada', enviadaEn: '2026-05-12T19:00:00.000Z' })])).toEqual(['PRUEBA-P proxima'])
+    expect(con([decidir({ decision: 'ya_aplicada', fecha_aplicacion: '2026-05-09' })])).toEqual(['PRUEBA-P aplicada'])
+    // Y la que se separa después la trae igual.
+    expect(con([decidir(aplazar), separar()])).toEqual(['PRUEBA-P proxima', 'PRUEBA-N proxima'])
+    for (const nada of [
+      decidir(aplazar, { estado: 'error' }), decidir(aplazar, { estado: 'enviada', enviadaEn: '2026-05-12T17:00:00.000Z' }),
+      decidir({ ...aplazar, nueva_fecha: '2027-05-15' }), decidir({ ...aplazar, semana_plan: 16 }),
+    ]) expect(con([nada])).toEqual(['PRUEBA-P vencida'])
+    expect(con([decidir(aplazar)], dosis({ estado: 'aplicada', fecha_aplicada: '2026-05-10' }))).toEqual(['PRUEBA-P aplicada'])
   })
 
   it('un traslado cambia el corral y un cierre cierra la parvada en 0', () => {
@@ -177,6 +197,15 @@ describe('no se cuenta dos veces', () => {
     const r = aplicar([separar(), bitacora(2, P, 2)], operacion)
     expect(aves(r)).toMatchObject({ hembras_actuales: 438, machos_actuales: 45 })
     expect(r.operacion.movimientos).toHaveLength(1)
+  })
+
+  it('bitácoras de varios días enviadas a media descarga: si vino la última, también las anteriores', () => {
+    const [d10, d11, d12] = [['2026-05-10', '01'], ['2026-05-11', '02'], ['2026-05-12', '03']].map(([fecha, s], i) =>
+      bitacora(2 + i, P, 1, { fecha, estado: 'enviada', enviadaEn: `2026-05-12T18:00:${s}.000Z` })) as [CapturaLocal, CapturaLocal, CapturaLocal]
+    const con = (hembras: number, ultima: string | null) =>
+      aves(aplicar([d10, d11, d12], operacionCon({ aves: [avesDe(parvada(), { hembras_actuales: hembras, saldo_hembras: hembras, ultima_bitacora: ultima })] })))?.hembras_actuales
+    // La descarga empezó a las 18:00:00 y alcanzó a traer 0, 2 o las 3.
+    expect([con(500, null), con(498, '2026-05-11'), con(497, '2026-05-12')]).toEqual([497, 497, 497])
   })
 
   it('si solo se descargó la operación, la parvada nueva sigue en la lista; anulada por otro celular, no', () => {
@@ -258,6 +287,22 @@ describe('anular sin señal', () => {
     })
     const r = aplicar([anulacion(6), anulacion(7)], operacion, catalogoCon([parvada({ activa: false, cerrada_en: '2026-05-11' })]))
     expect(aves(r)).toMatchObject({ hembras_actuales: 412, machos_actuales: 0, salidas_acumuladas: 0, aproximado: true })
+  })
+
+  it('anular el cierre y una salida anterior a un conteo más viejo: ese conteo ya no la traía, así que no se suma', () => {
+    const operacion = operacionCon({
+      aves: [avesDe(parvada(), {
+        hembras_actuales: 0, machos_actuales: 0, saldo_hembras: 0, saldo_machos: 0, salidas_acumuladas: 62,
+        ultimo_conteo_fecha: '2026-05-11', ultimo_conteo_orden: '2026-05-11T16:00:00+00:00',
+      })],
+      movimientos: [
+        movimiento(6, { tipo: 'cierre' }),
+        movimiento(8, { tipo: 'conteo', fecha: '2026-05-09', hembras: 438, machos: 50, diferencia: -2, capturado_inicial_en: '2026-05-09T16:00:00+00:00' }),
+        movimiento(7, { tipo: 'descarte', fecha: '2026-05-08', hembras: 62, machos: 0, aves: 62, capturado_inicial_en: '2026-05-08T16:00:00+00:00' }),
+      ],
+    })
+    const r = aplicar([anulacion(6), anulacion(7)], operacion, catalogoCon([parvada({ activa: false, cerrada_en: '2026-05-11' })]))
+    expect(aves(r)).toMatchObject({ hembras_actuales: 0, salidas_acumuladas: 0, ultimo_conteo_fecha: '2026-05-09', ultimo_conteo_diferencia: -2, aproximado: true })
   })
 
   it('anular un traslado regresa la parvada al corral del traslado anterior o, si no hay, al de donde salió', () => {
@@ -431,6 +476,39 @@ describe('dos celulares contra la base de demostración', () => {
     await descargar()
     expect([await enElCelular(de), await enElCelular(a)]).toEqual(final)
     expect([await enLaBase(de), await enLaBase(a)]).toEqual(final)
+  })
+
+  it('anular una separación mientras otro celular captura en la nueva: la separación vuelve a valer en los dos lados', async () => {
+    const motor = configurarSincronizacion({ transporte: real, enLinea: () => senal, usarLocks: false, dispositivo: () => 'celular-1' })
+    const origen = await crearParvada('PRUEBA-VUELVE', 100, 0)
+    const separacion = nuevaCaptura('R-07', origen, { tipo: 'separar', codigo_nuevo: 'PRUEBA-VUELVE-N', hembras: 40, machos: 0, aves: 40 })
+    await real.enviarCaptura(construirPayload(separacion, [], 'celular-1'))
+    await descargar()
+    const renglon = async () => (await leerConCapas(centroId, autorId)).operacion.movimientos.find((m) => m.id === separacion.id)!
+    const mostrado = async () => [await enElCelular(origen), await enElCelular(separacion.id)]
+    const m = await renglon()
+    if (!sePuedeEnviarAnulacion(m)) throw new Error('Al renglón le falta algo para anularse.')
+    await encolarAnulacion(m, 'No se separó', centroId, autorId)
+    const anulacionLocal = (await leerCapturaLocal(separacion.id))!
+    senal = true
+    await motor.alVolverSenal()
+    await descargar()
+    const enLista = async () => (await leerConCapas(centroId, autorId)).catalogo.parvadas.find((p) => p.id === separacion.id)
+    expect((await mostrado())[0]).toEqual([100, 0, 0])
+    expect(await enLista()).toBeUndefined()
+
+    await desdeOtroCelular(nuevaCaptura('R-02', separacion.id, { hembras_presentes: 40, mortalidad: 1 }))
+    await descargar()
+    const final = [[60, 0, 0], [39, 0, 0]]
+    expect(await mostrado()).toEqual(final)
+    expect([await enLaBase(origen), await enLaBase(separacion.id)]).toEqual(final)
+    expect((await renglon()).anulado).toBe(false)
+    expect(await enLista()).toMatchObject({ activa: true })
+
+    // La respuesta de la anulación se perdió y este celular la manda otra vez.
+    expect(await real.enviarCaptura(construirPayload(anulacionLocal, [], 'celular-1'))).toMatchObject({ resultado: 'sin_cambios', conflictos: 0 })
+    await descargar()
+    expect(await mostrado()).toEqual(final)
   })
 
   it.each([1, 2])('lo que encola «Anular» con el renglón descargado lo acepta la base, también con la versión %i', async (version) => {

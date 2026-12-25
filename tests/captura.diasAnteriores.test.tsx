@@ -171,14 +171,11 @@ describe('Qué días y qué rutinas faltan', () => {
     expect(await faltantes(HOY, ['comercial'])).toEqual([])
   })
 
-  it('el reporte del sábado sigue el lunes y el jueves, y el domingo de la otra semana ya no', async () => {
-    await guardar({ arranque: '2026-03-01', plantillas: [fila('R-21')] })
-    for (const hoy of ['2026-03-09', '2026-03-12']) {
-      const dias = await faltantes(hoy)
-      expect(fechas(dias)).toEqual(['2026-03-07'])
-      expect(dias[0].rutinas[0]).toMatchObject({ id: idTarea(CENTRO.id, 'R-21', '2026-03-07'), nombre: 'Reporte del sábado 7 de marzo' })
-    }
-    expect(fechas(await faltantes('2026-03-15'))).toEqual(['2026-03-14'])
+  it('el informe del sábado no va aquí: lo recuerda su aviso en Hoy', async () => {
+    await guardar({ arranque: '2026-03-01', plantillas: [fila('R-02'), fila('R-21')] })
+    const dias = await faltantes('2026-03-09')
+    expect(codigos(dias)).toContainEqual(['2026-03-07', 'R-02'])
+    expect(codigos(dias).flat()).not.toContain('R-21')
   })
 
   it('cada parvada, solo los días en que se le esperaba bitácora', async () => {
@@ -312,7 +309,7 @@ describe('Capturar un día anterior sin señal', () => {
     const otros = { ...DATOS, hembras_presentes: 98, mortalidad: 0, alimento_cantidad: 7, agua_litros: 44 }
     await db.capturas.bulkPut([captura('2026-03-10', 'enviada'), captura('2026-03-11', 'borrador'), captura('2026-03-12', 'enviada', { datos: otros })])
     const { unmount } = montar(`/centros/capturar/${r02('2026-03-11')}`)
-    expect(await screen.findByText(/iguales a los de ayer/)).toBeInTheDocument()
+    expect(await screen.findByText(/iguales a los del día anterior/)).toBeInTheDocument()
     unmount()
 
     // Si el día anterior tuvo otros números, no avisa aunque el siguiente sea igual.

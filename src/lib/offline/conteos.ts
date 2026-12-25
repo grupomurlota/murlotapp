@@ -2,9 +2,14 @@ import { db, type ConteoBorrador } from './db'
 
 /** El conteo de la bodega a medias, uno por centro y persona. Se envía con `encolarConteo` (cola.ts). */
 
+/** Cuántos productos llevan algo escrito. */
+export function conteoContados(c: Pick<ConteoBorrador, 'filas'>): number {
+  return c.filas.filter((f) => f.cantidad.trim() !== '').length
+}
+
 /** ¿Ya tiene algo escrito? Uno recién abierto no cuenta como «a medias». */
 export function conteoEmpezado(c: Pick<ConteoBorrador, 'filas'>): boolean {
-  return c.filas.some((f) => f.cantidad.trim() !== '')
+  return conteoContados(c) > 0
 }
 
 export async function leerConteo(centroId: string, autorId: string | null | undefined): Promise<ConteoBorrador | undefined> {

@@ -19,21 +19,28 @@ export function LayoutMando() {
   const contenido = useFocoAlNavegar()
   const modoDemo = useModoDemo()
   return (
-    <div className="flex min-h-dvh flex-col bg-costal pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-tinta">
+    <div className="flex min-h-dvh flex-col bg-costal print:block print:min-h-0 print:bg-white pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-tinta">
       <title>{`${titulo} · Mando · MurlotApp`}</title>
       <SaltarAlContenido />
       {/* SUPUESTO: en el Mando el aviso va arriba y se desplaza con la página (el menú ya es fijo). */}
-      {modoDemo ? <AvisoDemo /> : null}
-      <div className="flex-1 lg:flex">
+      {modoDemo ? (
+        <div className="print:hidden">
+          <AvisoDemo />
+        </div>
+      ) : null}
+      <div className="flex-1 lg:flex print:block">
         <MenuMando />
         <main
           ref={contenido}
           id="contenido"
           tabIndex={-1}
-          className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-5 pb-10 focus:outline-none lg:px-10 lg:pt-8"
+          className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-5 pb-10 focus:outline-none lg:px-10 lg:pt-8 print:max-w-none print:p-0"
         >
-          <AvisoContrasenaCambiada />
-          {tituloPropio ? null : <h1 className="mb-5 text-3xl lg:text-4xl">{titulo}</h1>}
+          <div className="print:hidden">
+            <AvisoContrasenaCambiada />
+          </div>
+          {/* Con la letra al doble, la palabra más larga del menú («Administración») todavía cabe en un celular. */}
+          {tituloPropio ? null : <h1 className="mb-5 text-[min(1.875rem,10.4vw)] leading-tight lg:text-4xl">{titulo}</h1>}
           <ContextoPantalla value={setPantalla}>
             <Outlet />
           </ContextoPantalla>

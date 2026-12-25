@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Boton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
+import { Confirmar } from '../../components/Confirmar'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Icono } from '../../components/Icono'
 import { MensajeCampo } from '../../components/MensajeCampo'
@@ -20,6 +21,7 @@ import {
   claveMinimo,
   escritoDe,
   estaCambiado,
+  mismoLimite,
   nombreDelLimite,
   nuevosDelCentro,
   pideMinimoAves,
@@ -33,6 +35,8 @@ import {
 
 interface Datos {
   umbrales: Umbral[]
+  /** Los propios que se quitaron: no cuentan ni se ven, pero su renglón se reutiliza al volver a ponerlos. */
+  quitados: Umbral[]
   centros: Map<string, string>
   /** A los que se les puede poner un límite propio: los no archivados, por nombre. */
   elegibles: { id: string; nombre: string }[]
@@ -45,8 +49,10 @@ async function leer(cliente: SupabaseClient): Promise<Datos | string> {
   ])
   if (u.error || c.error) return 'No se pudieron cargar los umbrales. Revisa tu conexión.'
   const centros = (c.data ?? []) as { id: string; nombre: string; archivado_en?: string | null }[]
+  const conocidos = ((u.data ?? []) as Umbral[]).filter((x) => esIndicadorConocido(x.indicador)).map((x) => ({ ...x, valor: Number(x.valor) }))
   return {
-    umbrales: ((u.data ?? []) as Umbral[]).filter((x) => esIndicadorConocido(x.indicador)).map((x) => ({ ...x, valor: Number(x.valor) })),
+    umbrales: conocidos.filter((x) => x.activo),
+    quitados: conocidos.filter((x) => !x.activo),
     centros: new Map(centros.map((x) => [x.id, x.nombre])),
     elegibles: centros.filter((x) => !x.archivado_en).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
   }
@@ -200,7 +206,12 @@ export function SeccionUmbrales({ cliente, puedeEditar }: { cliente: SupabaseCli
   const crearPropio = async (g: GrupoUmbral, centroId: string): Promise<string | null> => {
     setError(null)
     setExito(null)
-    const { error: e } = await cliente.from('umbrales_alerta').insert(nuevosDelCentro(g, centroId))
+    // Uno que se quitó sigue en la base, inactivo: se vuelve a usar ese renglón y lo demás se crea.
+    const nuevos = nuevosDelCentro(g, centroId).map((n) => ({ ...n, id: datos.quitados.find((q) => mismoLimite(q, n))?.id }))
+    const porCrear = nuevos.filter((n) => !n.id).map(({ id: _sinId, ...n }) => n)
+    const tabla = () => cliente.from('umbrales_alerta')
+    let e = porCrear.length > 0 ? (await tabla().insert(porCrear)).error : null
+    for (const { id: suId, ...n } of nuevos) if (!e && suId) e = (await tabla().update(n).eq('id', suId)).error
     // 23505: alguien más lo creó mientras tanto. Se vuelve a leer para que se vea.
     if (e && e.code !== '23505') {
       return e.code === '42501' ? 'No tienes permiso para cambiar umbrales.' : 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.'
@@ -208,11 +219,34 @@ export function SeccionUmbrales({ cliente, puedeEditar }: { cliente: SupabaseCli
     const r = await leer(cliente)
     if (typeof r !== 'string') {
       const creado = agruparUmbrales(r.umbrales).find((x) => x.centro_id === centroId && x.indicador === g.indicador && x.etapa === g.etapa)
-      if (!creado) return 'El límite no quedó guardado. Inténtalo de nuevo.'
+      if (!creado) {
+        // Alguien más lo quitó mientras tanto: con lo recién leído, el siguiente intento ya lo encuentra.
+        aplicar(r)
+        return 'El límite no quedó guardado. Inténtalo de nuevo.'
+      }
       porEnfocar.current = creado.clave
     }
     aplicar(r)
     setExito(e ? 'Ese centro ya tenía su límite propio.' : 'Creamos el límite propio. Ahora puedes cambiarlo o apagarlo solo para ese centro.')
+    return null
+  }
+
+  /** Los dos renglones a la vez, o ninguno. No se borran: con `activo` en falso manda el de la red. */
+  const quitarPropio = async (g: GrupoUmbral): Promise<string | null> => {
+    setError(null)
+    setExito(null)
+    const ids = g.limites.map((u) => u.id)
+    const { data, error: e } = await cliente.from('umbrales_alerta').update({ activo: false }).in('id', ids).select('id')
+    if (e) return e.code === '42501' ? 'No tienes permiso para cambiar umbrales.' : 'No se pudo quitar. Revisa tu conexión e inténtalo de nuevo.'
+    // Sin permiso la base no da error: simplemente no cambia nada.
+    if ((data ?? []).length === 0) return 'No tienes permiso para cambiar umbrales.'
+    // Lo que se había escrito en él ya no aplica, ni si después se vuelve a poner.
+    setEdiciones((antes) => new Map([...antes].filter(([clave]) => !ids.includes(clave))))
+    setErrores((antes) => new Map([...antes].filter(([clave]) => !g.limites.some((u) => clave === u.id || clave === claveMinimo(u)))))
+    // Su renglón desaparece: el foco pasa al de la red, que es el que manda ahora.
+    porEnfocar.current = `${g.indicador}|${g.limites[0]?.etapa ?? ''}|`
+    setDatos((antes) => antes && { ...antes, umbrales: antes.umbrales.filter((u) => !ids.includes(u.id)), quitados: [...antes.quitados, ...g.limites.map((u) => ({ ...u, activo: false }))] })
+    setExito('Quitamos el límite propio. Ese centro ya usa el de la red.')
     return null
   }
 
@@ -265,6 +299,7 @@ export function SeccionUmbrales({ cliente, puedeEditar }: { cliente: SupabaseCli
               // Solo a partir del límite de la red (o de una etapa en toda la red).
               paraPropio={puedeEditar && g.centro_id === null ? datos.elegibles.filter((c) => !tieneLimitePropio(g, c.id, datos.umbrales)) : []}
               crearPropio={crearPropio}
+              quitarPropio={quitarPropio}
             />
           ))}
         </ul>
@@ -297,7 +332,7 @@ export function SeccionUmbrales({ cliente, puedeEditar }: { cliente: SupabaseCli
   )
 }
 
-function FilaIndicador({ id, grupo: g, centro, puedeEditar, ediciones, errores, editar, paraPropio, crearPropio }: {
+function FilaIndicador({ id, grupo: g, centro, puedeEditar, ediciones, errores, editar, paraPropio, crearPropio, quitarPropio }: {
   id: string
   grupo: GrupoUmbral
   centro?: string
@@ -308,13 +343,15 @@ function FilaIndicador({ id, grupo: g, centro, puedeEditar, ediciones, errores, 
   /** Centros que todavía no tienen su propio límite de esto. */
   paraPropio: Datos['elegibles']
   crearPropio: (g: GrupoUmbral, centroId: string) => Promise<string | null>
+  /** Regresa lo que salió mal. */
+  quitarPropio: (g: GrupoUmbral) => Promise<string | null>
 }) {
   // «Toda la red» es lo normal: solo se dice cuando el límite es de una etapa o de un centro.
   const partes = [g.etapa, g.centro_id ? (centro ? nombreCentro(centro) : 'un centro') : null].filter(Boolean)
   const alcance = partes.length > 0 ? `Solo ${partes.join(' en ')}` : undefined
   const mensajes = g.limites.flatMap((u) => [u.id, claveMinimo(u)]).filter((clave) => errores.has(clave))
   return (
-    <li className="grid gap-x-10 gap-y-2 border-t-2 border-linea py-4 lg:grid-cols-[minmax(0,1fr)_25rem]">
+    <li className="@container grid gap-x-10 gap-y-2 border-t-2 border-linea py-4 lg:grid-cols-[minmax(0,1fr)_25rem]">
       <div>
         <h3 id={`${id}-${g.clave}`} tabIndex={-1} className="font-sans text-lg font-bold leading-tight text-tinta focus:outline-none">
           {NOMBRE_INDICADOR[g.indicador]}
@@ -325,8 +362,10 @@ function FilaIndicador({ id, grupo: g, centro, puedeEditar, ediciones, errores, 
           <p className="text-base leading-snug text-tinta-2">Con 0 aves, avisa desde la primera muerta que pase el porcentaje.</p>
         ) : null}
         {paraPropio.length > 0 ? <LimitePropio id={`${id}-propio-${g.clave}`} grupo={g} alcance={alcance} centros={paraPropio} crear={crearPropio} /> : null}
+        {puedeEditar && g.centro_id !== null ? <QuitarPropio grupo={g} alcance={alcance} centro={centro ? nombreCentro(centro) : 'ese centro'} quitar={quitarPropio} /> : null}
       </div>
-      <div className="grid grid-cols-2 gap-x-4 sm:max-w-100">
+      {/* Con letra muy grande en celular, Aviso y Crítica van uno debajo del otro. */}
+      <div className="grid grid-cols-2 gap-x-4 @max-3xs:grid-cols-1 @max-3xs:gap-y-5 sm:max-w-100">
         {(['aviso', 'critica'] as const).map((severidad) => {
           const u = g[severidad]
           if (!u) {
@@ -425,12 +464,54 @@ function FilaIndicador({ id, grupo: g, centro, puedeEditar, ediciones, errores, 
           )
         })}
         {mensajes.map((clave) => (
-          <div key={clave} className="col-span-2">
+          <div key={clave} className="col-span-full">
             <MensajeCampo id={`${id}-${clave}-error`} tipo="error" tamano="normal" mensajes={[errores.get(clave)!]} />
           </div>
         ))}
       </div>
     </li>
+  )
+}
+
+/** El centro deja su límite propio y vuelve a usar el de la red. */
+function QuitarPropio({ grupo, alcance, centro, quitar }: { grupo: GrupoUmbral; alcance?: string; centro: string; quitar: (g: GrupoUmbral) => Promise<string | null> }) {
+  const boton = useRef<HTMLButtonElement>(null)
+  const [confirmando, setConfirmando] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const deQue = [NOMBRE_INDICADOR[grupo.indicador], alcance].filter(Boolean).join(', ').toLowerCase()
+  if (!confirmando) {
+    return (
+      <Boton ref={boton} variante="enlace" className="self-start" onClick={() => setConfirmando(true)}>
+        <span>
+          Quitar límite propio<span className="sr-only">: {deQue}</span>
+        </span>
+      </Boton>
+    )
+  }
+  return (
+    <Confirmar
+      pregunta="¿Quitar este límite propio?"
+      textoConfirmar="Sí, quitar"
+      ocupado={ocupado}
+      textoOcupado="Quitando…"
+      error={error}
+      disparador={boton}
+      alConfirmar={() => {
+        setOcupado(true)
+        setError(null)
+        void quitar(grupo).then((fallo) => {
+          setOcupado(false)
+          setError(fallo)
+        })
+      }}
+      alCancelar={() => {
+        setConfirmando(false)
+        setError(null)
+      }}
+    >
+      {centro} volverá a usar el límite de la red.
+    </Confirmar>
   )
 }
 

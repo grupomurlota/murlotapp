@@ -28,7 +28,7 @@ import type { CapturaLocal } from '../../../lib/offline/db'
 import type { Campo, Plantilla, Problema, ValorCampo, ValoresCaptura } from '../../../lib/routines/tipos'
 import { modulosDePlantilla } from '../../../lib/routines/catalogo'
 import { validarCaptura } from '../../../lib/routines/validar'
-import { leerOperacion, referenciasDeCaptura, useOperacionCentro } from '../../../lib/offline/operacion'
+import { leerConCapas, leerOperacion, referenciasDeCaptura, useOperacionCentro, type Operacion } from '../../../lib/offline/operacion'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen, type EstadoTareaRutina, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { usePantalla, type DatosPantalla } from '../../../lib/usePantalla'
@@ -43,10 +43,12 @@ import {
   atajoTodas,
   avisoAlCerrar,
   calcularPasos,
+  camposQueIdentifican,
   cambiosDeProducto,
   cambiosSinEnviar,
   campoParvada,
   capturaPorTerminar,
+  conAvesCalculadas,
   conPasoLugar,
   conPasoPedido,
   conUnidadesDelProducto,
@@ -58,11 +60,13 @@ import {
   mensajeFaltaFoto,
   nuevoId,
   opcionesRecordadas,
+  pasoEnEspera,
   pasoPorTerminar,
   preguntaPaso,
   sinMedir,
   textoNumero,
   urlCaptura,
+  valoresDeLaApp,
   valoresDesdeDatos,
   valoresFijos,
   verboEnviar,
@@ -94,6 +98,16 @@ export interface PropsFormularioCaptura {
    * desde el calendario). No se usan si se retoma un borrador.
    */
   valoresIniciales?: ValoresCaptura
+  /**
+   * Lo que la app ya sabe de los campos con `llenaLaApp`: manda sobre el borrador y no se pregunta. Se toma al abrir;
+   * lo que llegue después no cambia lo que la persona está firmando. La versión de la rutina que no los tenga lo ignora.
+   */
+  valoresApp?: ValoresCaptura
+  /**
+   * Abre lo que ya se envió (o está por enviarse) para corregirlo, y vuelve a preguntar estos campos: lo que decían no
+   * vale, como un «No» en la firma. Se guarda con el mismo id.
+   */
+  volverAPedir?: readonly string[]
   /**
    * Otra área de la misma rutina: retoma lo que quedó a medias y, si no hay nada, empieza una captura nueva.
    * Lo que tiene error no se abre aquí (se convertiría en la otra área): se revisa desde Hoy o Por enviar.
@@ -148,7 +162,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
 
   useEffect(() => {
     let activo = true
-    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales, otraArea, soloDeHoy } = entrada.current
+    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales, otraArea, soloDeHoy, volverAPedir } = entrada.current
     const cargar = async (): Promise<Carga> => {
       let previa: CapturaLocal | null = null
       const operacion = f.codigo === 'R-04' ? await leerOperacion(c.id).catch(() => null) : null
@@ -187,7 +201,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
       const pedido = operacion && previa && previa.estado !== 'enviada' ? pasoPedido(operacion, previa, fechaHoyMexico()) : null
       // Un borrador se retoma; una captura que el servidor rechazó (error) también se abre para corregirla. Un lote
       // con una corrección por enviar se abre para agregarle su paso: se vuelve borrador hasta que algo cambia.
-      if (previa && previa.estado !== 'borrador' && previa.estado !== 'error' && !pedido) return { estado: 'guardada', fila: suFila, captura: previa }
+      if (previa && previa.estado !== 'borrador' && previa.estado !== 'error' && !pedido && !volverAPedir) return { estado: 'guardada', fila: suFila, captura: previa }
       // SUPUESTO: una rutina que el servidor ya tiene enviada o revisada no se vuelve a capturar aquí.
       if (!previa && !otraArea && (estadoServidor === 'enviada' || estadoServidor === 'revisada')) return { estado: 'yaEnviada' }
       let ayer: ValoresCaptura | null = null
@@ -276,7 +290,7 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, otraArea, otra, empezarDeHoy }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, valoresApp, volverAPedir, otraArea, otra, empezarDeHoy }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
   const fechaInicial = previa?.fecha ?? fechaNueva
@@ -285,7 +299,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const [despues] = useState(() => tareaId !== null && !previa?.resultado && esCapturaTardia(fechaInicial, new Date().toISOString()))
   const plantillaBase: Plantilla = useMemo(() => conPasoLugar(aPlantillaMotor(fila), lugar), [fila, lugar])
   const fijos = useMemo(() => valoresFijos(plantillaBase, lugar), [plantillaBase, lugar])
-  const idsFijos = useMemo(() => new Set(Object.keys(fijos)), [fijos])
+  const [deLaApp] = useState<ValoresCaptura>(() => valoresDeLaApp(plantillaBase, valoresApp))
+  const idsFijos = useMemo(() => new Set([...Object.keys(fijos), ...Object.keys(deLaApp)]), [fijos, deLaApp])
 
   // SUPUESTO: la captura de una rutina de hoy usa el mismo UUID que su tarea cuando la tarea fija el
   // lugar (o la rutina no pide área ni parvada). Así, si dos celulares capturan la misma tarea sin
@@ -305,11 +320,12 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   // Lo que ya viene puesto en una captura nueva.
   const [deInicio] = useState<ValoresCaptura>(() => (previa ? {} : { ...opcionesRecordadas(plantillaBase, ayer), ...valoresIniciales }))
   const [valores, setValores] = useState<ValoresCaptura>(() => {
-    const inicial: ValoresCaptura = { ...deInicio, ...valoresDesdeDatos(previa?.datos), ...fijos }
+    const inicial: ValoresCaptura = { ...deInicio, ...valoresDesdeDatos(previa?.datos), ...fijos, ...deLaApp }
     // El lugar elegido en el paso «Lugar» viaja en areaId/parvadaId (no en datos): se recupera al retomar.
     if (previa?.areaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_AREA)) inicial[CAMPO_LUGAR_AREA] = previa.areaId
     if (previa?.parvadaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_PARVADA)) inicial[CAMPO_LUGAR_PARVADA] = previa.parvadaId
     if (incubadora) inicial[CAMPO_INCUBADORA] = incubadora
+    for (const campo of volverAPedir ?? []) delete inicial[campo]
     return inicial
   })
   // Lo que fija las aves dice cuántas hay al terminarlo: con el día en que se empezó, las muertas de en medio se
@@ -318,12 +334,15 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const fechaDe = (v: ValoresCaptura): string => (sinIntentar && FIJAN_AVES.includes(String(v.tipo)) ? hoyAlAbrir : fechaInicial)
   const fecha = fechaDe(valores)
   const [actualizados, setActualizados] = useState<Record<string, string>>(() => {
+    // Lo que pone la app es de este momento, aunque el borrador sea de antes.
+    const ahora = new Date().toISOString()
+    const marcasApp = Object.fromEntries(Object.keys(deLaApp).map((k) => [k, ahora]))
     if (previa) {
       // Un cambio de incubadora que el servidor no acepta se deshace al abrir: su marca tampoco cuenta.
-      return Object.fromEntries(Object.entries(previa.camposActualizadosEn).filter(([campo]) => !incubadora || campo !== CAMPO_INCUBADORA))
+      return { ...Object.fromEntries(Object.entries(previa.camposActualizadosEn).filter(([campo]) => !incubadora || campo !== CAMPO_INCUBADORA)), ...marcasApp }
     }
     // Lo preseleccionado cuenta como capturado al abrir (viaja con su marca de tiempo).
-    return Object.fromEntries(Object.keys(deInicio).map((k) => [k, creadaEn]))
+    return { ...Object.fromEntries(Object.keys(deInicio).map((k) => [k, creadaEn])), ...marcasApp }
   })
   // Lo último capturado: una foto que termina de guardarse después de otro cambio no lo deshace.
   const ultimo = useRef({ valores, campos: actualizados })
@@ -354,10 +373,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     () => referenciasDeCaptura(operacion, fila.codigo, valores, lugar.parvadaId, { conAves }),
     [operacion, fila.codigo, valores, lugar.parvadaId, conAves],
   )
-  const resultado = useMemo(
-    () => validarCaptura(plantilla, valores, { ayer: ayer ?? undefined, referencias, fecha }),
-    [plantilla, valores, ayer, referencias, fecha],
-  )
+  const resultado = useMemo(() => {
+    const r = validarCaptura(plantilla, valores, { ayer: ayer ?? undefined, deOtroDia: !conAves, referencias, fecha })
+    return { ...r, avisos: conAvesCalculadas(plantilla.codigo, r.avisos, referencias) }
+  }, [plantilla, valores, ayer, conAves, referencias, fecha])
   const pasos = useMemo(() => calcularPasos(plantilla, valores, idsFijos), [plantilla, valores, idsFijos])
   const porId = useMemo(() => new Map(plantilla.campos.map((c) => [c.id, c])), [plantilla])
 
@@ -376,14 +395,14 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     [plantilla],
   )
   const avisos = useMemo(
-    () => agrupar(validarCaptura(plantillaSinAyer, valores, { ayer: ayer ?? undefined, referencias, fecha }).avisos),
+    () => agrupar(conAvesCalculadas(plantillaSinAyer.codigo, validarCaptura(plantillaSinAyer, valores, { ayer: ayer ?? undefined, referencias, fecha }).avisos, referencias)),
     [plantillaSinAyer, valores, ayer, referencias, fecha],
   )
 
   const pasoDeCampo = (campoId: string): number => pasos.findIndex((p) => p.campos.some((c) => c.id === campoId))
 
   // Al retomar un borrador se abre en el primer paso con algo por corregir; si no hay, en el paso del lote que
-  // falta registrar y, si tampoco, en el resumen. Lo que rechazó el servidor se abre en el resumen, con el motivo,
+  // falta registrar o en el que quedó esperando y, si tampoco, en el resumen. Lo que rechazó el servidor se abre en el resumen, con el motivo,
   // aunque le falte el paso del lote: eso se dice al enviar.
   const [paso, setPaso] = useState(() => {
     if (!retomado) return 0
@@ -393,7 +412,9 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     if (primero !== -1) return primero
     if (rechazada) return pasos.length
     const porTerminar = pasoPorTerminar(pasos, pedido, valores)
-    return porTerminar === -1 ? pasos.length : porTerminar
+    if (porTerminar !== -1) return porTerminar
+    const enEspera = pasoEnEspera(fila.codigo, pasos, valores)
+    return enEspera === -1 ? pasos.length : enEspera
   })
   const total = pasos.length + 1
   const pasoActual = Math.min(paso, pasos.length)
@@ -523,9 +544,11 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   }
 
   /** La parvada, si este movimiento la deja en 0 aves. Se calcula al enviar: después la descarga ya lo trae contado. */
-  const parvadaSinAves = (c: CapturaLocal): string | null => {
+  const parvadaSinAves = async (c: CapturaLocal): Promise<string | null> => {
     if (c.plantillaCodigo !== 'R-07' || c.datos.tipo === 'cierre' || !puedeContarYCerrar(catalogo, centro)) return null
-    const aves = operacion?.aves.find((a) => a.parvada_id === c.parvadaId)
+    // Quien envía muy rápido puede ganarle a la lectura de las aves guardadas. Si no se pueden leer, solo no se ofrece.
+    const leida: Operacion | null = operacion ?? (await leerConCapas(centro.id, autorId, { sinCaptura: capturaId, hoy: hoyAlAbrir }).then((l) => l.operacion, () => null))
+    const aves = leida?.aves.find((a) => a.parvada_id === c.parvadaId)
     if (!aves || !catalogo.parvadas.some((p) => p.id === c.parvadaId && p.activa)) return null
     const queda = aplicarEventos(aves, eventosDeCaptura({ id: c.id, codigo: 'R-07', fecha: c.fecha, capturadoEn: c.capturadoEn, parvadaId: c.parvadaId, datos: c.datos }))
     return !queda.aproximado && queda.hembras_actuales + queda.machos_actuales === 0 ? c.parvadaId : null
@@ -555,6 +578,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     // Si la parvada de la captura pasa a ser la que estaba de destino, el destino se vuelve a preguntar.
     if (campoId === campoParvada(plantilla)?.id) {
       for (const c of plantilla.campos) if (c.tipo === 'parvada' && c.id !== campoId && v[c.id] === valor) cambios[c.id] = null
+      // «De corral» sigue a la parvada, salvo que la persona haya puesto otro corral.
+      const corralDe = (id: ValorCampo | undefined) => catalogo.parvadas.find((p) => p.id === id)?.area_id ?? null
+      const corral = corralDe(valor)
+      if (corral && plantilla.campos.some((c) => c.id === 'de_corral') && (!v.de_corral || v.de_corral === corralDe(v[campoId]))) cambios.de_corral = corral
     }
     cambiarVarios(cambios)
   }
@@ -604,11 +631,18 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
    */
   const quitarPaso = (campos: readonly Campo[]) => {
     if (cerrado.current) return
-    // Lo que el servidor ya tiene se queda: quitarlo solo de la pantalla no lo borraría de allá.
+    // Lo que el servidor ya tiene se queda: quitarlo solo de la pantalla no lo borraría de allá. Lo que se cambió
+    // encima, como una foto repetida, regresa a lo que él tiene.
     const sinEnviar = cambiosSinEnviar({ camposActualizadosEn: ultimo.current.campos, enviadaEn: previa?.enviadaEn })
     const ids = new Set(campos.filter((c) => c.tipo === 'calculado' || sinEnviar.includes(c.id)).map((c) => c.id))
     const sinPaso = <T,>(x: Record<string, T>) => Object.fromEntries(Object.entries(x).filter(([id]) => !ids.has(id)))
-    aplicar(sinPaso(ultimo.current.valores), sinPaso(ultimo.current.campos))
+    const deAntes = previa ? cambiosSinEnviar(previa) : []
+    const enServidor = valoresDesdeDatos({ ...operacion?.lotes.find((l) => l.id === capturaId)?.datos, ...previa?.datos })
+    const regresan = previa ? [...ids].filter((id) => !deAntes.includes(id) && enServidor[id] !== undefined) : []
+    aplicar(
+      { ...sinPaso(ultimo.current.valores), ...Object.fromEntries(regresan.map((id) => [id, enServidor[id]])) },
+      { ...sinPaso(ultimo.current.campos), ...Object.fromEntries(regresan.flatMap((id) => (previa?.camposActualizadosEn[id] ? [[id, previa.camposActualizadosEn[id]]] : []))) },
+    )
     setCambiosDesde(previa?.enviadaEn)
     setIntentados((prev) => new Set([...prev].filter((n) => n !== pasoActual)))
     refTitulo.current?.focus()
@@ -662,7 +696,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
       cerrado.current = true
       await guardando.current
       const captura = armarCaptura(valores, actualizados, 'pendiente')
-      setPorCerrar(parvadaSinAves(captura))
+      setPorCerrar(await parvadaSinAves(captura))
       await encolarCaptura(captura)
       soltarSinGuardar()
       setFase('enviada')
@@ -750,8 +784,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     const p = pasos[pasoActual]
     const mostrarErrores = intentados.has(pasoActual)
     const indicacion = indicacionPaso(fila.codigo, p, valores)
+    // Solo si hay algo que quitar: lo que ya tiene el servidor se queda.
+    const porQuitar = cambiosSinEnviar({ camposActualizadosEn: actualizados, enviadaEn: previa?.enviadaEn })
     const sePuedeQuitar =
-      pedido !== null && !pedido.toca && p.campos.some((c) => pedido.campos.includes(c.id)) && p.campos.some((c) => c.id in actualizados && !vacio(valores[c.id]))
+      pedido !== null && !pedido.toca && p.campos.some((c) => pedido.campos.includes(c.id)) && p.campos.some((c) => porQuitar.includes(c.id) && !vacio(valores[c.id]))
     return (
       // Sin margen arriba: la franja de huevos va pegada a la barra.
       <form noValidate onSubmit={siguiente} className="-mt-4">
@@ -759,7 +795,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
         <PasoCaptura
           numero={pasoActual + 1}
           total={total}
-          titulo={preguntaPaso(p.nombre)}
+          titulo={preguntaPaso(p.nombre, fila.codigo, valores)}
           refTitulo={refTitulo}
           avisos={avisosDelPaso}
           onAtras={pasoActual > 0 ? atras : undefined}
@@ -780,6 +816,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
               calculados={resultado.calculados}
               // En la bodega, el movimiento anterior suele ser de otro producto: su cantidad no se sugiere.
               ayer={fila.codigo === 'R-08' ? null : ayer}
+              deOtroDia={!conAves}
               errores={mostrarErrores ? (errores.get(campo.id) ?? []) : []}
               avisos={avisos.get(campo.id) ?? []}
               onCambio={cambiar}
@@ -811,6 +848,14 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     (a, i, todos) => todos.findIndex((b) => b.mensaje === a.mensaje) === i,
   )
   const listaErrores = [...errores.entries()]
+  const identifican = camposQueIdentifican(plantilla, valores)
+  const enPalabras = (c: Campo): string => {
+    const valor = valores[c.id]
+    if (c.tipo === 'parvada') return catalogo.parvadas.find((p) => p.id === valor)?.codigo ?? 'Sin dato'
+    if (c.tipo === 'area') return catalogo.areas.find((a) => a.id === valor)?.nombre ?? 'Sin dato'
+    if (c.tipo === 'centro') return centros.find((x) => x.valor === valor)?.etiqueta ?? 'Sin dato'
+    return c.opciones?.find((o) => o.valor === valor)?.etiqueta ?? String(valor)
+  }
   const fotos = fotosDe(plantilla, valores).length
 
   return (
@@ -865,6 +910,17 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
           </section>
         ) : null}
 
+        {identifican.length > 0 ? (
+          <dl className="border-t-4 border-noche">
+            {identifican.map((c) => (
+              <div key={c.id} className="flex flex-wrap items-baseline justify-between gap-x-4 border-t-2 border-linea py-2 text-lg leading-snug first:border-t-0">
+                <dt className="text-tinta-2">{c.etiqueta}</dt>
+                <dd className="grow basis-[min-content] text-right font-bold break-words">{enPalabras(c)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+
         {listaAvisos.length > 0 ? (
           <Aviso tipo="atencion" tamano="captura" titulo="Revisa antes de enviar">
             {listaAvisos.map((a) => (
@@ -886,9 +942,9 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
             </h3>
             <dl className="border-t-4 border-noche">
               {calculados.map((c) => (
-                <div key={c.id} className="flex min-h-14 items-center justify-between gap-3 border-t-2 border-linea py-2 first:border-t-0">
-                  <dt className="min-w-0 text-lg leading-snug">{c.etiqueta}</dt>
-                  <dd className="shrink-0 font-titulo text-2xl font-extrabold tabular-nums text-noche">
+                <div key={c.id} className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 border-t-2 border-linea py-2 first:border-t-0">
+                  <dt className="min-w-0 grow basis-[min-content] text-lg leading-snug">{c.etiqueta}</dt>
+                  <dd className="ml-auto max-w-full font-titulo text-2xl font-extrabold tabular-nums text-noche">
                     {textoNumero(resultado.calculados[c.id], c.unidad)}
                   </dd>
                 </div>

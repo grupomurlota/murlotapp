@@ -8,6 +8,7 @@
  *
  * Las alertas por umbral del MVZ (`tipo: 'umbral'`) no se evalúan aquí: las evalúa el bloque 4.
  */
+import { DIAS_MAXIMOS_PARA_APLAZAR, seAplaza } from '../dominio/vacunas.ts'
 import { esRol } from '../supabase/roles.ts'
 import { aNumero, analizarFormula, calcularCampos, FUNCIONES_CALCULO } from './calcular.ts'
 import {
@@ -161,6 +162,8 @@ export function validarPlantilla(p: unknown): ResultadoPlantilla {
       }
       if (c.catalogo !== undefined && (c.tipo !== 'texto' || c.catalogo !== 'insumos')) error(`${pc}«catalogo» solo puede ser «insumos» y en un texto.`)
       if (c.recordar !== undefined && (c.tipo !== 'opcion' || typeof c.recordar !== 'boolean')) error(`${pc}«recordar» es verdadero o falso y solo va en una opción.`)
+      if (c.llenaLaApp !== undefined && (c.llenaLaApp !== true || c.tipo === 'calculado')) error(`${pc}«llenaLaApp» solo puede ser verdadero y no va en un calculado.`)
+      if (c.debeSerSi !== undefined && (c.debeSerSi !== true || c.tipo !== 'booleano')) error(`${pc}«debeSerSi» solo puede ser verdadero y va en un sí o no.`)
       if (c.tipo === 'calculado') {
         if (c.obligatorio) error(`${pc}un calculado no puede ser obligatorio (no lo escribe la persona).`)
       } else if (c.formula !== undefined) {
@@ -399,7 +402,8 @@ function errorDeTipo(campo: Campo, valor: ValorCampo): string | null {
     case 'hora':
       return typeof valor === 'string' && RE_HORA.test(valor) ? null : `«${campo.etiqueta}» debe ser una hora (HH:MM).`
     case 'booleano':
-      return typeof valor === 'boolean' ? null : `Marca sí o no en «${campo.etiqueta}».`
+      if (typeof valor !== 'boolean') return `Marca sí o no en «${campo.etiqueta}».`
+      return campo.debeSerSi && !valor ? 'Para firmar, elige Sí.' : null
     case 'foto':
       return typeof valor === 'string' || (Array.isArray(valor) && valor.every((v) => typeof v === 'string'))
         ? null
@@ -516,7 +520,7 @@ export function validarCaptura(plantilla: Plantilla, valores: ValoresCaptura, co
         const comparables = v.campos.filter((id) => visibles.has(id) && !estaVacio(todos[id]))
         if (comparables.length === 0) break
         if (comparables.every((id) => !estaVacio(ayer[id]) && mismoValor(todos[id], ayer[id]))) {
-          avisos.push({ campo: comparables[0], mensaje: v.mensaje ?? 'Estos números son iguales a los de ayer. ¿Los revisaste?' })
+          avisos.push({ campo: comparables[0], mensaje: v.mensaje ?? `Estos números son iguales a los ${contexto.deOtroDia ? 'del día anterior' : 'de ayer'}. ¿Los revisaste?` })
         }
         break
       }
@@ -524,6 +528,13 @@ export function validarCaptura(plantilla: Plantilla, valores: ValoresCaptura, co
         // La evalúa el bloque 4 con los umbrales del MVZ.
         break
     }
+  }
+
+  // 3. Una vacuna aplazada muy lejos: la base no toma esa fecha y la dosis seguiría avisando. Va aquí y no en la
+  // plantilla porque sus reglas no suman días.
+  const nuevaFecha = plantilla.codigo === 'R-27' && visibles.has('nueva_fecha') ? todos.nueva_fecha : null
+  if (dia(contexto.fecha) !== null && dia(nuevaFecha) !== null && String(nuevaFecha) > contexto.fecha! && !seAplaza(String(nuevaFecha), contexto.fecha!)) {
+    errores.push({ campo: 'nueva_fecha', mensaje: `Se aplaza a lo más ${DIAS_MAXIMOS_PARA_APLAZAR} días. Elige una fecha más cercana.` })
   }
 
   return { errores, avisos, calculados }

@@ -71,7 +71,8 @@ export function AvisoDemo({ explicacionAparte }: PropsAviso = {}) {
   return (
     <section aria-label="Modo demostración" className="border-b-2 border-linea bg-costal text-tinta">
       {enRouter ? <CerrarAlNavegar cerrar={control.cerrar} /> : null}
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-x-3 px-4">
+      {/* Con letra grande no caben los dos en un renglón: el enlace baja en lugar de encimarse. */}
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 px-4">
         <p className="inline-flex min-w-0 items-center gap-2 text-base leading-tight text-tinta-2">
           <IconoDemo className="size-5 shrink-0" />
           {/* En celular, lo indispensable en una sola línea (cabe a 320 px); el texto completo en pantallas anchas. */}

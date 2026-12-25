@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { PARTE_MAXIMA } from '../lib/useMargenBarra'
 import { Boton } from './Boton'
 import { Huevo } from './Huevo'
 import { Icono } from './Icono'
@@ -28,11 +29,13 @@ const ALTO_PIE = 86
  * su lugar.
  *
  * El contenido reserva el alto real del pie (crece si la letra es grande o el botón ocupa dos renglones)
- * y la página lo respeta al llevar el foco a un campo, para que nunca quede tapado.
+ * y la página lo respeta al llevar el foco a un campo, para que nunca quede tapado. Con letra tan grande
+ * que taparía lo que se revisa, el pie se suelta y va al final del paso.
  */
 export function PasoCaptura({ numero, total, titulo, refTitulo, avisos, children, accion, onAtras }: Props) {
   const pie = useRef<HTMLDivElement>(null)
   const [altoPie, setAltoPie] = useState(ALTO_PIE)
+  const [suelto, setSuelto] = useState(false)
 
   useLayoutEffect(() => {
     const elemento = pie.current
@@ -41,20 +44,24 @@ export function PasoCaptura({ numero, total, titulo, refTitulo, avisos, children
     const anterior = raiz.style.scrollPaddingBottom
     const medir = () => {
       const alto = elemento.offsetHeight || ALTO_PIE
+      const tapa = alto > window.innerHeight * PARTE_MAXIMA
       setAltoPie(alto)
-      raiz.style.scrollPaddingBottom = `${alto + 16}px`
+      setSuelto(tapa)
+      raiz.style.scrollPaddingBottom = `${(tapa ? 0 : alto) + 16}px`
     }
     medir()
     const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(medir)
     observador?.observe(elemento)
+    window.addEventListener('resize', medir)
     return () => {
       observador?.disconnect()
+      window.removeEventListener('resize', medir)
       raiz.style.scrollPaddingBottom = anterior
     }
   }, [])
 
   return (
-    <section aria-labelledby="titulo-paso" className="flex flex-col gap-5 text-lg" style={{ paddingBottom: altoPie }}>
+    <section aria-labelledby="titulo-paso" className="flex flex-col gap-5 text-lg" style={{ paddingBottom: suelto ? 0 : altoPie }}>
       <div className="flex flex-col gap-4">
         {/* De orilla a orilla en el celular (el contenido lleva 16 px de margen). Lo dice el texto de abajo. */}
         <div aria-hidden="true" className="-mx-4 flex justify-between gap-1 bg-pulpa px-4 py-2.5">
@@ -72,7 +79,7 @@ export function PasoCaptura({ numero, total, titulo, refTitulo, avisos, children
             id="titulo-paso"
             ref={refTitulo}
             tabIndex={-1}
-            className="scroll-mt-2 text-[1.75rem] leading-[1.1] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
+            className="scroll-mt-2 text-[min(1.75rem,12vw)] leading-[1.1] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
           >
             <span className="sr-only">
               Paso {numero} de {total}:
@@ -89,7 +96,7 @@ export function PasoCaptura({ numero, total, titulo, refTitulo, avisos, children
       <div
         ref={pie}
         data-pie-captura
-        className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-linea bg-costal pb-[env(safe-area-inset-bottom)]"
+        className={`border-t-2 border-linea bg-costal pb-[env(safe-area-inset-bottom)] ${suelto ? '-mx-4' : 'fixed inset-x-0 bottom-0 z-20'}`}
       >
         {/*
           Lado a lado mientras quepan las palabras completas del botón principal; con letra grande o

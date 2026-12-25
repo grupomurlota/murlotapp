@@ -192,14 +192,26 @@ describe('las aves de hoy salen del libro (RF-CEN-08)', () => {
 
   it('las aves que regresan a una parvada de la que descienden, a cualquier nivel, no se alojan dos veces', async () => {
     const [abuela, madre, hija] = [randomUUID(), randomUUID(), randomUUID()]
-    await insertarParvada({ id: abuela, codigo: 'NIVEL-1', hembras: 100, machos: 0, origenId: null })
-    await insertarParvada({ id: madre, codigo: 'NIVEL-2', hembras: 50, machos: 0, origenId: abuela })
-    await insertarParvada({ id: hija, codigo: 'NIVEL-3', hembras: 20, machos: 0, origenId: madre })
-    await insertarCaptura({
-      id: randomUUID(), codigo: 'R-07', parvadaId: hija, fecha: '2026-05-10', capturadoEn: '2026-05-10T09:00:00-06:00',
-      datos: { parvada: hija, tipo: 'juntar', parvada_destino: abuela, hembras: 20, machos: 0 },
-    })
-    expect(await aves(abuela)).toMatchObject({ hembras_actuales: 120, entradas_acumuladas: 20, aves_alojadas: 100 })
+    await insertarParvada({ id: abuela, codigo: 'NIVEL-1', hembras: 150, machos: 0, origenId: null })
+    const mueve = (id: string, parvada: string, hora: string, datos: Record<string, unknown>) =>
+      insertarCaptura({ id, codigo: 'R-07', parvadaId: parvada, fecha: '2026-05-10', capturadoEn: `2026-05-10T${hora}:00-06:00`, datos: { parvada, machos: 0, ...datos } })
+    await mueve(madre, abuela, '07:00', { tipo: 'separar', hembras: 50 })
+    await mueve(hija, madre, '08:00', { tipo: 'separar', hembras: 20 })
+    await mueve(randomUUID(), hija, '09:00', { tipo: 'juntar', parvada_destino: abuela, hembras: 20 })
+    expect(await aves(abuela)).toMatchObject({ hembras_actuales: 120, entradas_acumuladas: 20, aves_alojadas: 150 })
+  })
+
+  it('las que le entraron de fuera a la que regresa sí son aves nuevas: la mortalidad no sale de más', async () => {
+    const origen = await historia(100, 0, [])
+    const nueva = randomUUID()
+    const mueve = (id: string, parvada: string, dia: string, datos: Record<string, unknown>) =>
+      insertarCaptura({ id, codigo: 'R-07', parvadaId: parvada, fecha: `2026-05-${dia}`, capturadoEn: `2026-05-${dia}T09:00:00-06:00`, datos: { parvada, machos: 0, ...datos } })
+    await mueve(nueva, origen, '10', { tipo: 'separar', hembras: 40 })
+    await mueve(randomUUID(), nueva, '11', { tipo: 'entrada', hembras: 100 })
+    await mueve(randomUUID(), nueva, '12', { tipo: 'juntar', parvada_destino: origen, hembras: 140 })
+    await insertarCaptura({ id: randomUUID(), codigo: 'R-02', parvadaId: origen, fecha: '2026-05-13', capturadoEn: '2026-05-13T09:00:00-06:00', datos: { mortalidad: 10 } })
+    // Alojó 200: las 100 de siempre y las 100 de fuera.
+    expect(await aves(origen)).toMatchObject({ hembras_actuales: 190, aves_alojadas: 200, porcentaje_mortalidad_acumulada: 5 })
   })
 
   it('una captura de otro centro no mueve las aves de la parvada', async () => {
@@ -481,10 +493,126 @@ describe('lo que provoca cada movimiento (RF-CEN-08)', () => {
     await expect(anular(s)).rejects.toMatchObject({ code: '22023' })
     await anular(junta)
     expect(await anular(s)).toBe('fusionada')
-    // Otro celular manda después una bitácora que tenía guardada: se acepta, y reenviar la anulación también.
-    expect(await enviar(u.campoVer, bitacora(s.id, '11', 1))).toBe('creada')
-    expect(await anular(s)).toBe('sin_cambios')
-    expect(await enviar(u.respVer, s)).toBe('sin_cambios')
+    expect(await fila(s.id)).toMatchObject({ archivada: true })
+  })
+
+  describe('una captura de la parvada nueva que llega después de anular su separación', () => {
+    // El tablero solo cuenta desde que el centro usa la app.
+    const arranque = (dia: string | null) => base.db.query('update public.centros set fecha_arranque = $2 where id = $1', [VER, dia])
+    beforeAll(() => arranque('2026-05-01'))
+    afterAll(() => arranque(null))
+
+    const conflictos = async (id: string) =>
+      (await base.db.query<{ campo: string; valor_a: string; valor_final: string; dispositivo_a: string; dispositivo_b: string }>(
+        'select campo, valor_a, valor_final, dispositivo_a, dispositivo_b from public.conflictos_sincronizacion where captura_id = $1 order by ocurrido_en', [id])).rows
+    const estaAnulada = async (id: string) =>
+      (await base.db.query<{ a: boolean }>(`select datos -> 'anulado' = 'true'::jsonb as a from public.capturas where id = $1`, [id])).rows[0]?.a
+    /** Hembras de cada parvada según la vista y el informe, y las aves en crecimiento del centro según el tablero de la red. */
+    async function cifras(...parvadas: string[]) {
+      const porVista = await Promise.all(parvadas.map(async (p) => (await aves(p))?.hembras_actuales))
+      const { rows } = await base.db.query<{ informe: Record<string, number>; tablero: number }>(
+        `with c as (select public.corte_informe('2026-05-11') + 7 as corte)
+         select (select jsonb_object_agg(f ->> 'parvada_id', f -> 'hembras')
+                   from c, jsonb_path_query(public.contenido_informe($1, c.corte), '$.**.parvadas[*]') f where f ? 'hembras') as informe,
+                (select (t.cifras #>> '{crecimiento,aves}')::integer from c, public.cifras_de_la_red(array[$1::uuid], c.corte, 1) t) as tablero`, [VER])
+      return { porVista, porInforme: parvadas.map((p) => rows[0]?.informe[p]), tablero: rows[0]!.tablero }
+    }
+    const preparar = async () => {
+      const origen = await historia(100, 0, [])
+      await base.db.query(`update public.parvadas set fecha_alta = '2026-05-01' where id = $1`, [origen])
+      const antes = (await cifras(origen)).tablero
+      const s = await mover(movimiento(origen, '10', { tipo: 'separar', hembras: 40, machos: 0 }))
+      return { origen, s, antes }
+    }
+
+    it('la separación vuelve a valer: mismas aves que si la captura hubiera llegado primero, y queda constancia', async () => {
+      const { origen, s, antes } = await preparar()
+      await anular(s)
+      const tardia = bitacora(s.id, '11', 1)
+      expect(await enviar(u.campoVer, tardia, 'celular de campo')).toBe('creada')
+      expect(await fila(s.id)).toMatchObject({ activa: true, archivada: false, cerrada_en: null })
+      expect(await cifras(origen, s.id)).toEqual({ porVista: [60, 39], porInforme: [60, 39], tablero: antes - 1 })
+      const { codigo } = (await fila(s.id)) as { codigo: string }
+      expect(await conflictos(s.id)).toEqual([{
+        campo: 'Separación anulada', valor_a: 'Anulada',
+        valor_final: `Vuelve a valer: llegó una captura de ${codigo}. Si no se separó, júntala con la de origen, con la fecha de la separación.`,
+        dispositivo_a: 'otro celular', dispositivo_b: 'celular de campo',
+      }])
+
+      // El primer celular no supo que llegó y reenvía: ni vuelve a anular, ni se repite el aviso.
+      expect(await anular(s)).toBe('sin_cambios')
+      expect(await enviar(u.respVer, s)).toBe('sin_cambios')
+      expect(await enviar(u.campoVer, tardia, 'celular de campo')).toBe('sin_cambios')
+      expect(await enviar(u.campoVer, bitacora(s.id, '12', 0), 'celular de campo')).toBe('creada')
+      expect(await estaAnulada(s.id)).toBe(false)
+      expect(await conflictos(s.id)).toHaveLength(1)
+
+      // Junta la nueva con la de origen, como dice el aviso: las aves cuentan una sola vez.
+      await mover(movimiento(s.id, '12', { tipo: 'juntar', parvada_destino: origen, hembras: 39, machos: 0 }))
+      expect(await cifras(origen, s.id)).toMatchObject({ porVista: [99, 0], tablero: antes - 1 })
+    })
+
+    it('si la de origen se contó entre la anulación y la captura tardía, juntar con la fecha de la separación no cuenta dos veces', async () => {
+      const { origen, s, antes } = await preparar()
+      await anular(s)
+      await mover(movimiento(origen, '12', { tipo: 'conteo', hembras: 100, machos: 0 }))
+      await enviar(u.campoVer, bitacora(s.id, '11', 1))
+      expect((await cifras(origen, s.id)).porVista).toEqual([100, 39])
+      await mover(movimiento(s.id, '13', { tipo: 'juntar', parvada_destino: origen, hembras: 39, machos: 0, fecha_movimiento: '2026-05-10' }))
+      expect(await cifras(origen, s.id)).toEqual({ porVista: [100, 0], porInforme: [100, 0], tablero: antes })
+    })
+
+    it('anular otra vez pide lo de siempre: sin capturas vigentes en la nueva; una captura anulada no la recupera', async () => {
+      const { origen, s, antes } = await preparar()
+      await anular(s)
+      const salida = await mover(movimiento(s.id, '11', { tipo: 'descarte', hembras: 1, machos: 0 }))
+      const otraVez = { ...s, capturadoEn: '2026-05-20T09:00:00-06:00', datos: { anulado: true, motivo_anulacion: 'No se separó' } }
+      await expect(enviar(u.respVer, otraVez)).rejects.toThrow(/Júntala con la de origen/)
+      await anular(salida)
+      expect(await enviar(u.respVer, otraVez)).toBe('fusionada')
+      expect(await cifras(origen)).toMatchObject({ porVista: [100], tablero: antes })
+      // Llega ya anulada: la separación sigue anulada. Si se le quita la anulación, vuelve a valer.
+      const m = movimiento(s.id, '11', { tipo: 'descarte', hembras: 2, machos: 0, anulado: true })
+      await mover(m)
+      expect(await fila(s.id)).toMatchObject({ archivada: true })
+      expect(await corregir(m, { anulado: false })).toBe('fusionada')
+      expect(await fila(s.id)).toMatchObject({ activa: true, archivada: false })
+      expect(await cifras(origen, s.id)).toMatchObject({ porVista: [60, 38] })
+    })
+
+    it('un cierre tardío la recupera cerrada; una junta que la nombra como destino también la recupera', async () => {
+      const { s } = await preparar()
+      await anular(s)
+      await mover(movimiento(s.id, '11', { tipo: 'cierre', motivo: 'Vendida' }))
+      expect(await fila(s.id)).toMatchObject({ activa: false, archivada: false, cerrada_en: '2026-05-11', motivo_cierre: 'Vendida' })
+
+      const dos = await preparar()
+      await anular(dos.s)
+      const otra = await historia(30, 0, [])
+      await mover(movimiento(otra, '11', { tipo: 'juntar', parvada_destino: dos.s.id, hembras: 30, machos: 0 }))
+      expect((await cifras(dos.origen, dos.s.id, otra)).porVista).toEqual([60, 70, 0])
+    })
+
+    it('separaciones anidadas: lo que llega de la nieta recupera también a la madre', async () => {
+      const { origen, s, antes } = await preparar()
+      const nieta = await mover(movimiento(s.id, '11', { tipo: 'separar', hembras: 10, machos: 0 }))
+      await anular(nieta)
+      await anular(s)
+      expect((await cifras(origen)).porVista).toEqual([100])
+      expect(await enviar(u.campoVer, bitacora(nieta.id, '11', 1))).toBe('creada')
+      expect(await cifras(origen, s.id, nieta.id)).toEqual({ porVista: [60, 30, 9], porInforme: [60, 30, 9], tablero: antes - 1 })
+      expect([(await conflictos(s.id)).length, (await conflictos(nieta.id)).length]).toEqual([1, 1])
+    })
+
+    it('la ven y la marcan revisada quienes revisan los datos distintos; campo no llama la función ni ve el aviso', async () => {
+      const { s } = await preparar()
+      await anular(s)
+      await enviar(u.campoVer, bitacora(s.id, '11', 1))
+      const leer = (uid?: string) => base.comoUsuario(uid ?? '', async (tx) => (await tx.query('select 1 from public.conflictos_sincronizacion where captura_id = $1', [s.id])).rows.length)
+      expect([await leer(u.respVer), await leer(u.direccion), await leer(u.campoVer), await leer(u.campoCdmx)]).toEqual([1, 1, 0, 0])
+      const permiso = await base.db.query<{ p: boolean }>(`select has_function_privilege('authenticated', 'public.recuperar_separacion()', 'execute') as p`)
+      expect(permiso.rows[0]?.p).toBe(false)
+    })
   })
 
   it('cerrar con fecha de hace 3 días deja esa fecha y quita sus vacunas del calendario; anular el cierre reabre', async () => {

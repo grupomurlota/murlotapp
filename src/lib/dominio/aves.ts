@@ -15,6 +15,22 @@ import { aNumero, FUNCIONES_CALCULO } from '../routines/calcular'
 import type { ValorCampo } from '../routines/tipos'
 import type { Parvada } from '../supabase/tipos'
 
+/** Cómo se lee el tipo de un movimiento de parvada (R-07) o de bodega (R-08). */
+export const NOMBRE_MOVIMIENTO: Record<string, string> = {
+  traslado: 'Traslado',
+  separar: 'Separación de aves',
+  juntar: 'Junta con otra parvada',
+  salida_cliente: 'Salida a cliente',
+  salida_centro: 'Salida a otro centro',
+  descarte: 'Descarte',
+  sexado: 'Sexado',
+  entrada: 'Entrada',
+  salida: 'Salida',
+  consumo: 'Consumo',
+  conteo: 'Conteo',
+  cierre: 'Cierre de la parvada',
+}
+
 export interface CapturaParaAves {
   id: string
   /** Código de la rutina: solo R-01, R-02 y R-07 mueven aves. */
@@ -174,7 +190,8 @@ const mas = <T extends number | null | undefined>(acumulado: T, n: number): T =>
  * conteo no se corrige hasta volver a descargar.
  *
  * `regresa`: ids de juntas cuyas aves vuelven a una parvada de la que descienden (ya estaban alojadas).
- * SUPUESTO: regresan todas las de esa junta, aunque a la descendiente le hayan entrado de otro lado.
+ * SUPUESTO: no regresan más de las que salieron de aquí a otra parvada; las de más le entraron de fuera y son nuevas.
+ * Con varias juntas de regreso, las nuevas pueden salir de menos hasta volver a descargar.
  */
 export function aplicarEventos(base: AvesParvada, eventos: readonly EventoAves[], opciones: { regresa?: ReadonlySet<string> } = {}): AvesParvada {
   const propios = eventos
@@ -187,6 +204,9 @@ export function aplicarEventos(base: AvesParvada, eventos: readonly EventoAves[]
   let machos = base.saldo_machos ?? base.machos_actuales
   let fijado = momento(base.ultimo_conteo_fecha, base.ultimo_conteo_orden)
   let ultimo = momento(base.ultimo_evento_fecha, base.ultimo_evento_orden)
+  // Las que salieron de aquí a otra parvada; si se están anulando traspasos, las que había antes.
+  const traspasos = base.traspasos_acumulados ?? 0
+  let porRegresar = Math.max(traspasos, propios.reduce((n, e) => (e.clase === 'traspaso' ? n - e.hembras - e.machos : n), traspasos))
 
   for (const e of propios) {
     const aves = e.hembras + e.machos
@@ -200,7 +220,10 @@ export function aplicarEventos(base: AvesParvada, eventos: readonly EventoAves[]
       r.traspasos_acumulados = mas(r.traspasos_acumulados, 0 - aves)
     } else if (e.clase === 'entrada') {
       r.entradas_acumuladas = mas(r.entradas_acumuladas, aves)
-      if (!opciones.regresa?.has(e.capturaId)) r.aves_alojadas = mas(r.aves_alojadas, aves)
+      const regresan = opciones.regresa?.has(e.capturaId) ? Math.min(Math.abs(aves), porRegresar) : 0
+      porRegresar -= regresan
+      // Al anular una junta, las aves vienen en negativo.
+      r.aves_alojadas = mas(r.aves_alojadas, aves - Math.sign(aves) * regresan)
     }
 
     if (!ultimo || comparar(e, ultimo) > 0) {

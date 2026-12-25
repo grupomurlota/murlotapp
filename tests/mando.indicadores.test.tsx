@@ -55,9 +55,10 @@ vi.mock('../src/features/mando/useDatosMando', () => ({
   }),
 }))
 
+// Red enlaza así: con el centro ya elegido.
 const abrir = () =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/mando/indicadores?centro=VER']}>
       <PaginaIndicadores />
     </MemoryRouter>,
   )
@@ -95,11 +96,12 @@ describe('Indicadores según lo que la persona puede ver', () => {
     expect(screen.queryByText('Antes del arranque')).not.toBeInTheDocument()
   })
 
-  it('quien no ve nada del centro solo lee el aviso', async () => {
+  it('quien no ve nada del centro lee por qué y puede salir de ahí', async () => {
     estado.veRutinas = false
     estado.filas = []
     abrir()
-    expect(await screen.findByText(AVISO)).toBeInTheDocument()
+    expect(await screen.findByText('Tu rol no incluye el detalle diario de Centro Prueba')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver toda la red' })).toHaveAttribute('href', '/mando/indicadores')
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 })
@@ -109,9 +111,9 @@ describe('Indicadores: rutinas capturadas después de su día', () => {
     estado.arranque = HOY
     estado.dia = { esperadas: 4, hechas: 4, tardias: 1 }
     const { unmount } = abrir()
-    expect(await screen.findByRole('cell', { name: '4 de 4, 1 después' })).toBeInTheDocument()
+    expect(await screen.findByRole('cell', { name: '4 de 4, 1 después de su día' })).toBeInTheDocument()
     // En celular va en el segundo renglón del día.
-    expect(screen.getByText('500 aves, 40 kg de alimento, 4 de 4 rutinas, 1 después')).toBeInTheDocument()
+    expect(screen.getByText('500 aves, 40 kg de alimento, 4 de 4 rutinas, 1 después de su día')).toBeInTheDocument()
     unmount()
     estado.dia = { esperadas: 4, hechas: 4, tardias: 0 }
     abrir()

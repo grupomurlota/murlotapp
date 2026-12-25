@@ -83,16 +83,16 @@ Módulos actuales según CIIDENNAS.xlsx (15 de diciembre de 2026): CDMX con plan
 
 ### 3.1 Las aves de hoy
 
-Están en las migraciones 0020 y 0021; los pasos para aplicarlas están en [supabase/APLICAR.md, sección 13](../supabase/APLICAR.md#13-parvadas-que-cuadran-0020-a-0022). No hay una tabla de saldos: las aves se calculan cada vez con las capturas de la parvada, así que una que llega tarde, se corrige o se anula no deja nada por reparar.
+Están en las migraciones 0020, 0021 y 0033 (esta última, **todavía sin aplicar**: [sección 17](../supabase/APLICAR.md#17-separaciones-anuladas-0033)); los pasos para aplicarlas están en [supabase/APLICAR.md, sección 13](../supabase/APLICAR.md#13-parvadas-que-cuadran-0020-a-0022). No hay una tabla de saldos: las aves se calculan cada vez con las capturas de la parvada, así que una que llega tarde, se corrige o se anula no deja nada por reparar.
 
 - **Orden:** por la fecha en que ocurrió cada cosa y, dentro del día, por la hora de su primera captura (`capturas.capturado_inicial_en`, que no cambia al corregir). La bitácora va siempre antes que los movimientos de su día: quien cuenta, cuenta las vivas.
 - **Restan:** las muertas de las bitácoras, las salidas, el descarte, y las aves que se van al separar o juntar. **Suman:** la entrada y las que se reciben al juntar. **Fijan el número:** el conteo, el sexado con hembras y machos, y el cierre (en 0). Mover toda la parvada no cambia el número.
 - **Por sexo.** Lo anotado sin sexo se cuenta como hembras.
 - **Sin cuadrar:** si salieron más aves que las calculadas, se muestra 0 y `sin_cuadrar` dice cuántas faltaron, hasta el siguiente conteo.
 - **Diferencia de un conteo:** lo contado menos lo que se calculaba justo antes.
-- **Mortalidad acumulada:** muertas entre las aves que entraron (iniciales más entradas). Las salidas y separaciones no cambian esa base. Por confirmar con el MVZ.
+- **Mortalidad acumulada:** muertas entre las aves que entraron (iniciales más entradas). Las que regresan de una parvada que se separó no se cuentan otra vez, hasta el número de las que habían salido; las de más son nuevas (0033). Las salidas y separaciones no cambian esa base. Por confirmar con el MVZ.
 - **Separar** crea la parvada nueva con el mismo id de la captura. Conserva línea, nacimiento, etapa, destino y lote, y las vacunas aplicadas hasta ese día. Si no se escribe un código, toma el de origen más «-B»; si ya existe, se numera.
-- **Anular** es enviar la misma captura con `datos.anulado = true` y su motivo. No se borra: deja de contar. Una separación no se anula si la parvada nueva ya tiene capturas; se junta con la de origen.
+- **Anular** es enviar la misma captura con `datos.anulado = true` y su motivo. No se borra: deja de contar. Una separación no se anula si la parvada nueva ya tiene capturas; se junta con la de origen. Si una captura de la parvada nueva llega después de anularla, la separación vuelve a valer y queda en «Datos distintos» (0033). Si en realidad no se separó, se junta con la fecha de la separación: con otra fecha, y un conteo de la de origen en medio, las aves contarían dos veces.
 - **Parvada cerrada:** acepta las capturas que lleguen tarde y no se reabre sola. Se reabre al anular su cierre.
 
 | Vista o función | Qué da | Quién la usa |
@@ -116,7 +116,7 @@ Están en la migración 0025, aplicada el 24 de diciembre de 2026.
 
 ### 3.3 La bodega
 
-Está en las migraciones 0027 y 0028: construidas, sin publicar. Los pasos están en [supabase/APLICAR.md, sección 15](../supabase/APLICAR.md#15-bodega-y-alimento-0027-a-0029). No hay una tabla de existencias: salen cada vez de las capturas.
+Está en las migraciones 0027 y 0028, aplicadas el 24 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 15](../supabase/APLICAR.md#15-bodega-y-alimento-0027-a-0029). No hay una tabla de existencias: salen cada vez de las capturas.
 
 - **Reconocer un producto:** por su nombre y luego por otro nombre activo, sin importar mayúsculas, acentos ni espacios (la ñ sí es otra letra). Si dos dan lo mismo, gana el activo y luego el más antiguo. Uno inactivo sigue reconociendo su historial. Ligar un nombre no cambia las capturas: junta lo que ya había, y desligarlo lo separa. Al cambiar el nombre de un producto, el anterior queda como otro nombre.
 - **Un nombre es de un solo producto.** La base rechaza un producto nuevo o con otro nombre si ese nombre ya es de otro producto (también inactivo) o está ligado a otro, y no deja ligar a un producto el nombre propio de otro. El mensaje dice de cuál es. Un producto sí puede volver a llamarse como antes. Los cambios de nombre van de uno en uno, para que dos altas a la vez no se repitan. Los repetidos que ya estuvieran en el catálogo se quedan como están: solo se rechaza uno nuevo.
@@ -156,7 +156,7 @@ Está en las migraciones 0027 y 0028: construidas, sin publicar. Los pasos está
 | `plantillas_rutina` | Definición de cada rutina del Catálogo | código (R-01…), nombre, módulo, frecuencia, campos (JSON con tipo, unidad, rango y obligatoriedad), validaciones, foto obligatoria, SOP, versión, vigente, `esperada_desde` (primer día en que se espera; vacía = siempre) |
 | `tareas_rutina` | La rutina que toca hoy en un centro | centro, plantilla, fecha, área o parvada, asignada a, `estado` (pendiente, borrador, enviada, revisada, omitida con motivo) |
 | `capturas` | Envío de una rutina cuando no hay tabla específica | tarea, datos (JSON), fotos, capturado en (hora del celular), capturado por primera vez en (no cambia al corregir), recibido en (hora del servidor), dispositivo, versión de plantilla |
-| `reportes_semanales` | Reporte del sábado | centro, semana, indicadores (JSON), alertas, comentario, firmado por, fecha de firma |
+| `reportes_semanales` | Copia del informe semanal al firmarse. Nadie la lee directo (sección 5.2) | `centro_id`, `corte` (sábado de entrega; uno por centro), `captura_id` (la R-21 con que se firmó; ahí está el comentario), `contenido` (JSON; nulo si no se pudo calcular), `llegaron_despues` (capturas que entraron o cambiaron después de lo que vio quien firmó), `firmado_por`, `firmado_en`, `calculado_en` |
 | `umbrales_alerta` | Límites que fija el MVZ | indicador, etapa, centro (o toda la red), valor, severidad, por definir, activo, `apagado` (no avisa y no usa el de la red), `minimo_aves` (mortalidad: aves muertas en 3 días desde las que avisa; 0 = desde la primera) |
 | `alertas` | Alertas generadas | centro, parvada, indicador, valor, umbral, `estado` (abierta, atendida, cerrada), acción tomada |
 | `capturas_hora_temprana` | Hora más temprana de una captura cuyo primer envío traía una posterior. La escribe la base; la ve quien ve la captura | captura, capturado en |
@@ -177,6 +177,24 @@ Están en las migraciones 0024 y 0026, aplicadas el 24 de diciembre de 2026.
 | `es_captura_tardia(fecha, hora)` | La regla de las 4:00 | La vista; `src/lib/dominio/capturaTardia.ts` la repite en el celular |
 | `v_tendencia_parvada` | Muertes de 3 días, promedio de postura de 7 y caída, de los últimos 22 días | `v_alertas` |
 | `v_alertas` | Las alertas de los últimos 14 días. `referencia` es el promedio contra el que se compara una caída | Mando |
+
+### 5.2 El informe semanal y los tableros
+
+Están en las migraciones 0030 a 0032, **todavía sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 16](../supabase/APLICAR.md#16-informe-semanal-y-tableros-0030-a-0032).
+
+- **La semana** va de sábado a viernes. Se nombra por su corte, el sábado siguiente (`corte_informe(fecha)`).
+- **`contenido_informe`** calcula el informe de un centro. Es interna: no revisa permisos y la app no la puede llamar.
+- **Dentro del informe,** cada producto de bodega trae su `clave` (el id del producto o, si no está en el catálogo, su nombre normalizado) y cada movimiento, `de_area_id` y `a_area_id`: así un nombre nuevo no parece un cambio después de la firma.
+- **Un lote que nació sin fecha anotada** cuenta en la fecha en que pasó a la nacedora o, si tampoco está, en la de carga.
+- **`informe_semanal`** es lo que lee la app: `actual` (el cálculo de hoy), `firma` (quién, cuándo y la copia), `tareas`, `arranque` y `oculto` (lo que el rol no ve, quitado también de la copia). Lo leen Dirección, MVZ, Compras y quien administra la app, y en su centro el responsable y campo.
+- **`reportes_semanales`** tiene RLS sin ninguna política: con sesión no se lee ni se escribe. Guarda acopio, entregas y vehículos, que no todos los roles ven.
+- **`indicadores_red`** da, por centro y corte, `produccion`, `incubacion`, `crecimiento`, `sanidad`, `logistica` (acopio, entregas y vehículos) e `informe` (si se firmó, cuándo y si fue el sábado). `al_dia` trae los días de alimento y las aves que cumplen 12 semanas: son de hoy, no de la semana elegida.
+- **Permisos por bloque:** cada uno se revisa en cada centro. Sin permiso va nulo y se nombra en `sin_permiso`, nunca una cifra a medias.
+- **Sin dato es nulo, no 0.** Un centro no tiene semanas antes de empezar a usar la app.
+- **Los porcentajes van en dos partes** (`_num` y `_den`): el de la red es la suma de unas entre la suma de las otras.
+- **Las reglas de las cifras están dos veces:** en `contenido_informe` y en `cifras_de_la_red`, que lee todas las semanas de una vez. Si cambia una, cambia la otra; una prueba compara los cinco centros de la demostración. `hubo_incidencia` (0030) decide en un solo lugar si una entrega tuvo incidencia.
+- **Vacunas de una parvada cerrada:** `vacunas_de_parvadas_cerradas` (0032) trae las que tocaban antes del día del cierre, porque `v_calendario_vacunas` solo tiene las activas. Repite sus reglas; una prueba compara las dos. Las dos funciones son internas.
+- **Sin montos.** La caja chica del tablero se lee aparte, del esquema `finanzas`.
 
 ## 6. Clientes, programas y portal
 
@@ -226,4 +244,5 @@ Solo Dirección y Administración leen este esquema; quien captura caja chica ve
 | `v_dias_alimento` | Días de alimento restantes por centro (por etapa, más adelante) | Mando, compras, agentes |
 | `v_incidencias_tiempos` | Primera respuesta y cierre por categoría | Mando |
 | `v_sobrevivencia_granjas` | Granjas activas a 6 y 12 meses | Mando, portal de programas |
+| `indicadores_red(corte, semanas)` | Función. Las cifras de cada centro por semana, de 1 a 26 semanas (sección 5.2) | Mando: Indicadores y Reportes |
 | `v_agente_*` | Versiones sin datos personales ni finanzas para los agentes | Rol de solo lectura de los agentes |

@@ -20,6 +20,7 @@ import {
   ETIQUETAS_HABITUAL,
   desligarNombre,
   guardarInsumo,
+  leerLiga,
   leerProductos,
   ligarNombre,
   tieneMovimientos,
@@ -66,6 +67,8 @@ export function SeccionProductos({ cliente, puedeEditar }: { cliente: SupabaseCl
   const [modo, setModo] = useState<Modo>(null)
   const [guardando, setGuardando] = useState(false)
   const [porConfirmar, setPorConfirmar] = useState(false)
+  /** El nombre que se está ligando ya lo ligó otra persona, a otro producto. */
+  const [yaLigado, setYaLigado] = useState<NombreLigado | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [exito, setExito] = useState<string | null>(null)
   const disparador = useRef<HTMLElement | null>(null)
@@ -83,6 +86,7 @@ export function SeccionProductos({ cliente, puedeEditar }: { cliente: SupabaseCl
     if (evento) disparador.current = evento.currentTarget
     setModo(nuevo)
     setPorConfirmar(false)
+    setYaLigado(null)
     setError(null)
     setExito(null)
   }
@@ -96,6 +100,7 @@ export function SeccionProductos({ cliente, puedeEditar }: { cliente: SupabaseCl
       if (listo === null) return
       setModo(null)
       setPorConfirmar(false)
+      setYaLigado(null)
       setExito(listo)
       // Un cambio mueve otros nombres (el anterior queda ligado, lo desligado vuelve arriba): se lee otra vez.
       recargar()
@@ -118,21 +123,52 @@ export function SeccionProductos({ cliente, puedeEditar }: { cliente: SupabaseCl
       return anterior ? `Guardamos los cambios de ${guardado.nombre}.` : `Agregamos ${guardado.nombre}.`
     })
 
+  /** El nombre deja de estar por ligar y sale con su producto. */
+  function pasarALigados(nombre: NombrePorLigar, ligado: NombreLigado) {
+    fijar((d) =>
+      d
+        ? {
+            ...d,
+            porLigar: d.porLigar.filter((n) => n.producto_clave !== nombre.producto_clave),
+            nombres: [...d.nombres.filter((n) => n.id !== ligado.id), ligado],
+          }
+        : d,
+    )
+    quitado.current = true
+  }
+
   const ligar = (nombre: NombrePorLigar, insumo: InsumoCatalogo) =>
     cambiar(async () => {
-      const ligado = await ligarNombre(cliente, nombre.producto, insumo.id)
-      fijar((d) =>
-        d
-          ? {
-              ...d,
-              porLigar: d.porLigar.filter((n) => n.producto_clave !== nombre.producto_clave),
-              nombres: [...d.nombres.filter((n) => n.id !== ligado.id), ligado],
-            }
-          : d,
-      )
-      quitado.current = true
+      const liga = await leerLiga(cliente, nombre.producto_clave)
+      // Se pregunta otra vez si es de un producto distinto del que se dijo.
+      if (liga && liga.insumo_id !== insumo.id && liga.insumo_id !== yaLigado?.insumo_id) {
+        setYaLigado(liga)
+        return null
+      }
+      try {
+        pasarALigados(nombre, await ligarNombre(cliente, nombre.producto, insumo.id))
+      } catch (e) {
+        await revisarRechazo(nombre)
+        throw e
+      }
       return `«${nombre.producto}» ya cuenta como ${insumo.nombre}.`
     })
+
+  /** Si se rechazó porque el nombre ya se reconoce, su renglón se quita sin recargar; el motivo queda arriba. */
+  async function revisarRechazo(nombre: NombrePorLigar) {
+    const nuevos = await leerProductos(cliente).catch(() => null)
+    if (!nuevos) return
+    fijar(() => nuevos)
+    if (nuevos.porLigar.some((n) => n.producto_clave === nombre.producto_clave)) return
+    setModo(null)
+    setYaLigado(null)
+    quitado.current = true
+  }
+
+  function cancelarLiga(nombre: NombrePorLigar) {
+    if (yaLigado) pasarALigados(nombre, yaLigado)
+    abrir(null)
+  }
 
   const desligar = (nombre: NombreLigado, insumo: InsumoCatalogo) =>
     cambiar(async () => {
@@ -172,7 +208,7 @@ export function SeccionProductos({ cliente, puedeEditar }: { cliente: SupabaseCl
     <div ref={zona} tabIndex={-1} className="flex flex-col gap-8 focus:outline-none">
       <div className="flex flex-col gap-3">
         {errorCarga ? <ErrorCarga mensaje={errorCarga} ocupado={cargando} alReintentar={recargar} /> : null}
-        <AvisosGuardado error={null} exito={exito} />
+        <AvisosGuardado error={modo === null ? error : null} exito={exito} />
         {puedeEditar ? null : <p className="text-base text-tinta-2">Solo Compras y quien administra la app pueden cambiar los productos.</p>}
         <Seccion titulo={`Nombres por ligar (${porLigar.length})`} detalle="Se capturaron en la bodega, pero no están en el catálogo: todavía no suman con ningún producto.">
           {porLigar.length === 0 ? (
@@ -201,8 +237,9 @@ export function SeccionProductos({ cliente, puedeEditar }: { cliente: SupabaseCl
                         insumos={insumos}
                         error={error}
                         guardando={guardando}
+                        yaEs={yaLigado ? (insumos.find((i) => i.id === yaLigado.insumo_id)?.nombre ?? 'otro producto') : null}
                         alLigar={(i) => void ligar(n, i)}
-                        alCancelar={() => abrir(null)}
+                        alCancelar={() => cancelarLiga(n)}
                         disparador={disparador}
                       />
                     ) : null}
@@ -310,13 +347,15 @@ interface PropsLigar {
   insumos: InsumoCatalogo[]
   error: string | null
   guardando: boolean
+  /** A qué producto lo ligó ya otra persona. */
+  yaEs: string | null
   alLigar: (insumo: InsumoCatalogo) => void
   alCancelar: () => void
   disparador: RefObject<HTMLElement | null>
 }
 
 /** Elegir a qué producto se liga y confirmar qué va a cambiar. */
-function LigarNombre({ nombre, insumos, error, guardando, alLigar, alCancelar, disparador }: PropsLigar) {
+function LigarNombre({ nombre, insumos, error, guardando, yaEs, alLigar, alCancelar, disparador }: PropsLigar) {
   const id = useId()
   const formulario = useRef<HTMLFormElement>(null)
   const [insumoId, setInsumoId] = useState('')
@@ -326,6 +365,24 @@ function LigarNombre({ nombre, insumos, error, guardando, alLigar, alCancelar, d
   useFocoAlAbrir(formulario, disparador)
   const elegido = insumos.find((i) => i.id === insumoId)
 
+  if (yaEs && elegido) {
+    return (
+      <Confirmar
+        // Es otra pregunta: vuelve a recibir el foco y no la contesta un segundo toque.
+        key="ya-ligado"
+        pregunta={`«${nombre.producto}» ya está ligado a ${yaEs}. ¿Cambiarlo a ${elegido.nombre}?`}
+        textoConfirmar="Sí, cambiarlo"
+        textoCancelar="No, dejarlo así"
+        ocupado={guardando}
+        error={error}
+        alConfirmar={() => alLigar(elegido)}
+        alCancelar={alCancelar}
+        disparador={disparador}
+      >
+        Lo ligó otra persona después de que abriste esta pantalla. Lo capturado con ese nombre dejará de contar como {yaEs}.
+      </Confirmar>
+    )
+  }
   if (confirmando && elegido) {
     return (
       <Confirmar

@@ -7,7 +7,8 @@ import { SinCortar } from '../../components/SinCortar'
 import { TarjetaRutina } from '../../components/TarjetaRutina'
 import { Trentera } from '../../components/Trentera'
 import type { EstadoHuevoDia } from '../../components/trenteraConteo'
-import { diaDeLaSemana, fechaLarga } from '../../lib/dominio/fechas'
+import { diaDeLaSemana, fechaLarga, sumarDiasFecha } from '../../lib/dominio/fechas'
+import { corteDelInforme } from '../../lib/dominio/informe'
 import { loteEnElCelular, lotesPorAtender } from '../../lib/dominio/incubacion'
 import { plantillaPorId } from '../../lib/offline/cache'
 import { esDe } from '../../lib/offline/db'
@@ -17,8 +18,9 @@ import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { AvisosHoy, type AvisoHoy } from './AvisosHoy'
 import { aPlantillaMotor, valoresDesdeDatos } from './captura/logica'
-import { cubiertaPorLaOtra, diasConFaltantes } from './diasAnteriores'
+import { cubiertaPorLaOtra, desdeCuando, diasConFaltantes } from './diasAnteriores'
 import { combinarEstado, elegirCapturaDeTarea, faltaCapturar, huevoDe, momentoCorto, ordenarRutinas, type EstadoTarjeta } from './estadoHoy'
+import { idFirma, RUTINA_INFORME, rutaInforme, useEstadoFirma } from './firmaInforme'
 import { horaDe } from './formatoHora'
 import { buscarPlantilla, puedeCapturar, rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
 import { useCapturasDeDias } from './useCapturasDeDias'
@@ -29,7 +31,7 @@ import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { tocaContar } from './operacion/conteo'
 import { avisosLotes } from './operacion/textos'
 import { useCapturasDeLotes } from './operacion/useCapturasDeLotes'
-import { ROLES_INCUBACION, ROLES_VACUNA } from './permisosCentros'
+import { ROLES_FIRMAN_INFORME, ROLES_INCUBACION, ROLES_VACUNA } from './permisosCentros'
 
 /** La charola se va llenando de izquierda a derecha: lo enviado, lo que sigue en el celular, lo empezado y lo que falta. */
 const ORDEN_HUEVO: Record<EstadoHuevoDia, number> = { alerta: 0, enviado: 1, por_enviar: 2, con_error: 3, borrador: 4, vacio: 5 }
@@ -52,6 +54,9 @@ export function PaginaHoy() {
   const locales = useCapturasDelDia(centro?.id ?? null, hoy)
   const deOtrosDias = useCapturasDeDias(centro?.id ?? null, hoy)
   const capturasDeLotes = useCapturasDeLotes()
+  const firmaInforme = tieneAlgunRol(roles, ROLES_FIRMAN_INFORME)
+  const corte = corteDelInforme(hoy)
+  const estadoInforme = useEstadoFirma(firmaInforme ? (centro?.id ?? null) : null, corte, catalogo)
   // Con señal, la refresca en segundo plano.
   useOperacionCentro(centro?.id ?? null, hoy)
 
@@ -102,10 +107,13 @@ export function PaginaHoy() {
         validarCaptura(aPlantillaMotor(plantillaPorId(catalogo, local.captura.plantillaId) ?? r.plantilla), valoresDesdeDatos(local.captura.datos), {
           ayer: local.ayer ? (valoresDesdeDatos(local.ayer) as ValoresCaptura) : undefined,
         }).avisos.length > 0
+      const estadoTarjeta = combinarEstado(r.estado, local?.captura.estado)
+      // El informe enviado con «No» sigue sin firma.
+      const sinFirma = r.codigo === RUTINA_INFORME && estadoInforme === 'falta' && !faltaCapturar(estadoTarjeta)
       return {
         ...r,
         horaSugerida: momentoCorto(r.horaSugerida),
-        estadoTarjeta: combinarEstado(r.estado, local?.captura.estado),
+        estadoTarjeta: sinFirma ? 'pendiente' : estadoTarjeta,
         conAviso,
         // Solo se sabe la hora si se envió desde este celular.
         horaEnvio: horaDe(local?.captura.enviadaEn) || null,
@@ -134,13 +142,26 @@ export function PaginaHoy() {
   const faltaContar =
     inventario !== null &&
     puedeCapturar(inventario, roles) &&
-    Boolean(operacion?.sincronizadoEn) &&
-    tocaContar(catalogo.centro ?? centro, hoy, operacion?.inventario ?? [], locales.map((l) => l.captura))
+    operacion !== null &&
+    operacion.sincronizadoEn !== null &&
+    tocaContar(catalogo.centro ?? centro, hoy, operacion, locales.map((l) => l.captura))
+  // El sábado, la firma ya está en la lista. SUPUESTO: después se recuerda hasta el viernes; más tarde se firma desde Más.
+  const desde = desdeCuando(catalogo, centro)
+  const plantillaInforme = buscarPlantilla(catalogo, centro, RUTINA_INFORME)
+  const faltaFirmar =
+    corte < hoy &&
+    (estadoInforme === 'falta' || estadoInforme === 'con_error') &&
+    plantillaInforme !== null &&
+    puedeCapturar(plantillaInforme, roles) &&
+    desde !== null &&
+    desde <= sumarDiasFecha(corte, -1) &&
+    catalogo.tareas.find((t) => t.id === idFirma(centro.id, corte))?.estado !== 'omitida'
   const avisos = (
     <AvisosHoy
       avisos={[
         avisoVacunas(operacion?.calendario ?? [], tieneAlgunRol(roles, ROLES_VACUNA)),
         tieneIncubacion ? avisoIncubacion(lotes, hoy, tieneAlgunRol(roles, ROLES_INCUBACION)) : null,
+        faltaFirmar ? avisoInforme(corte) : null,
         deOtrosDias ? avisoDiasAnteriores(diasConFaltantes(catalogo, centro, hoy, roles, deOtrosDias).reduce((n, d) => n + d.rutinas.length, 0)) : null,
         faltaContar ? AVISO_CONTEO : null,
       ].filter((a) => a !== null)}
@@ -209,7 +230,7 @@ export function PaginaHoy() {
           </div>
         </div>
         {sigue ? (
-          <EnlaceBoton to={`/centros/capturar/${sigue.id}`} data-recorrido="hoy-sigue" tamano="captura" ancho sobre="pulpa">
+          <EnlaceBoton to={rutaDe(sigue, hoy)} data-recorrido="hoy-sigue" tamano="captura" ancho sobre="pulpa">
             <span className="min-w-0">
               {VERBO_BOTON[sigue.estadoTarjeta] ?? 'Capturar '}
               <SinCortar>{nombreCorto(sigue)}</SinCortar>
@@ -236,7 +257,7 @@ export function PaginaHoy() {
                 horaEnvio={r.horaEnvio}
                 estado={r.estadoTarjeta}
                 conAviso={r.conAviso}
-                a={`/centros/capturar/${r.id}`}
+                a={rutaDe(r, hoy)}
                 sinLinea={i === 0}
               />
             </li>
@@ -246,6 +267,9 @@ export function PaginaHoy() {
     </div>
   )
 }
+
+/** El informe del sábado se revisa antes de firmarlo; lo demás se captura de una vez. */
+const rutaDe = (r: RutinaDeHoy, hoy: string) => (r.codigo === RUTINA_INFORME ? rutaInforme(hoy) : `/centros/capturar/${r.id}`)
 
 const VERBO_BOTON: Partial<Record<EstadoTarjeta, string>> = { borrador: 'Seguir con ', con_error: 'Revisar ' }
 
@@ -312,6 +336,18 @@ const AVISO_CONTEO: AvisoHoy = {
   titulo: 'Hoy toca contar la bodega',
   a: '/centros/inventario/conteo',
   textoAccion: 'Contar',
+}
+
+/** El informe del sábado que nadie ha firmado: es el único lugar que lo recuerda. */
+function avisoInforme(corte: string): AvisoHoy {
+  return {
+    id: 'informe',
+    icono: 'reportes',
+    tono: 'normal',
+    titulo: `Falta firmar el informe del ${fechaLarga(corte).split(' de ')[0]}`,
+    a: rutaInforme(corte),
+    textoAccion: 'Revisar',
+  }
 }
 
 /** Lo que faltó capturar en los últimos días. No cambia el avance de hoy. */

@@ -6,7 +6,7 @@ import { ETIQUETAS_ROL, espaciosPermitidos, tieneAlgunRol, type RolApp } from '.
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { BotonReiniciarDemo } from '../demo/BotonReiniciarDemo'
 import { useModoDemo } from '../demo/contextoDemo'
-import { ROLES_CAJA, ROLES_CONFLICTOS } from './permisosCentros'
+import { ROLES_CAJA, ROLES_CONFLICTOS, ROLES_VEN_INFORME } from './permisosCentros'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 const ROLES_PRODUCCION: readonly RolApp[] = ['responsable_centro', 'campo', 'mvz', 'direccion', 'compras', 'comercial']
@@ -33,6 +33,9 @@ export function PaginaMas() {
   const produccion = tieneAlgunRol(roles, ROLES_PRODUCCION)
   const logistica = tieneAlgunRol(roles, ROLES_LOGISTICA_VER)
   const operacion: Destino[] = []
+  if (tieneAlgunRol(roles, ROLES_VEN_INFORME) && aplica('R-21')) {
+    operacion.push({ a: '/centros/informe', texto: 'Informe semanal', detalle: 'Las cifras de sábado a viernes y su firma', icono: 'reportes' })
+  }
   if (produccion) operacion.push({ a: '/centros/vacunas', texto: 'Vacunas', detalle: 'Lo vencido y lo que sigue', icono: 'jeringa' })
   if (produccion && aplica('R-04')) operacion.push({ a: '/centros/incubacion', texto: 'Incubación', detalle: 'Cargas, nacedora y eclosión', icono: 'incubadora' })
   if (logistica && aplica('R-14')) operacion.push({ a: '/centros/vehiculos', texto: 'Vehículos', detalle: 'Kilometraje y salidas', icono: 'abasto' })

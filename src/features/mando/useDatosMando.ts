@@ -79,6 +79,8 @@ export interface DatosMando {
   semanaPasada: boolean
   /** Centros inactivos que todavía no capturan: «sin usar la app todavía». */
   sinUsar: CentroResumen[]
+  /** Con lo que se sabe qué rutinas tocaban cada día. */
+  catalogo: CatalogoRed
   /** Cuándo se leyeron los datos (marca ISO). */
   leido: string
 }
@@ -145,33 +147,54 @@ export function alertasFaltaCaptura(
   return resultado
 }
 
-export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fechaHoyMexico()): Promise<DatosMando> {
-  const desde = sumarDiasFecha(hoy, -29)
-  const [todosLosCentros, modulos, areas, parvadas, planSemanal, plantillas, tareas, alertasServidor, umbrales, atenciones, arranques, tardias] = await Promise.all([
+/** Los centros, qué rutinas les tocan y desde cuándo. Lo comparten todas las pantallas del Mando. */
+async function leerCentros(cliente: SupabaseClient) {
+  const [todos, modulos, areas, parvadas, planSemanal, plantillas, arranques] = await Promise.all([
     cliente.from('centros').select('id, codigo, nombre, activo').order('codigo').then(filas<CentroResumen>),
     cliente.from('modulos_centro').select('*').then(filas<CatalogoRed['modulos'][number]>),
     cliente.from('areas').select('*').is('archivado_en', null).then(filas<CatalogoRed['areas'][number]>),
     cliente.from('parvadas').select('*').is('archivado_en', null).then(filas<CatalogoRed['parvadas'][number]>),
     cliente.from('plan_semanal').select('*').then(filas<CatalogoRed['planSemanal'][number]>),
     cliente.from('plantillas_rutina').select('*').eq('vigente', true).then(filas<CatalogoRed['plantillas'][number]>),
+    // SUPUESTO: sin fecha de arranque, la primera captura marca el inicio (0010). Una captura de
+    // prueba también cuenta; se corrige poniendo la fecha en Administración.
+    cliente.rpc('arranque_centros').then(filas<{ centro_id: string; ve_rutinas: boolean; arranque: string | null }>),
+  ])
+  const catalogo: CatalogoRed = { centros: todos.filter((c) => c.activo !== false), modulos, areas, parvadas, planSemanal, plantillas }
+  const delCentro = (id: string): { veRutinas: boolean; arranque: string | null } => {
+    const inicio = arranques.find((a) => a.centro_id === id)
+    const veRutinas = inicio?.ve_rutinas ?? false
+    return { veRutinas, arranque: veRutinas && inicio?.arranque ? String(inicio.arranque).slice(0, 10) : null }
+  }
+  return { todos, catalogo, delCentro }
+}
+
+/** Lo que necesita Reportes. Sin alertas ni los 30 días de rutinas de la red: cada hoja lee las de su semana. */
+export type DatosReportes = Pick<DatosMando, 'hoy' | 'catalogo' | 'leido'> & { centros: Pick<ResumenCentro, 'centro' | 'veRutinas' | 'arranque'>[] }
+
+export async function cargarDatosReportes(cliente: SupabaseClient, hoy: string = fechaHoyMexico()): Promise<DatosReportes> {
+  const { catalogo, delCentro } = await leerCentros(cliente)
+  return { hoy, catalogo, centros: catalogo.centros.map((centro) => ({ centro, ...delCentro(centro.id) })), leido: new Date().toISOString() }
+}
+
+export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fechaHoyMexico()): Promise<DatosMando> {
+  const desde = sumarDiasFecha(hoy, -29)
+  const [{ todos: todosLosCentros, catalogo, delCentro }, tareas, alertasServidor, umbrales, atenciones, tardias] = await Promise.all([
+    leerCentros(cliente),
     leerTodo<TareaServidor>((de, a) => cliente.from('tareas_rutina').select('id, centro_id, fecha, estado').gte('fecha', desde).order('id').range(de, a)),
     leerTodo<Record<string, unknown>>((de, a) => cliente.from('v_alertas').select('*').order('clave').range(de, a)),
     cliente.from('umbrales_alerta').select('*').then(filas<Record<string, unknown>>),
     leerTodo<{ clave: string; estado: string; accion: string; atendida_por: string | null; atendida_en: string | null }>((de, a) =>
       cliente.from('alertas_atencion').select('clave, estado, accion, atendida_por, atendida_en').like('clave', 'falta_captura:%').order('clave').range(de, a),
     ),
-    // SUPUESTO: sin fecha de arranque, la primera captura marca el inicio (0010). Una captura de
-    // prueba también cuenta; se corrige poniendo la fecha en Administración.
-    cliente.rpc('arranque_centros').then(filas<{ centro_id: string; ve_rutinas: boolean; arranque: string | null }>),
     siExiste(
       leerTodo<{ tarea_id: string }>((de, a) => cliente.from('v_tareas_tardias').select('tarea_id, centro_id, fecha').gte('fecha', desde).order('tarea_id').range(de, a)),
       [],
     ),
   ])
 
-  const centros = todosLosCentros.filter((c) => c.activo !== false)
+  const { centros } = catalogo
   const listaUmbrales: Umbral[] = umbrales.filter((u) => esIndicadorConocido(String(u.indicador))).map((u) => ({ ...(u as unknown as Umbral), valor: num(u.valor) }))
-  const catalogo: CatalogoRed = { centros, modulos, areas, parvadas, planSemanal, plantillas }
   const tareasNormales = tareas.map((t) => ({ ...t, fecha: String(t.fecha).slice(0, 10) }))
   const idsTardias = new Set(tardias.map((t) => t.tarea_id))
   const atencion = new Map(atenciones.map((a) => [a.clave, a]))
@@ -189,9 +212,7 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
   const semanaPasada = lunesActual === hoy
   const lunes = semanaPasada ? sumarDiasFecha(hoy, -7) : lunesActual
   const resumenes: ResumenCentro[] = centros.map((centro) => {
-    const inicio = arranques.find((a) => a.centro_id === centro.id)
-    const veRutinas = inicio?.ve_rutinas ?? false
-    const arranque = veRutinas && inicio?.arranque ? String(inicio.arranque).slice(0, 10) : null
+    const { veRutinas, arranque } = delCentro(centro.id)
     const dias = cumplimientoDelPeriodo(catalogo, centro, hoy, tareasNormales, arranque, 30, idsTardias)
     const semana = dias.filter((d) => d.fecha >= lunes && d.fecha < hoy)
     alertas.push(...alertasFaltaCaptura(centro, dias, hoy, listaUmbrales, atencion))
@@ -213,10 +234,10 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
   // Solo si la persona ve las rutinas de ese centro; si no, no se sabe y no se dice.
   const sinUsar = todosLosCentros.filter((c) => {
     if (c.activo !== false) return false
-    const inicio = arranques.find((a) => a.centro_id === c.id)
-    return inicio?.ve_rutinas === true && (!inicio.arranque || String(inicio.arranque).slice(0, 10) > hoy)
+    const { veRutinas, arranque } = delCentro(c.id)
+    return veRutinas && (!arranque || arranque > hoy)
   })
-  return { hoy, centros: resumenes, alertas, umbrales: listaUmbrales, semanaPasada, sinUsar, leido: new Date().toISOString() }
+  return { hoy, centros: resumenes, alertas, umbrales: listaUmbrales, semanaPasada, sinUsar, catalogo, leido: new Date().toISOString() }
 }
 
 /** Quién atendió. Es un dato de apoyo: si no se puede leer, la alerta se muestra sin el nombre. */
@@ -231,10 +252,10 @@ async function nombresDe(cliente: SupabaseClient, alertas: readonly Alerta[]): P
   }
 }
 
-export type EstadoCarga = { estado: 'cargando' } | { estado: 'error'; mensaje: string } | { estado: 'listo'; datos: DatosMando }
+export type EstadoCarga<T = DatosMando> = { estado: 'cargando' } | { estado: 'error'; mensaje: string } | { estado: 'listo'; datos: T }
 
-export interface DatosEnPantalla {
-  carga: EstadoCarga
+export interface DatosEnPantalla<T = DatosMando> {
+  carga: EstadoCarga<T>
   recargar: () => void
   /** Se pidieron otra vez y todavía no llegan. */
   actualizando: boolean
@@ -242,23 +263,26 @@ export interface DatosEnPantalla {
   fallo: boolean
 }
 
-/** Datos del Mando en línea (el Mando es de oficina: no se guarda en el celular). */
-export function useDatosMando(): DatosEnPantalla {
+export const useDatosMando = (): DatosEnPantalla => useLectura(cargarDatosMando)
+export const useDatosReportes = (): DatosEnPantalla<DatosReportes> => useLectura(cargarDatosReportes)
+
+/** Datos del Mando en línea (el Mando es de oficina: no se guarda en el celular). `cargar`: una función fija. */
+function useLectura<T>(cargar: (cliente: SupabaseClient) => Promise<T>): DatosEnPantalla<T> {
   const { cliente } = useSesion()
-  const [carga, setCarga] = useState<EstadoCarga>({ estado: 'cargando' })
+  const [carga, setCarga] = useState<EstadoCarga<T>>({ estado: 'cargando' })
   const [vuelta, setVuelta] = useState(0)
   const [actualizando, setActualizando] = useState(false)
   const [fallo, setFallo] = useState(false)
   useEffect(() => {
     if (!cliente) return
     let activo = true
-    const terminar = (salioMal: boolean, siguiente: (previa: EstadoCarga) => EstadoCarga) => {
+    const terminar = (salioMal: boolean, siguiente: (previa: EstadoCarga<T>) => EstadoCarga<T>) => {
       if (!activo) return
       setCarga(siguiente)
       setFallo(salioMal)
       setActualizando(false)
     }
-    cargarDatosMando(cliente).then(
+    cargar(cliente).then(
       (datos) => terminar(false, () => ({ estado: 'listo', datos })),
       // Con datos en la pantalla no se quitan: ahí puede haber algo a medio escribir.
       () => terminar(true, (previa) => (previa.estado === 'listo' ? previa : { estado: 'error', mensaje: 'Revisa tu conexión e inténtalo de nuevo.' })),
@@ -266,7 +290,7 @@ export function useDatosMando(): DatosEnPantalla {
     return () => {
       activo = false
     }
-  }, [cliente, vuelta])
+  }, [cliente, vuelta, cargar])
   const recargar = useCallback(() => {
     setActualizando(true)
     setVuelta((v) => v + 1)

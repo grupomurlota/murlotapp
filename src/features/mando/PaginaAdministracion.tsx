@@ -68,10 +68,11 @@ export function PaginaAdministracion() {
     <div className="flex flex-col gap-6">
       {/* Con una sola sección (el MVZ, Compras) no hay nada que elegir. */}
       {visibles.length > 1 ? (
-        <nav aria-label="Secciones de administración" className="overflow-x-auto border-b-2 border-noche">
-          <ul role="list" className="flex justify-between gap-2 sm:justify-start sm:gap-8">
+        <nav aria-label="Secciones de administración" className="border-b-2 border-noche">
+          {/* Si no caben (celular angosto o letra grande), bajan de renglón: ninguna queda cortada. */}
+          <ul role="list" className="flex flex-wrap gap-x-5 sm:gap-x-8">
             {visibles.map((p) => (
-              <li key={p.id} className="shrink-0">
+              <li key={p.id}>
                 <Link
                   to={p.a}
                   aria-current={abierta === p.id ? 'page' : undefined}

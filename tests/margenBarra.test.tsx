@@ -41,6 +41,14 @@ describe('Margen de la barra fija', () => {
     expect(abajo()).toBe('')
   })
 
+  it('una barra que taparía casi media pantalla se marca para soltarla', () => {
+    const { container, unmount } = render(<Barra posicion="sticky" />)
+    expect(container.firstChild).not.toHaveAttribute('data-alta')
+    unmount()
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(window.innerHeight / 2)
+    expect(render(<Barra posicion="sticky" />).container.firstChild).toHaveAttribute('data-alta')
+  })
+
   it('si la barra se desplaza con la página, no reserva nada', () => {
     render(<Barra posicion="static" />)
     expect(margen()).toBe('')

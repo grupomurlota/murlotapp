@@ -14,6 +14,7 @@ import { FormularioCaptura } from './captura/FormularioCaptura'
 import { aPlantillaMotor, capturaPorTerminar, eligeLugar, vaAFinanzas, valoresDeBusqueda, type Lugar } from './captura/logica'
 import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
 import { DIAS_ATRAS, buscarRutinaReciente } from './diasAnteriores'
+import { RUTINA_INFORME, esFirmaDeCorte, rutaFirmar, rutaInforme } from './firmaInforme'
 import { buscarPlantilla, rutinasDeHoy, tareaDondeSeElige } from './rutinasCentro'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
@@ -120,6 +121,8 @@ function CapturaDeTarea({ tareaId }: { tareaId: string | undefined }) {
     )
   }
   if (vaAFinanzas(rutina.plantilla)) return <Navigate to="/centros/caja" replace />
+  // El informe se revisa antes de firmarlo.
+  if (rutina.codigo === RUTINA_INFORME) return <Navigate to={rutaInforme(fecha)} replace />
   const otra = numeroDeOtra(busqueda, rutina.plantilla, lugar)
   // Otra área de un día anterior sigue siendo de ese día.
   if (otra > 0 && fecha === hoy && diaDeCaptura !== hoy) {
@@ -144,6 +147,15 @@ function CapturaDeTarea({ tareaId }: { tareaId: string | undefined }) {
       volverTexto={fecha === hoy ? 'Volver a Hoy' : 'Volver a Días anteriores'}
     />
   )
+}
+
+/**
+ * La bodega se cuenta completa en su pantalla: aquí ya no se ofrece «Conteo físico» de un solo producto. Solo en una
+ * captura nueva; lo que quedó a medias se retoma con la rutina guardada, que sí lo tiene.
+ */
+function sinConteo(fila: PlantillaRutinaFila): PlantillaRutinaFila {
+  if (fila.codigo !== 'R-08') return fila
+  return { ...fila, campos: fila.campos.map((c) => (c.id === 'tipo_movimiento' ? { ...c, opciones: c.opciones?.filter((o) => (typeof o === 'string' ? o : o.valor) !== 'conteo') } : c)) }
 }
 
 /** Marca en la dirección: empezar una de hoy aunque haya otra a medias de otro día. */
@@ -173,12 +185,15 @@ export function PaginaCapturaNueva() {
     )
   }
   if (vaAFinanzas(plantilla)) return <Navigate to="/centros/caja" replace />
+  if (plantilla.codigo === RUTINA_INFORME) return <Navigate to="/centros/informe" replace />
+  if (plantilla.codigo === 'R-08' && valoresIniciales.tipo_movimiento === 'conteo' && !busqueda.get('captura')) return <Navigate to="/centros/inventario/conteo" replace />
   const otra = numeroDeOtra(busqueda, plantilla, SIN_LUGAR)
   if (otra > 0 && diaDeCaptura !== alAbrir) {
     // La página se quedó abierta y ya es otro día: si ese día toca, la nueva cuenta para su tarea.
     const deEseDia = tareaDondeSeElige(rutinasDeHoy(catalogo, centro, diaDeCaptura, roles), plantilla.codigo)
     if (deEseDia) return <Navigate to={`/centros/capturar/${deEseDia.id}?otra=1`} replace />
   }
+  const plantillaNueva = sinConteo(plantilla)
   // Si se retoma algo de otro día, desde ahí se puede empezar una de hoy: en su tarea, si hoy toca.
   const tareaDeHoy = tareaDondeSeElige(rutinasDeHoy(catalogo, centro, diaDeCaptura, roles), plantilla.codigo)
   const conMarca = new URLSearchParams(busqueda)
@@ -189,7 +204,7 @@ export function PaginaCapturaNueva() {
       key={busqueda.toString()}
       otraArea={otra > 0}
       otra={botonOtraArea(plantilla, SIN_LUGAR, `/centros/capturar/nueva/${plantilla.codigo}`, otra)}
-      fila={plantilla}
+      fila={plantillaNueva}
       centro={centro}
       catalogo={catalogo}
       tareaId={null}
@@ -271,6 +286,8 @@ export function PaginaCapturaGuardada() {
       />
     )
   }
+  // Con error se abre la firma, que dice qué pasó; lo que quedó a medias empieza por revisar el informe.
+  if (esFirmaDeCorte(captura)) return <Navigate to={captura.estado === 'error' ? rutaFirmar(captura.fecha) : rutaInforme(captura.fecha)} replace />
   if (esAnulacion(captura) && captura.estado === 'error') {
     // El formulario la guardaría sin la marca de anulada, como si fuera el movimiento.
     const reintentar = () => {

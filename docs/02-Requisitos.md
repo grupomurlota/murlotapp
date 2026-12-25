@@ -40,7 +40,7 @@
 | RF-CEN-12 | Salidas de vehículos y entregas con evidencia (foto y firma). | Debe | 1 |
 | RF-CEN-13 | Recepción de acopio por productor, con clases de huevo y merma. | Debería | 1 |
 | RF-CEN-14 | Caja chica con categoría y foto del comprobante; los montos solo los ven Administración, Dirección y quien capturó. | Debería | 1 |
-| RF-CEN-15 | El sábado la app arma el reporte semanal del centro con sus indicadores y alertas; el responsable lo revisa, comenta y firma. Si no se hizo el sábado, se puede capturar en los 7 días siguientes y queda como capturado después. | Debe | 1 |
+| RF-CEN-15 | La app arma el informe semanal del centro, de sábado a viernes, con lo que capturó; el responsable lo revisa, comenta y firma desde el sábado. Si faltaron rutinas, dice cuáles y pide el motivo. Lo firmado se guarda como estaba; lo que cambia después se muestra aparte. Se puede revisar sin señal, firmar después del sábado (queda dicho) e imprimir o guardar en PDF. No lleva montos ni nombres de clientes. | Debe | 1 |
 | RF-CEN-16 | Incidencias internas (sanitaria, equipo, seguridad, abasto) con foto, prioridad y aviso al responsable y al MVZ. | Debe | 1 |
 | RF-CEN-17 | Pedido interno de insumos de un centro a CDMX (vacunas, alimento, etiquetas, cajas) con seguimiento. | Debería | 1 |
 | RF-CEN-18 | Registro de capacitaciones impartidas y visitas de seguimiento a granjas de clientes. | Debería | 2 |
@@ -52,14 +52,14 @@
 |---|---|---|---|
 | RF-MAN-01 | Mapa de la red con los cinco centros y un semáforo por centro (captura, alertas, incidencias). | Debe | 1 |
 | RF-MAN-02 | Trentera del mes por centro: 30 días, uno por huevo, coloreados según la captura completa, parcial o faltante. Un día es completo si todo se capturó a tiempo; lo capturado después no falta, pero no sube el porcentaje, y se dice cuántas fueron. | Debe | 1 |
-| RF-MAN-03 | Indicadores por centro y de la red (sección 7.2 del Análisis comercial 2027), con filtro por fecha y la fuente de cada número. La postura de un centro cuenta cada parvada según sus gallinas. | Debe | 1 |
+| RF-MAN-03 | Indicadores por centro y de la red (sección 7.2 del Análisis comercial 2027), con filtro por semana y la fuente de cada número. La semana es la del informe (RF-CEN-15), así que las cifras coinciden. Un porcentaje de la red suma los datos de los centros y luego divide; no promedia porcentajes. Un dato que nadie capturó dice «Sin dato», nunca 0, y lo que todavía no se mide se dice. Reportes abre con la red en una hoja: quién firmó, quién falta y las cifras de la semana. La postura de un centro cuenta cada parvada según sus gallinas. | Debe | 1 |
 | RF-MAN-04 | Alertas configurables por umbral (mortalidad, postura, caída de postura contra los 7 días anteriores de la misma parvada, nacimiento, días de alimento, falta de captura) con aviso al rol que corresponde. | Debe | 1 |
 | RF-MAN-05 | Bandeja de incidencias y solicitudes de clientes con folio, responsable, estado y tiempo transcurrido. | Debe | 2 |
 | RF-MAN-06 | Vista de abasto: existencias por centro, pedidos internos y propuesta de compra consolidada para cuatro semanas. | Debería | 3 |
 | RF-MAN-07 | Clientes y programas: granjas entregadas, seguimiento, sobrevivencia a 6 y 12 meses, capacitaciones. | Debería | 2 |
 | RF-MAN-08 | Resumen semanal para la dirección preparado por un agente y revisado por una persona antes de enviarse. | Debería | 3 |
-| RF-MAN-09 | Exportar cualquier tabla a hoja de cálculo; las de finanzas solo a la carpeta 08. | Debe | 1 |
-| RF-MAN-10 | Los indicadores financieros (caja chica, costos) solo aparecen a Dirección y Administración. | Debe | 1 |
+| RF-MAN-09 | Exportar cualquier tabla a hoja de cálculo; las de finanzas solo a la carpeta 08. En el piloto, Indicadores descarga su tabla en CSV, sin caja chica. | Debe | 1 |
+| RF-MAN-10 | Los indicadores financieros (caja chica, costos) solo aparecen a Dirección y Administración. Se leen en línea del esquema `finanzas`, con sus permisos, y no se guardan en el celular. | Debe | 1 |
 
 ## 4. Portal de clientes
 
@@ -86,7 +86,7 @@
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
 | RF-AVI-01 | Bandeja de avisos dentro de la app para todos. | Debe | 1 |
-| RF-AVI-02 | Avisos por correo: alertas al equipo, reporte semanal listo, invitaciones. | Debe | 1 |
+| RF-AVI-02 | Avisos por correo: alertas al equipo, informe semanal listo, invitaciones. | Debe | 1 |
 | RF-AVI-03 | Avisos por WhatsApp con plantillas de utilidad aprobadas por Meta: incidencia respondida, solicitud cotizada, entrega programada, vacuna próxima, alerta sanitaria. | Debe | 2 |
 | RF-AVI-04 | Cada persona elige por qué canal recibe cada tipo de aviso; las alertas sanitarias críticas siempre llegan por los dos. | Debería | 2 |
 | RF-AVI-05 | Los avisos no repetitivos se agrupan (por ejemplo, un resumen diario) para controlar el costo de WhatsApp. | Debería | 2 |
@@ -141,7 +141,7 @@ V = ver, C = crear, E = editar, A = aprobar o firmar, — = sin acceso. "Propio"
 | Vehículos y entregas | V | — | V (propio) | — | V C E | — | V | V | — | V (sus entregas) | — | — | V |
 | Acopio | V | — | V (propio) | — | V C E | V | V | V | V (sus entregas) | — | — | — | V |
 | Caja chica y montos | V A | — | V C (propio) | C (sin ver totales) | C | — | — | V C E A | — | — | — | Según acuerdo | — |
-| Reporte semanal | V | V | V A (propio) | V (propio) | — | V | — | — | — | — | — | V (propio) | V (borrador) |
+| Informe semanal | V | V | V A (propio) | V (propio) | — | V | — | — | — | — | — | V (propio) | V (borrador) |
 | Incidencias de clientes | V | V E (sanitarias) | V (su centro) | — | V E (pedidos) | — | V C E | V E (administrativas) | V C (propias) | V C (propias) | V C (propias) | V C (propias) | V |
 | Solicitudes de clientes | V A | — | V (su centro) | — | V E | V E | V C E A | V | V C (propias) | V C (propias) | V C (propias) | V C (propias) | V |
 | Biblioteca | V C E | V C E | V | V | V | V | V C E | V | V (su tipo) | V (su tipo) | V (su tipo) | V (su tipo) | V |

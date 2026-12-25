@@ -32,11 +32,12 @@ interface Props {
  */
 export function FilaVacuna({ vacuna: v, acciones, conParvada = false }: Props) {
   const semana = `semana ${v.semana_edad}`
-  if (v.estado === 'aplicada') {
+  const local = acciones.decisiones.get(claveDosis(v))
+  // La que aquí se dijo que ya se aplicó sale como aplicada, y mientras no se envíe lo dice.
+  if (v.estado === 'aplicada' && !local) {
     return <FilaLista icono="palomita" titulo={v.nombre} detalle={unir(conParvada ? v.parvada_codigo : semana, textoAplicada(v))} />
   }
   const sinRegistro = v.estado === 'sin_registro'
-  const local = acciones.decisiones.get(claveDosis(v))
   // R-05 guarda la fecha del día en que se captura: una que quizá se aplicó hace semanas solo se registra si al lado
   // se puede decir «Ya se aplicó». Si eso ya se dijo aquí, tampoco se pide registrarla.
   const registra = acciones.registra && local?.decision !== 'ya_aplicada' && (!sinRegistro || acciones.aclara)
@@ -47,7 +48,7 @@ export function FilaVacuna({ vacuna: v, acciones, conParvada = false }: Props) {
       a={registra ? urlCaptura('R-05', { parvada: v.parvada_id, vacuna: v.vacuna, via: v.via }) : undefined}
       textoAccion={registra ? 'Registrar' : undefined}
       tono={v.estado === 'vencida' ? 'error' : 'normal'}
-      icono={v.estado === 'vencida' ? 'alertas' : sinRegistro ? 'pendiente' : v.estado === 'hoy' ? 'jeringa' : 'hoy'}
+      icono={v.estado === 'vencida' ? 'alertas' : v.estado === 'aplicada' ? 'palomita' : sinRegistro ? 'pendiente' : v.estado === 'hoy' ? 'jeringa' : 'hoy'}
       titulo={v.nombre}
       detalle={unir(conParvada ? v.parvada_codigo : null, semana, via)}
       masDetalle={local ? <Insignia estado={local.porEnviar ? 'pendiente' : 'enviado'} texto={textoDecision(local)} /> : cuandoToca(v)}
