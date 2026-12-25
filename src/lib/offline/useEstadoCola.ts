@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
+import { conteoEmpezado } from './conteos'
 import { db as baseLocal, esDe, esDeCola, type BaseMurlotApp } from './db'
 import { iniciarSincronizacion } from './sincronizar'
 import { useEnLinea } from './useEnLinea'
@@ -15,7 +16,7 @@ export interface EstadoCola {
   ultimoIntento?: string
   /** Capturas por enviar de otra persona que usó este celular: esperan a que vuelva a entrar. */
   deOtraPersona: number
-  /** Capturas sin terminar (borradores) de la persona; no se envían. */
+  /** Lo que la persona dejó sin terminar: capturas y conteos de la bodega (uno cada conteo). No se envían. */
   borradores: number
   /** false hasta la primera lectura del celular: los conteos en cero todavía no significan «nada». */
   contado: boolean
@@ -62,6 +63,9 @@ export async function leerEstadoCola(base: BaseMurlotApp = baseLocal, personaId?
     if (e.estado === 'pendiente') pendientes += 1
     else if (e.estado === 'enviando') enviando += 1
     else conError += 1
+  })
+  await base.conteos.each((c) => {
+    if (esDe(c, personaId ?? undefined) && conteoEmpezado(c)) borradores += 1
   })
   return { porEnviar: pendientes + enviando + conError, conError, enviando: enviando > 0, ultimoIntento, deOtraPersona, borradores }
 }

@@ -4,6 +4,7 @@
  */
 import { aNumero, calcularCampos } from '../../../lib/routines/calcular'
 import type { PasoPedido } from '../../../lib/dominio/incubacion'
+import { buscarInsumo, unidadesDe, type Insumo, type InsumoNombre } from '../../../lib/dominio/insumos'
 import type { Campo, OpcionCampo, Plantilla, ValorCampo, ValoresCaptura, Validacion } from '../../../lib/routines/tipos'
 import { campoVisible } from '../../../lib/routines/validar'
 import type { CodigoCentro } from '../../../lib/routines/tipos'
@@ -183,6 +184,17 @@ export function ofreceIgualQueAyer(campoId: string): boolean {
   return campoId === 'hembras_presentes' || campoId === 'machos_presentes'
 }
 
+/** Con qué arranca una captura nueva: las opciones que la rutina recuerda, como se eligieron la vez anterior. */
+export function opcionesRecordadas(plantilla: Pick<Plantilla, 'campos'>, anterior: ValoresCaptura | null): ValoresCaptura {
+  const recordadas = plantilla.campos.filter((c) => c.recordar && c.opciones?.some((o) => o.valor === anterior?.[c.id]))
+  return Object.fromEntries(recordadas.map((c) => [c.id, anterior?.[c.id]]))
+}
+
+/** El agua opcional que se dejó vacía: el resumen dice «sin medir», para que no parezca un cero. */
+export function sinMedir(plantilla: Pick<Plantilla, 'campos'>, valores: ValoresCaptura): Campo[] {
+  return plantilla.campos.filter((c) => c.id === 'agua_litros' && !c.obligatorio && vacio(valores[c.id]))
+}
+
 /** Movimientos en los que muchas veces se va la parvada completa. */
 const SE_PUEDEN_IR_TODAS: readonly unknown[] = ['separar', 'juntar', 'salida_cliente', 'salida_centro']
 
@@ -205,6 +217,46 @@ export function avisoAlCerrar(codigo: string, valores: ValoresCaptura, referenci
   const aves = referencias.aves_presentes ?? 0
   if (codigo !== 'R-07' || valores.tipo !== 'cierre' || aves <= 0) return null
   return aves === 1 ? 'La app calcula 1 ave. Al cerrar queda en 0.' : `La app calcula ${textoNumero(aves)} aves. Al cerrar quedan en 0.`
+}
+
+/** Lo que el celular sabe de los productos de la bodega. */
+export interface ProductosBodega {
+  insumos: readonly Insumo[]
+  nombres: readonly InsumoNombre[]
+  /** Ids de los que ya se han movido en el centro. */
+  recientes: readonly string[]
+}
+
+/** La unidad en que se captura un producto de catálogo. */
+const CAMPO_UNIDAD = 'unidad'
+
+/** El campo `unidad` con solo las unidades del producto elegido (y la que ya estaba, para que siempre se vea). */
+export function conUnidadesDelProducto(plantilla: Pick<Plantilla, 'campos'>, campo: Campo, valores: ValoresCaptura, productos: ProductosBodega): Campo {
+  const delCatalogo = plantilla.campos.find((c) => c.catalogo)
+  if (campo.id !== CAMPO_UNIDAD || !campo.opciones || !delCatalogo) return campo
+  const insumo = buscarInsumo(String(valores[delCatalogo.id] ?? ''), productos.insumos, productos.nombres)
+  const suyas = unidadesDe(insumo, campo.opciones.map((o) => o.valor))
+  return { ...campo, opciones: campo.opciones.filter((o) => suyas.includes(o.valor) || o.valor === valores[CAMPO_UNIDAD]) }
+}
+
+/**
+ * Lo que cambia al poner un producto: su nombre y, si hace falta, la unidad. La unidad habitual solo se propone si la
+ * persona no eligió otra (la que había puesto el producto anterior no cuenta); una que no va con el producto se quita.
+ */
+export function cambiosDeProducto(plantilla: Pick<Plantilla, 'campos'>, campoId: string, nombre: string, valores: ValoresCaptura, productos: ProductosBodega): Record<string, ValorCampo> {
+  const cambios: Record<string, ValorCampo> = { [campoId]: nombre }
+  const opciones = plantilla.campos.find((c) => c.id === CAMPO_UNIDAD)?.opciones
+  if (!opciones) return cambios
+  const buscar = (texto: ValorCampo) => buscarInsumo(String(texto ?? ''), productos.insumos, productos.nombres)
+  const [antes, ahora] = [buscar(valores[campoId]), buscar(nombre)]
+  if (antes?.id === ahora?.id) return cambios
+  const actual = valores[CAMPO_UNIDAD] || null
+  const suyas = unidadesDe(ahora, opciones.map((o) => o.valor))
+  const laEligio = actual !== null && actual !== antes?.unidad_habitual
+  const habitual = ahora?.unidad_habitual
+  const unidad = laEligio && suyas.includes(String(actual)) ? actual : habitual && suyas.includes(habitual) ? habitual : null
+  if (unidad !== actual) cambios[CAMPO_UNIDAD] = unidad
+  return cambios
 }
 
 /** El campo que dice de qué parvada es la captura: el primero de ese tipo. Los demás son destinos. */

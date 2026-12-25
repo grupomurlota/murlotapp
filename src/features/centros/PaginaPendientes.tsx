@@ -11,7 +11,8 @@ import { Seccion } from '../../components/Seccion'
 import { plural } from '../../components/trenteraConteo'
 import { plantillaPorId, type CatalogoCentro } from '../../lib/offline/cache'
 import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../../lib/offline/cola'
-import { db, type CapturaLocal, type EnvioCola, type PayloadCajaLocal } from '../../lib/offline/db'
+import { listarConteos } from '../../lib/offline/conteos'
+import { db, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal } from '../../lib/offline/db'
 import { esperaParvada, parvadasSinCrear } from '../../lib/offline/dependencias'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { nombreCentro } from '../../lib/nombreCentro'
@@ -27,6 +28,8 @@ import { NOMBRE_MOVIMIENTO } from './operacion/formato'
 interface Listas {
   pendientes: CapturaLocal[]
   borradores: CapturaLocal[]
+  /** Conteos de la bodega a medias de la persona. */
+  conteos: ConteoBorrador[]
   /** De otra persona que usó este celular: se envían cuando vuelva a entrar; aquí no se tocan. */
   deOtraPersona: CapturaLocal[]
   /** Movimientos de caja chica de la persona, de todos los centros. */
@@ -48,6 +51,7 @@ function useSinEnviar(personaId: string | null): Listas | 'error' | null {
       return {
         pendientes: pendientes.filter((c) => esDe(c, quien)),
         borradores: borradores.filter((c) => esDe(c, quien)),
+        conteos: (await listarConteos()).filter((c) => esDe(c, quien)),
         deOtraPersona: [...pendientes, ...borradores].filter((c) => !esDe(c, quien)),
         caja: await listarCajaSinEnviar(quien),
         sinCrear: await parvadasSinCrear(),
@@ -85,6 +89,12 @@ function describir(c: CapturaLocal, catalogo: CatalogoCentro | null): Descripcio
     ? movimiento ? `Anulación: ${movimiento.toLowerCase()}` : 'Anulación de un movimiento'
     : (movimiento ?? plantilla?.nombre ?? 'Rutina guardada')
   const conAves = movimiento && typeof c.datos.aves === 'number' ? `${rutina}, ${plural(c.datos.aves, 'ave', 'aves')}` : rutina
+  // Un conteo son varias capturas de la misma rutina: se distinguen por su producto.
+  const producto = c.plantillaCodigo === 'R-08' && typeof c.datos.producto === 'string' ? c.datos.producto : ''
+  if (producto) {
+    const que = NOMBRE_MOVIMIENTO[String(c.datos.tipo_movimiento)] ?? rutina
+    return { titulo: producto, detalle: que, completo: `${que} de ${producto}` }
+  }
   if (!lugar) return { titulo: conAves, detalle: null, completo: rutina }
   return { titulo: lugar, detalle: conAves, completo: `${rutina} de ${parvada?.codigo ?? lugar}` }
 }
@@ -119,7 +129,7 @@ export function PaginaPendientes() {
       </Aviso>
     )
   }
-  const { pendientes, borradores, deOtraPersona, caja, sinCrear, centros } = listas
+  const { pendientes, borradores, conteos, deOtraPersona, caja, sinCrear, centros } = listas
   const centroDe = (e: EnvioCola) => (e.payload as PayloadCajaLocal).movimiento.centro_id
   const centroEnPalabras = (id: string) => {
     const nombre = centrosDeSesion.find((c) => c.id === id)?.nombre ?? centros.get(id)
@@ -146,7 +156,7 @@ export function PaginaPendientes() {
   return (
     <div className="flex flex-col gap-6">
       {nadaEnEspera ? (
-        borradores.length + deOtraPersona.length === 0 ? (
+        borradores.length + conteos.length + deOtraPersona.length === 0 ? (
           <EstadoVacio
             celebracion
             nota="¡Todo enviado!"
@@ -266,9 +276,28 @@ export function PaginaPendientes() {
         </Seccion>
       ) : null}
 
-      {borradores.length > 0 ? (
+      {borradores.length + conteos.length > 0 ? (
         <Seccion titulo="A medias" detalle="Están guardadas en tu celular, pero no se envían hasta que las termines.">
           <ListaFilas>
+            {conteos.map((c) => {
+              const contados = c.filas.filter((f) => f.cantidad.trim() !== '').length
+              const aqui = c.centroId === centroActivo?.id
+              return (
+                <li key={`${c.centroId}|${c.autorId}`}>
+                  <FilaLista
+                    como="article"
+                    // La pantalla del conteo es la del centro elegido.
+                    a={aqui ? '/centros/inventario/conteo' : undefined}
+                    verbo={aqui ? 'Seguir con el' : undefined}
+                    huevo="a_medias"
+                    titulo="Conteo de la bodega"
+                    nivel={3}
+                    detalle={[plural(contados, 'producto contado', 'productos contados'), aqui ? null : centroEnPalabras(c.centroId)].filter(Boolean).join(', ')}
+                    masDetalle={`Empezado ${cuandoFue(c.creadoEn)}${aqui ? '' : '. Elige ese centro para seguirlo.'}`}
+                  />
+                </li>
+              )
+            })}
             {borradores.map((c) => {
               const d = describir(c, catalogo)
               return (

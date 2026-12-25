@@ -20,12 +20,13 @@ import { aPlantillaMotor, valoresDesdeDatos } from './captura/logica'
 import { diasConFaltantes } from './diasAnteriores'
 import { combinarEstado, elegirCapturaDeTarea, faltaCapturar, huevoDe, momentoCorto, ordenarRutinas, type EstadoTarjeta } from './estadoHoy'
 import { horaDe } from './formatoHora'
-import { rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
+import { buscarPlantilla, puedeCapturar, rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
 import { useCapturasDeDias } from './useCapturasDeDias'
 import { useCapturasDelDia, type CapturaDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
 import { useOperacionCentro, type Operacion } from '../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
+import { tocaContar } from './operacion/conteo'
 import { avisosLotes } from './operacion/textos'
 import { useCapturasDeLotes } from './operacion/useCapturasDeLotes'
 import { ROLES_INCUBACION, ROLES_VACUNA } from './permisosCentros'
@@ -124,12 +125,20 @@ export function PaginaHoy() {
   const tieneIncubacion = catalogo.modulos.some((m) => m.tipo === 'incubacion' && m.activo)
   // Lo que ya se capturó en este celular no se vuelve a pedir, aunque falte enviarlo o descargarlo de vuelta.
   const lotes = (operacion?.lotes ?? []).map((l) => loteEnElCelular(l, capturasDeLotes.get(l.id), operacion?.sincronizadoEn ?? null).alEnviar)
+  // El conteo de la bodega no es una rutina del día: no cuenta en el avance. Sin haber descargado nunca, no se sabe si ya se hizo.
+  const inventario = buscarPlantilla(catalogo, centro, 'R-08')
+  const faltaContar =
+    inventario !== null &&
+    puedeCapturar(inventario, roles) &&
+    Boolean(operacion?.sincronizadoEn) &&
+    tocaContar(catalogo.centro ?? centro, hoy, operacion?.inventario ?? [], locales.map((l) => l.captura))
   const avisos = (
     <AvisosHoy
       avisos={[
         avisoVacunas(operacion?.calendario ?? [], tieneAlgunRol(roles, ROLES_VACUNA)),
         tieneIncubacion ? avisoIncubacion(lotes, hoy, tieneAlgunRol(roles, ROLES_INCUBACION)) : null,
         deOtrosDias ? avisoDiasAnteriores(diasConFaltantes(catalogo, centro, hoy, roles, deOtrosDias).reduce((n, d) => n + d.rutinas.length, 0)) : null,
+        faltaContar ? AVISO_CONTEO : null,
       ].filter((a) => a !== null)}
     />
   )
@@ -290,6 +299,15 @@ function avisoIncubacion(lotes: Operacion['lotes'], hoy: string, registra: boole
     a: '/centros/incubacion',
     textoAccion: registra ? 'Registrar' : 'Ver',
   }
+}
+
+const AVISO_CONTEO: AvisoHoy = {
+  id: 'conteo',
+  icono: 'inventario',
+  tono: 'normal',
+  titulo: 'Hoy toca contar la bodega',
+  a: '/centros/inventario/conteo',
+  textoAccion: 'Contar',
 }
 
 /** Lo que faltó capturar en los últimos días. No cambia el avance de hoy. */

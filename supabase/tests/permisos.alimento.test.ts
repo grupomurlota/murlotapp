@@ -142,11 +142,13 @@ describe('catálogo de productos y otros nombres', () => {
     await expect(ver(u.compras!, `update public.insumos set unidad_habitual = 'tarimas' where nombre = 'Maíz'`)).rejects.toThrow(/check constraint/)
   })
 
-  it('el día de conteo es lunes mientras no se diga otro; lo cambia dirección, no el responsable', async () => {
+  it('el día de conteo es lunes mientras no se diga otro; lo cambian dirección y el administrador de la app, no el responsable', async () => {
     const cambiar = (dia: number) => `update public.centros set dia_conteo = ${dia} where id = '${TET}' returning dia_conteo`
     expect(await ver(u.resp!, 'select dia_conteo from public.centros where id = $1', [TET])).toEqual([{ dia_conteo: 1 }])
     expect(await ver(u.resp!, cambiar(3))).toEqual([])
     expect(await ver(u.direccion!, cambiar(3))).toEqual([{ dia_conteo: 3 }])
+    for (const quien of ['resp', 'campo', 'logistica', 'compras']) expect(await ver(u[quien]!, cambiar(5)), quien).toEqual([])
+    expect(await ver(u.admin!, cambiar(4))).toEqual([{ dia_conteo: 4 }])
     await expect(ver(u.direccion!, cambiar(7))).rejects.toThrow(/check constraint/)
   })
 })
@@ -250,5 +252,43 @@ describe('existencias y diferencia de cada conteo', () => {
       expect(await ver(u.campoCdmx!, `select 1 from public.${vista}${filtro}`), vista).toEqual([])
       await expect(base.comoAnon((tx) => tx.query(`select 1 from public.${vista}`)), vista).rejects.toThrow(/permission denied/)
     }
+  })
+})
+
+describe('bitácoras sin agua y con alimento pesado o calculado', () => {
+  it('sin agua, la postura, la mortalidad y el alimento cuentan igual; una bitácora de la versión 1 se sigue aceptando', async () => {
+    const parvadaR = (
+      await base.db.query<{ id: string }>(
+        `insert into public.parvadas (centro_id, codigo, fecha_nacimiento, hembras_iniciales, machos_iniciales, etapa) values ($1, 'PRUEBA-AGUA', $2, 200, 20, 'reproductora') returning id`,
+        [TET, fechaMx(-300)],
+      )
+    ).rows[0]!.id
+    const v1 = (await base.db.query<{ id: string }>(`select id from public.plantillas_rutina where codigo = 'R-01' and version = 1 and not vigente`)).rows[0]!.id
+    expect(plantillas['R-01']!.version).toBe(2)
+    const datos = {
+      parvada: parvadaR, hembras_presentes: 200, machos_presentes: 20, mortalidad_hembras: 2, mortalidad_machos: 0, alimento_tipo: 'macho',
+      huevo_primera_incubable: 150, total_huevo: 150, porcentaje_postura: 75, alimento_cantidad: 1, alimento_unidad: 'costal_25', alimento_kg: 25,
+    }
+    const anterior = await enviar('R-01', 2, '18:00', { ...datos, agua_litros: 50 }, { parvada_id: parvadaR, plantilla_id: v1, plantilla_version: 1 })
+    const nueva = await enviar('R-01', 1, '18:00', { ...datos, alimento_como: 'calculado' }, { parvada_id: parvadaR })
+    const dia = { aves: 220, mortalidad: 2, mortalidad_pct: 0.91, postura: 75, kg: 25 }
+    expect(
+      await ver(
+        u.resp!,
+        `select aves::int, mortalidad::int, porcentaje_mortalidad::float8 as mortalidad_pct, porcentaje_postura::float8 as postura, alimento_kg::float8 as kg
+           from public.v_indicadores_parvada_dia where parvada_id = $1 order by fecha`,
+        [parvadaR],
+      ),
+    ).toEqual([dia, dia])
+    expect(await ver(u.resp!, 'select captura_id, kg::float8, como from public.v_alimento_servido where parvada_id = $1 order by fecha', [parvadaR])).toEqual([
+      { captura_id: anterior.id, kg: 25, como: null },
+      { captura_id: nueva.id, kg: 25, como: 'calculado' },
+    ])
+    // Corregir la de la versión 1 (como versión 1) la deja con su versión y recalcula sus kilos.
+    const hora = new Date(Date.parse(anterior.capturado_en) + 3_600_000).toISOString()
+    await ver(u.resp!, 'select public.enviar_captura($1::jsonb)', [
+      JSON.stringify({ ...anterior, datos: { alimento_cantidad: 2 }, campos_actualizados_en: { alimento_cantidad: hora }, capturado_en: hora }),
+    ])
+    expect(await ver(u.resp!, `select plantilla_version as version, datos ->> 'alimento_kg' as kg, datos ->> 'agua_litros' as agua from public.capturas where id = $1`, [anterior.id])).toEqual([{ version: 1, kg: '50', agua: '50' }])
   })
 })

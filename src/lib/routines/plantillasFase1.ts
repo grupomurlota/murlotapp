@@ -10,7 +10,7 @@ import type { Plantilla } from './tipos.ts'
 export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   {
     "codigo": "R-01",
-    "version": 1,
+    "version": 2,
     "vigente": true,
     "nombre": "Bitácora diaria de reproductoras",
     "modulo": "reproductora",
@@ -133,6 +133,14 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
           {
             "valor": "costal_25",
             "etiqueta": "Costales de 25 kg"
+          },
+          {
+            "valor": "costal_40",
+            "etiqueta": "Costales de 40 kg"
+          },
+          {
+            "valor": "costal_50",
+            "etiqueta": "Costales de 50 kg"
           }
         ]
       },
@@ -145,14 +153,32 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "paso": "Alimento"
       },
       {
+        "id": "alimento_como",
+        "etiqueta": "¿Cómo sacaste la cantidad?",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "recordar": true,
+        "paso": "Alimento",
+        "opciones": [
+          {
+            "valor": "pesado",
+            "etiqueta": "Lo pesé o conté costales"
+          },
+          {
+            "valor": "calculado",
+            "etiqueta": "Lo calculé por número de aves"
+          }
+        ]
+      },
+      {
         "id": "agua_litros",
         "etiqueta": "Agua",
         "tipo": "decimal",
         "unidad": "L",
         "min": 0,
         "max": 20000,
-        "obligatorio": true,
-        "paso": "Agua"
+        "paso": "Agua",
+        "ayuda": "Solo si la mediste. Si no, déjala vacía."
       },
       {
         "id": "huevo_primera_incubable",
@@ -328,7 +354,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   },
   {
     "codigo": "R-02",
-    "version": 1,
+    "version": 2,
     "vigente": true,
     "nombre": "Bitácora diaria de crecimiento",
     "modulo": "crecedora",
@@ -426,6 +452,14 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
           {
             "valor": "costal_25",
             "etiqueta": "Costales de 25 kg"
+          },
+          {
+            "valor": "costal_40",
+            "etiqueta": "Costales de 40 kg"
+          },
+          {
+            "valor": "costal_50",
+            "etiqueta": "Costales de 50 kg"
           }
         ]
       },
@@ -438,14 +472,32 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "paso": "Alimento"
       },
       {
+        "id": "alimento_como",
+        "etiqueta": "¿Cómo sacaste la cantidad?",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "recordar": true,
+        "paso": "Alimento",
+        "opciones": [
+          {
+            "valor": "pesado",
+            "etiqueta": "Lo pesé o conté costales"
+          },
+          {
+            "valor": "calculado",
+            "etiqueta": "Lo calculé por número de aves"
+          }
+        ]
+      },
+      {
         "id": "agua_litros",
         "etiqueta": "Agua",
         "tipo": "decimal",
         "unidad": "L",
         "min": 0,
         "max": 20000,
-        "obligatorio": true,
-        "paso": "Agua"
+        "paso": "Agua",
+        "ayuda": "Solo si la mediste. Si no, déjala vacía."
       },
       {
         "id": "temperatura_criadora",
@@ -1392,7 +1444,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   },
   {
     "codigo": "R-08",
-    "version": 1,
+    "version": 2,
     "vigente": true,
     "nombre": "Inventario de alimento e insumos",
     "modulo": "planta_alimentos,bodega",
@@ -1405,10 +1457,10 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
     ],
     "frecuencia": {
       "tipo": "por_evento",
-      "momento": "Entradas y salidas al momento; conteo físico el lunes",
-      "nota": "El conteo físico semanal (lunes) se captura con tipo de movimiento «conteo». SUPUESTO: no genera tarea en Hoy; el bloque 3 puede agregar un recordatorio del conteo."
+      "momento": "Entradas y salidas al momento; conteo físico el día de conteo del centro",
+      "nota": "El conteo físico semanal se captura con tipo de movimiento «conteo». SUPUESTO: no genera tarea en Hoy; el bloque 3 puede agregar un recordatorio del conteo."
     },
-    "frecuenciaTexto": "Entradas y salidas por evento; conteo semanal · Conteo físico el lunes",
+    "frecuenciaTexto": "Entradas y salidas por evento; conteo semanal · Conteo físico el día de conteo del centro",
     "por": "centro",
     "quienCaptura": "Responsable de bodega",
     "rolesCaptura": [
@@ -1421,6 +1473,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "id": "producto",
         "etiqueta": "Producto",
         "tipo": "texto",
+        "catalogo": "insumos",
         "obligatorio": true,
         "paso": "Movimiento",
         "ayuda": "Por ejemplo: alimento de crecimiento, maíz, cajas."
@@ -1475,8 +1528,24 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
             "etiqueta": "Bultos de 25 kg"
           },
           {
+            "valor": "bulto_40",
+            "etiqueta": "Bultos de 40 kg"
+          },
+          {
+            "valor": "bulto_50",
+            "etiqueta": "Bultos de 50 kg"
+          },
+          {
             "valor": "kg",
             "etiqueta": "Kilos"
+          },
+          {
+            "valor": "litros",
+            "etiqueta": "Litros"
+          },
+          {
+            "valor": "frascos",
+            "etiqueta": "Frascos"
           },
           {
             "valor": "piezas",
@@ -1504,6 +1573,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "tipo": "foto",
         "obligatorio": true,
         "paso": "Comprobante",
+        "ayuda": "Si lo preparaste aquí, toma los costales.",
         "visibleSi": {
           "campo": "tipo_movimiento",
           "igual": "entrada"

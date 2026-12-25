@@ -47,7 +47,8 @@ interface PropsMarco extends Mensaje {
   children: ReactNode
 }
 
-function MarcoMensaje({ titulo, texto, huevo, enVivo = false, enfocar = false, children }: PropsMarco) {
+/** También la usa el conteo de la bodega, que son varias capturas. */
+export function MarcoMensaje({ titulo, texto, huevo, enVivo = false, enfocar = false, children }: PropsMarco) {
   const id = useId()
   const refTitulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => {

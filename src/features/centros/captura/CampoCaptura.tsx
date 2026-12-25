@@ -6,7 +6,8 @@ import { MensajeCampo } from '../../../components/MensajeCampo'
 import type { Campo, Plantilla, ValorCampo, ValoresCaptura } from '../../../lib/routines/tipos'
 import { IndicacionFoto } from '../../recorrido/IndicacionFoto'
 import { campoObligatorio } from '../../../lib/routines/validar'
-import { campoParvada, fotosDe, guiaFoto, idControl, ofreceIgualQueAyer, sugerenciaDe, textoNumero, unidadVisible } from './logica'
+import { CampoProducto } from './CampoProducto'
+import { campoParvada, fotosDe, guiaFoto, idControl, ofreceIgualQueAyer, sugerenciaDe, textoNumero, unidadVisible, type ProductosBodega } from './logica'
 
 export interface PropsCampoCaptura {
   plantilla: Plantilla
@@ -27,10 +28,13 @@ export interface PropsCampoCaptura {
   /** Un dato que ya no se puede cambiar: se lee, con el porqué. */
   fijo?: { texto: string; motivo: string }
   datosFoto: Omit<DatosFoto, 'campoId'>
+  /** Productos de la bodega y qué hacer al poner uno, para un texto con catálogo. */
+  productos?: ProductosBodega
+  onProducto?: (campoId: string, nombre: string) => void
 }
 
 /** Un campo de la plantilla según su tipo (docs/TECNICO-PILOTO.md §6). */
-export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, errores, avisos, onCambio, parvadas, areas, centros = [], atajo, fijo, datosFoto }: PropsCampoCaptura) {
+export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, errores, avisos, onCambio, parvadas, areas, centros = [], atajo, fijo, datosFoto, productos, onProducto }: PropsCampoCaptura) {
   const id = idControl(campo.id)
   const valor = valores[campo.id]
   const cambiar = (v: ValorCampo) => onCambio(campo.id, v)
@@ -45,6 +49,10 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
         <p className="text-base text-tinta-2">{fijo.motivo}</p>
       </div>
     )
+  }
+
+  if (campo.tipo === 'texto' && campo.catalogo && productos && onProducto) {
+    return <CampoProducto {...comunes} valor={typeof valor === 'string' ? valor : ''} {...productos} onCambio={(nombre) => onProducto(campo.id, nombre)} />
   }
 
   switch (campo.tipo) {

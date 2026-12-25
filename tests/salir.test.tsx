@@ -146,6 +146,13 @@ describe('Salir', () => {
     expect(screen.getByText('2 a medias')).toBeVisible()
   })
 
+  it('un conteo de la bodega sin enviar cuenta como uno a medias', async () => {
+    const filas = ['Maíz', 'Cajas'].map((producto) => ({ capturaId: crypto.randomUUID(), producto, cantidad: '5', unidad: 'kg', contadoEn: '2026-12-18T16:05:00.000Z' }))
+    await db.conteos.put({ centroId: CENTRO, autorId: UID_PRUEBA, fecha: '2026-12-18', creadoEn: '2026-12-18T16:05:00.000Z', filas })
+    abrirSalir()
+    expect(await screen.findByText('1 a medias')).toBeVisible()
+  })
+
   it('sin nada guardado lo dice y no ofrece «Enviar ahora»', async () => {
     await guardarLocal({ deOtraPersona: 2 })
     abrirSalir()

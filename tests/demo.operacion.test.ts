@@ -16,6 +16,8 @@ let base: BaseDemo
 
 beforeAll(async () => {
   base = await abrirBaseDemo({ enMemoria: true, hoy: HOY })
+  // La base también está en ese día: sus vistas miran los últimos 7 y 14 días.
+  await base.db.exec(`create or replace function public.hoy_mx() returns date language sql stable set search_path = '' as $$ select date '${HOY}' $$`)
 })
 
 afterAll(async () => {
@@ -159,6 +161,16 @@ describe('operación diaria inventada', () => {
     const por = Object.fromEntries(dias.map((d) => [d.centro, d.dias]))
     expect(por.CDMX).toBeLessThan(7)
     expect(por.VER).toBeGreaterThan(14)
+  })
+
+  it('Veranda tiene contados dos alimentos y tres ingredientes, cada uno con lo que se espera hoy', async () => {
+    const productos = await consulta<{ producto: string; categoria: string; esperado: number | null }>(
+      `select e.producto, e.categoria, e.esperado_hoy::float8 as esperado
+         from public.v_existencias e join public.centros c on c.id = e.centro_id
+        where c.codigo = 'VER' and e.categoria in ('alimento', 'ingrediente') order by e.categoria, e.producto`,
+    )
+    expect(productos.map((p) => p.producto)).toEqual(['Alimento crecimiento', 'Alimento reproductora', 'Maíz', 'Pasta de soya', 'Salvado'])
+    for (const p of productos) expect(p.esperado, p.producto).toBeGreaterThan(0)
   })
 
   it('la caja chica solo vive en finanzas y ninguna captura trae montos', async () => {

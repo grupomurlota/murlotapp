@@ -119,23 +119,27 @@ describe('combinación e importador', () => {
 
   it('subir la versión de una plantilla pide una migración nueva solo con esa versión', () => {
     const migraciones = leerMigracionesDePlantillas()
-    const r01v2 = { ...PLANTILLAS_FASE_1[0], version: 2, nombre: 'Bitácora diaria de reproductoras (v2)' }
-    const r = compararConMigraciones([r01v2, ...PLANTILLAS_FASE_1.slice(1)], migraciones)
+    const version = PLANTILLAS_FASE_1[0].version + 1
+    const r01Nueva = { ...PLANTILLAS_FASE_1[0], version, nombre: 'Bitácora diaria de reproductoras (nueva)' }
+    const r = compararConMigraciones([r01Nueva, ...PLANTILLAS_FASE_1.slice(1)], migraciones)
     expect(r.errores).toEqual([])
-    expect(r.nuevas).toEqual([r01v2])
+    expect(r.nuevas).toEqual([r01Nueva])
     // La migración nueva desactiva la versión anterior y no reescribe ninguna otra plantilla.
     const sql = generarSql(r.nuevas, '0006_plantillas_v2.sql')
-    expect(sql).toContain("update public.plantillas_rutina set vigente = false where codigo = 'R-01' and version <> 2 and vigente;")
+    expect(sql).toContain(`update public.plantillas_rutina set vigente = false where codigo = 'R-01' and version <> ${version} and vigente;`)
     expect(sql).not.toContain("'R-02'")
   })
 
   it('cambiar una plantilla sin subir su versión es error (no se sobrescribe sin aviso)', () => {
     const migraciones = leerMigracionesDePlantillas()
+    const { version } = PLANTILLAS_FASE_1[0]
+    const donde = migraciones.find((m) => m.sql.includes(`-- R-01 · ${PLANTILLAS_FASE_1[0].nombre} (versión ${version})`))?.nombre
+    expect(donde).toBeTruthy()
     const r01Cambiada = { ...PLANTILLAS_FASE_1[0], sop: 'SOP-OTRO' }
     const r = compararConMigraciones([r01Cambiada], migraciones)
     expect(r.nuevas).toEqual([])
     expect(r.errores).toEqual([
-      'R-01 versión 1 ya está en 0005_plantillas_fase1.sql con otro contenido. Sube "version" en routines/campos/R-01.json para cambiarla.',
+      `R-01 versión ${version} ya está en ${donde} con otro contenido. Sube "version" en routines/campos/R-01.json para cambiarla.`,
     ])
   })
 

@@ -45,6 +45,7 @@ const R01_OK: ValoresCaptura = {
   alimento_tipo: 'reproductora',
   alimento_cantidad: 2,
   alimento_unidad: 'costal_25',
+  alimento_como: 'pesado',
   agua_litros: 90,
   huevo_primera_incubable: 250,
   huevo_primera_no_incubable: 30,
@@ -161,6 +162,18 @@ describe('validarPlantilla rechaza estructuras malas', () => {
     expect(texto).toMatch(/validación 3: «si» solo aplica a no_mayor_que y rango/)
   })
 
+  it('«catalogo» solo en un texto y solo «insumos»', () => {
+    const con = (campo: object) => validarPlantilla({ ...base, campos: [...base.campos, { id: 'extra', etiqueta: 'Extra', ...campo }] }).errores
+    expect(con({ tipo: 'texto', catalogo: 'insumos' })).toEqual([])
+    for (const malo of [{ tipo: 'texto', catalogo: 'clientes' }, { tipo: 'entero', catalogo: 'insumos' }]) expect(con(malo).join()).toMatch(/«catalogo» solo puede ser/)
+  })
+
+  it('«recordar» solo en una opción: nunca en una cantidad', () => {
+    const con = (cambios: object) => validarPlantilla({ ...base, campos: base.campos.map((c) => (c.id === 'alimento_cantidad' || c.id === 'alimento_como' ? { ...c, ...cambios } : c)) }).errores
+    expect(con({ recordar: true }).join()).toMatch(/alimento_cantidad»: «recordar»/)
+    expect(con({ recordar: undefined })).toEqual([])
+  })
+
   it('no acepta algo que no es plantilla', () => {
     expect(validarPlantilla(null).valida).toBe(false)
     expect(validarPlantilla('R-01').valida).toBe(false)
@@ -260,6 +273,16 @@ describe('validarCaptura', () => {
     const r = validarCaptura(plantilla('R-01'), R01_OK, { ayer: { ...R01_OK } })
     expect(r.errores).toEqual([])
     expect(r.avisos).toContainEqual({ campo: 'hembras_presentes', mensaje: 'Estos números son iguales a los de ayer. ¿Los revisaste?' })
+  })
+
+  it.each(['R-01', 'R-02'])('%s: el agua puede ir vacía, y decir cómo se sacó el alimento es obligatorio', (codigo) => {
+    const completa = { ...R01_OK, mortalidad: 1, alimento_etapa: 'crecimiento', comportamiento: 'normal' }
+    expect(validarCaptura(plantilla(codigo), { ...completa, agua_litros: '' }).errores).toEqual([])
+    expect(validarCaptura(plantilla(codigo), { ...completa, alimento_como: null }).errores).toEqual([{ campo: 'alimento_como', mensaje: 'Elige «¿Cómo sacaste la cantidad?».' }])
+    expect(calcularCampos(plantilla(codigo), { ...completa, alimento_unidad: 'costal_40' }).alimento_kg).toBe(80)
+    // Sin agua en los dos días, los demás números iguales siguen avisando.
+    const sinAgua = { ...completa, agua_litros: null }
+    expect(validarCaptura(plantilla(codigo), sinAgua, { ayer: sinAgua }).avisos).toHaveLength(1)
   })
 
   it('no avisa si algún número cambió o si no hay captura de ayer', () => {

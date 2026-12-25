@@ -12,6 +12,7 @@ import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
 import { PERSONAS_DEMO } from '../src/lib/demo/personas'
 import { fechaHoyMexico } from '../src/lib/supabase/tipos'
+import { leerCatalogo, plantillaPorId, sincronizarCatalogo } from '../src/lib/offline/cache'
 import { db } from '../src/lib/offline/db'
 import { encolarCaptura, leerCapturaLocal } from '../src/lib/offline/cola'
 import { MENSAJES_ENVIO } from '../src/lib/offline/errores'
@@ -296,6 +297,44 @@ describe.skipIf(!hayRpc)('cola sin señal contra la base de demostración', () =
     const local = await leerCapturaLocal(id)
     expect(local?.estado).toBe('error')
     expect(local?.ultimoError).toMatch(/No tienes permiso/)
+  })
+
+  it('una R-08 versión 1 con error se abre, se corrige y se envía como versión 1', async () => {
+    const centroId = ((await cliente.from('centros').select('id').eq('codigo', 'VER').single()).data as { id: string }).id
+    const catalogo = await sincronizarCatalogo(centroId, cliente)
+    expect(catalogo.plantillas.find((p) => p.codigo === 'R-08')?.version).toBe(2)
+    const anterior = catalogo.plantillasAnteriores.find((p) => p.codigo === 'R-08' && p.version === 1)!
+    const real = crearTransporteSupabase(() => cliente)
+    let rechazar = true
+    const transporte: Transporte = {
+      ...real,
+      async enviarCaptura(payload) {
+        if (rechazar) throw Object.assign(new Error('Dato inventado que no se aceptó'), { code: '22023' })
+        return real.enviarCaptura(payload)
+      },
+    }
+    const motor = configurarSincronizacion({ transporte, enLinea: () => true, usarLocks: false })
+    const id = crypto.randomUUID()
+    const hora = (minuto: number) => new Date(Date.now() - (10 - minuto) * 60_000).toISOString()
+    const datos = { producto: 'Producto Prueba', tipo_movimiento: 'conteo', cantidad: 70, unidad: 'bulto_25', cantidad_kg: 1750 }
+    await encolarCaptura({
+      id, tareaId: null, centroId, plantillaId: anterior.id, plantillaVersion: 1, plantillaCodigo: 'R-08', fecha: fechaHoyMexico(), areaId: null, parvadaId: null,
+      datos, camposActualizadosEn: Object.fromEntries(Object.keys(datos).map((k) => [k, hora(1)])), fotoIds: [], capturadoEn: hora(1),
+    })
+    await motor.esperarInactivo()
+    const conError = (await leerCapturaLocal(id))!
+    expect(conError.estado).toBe('error')
+
+    // Se abre con su versión, no con la vigente, y se reenvía con los mismos ids.
+    const suya = plantillaPorId(await leerCatalogo(centroId), conError.plantillaId)!
+    expect([suya.version, suya.campos.find((c) => c.id === 'producto')]).toEqual([1, expect.not.objectContaining({ catalogo: expect.anything() })])
+    rechazar = false
+    await encolarCaptura({ ...conError, datos: { ...datos, cantidad: 7, cantidad_kg: 175 }, camposActualizadosEn: { ...conError.camposActualizadosEn, cantidad: hora(5), cantidad_kg: hora(5) } })
+    await motor.esperarInactivo()
+    const enviada = await leerCapturaLocal(id)
+    expect(enviada?.estado, enviada?.ultimoError).toBe('enviada')
+    const fila = await base.db.query(`select plantilla_id, plantilla_version, datos ->> 'cantidad' as cantidad from public.capturas where id = $1`, [id])
+    expect(fila.rows).toEqual([{ plantilla_id: anterior.id, plantilla_version: 1, cantidad: '7' }])
   })
 
   it('caja chica: sin señal se guarda, al volver sube el comprobante y va a finanzas una sola vez', async () => {
