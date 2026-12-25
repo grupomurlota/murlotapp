@@ -187,6 +187,38 @@ describe('Hoy con lo capturado en el celular', () => {
     expect(screen.getByText('1 guardada en tu celular, se envía sola.')).toBeInTheDocument()
   })
 
+  it('el día en que una parvada cambia de módulo, la bitácora ya hecha cubre el día y no se pide la otra', async () => {
+    await guardarCatalogo()
+    const parvada = 'p0000000-0000-4000-8000-000000000001'
+    const reproductora = 'm0000000-0000-4000-8000-000000000002'
+    const diaria = (codigo: string, modulo: string) => ({ ...plantilla(codigo, `Bitácora ${modulo}`, CAMPOS), modulo, por: 'parvada' as const })
+    await db.modulos.bulkPut([
+      { id: 'm0000000-0000-4000-8000-000000000001', centro_id: CENTRO.id, tipo: 'crecedora', activo: true },
+      { id: reproductora, centro_id: CENTRO.id, tipo: 'reproductora', activo: true },
+    ])
+    await db.areas.update(AREAS[0], { modulo_id: reproductora })
+    await db.plantillas.bulkPut([diaria('R-01', 'crecedora'), diaria('R-02', 'reproductora')])
+    await db.parvadas.put({ id: parvada, centro_id: CENTRO.id, codigo: 'P-PRUEBA', area_id: AREAS[0], etapa: 'reproductora', activa: true } as never)
+
+    const sinHacer = montar()
+    expect(await screen.findByText('Bitácora reproductora')).toBeInTheDocument()
+    sinHacer.unmount()
+
+    // Se hizo la de crecedora por la mañana, todavía sin enviar, y luego se movió la parvada.
+    const id = idTarea(CENTRO.id, 'R-01', HOY, parvada)
+    const hecha = { ...captura(AREAS[0], 'pendiente'), id, tareaId: id, plantillaId: 't-R-01', plantillaCodigo: 'R-01', parvadaId: parvada }
+    cola.delDia = [hecha]
+    const enCola = montar()
+    await screen.findAllByText('Revisión de bebederos')
+    expect(screen.queryByText('Bitácora reproductora')).toBeNull()
+    enCola.unmount()
+
+    // Una bitácora a medias no cubre nada.
+    cola.delDia = [{ ...hecha, estado: 'borrador' }]
+    montar()
+    expect(await screen.findByText('Bitácora reproductora')).toBeInTheDocument()
+  })
+
   it('una captura enviada con avisos (igual que ayer) se marca con aviso en la trentera', async () => {
     await guardarCatalogo([{ tipo: 'repite_ayer', campos: ['agua'] }])
     cola.ayer = { agua: 40 }

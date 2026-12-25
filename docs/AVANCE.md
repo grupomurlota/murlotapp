@@ -607,7 +607,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 - **Apertura y cierre** son dos rutinas. La apertura se espera desde el día siguiente a que se aplique la base, y no crea faltantes de días pasados en Hoy, en días anteriores ni en Mando.
 - **Limpieza:** más tipos (paja de nidos, encalado, control de plagas y otro), con producto opcional y observaciones.
-- **Días anteriores:** se captura lo que faltó en los últimos 7 días, también sin señal. Cuenta para su día y queda como capturado después. Si la parvada cambió de módulo, un día con su bitácora anterior no pide la otra, ni aquí ni en Mando.
+- **Días anteriores:** se captura lo que faltó en los últimos 7 días, también sin señal. Cuenta para su día y queda como capturado después. Si la parvada cambió de módulo, un día con su bitácora anterior no pide la otra, ni aquí ni en Hoy ni en Mando.
 - **Mando** distingue lo capturado después: no falta ni abre alerta, pero no sube el porcentaje, y dice cuántas fueron.
 - **Vacunas:** una aplicada tarde cuenta para su dosis y nunca para dos. Se puede aplazar o decir que ya se aplicó. Campo las ve, sin registrarlas.
 - **Incubación:** el porcentaje de nacimiento es sobre los huevos que pasaron a nacedora; cada lote dice su base. Los lotes de la versión anterior conservan la suya.
@@ -645,7 +645,6 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 - Aplicar las migraciones y publicar, en el orden de `supabase/APLICAR.md`, sección 14.
 - Aplazar una vacuna a más de 180 días no se avisa en el formulario: se envía, pero la base no la toma y la dosis sigue avisando en su fecha.
-- En Hoy, el día en que una parvada cambia de módulo se pide la bitácora nueva aunque ya esté la anterior: capturar las dos resta dos veces las muertes.
 - En Hoy y en Parvadas, una vacuna que se acaba de aplazar sin señal sigue contando como vencida hasta que se envía y se descarga. En Vacunas sí se ve.
 - Probar en un celular de gama de entrada, sin señal.
 - Un límite propio de un centro se apaga o se cambia desde la app, pero no se puede quitar para volver al de la red.
