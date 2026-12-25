@@ -57,6 +57,22 @@ body {
   }
 }
 
+/* Imprimir o guardar en PDF: lo que no va en el papel lleva `print:hidden`. */
+@page {
+  size: letter;
+  margin: 15mm;
+}
+
+@media print {
+  html, body {
+    min-height: 0;
+    background: #fff;
+  }
+  /* Un título no se queda solo al final de la hoja, y un renglón o una foto no se parte entre dos. */
+  h1, h2, h3 { break-after: avoid; }
+  li, figure, tr, dl > div { break-inside: avoid; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

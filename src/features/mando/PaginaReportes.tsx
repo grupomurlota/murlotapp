@@ -5,11 +5,10 @@ import { Boton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Selector } from '../../components/Selector'
-import { sumarDiasFecha } from '../../lib/dominio/fechas'
+import { fechaCorta, sumarDiasFecha } from '../../lib/dominio/fechas'
 import { corteDelInforme, rangoDelInforme } from '../../lib/dominio/informe'
 import { CampoOpciones } from '../admin/Campos'
 import { corteDeRuta } from '../centros/firmaInforme'
-import { textoSemana } from '../informe/textos'
 import { DatosDeLas } from './DatosDeLas'
 import { InformeDeCentro } from './InformeDeCentro'
 import { useDatosMando, type DatosMando } from './useDatosMando'
@@ -22,7 +21,7 @@ export function PaginaReportes() {
   const { carga, recargar, actualizando, fallo } = useDatosMando()
   return (
     <>
-      <h1 className="mb-5 text-3xl lg:text-4xl">Reportes</h1>
+      <h1 className="mb-5 text-3xl lg:text-4xl print:hidden">Reportes</h1>
       {carga.estado === 'cargando' ? <Cargando texto="Cargando reportes…" /> : null}
       {carga.estado === 'error' ? (
         <Aviso
@@ -63,7 +62,7 @@ function Reportes({ datos, children }: { datos: DatosMando; children: ReactNode 
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="-mt-3 flex flex-col gap-4">
+      <div className="-mt-3 flex flex-col gap-4 print:hidden">
         {children}
         <div className="max-w-md">
           <CampoOpciones id="reportes-semana" etiqueta="Semana" obligatorio value={corte} onChange={(e) => ir({ corte: e.target.value })}>
@@ -71,7 +70,7 @@ function Reportes({ datos, children }: { datos: DatosMando; children: ReactNode 
               const { desde, hasta } = rangoDelInforme(c)
               return (
                 <option key={c} value={c}>
-                  {textoSemana(desde, hasta)}
+                  {`${fechaCorta(desde)} a ${fechaCorta(hasta)} de ${hasta.slice(0, 4)}`}
                 </option>
               )
             })}
@@ -80,7 +79,9 @@ function Reportes({ datos, children }: { datos: DatosMando; children: ReactNode 
       </div>
       <div className="flex flex-col gap-6">
         {centros.length > 1 ? (
-          <Selector etiqueta="Centro" valor={centro.codigo} onCambio={(codigo) => ir({ centro: codigo })} opciones={centros.map((c) => ({ valor: c.centro.codigo, etiqueta: c.centro.nombre }))} />
+          <div className="print:hidden">
+            <Selector etiqueta="Centro" valor={centro.codigo} onCambio={(codigo) => ir({ centro: codigo })} opciones={centros.map((c) => ({ valor: c.centro.codigo, etiqueta: c.centro.nombre }))} />
+          </div>
         ) : null}
         <InformeDeCentro key={`${centro.id}|${corte}`} datos={datos} centro={centro} corte={corte} />
       </div>

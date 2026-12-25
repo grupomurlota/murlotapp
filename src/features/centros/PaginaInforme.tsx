@@ -120,7 +120,7 @@ function InformeDeCorte({ corte, hoy }: { corte: string; hoy: string }) {
   return (
     <div className="flex flex-col gap-6">
       {!enLinea || error ? (
-        <Aviso tipo="info" icono="sinSenal" tamano="captura" titulo={`Este informe es de ${cuandoFue(descargadoEn)}.`}>
+        <Aviso tipo="info" icono="sinSenal" tamano="captura" className="print:hidden" titulo={`Este informe es de ${cuandoFue(descargadoEn)}.`}>
           Con señal se actualiza solo.
         </Aviso>
       ) : null}
@@ -128,6 +128,7 @@ function InformeDeCorte({ corte, hoy }: { corte: string; hoy: string }) {
         <Aviso
           tipo="atencion"
           tamano="captura"
+          className="print:hidden"
           titulo={pendientes === 1 ? '1 captura de esta semana sigue en tu celular.' : `${pendientes} capturas de esta semana siguen en tu celular.`}
           accion={
             <EnlaceBoton to="/centros/pendientes" variante="enlace" tamano="captura">
@@ -144,14 +145,14 @@ function InformeDeCorte({ corte, hoy }: { corte: string; hoy: string }) {
 
       {firma && (estado === 'falta' || estado === 'con_error') ? (
         sePuedeFirmar ? (
-          <Seccion titulo="Falta firmar">
+          <Seccion titulo="Falta firmar" className="print:hidden">
             {estado === 'falta' && (dijoNo(local) || enServidor) ? <p className="text-lg leading-snug">El reporte se envió con «No» en la firma. Ábrelo y elige «Sí» para firmarlo.</p> : null}
             <EnlaceBoton to={rutaFirmar(corte)} tamano="captura" ancho>
               Revisar y firmar
             </EnlaceBoton>
           </Seccion>
         ) : (
-          <p className="text-lg leading-snug">{`Se firma desde el ${fechaLarga(corte)}.`}</p>
+          <p className="text-lg leading-snug print:hidden">{`Se firma desde el ${fechaLarga(corte)}.`}</p>
         )
       ) : null}
       {otrasSemanas}
@@ -180,21 +181,21 @@ function conFirmaDelCelular(informe: InformeSemanal, local: CapturaLocal, nombre
 function AvisoFirma({ estado, local, actualizando }: { estado: EstadoFirma; local: CapturaLocal | null; actualizando: boolean }) {
   if (estado === 'por_enviar') {
     return (
-      <Aviso tipo="info" tamano="captura" titulo="La firma está guardada en tu celular.">
+      <Aviso tipo="info" tamano="captura" className="print:hidden" titulo="La firma está guardada en tu celular.">
         Se envía sola en cuanto haya señal.
       </Aviso>
     )
   }
   if (estado === 'con_error') {
     return (
-      <Aviso tipo="error" anunciar={false} tamano="captura" titulo="La firma no se pudo enviar.">
+      <Aviso tipo="error" anunciar={false} tamano="captura" className="print:hidden" titulo="La firma no se pudo enviar.">
         {local?.ultimoError ?? 'Ábrela para corregirla.'}
       </Aviso>
     )
   }
   if (estado === 'sin_confirmar' && !actualizando) {
     return (
-      <Aviso tipo="info" tamano="captura" titulo="El reporte de esta semana ya se envió desde otro celular.">
+      <Aviso tipo="info" tamano="captura" className="print:hidden" titulo="El reporte de esta semana ya se envió desde otro celular.">
         Con señal verás si quedó firmado.
       </Aviso>
     )

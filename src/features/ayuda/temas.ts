@@ -1,4 +1,4 @@
-import { ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
 import { ROLES_FIRMAN_INFORME, ROLES_INVENTARIO, ROLES_VEN_INFORME } from '../centros/permisosCentros'
 import { ROLES_ATIENDEN } from '../mando/atencion'
 
@@ -160,6 +160,14 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     pantalla: 'Indicadores',
     pregunta: '¿De cuándo son los datos?',
     respuesta: 'De los últimos 14 días, según lo capturado en los centros. La pantalla dice a qué hora se leyeron.',
+  },
+  {
+    id: 'reportes-pdf',
+    espacio: 'mando',
+    pantalla: 'Reportes',
+    roles: ROLES_REPORTES,
+    pregunta: '¿Cómo guardo un informe en PDF?',
+    respuesta: 'Toca «Imprimir o guardar PDF». Donde se elige la impresora, escoge guardar como PDF.',
   },
   {
     id: 'administracion-cuentas',

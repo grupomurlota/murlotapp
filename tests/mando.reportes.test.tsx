@@ -145,3 +145,18 @@ describe('Reportes: lo que dice el informe', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
+
+describe('Reportes en papel', () => {
+  it('solo sale el informe: ni menú, ni barras, ni filtros, ni avisos, ni botones', async () => {
+    const { contesta, user } = abrir()
+    const titulo = await semana(DEL_12)
+    contesta.con = () => ({ data: null, error: ERROR_SIN_SENAL })
+    await user.click(screen.getByRole('button', { name: 'Actualizar' }))
+    await screen.findByRole('alert')
+    const enPapel = (e: Element) => e.closest('.print\\:hidden') === null
+    const marco = [...document.querySelectorAll('nav, aside, button, select, fieldset, h1, [role=alert], [role=status]')]
+    expect(enPapel(titulo)).toBe(true)
+    expect(marco.length).toBeGreaterThan(8)
+    expect(marco.filter(enPapel)).toEqual([])
+  })
+})

@@ -29,7 +29,8 @@ const conFotos = contenido({
   areas: [area({ foto: { ruta: 'c1/uno.jpg', fecha: '2026-12-18' } }), area({ area_id: 'a2', nombre: 'Caseta Prueba 2', parvadas: [], foto: { ruta: 'c1/dos.jpg', fecha: '2026-12-14' } })],
 })
 
-const descargar = vi.fn(async (_ruta: string): Promise<{ data: Blob | null; error: unknown }> => ({ data: new Blob(['x'], { type: 'image/jpeg' }), error: null }))
+const conFoto = async (_ruta: string): Promise<{ data: Blob | null; error: unknown }> => ({ data: new Blob(['x'], { type: 'image/jpeg' }), error: null })
+const descargar = vi.fn(conFoto)
 const sesion = { cliente: { storage: { from: () => ({ download: descargar }) } } } as unknown as EstadoSesion
 const montar = (props: Partial<ComponentProps<typeof VistaInforme>> = {}) =>
   render(<VistaInforme informe={informe()} faltantes={null} fotos="al_pedir" {...props} />, { wrapper: ({ children }) => <SesionContexto value={sesion}>{children}</SesionContexto> })
@@ -38,13 +39,18 @@ const seccion = (nombre: string | RegExp) => within(screen.getByRole('region', {
 /** Lo que se lee del renglón de una cifra, con espacios normales. */
 const cifra = (etiqueta: string, en = screen as Pick<typeof screen, 'getByText'>) => en.getByText(etiqueta).parentElement!.textContent.replace(/\s+/g, ' ').replace(' ,', ',')
 
+const IMPRIMIR = 'Imprimir o guardar PDF'
+const imprimir = vi.fn()
+
 const conSenal = (si: boolean) => {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => si })
   window.dispatchEvent(new Event(si ? 'online' : 'offline'))
 }
 
 beforeEach(() => {
-  descargar.mockClear()
+  descargar.mockReset().mockImplementation(conFoto)
+  imprimir.mockClear()
+  window.print = imprimir
   let n = 0
   URL.createObjectURL = vi.fn(() => `blob:foto-${++n}`)
   URL.revokeObjectURL = vi.fn()
@@ -216,16 +222,18 @@ describe('Fotos', () => {
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
   })
 
-  it('la que falla se dice, se puede volver a intentar y no detiene el aviso de que ya están todas', async () => {
+  it('la que falla se dice, se puede volver a intentar y no detiene la impresión', async () => {
     descargar.mockImplementation(async (ruta) => (ruta.includes('dos') ? { data: null, error: { status: 400, message: 'Object not found' } } : { data: new Blob(['x']), error: null }))
-    const onFotosListas = vi.fn()
-    montar({ informe: informe(conFotos), fotos: 'automaticas', onFotosListas })
+    montar({ informe: informe(conFotos), fotos: 'automaticas' })
     expect(screen.queryByRole('button', { name: /Ver fotos/ })).not.toBeInTheDocument()
     expect(await screen.findByText('No se pudo abrir la foto.')).toBeVisible()
     const imagen = await screen.findByRole('img')
-    expect(onFotosListas).not.toHaveBeenCalled()
+    // Falta una: tocar no imprime.
+    await userEvent.click(screen.getByRole('button', { name: 'Preparando fotos…' }))
+    expect(imprimir).not.toHaveBeenCalled()
     fireEvent.load(imagen)
-    await waitFor(() => expect(onFotosListas).toHaveBeenCalledTimes(1))
+    await userEvent.click(await screen.findByRole('button', { name: IMPRIMIR }))
+    expect(imprimir).toHaveBeenCalledTimes(1)
     descargar.mockImplementation(async () => ({ data: new Blob(['x']), error: null }))
     await userEvent.click(screen.getByRole('button', { name: /Volver a intentar/ }))
     await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(2))
@@ -246,10 +254,40 @@ describe('Fotos', () => {
     }
     await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(5))
   })
+})
 
-  it('sin fotos avisa al abrir', () => {
-    const onFotosListas = vi.fn()
-    montar({ fotos: 'automaticas', onFotosListas })
-    expect(onFotosListas).toHaveBeenCalledTimes(1)
+describe('Imprimir', () => {
+  it('sin fotos a la vista imprime de una vez; al pedirlas espera a que lleguen', async () => {
+    montar({ informe: informe(conFotos) })
+    expect(screen.getByText('Las fotos solo salen si están a la vista.')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: IMPRIMIR }))
+    expect(imprimir).toHaveBeenCalledTimes(1)
+    const pedir = async () => {
+      await userEvent.click(screen.getByRole('button', { name: /Ver fotos/ }))
+      expect(screen.getByRole('button', { name: 'Preparando fotos…' })).toBeVisible()
+      await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(2))
+      screen.getAllByRole('img').forEach((i) => fireEvent.load(i))
+      expect(await screen.findByRole('button', { name: IMPRIMIR })).toBeVisible()
+    }
+    await pedir()
+    // Al ocultarlas se sueltan: la segunda vez también hay que esperarlas.
+    await userEvent.click(screen.getByRole('button', { name: 'Ocultar fotos' }))
+    await pedir()
+  })
+
+  it('el PDF lleva el centro y la semana en su nombre, y la página recupera el suyo', () => {
+    document.title = 'Reportes · Mando · MurlotApp'
+    montar()
+    window.dispatchEvent(new Event('beforeprint'))
+    expect(document.title).toBe('Informe semanal, CIIDENNA Prueba, 2026-12-19')
+    window.dispatchEvent(new Event('afterprint'))
+    expect(document.title).toBe('Reportes · Mando · MurlotApp')
+  })
+
+  it('en papel no salen los botones, y sin señal no se ofrece imprimir', () => {
+    montar({ informe: informe(conFotos) })
+    for (const boton of screen.getAllByRole('button')) expect(boton.closest('.print\\:hidden')).not.toBeNull()
+    act(() => conSenal(false))
+    expect(screen.queryByRole('button', { name: IMPRIMIR })).not.toBeInTheDocument()
   })
 })

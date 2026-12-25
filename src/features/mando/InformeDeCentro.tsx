@@ -39,7 +39,7 @@ export function InformeDeCentro({ datos, centro, corte }: Props) {
   return (
     <>
       {lectura.fallo ? (
-        <Aviso tipo="error" titulo="No se pudo actualizar el informe" accion={reintento}>
+        <Aviso tipo="error" titulo="No se pudo actualizar el informe" className="print:hidden" accion={reintento}>
           Lo que ves es de antes.
         </Aviso>
       ) : null}
