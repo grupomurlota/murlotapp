@@ -90,11 +90,11 @@ describe('alertas con el historial inventado', () => {
     expect(((data ?? []) as { centro_id: string }[]).map((a) => a.centro_id)).not.toContain(cdmx.rows[0]?.id)
   })
 
-  it('las capturas hechas por día llegan para los dos centros (base del cumplimiento)', async () => {
+  it('las capturas hechas por día llegan para los cinco centros (base del cumplimiento)', async () => {
     const lucia = await entrarComo('lucia.ortega')
     const { data } = await lucia.from('v_cumplimiento_rutinas').select('centro_id, fecha, hechas').gte('fecha', '2026-12-01')
     const filas = (data ?? []) as { centro_id: string; hechas: number }[]
-    expect(new Set(filas.map((f) => f.centro_id)).size).toBe(2)
+    expect(new Set(filas.map((f) => f.centro_id)).size).toBe(5)
     expect(filas.every((f) => f.hechas >= 0)).toBe(true)
   })
 })

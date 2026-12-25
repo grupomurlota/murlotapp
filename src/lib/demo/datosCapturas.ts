@@ -5,7 +5,7 @@
  * `public.capturas` con valores verosímiles según los campos de su plantilla:
  *
  * - R-01 reproductoras: hembras ~300-560 según la parvada, mortalidad 0-1, huevo por clase con
- *   ~70-85 % de postura.
+ *   ~70-85 % de postura; en Veracruz baja poco a poco.
  * - R-02 crecimiento: mortalidad 0-1, alimento por etapa (iniciador, crecimiento, desarrollo).
  * - R-03 recolección: huevo por clase según las gallinas del área.
  * - R-10, R-19, R-21, R-26 y cualquier otra: valores genéricos dentro de los rangos de la plantilla.
@@ -23,6 +23,7 @@ import { conCalculados } from '../routines/calcular'
 import type { Campo, ValoresCaptura } from '../routines/tipos'
 import { uuidV5 } from '../routines/tareas'
 import { crearAzar, semillaDeTexto, type Azar } from './azar'
+import { insertarFilas } from './datosInsertar'
 // Solo tipos: datos.ts importa este archivo (no hay ciclo en tiempo de ejecución).
 import type { ContextoDemo } from './datos'
 
@@ -62,6 +63,7 @@ interface ParvadaDemo {
   hembras_iniciales: number
   machos_iniciales: number
   nacimiento: string
+  alta: string | null
   etapa: string
   activa: boolean
   origen: string | null
@@ -75,6 +77,7 @@ interface AreaDemo {
 
 interface TareaParaCaptura {
   id: string
+  codigo: string
   centro_id: string
   centro: string
   plantilla_id: string
@@ -123,15 +126,15 @@ type Alerta = 'mortalidad_alta' | 'postura_baja' | null
 /**
  * ¿Ese lugar (parvada o área) tuvo un mal día? Unos pocos al azar (por lugar y fecha) y algunos fijos
  * en la última semana para que siempre haya alertas recientes que mostrar.
- * SUPUESTO: ~5 % de días con mortalidad alta y ~5 % con postura baja; los umbrales reales los define
+ * SUPUESTO: ~1 % de días con mortalidad alta y ~2 % con postura baja; los umbrales reales los define
  * el MVZ (P-035).
  */
 function alertaDelDia(lugar: string, fecha: string, fijas: ReadonlyMap<string, Alerta>): Alerta {
   const fija = fijas.get(`${lugar}|${fecha}`)
   if (fija !== undefined) return fija
   const x = crearAzar(semillaDeTexto(`demo:capturas:alerta:${lugar}:${fecha}`)).siguiente()
-  if (x < 0.05) return 'mortalidad_alta'
-  if (x < 0.1) return 'postura_baja'
+  if (x < 0.012) return 'mortalidad_alta'
+  if (x < 0.032) return 'postura_baja'
   return null
 }
 
@@ -143,6 +146,7 @@ function tareasTardias(tareas: readonly TareaParaCaptura[], hoy: string): Readon
   const primeras = new Map<string, string>()
   for (const t of tareas) {
     const lugar = `${t.centro_id}|${t.fecha}`
+    if (t.codigo === 'R-21') continue
     if (t.fecha < hoy && (msDeFecha(t.fecha) / 86_400_000) % 3 === 0 && !primeras.has(lugar)) primeras.set(lugar, t.id)
   }
   return new Set(primeras.values())
@@ -160,6 +164,10 @@ interface Entorno {
   hembrasDelArea: number
   areasDelCentro: AreaDemo[]
   alerta: Alerta
+  /** Cuánto de la postura normal pone ese día (1 = toda). */
+  tendenciaPostura: number
+  /** Rutinas de la semana que nadie hizo (solo para el informe semanal). */
+  faltaron: number
   capturadoMs: number
   /** Ruta para una foto de un campo (la agrega a las fotos de la captura). */
   foto: (campo: string) => string
@@ -191,6 +199,12 @@ const COMENTARIOS_SEMANA = [
   'Se hizo la limpieza profunda de la bodega.',
 ] as const
 
+const MOTIVOS_FALTANTES = [
+  'No hubo señal un día y nadie lo anotó después.',
+  'Faltó una persona a media semana.',
+  'Se nos pasó anotar unas limpiezas.',
+] as const
+
 /** Reparte `total` en partes enteras con esas proporciones; lo que sobra va a la primera. */
 function repartir(azar: Azar, total: number, proporciones: readonly number[]): number[] {
   const partes = proporciones.map((p) => Math.max(0, Math.floor(total * p * (0.85 + azar.siguiente() * 0.3))))
@@ -214,6 +228,8 @@ function hembrasPresentes(azar: Azar, parvada: ParvadaDemo | undefined, fecha: s
   // Una separada empezó con esas aves hace poco, aunque hayan nacido hace meses.
   if (parvada?.origen) return parvada.hembras_iniciales
   const iniciales = parvada?.hembras_iniciales || 400
+  // Las que ya estaban crecidas cuando su centro empezó a usar la app entraron con las aves de ese día.
+  if (parvada?.alta && parvada.alta > parvada.nacimiento) return Math.max(1, iniciales - Math.round(diasEntre(parvada.alta, fecha) * 0.15))
   const edad = edadDias(parvada, fecha)
   const factor = parvada?.etapa === 'reproductora' || parvada?.etapa === 'postura' ? 0.04 : 0.02
   return Math.max(1, Math.round(iniciales * 0.97 - edad * factor - azar.entero(0, 2)))
@@ -234,8 +250,8 @@ function valoresR01(azar: Azar, e: Entorno): ValoresCaptura {
   const hembras = hembrasPresentes(azar, e.parvada, e.tarea.fecha)
   const machosIniciales = e.parvada?.machos_iniciales || Math.round(hembras / 10)
   const machos = Math.max(0, Math.round(machosIniciales * 0.95 - edadDias(e.parvada, e.tarea.fecha) * 0.004))
-  const mortalidadHembras = e.alerta === 'mortalidad_alta' ? azar.entero(8, 14) : azar.entero(0, 1)
-  const postura = e.alerta === 'postura_baja' ? 0.48 + azar.siguiente() * 0.1 : 0.7 + azar.siguiente() * 0.15
+  const mortalidadHembras = e.alerta === 'mortalidad_alta' ? azar.entero(8, 14) : azar.probabilidad(0.12) ? 1 : 0
+  const postura = e.alerta === 'postura_baja' ? 0.48 + azar.siguiente() * 0.1 : (0.74 + azar.siguiente() * 0.09) * e.tendenciaPostura
   const total = Math.round(hembras * postura)
   const [incubable, noIncubable, jumbo, canica, fragil, deforme, roto, picado] = repartir(
     azar,
@@ -249,7 +265,7 @@ function valoresR01(azar: Azar, e: Entorno): ValoresCaptura {
     hembras_presentes: hembras,
     machos_presentes: machos,
     mortalidad_hembras: mortalidadHembras,
-    mortalidad_machos: azar.probabilidad(0.15) ? 1 : 0,
+    mortalidad_machos: azar.probabilidad(0.02) ? 1 : 0,
     alimento_tipo: 'reproductora',
     alimento_cantidad: enCostales ? Math.round((kg / 25) * 2) / 2 : redondear(kg),
     alimento_unidad: enCostales ? 'costal_25' : 'kg',
@@ -280,7 +296,7 @@ function valoresR02(azar: Azar, e: Entorno): ValoresCaptura {
     parvada: e.tarea.parvada_id ?? undefined,
     hembras_presentes: hembras,
     // Una separada tiene pocas aves: una sola muerta al día ya daría una alerta.
-    mortalidad: e.parvada?.origen ? 0 : e.alerta === 'mortalidad_alta' ? azar.entero(9, 15) : azar.entero(0, 1),
+    mortalidad: e.parvada?.origen ? 0 : e.alerta === 'mortalidad_alta' ? azar.entero(9, 15) : azar.probabilidad(0.25) ? 1 : 0,
     alimento_etapa: etapa,
     alimento_cantidad: enCostales ? Math.max(0.5, Math.round((kg / 25) * 2) / 2) : redondear(kg),
     alimento_unidad: enCostales ? 'costal_25' : 'kg',
@@ -336,10 +352,14 @@ function valoresRevision(azar: Azar, e: Entorno, puntos: readonly string[]): Val
   }
 }
 
-function valoresR21(azar: Azar): ValoresCaptura {
+/** Los campos de la versión 2: lo que cuenta la app y, si faltaron rutinas, por qué. */
+function valoresR21(azar: Azar, e: Entorno): ValoresCaptura {
   return {
     comentario: azar.elegir(COMENTARIOS_SEMANA),
-    ...(azar.probabilidad(0.3) ? { motivo_faltantes: 'Un día se capturó tarde por falta de señal.' } : {}),
+    ...(e.faltaron > 0
+      ? { faltaron_rutinas: 'si', rutinas_faltantes: e.faltaron, motivo_faltantes: azar.elegir(MOTIVOS_FALTANTES) }
+      : { faltaron_rutinas: 'no' }),
+    datos_hasta: new Date(e.capturadoMs - 10 * 60_000).toISOString(),
     firma: true,
   }
 }
@@ -415,7 +435,7 @@ function valoresDe(azar: Azar, e: Entorno): ValoresCaptura {
     case 'R-26':
       return valoresRevision(azar, e, REVISION_DEL_CENTRO)
     case 'R-21':
-      return valoresR21(azar)
+      return valoresR21(azar, e)
     default:
       return valoresGenericos(azar, e)
   }
@@ -439,17 +459,19 @@ interface FilaCaptura {
   area_id: string | null
   parvada_id: string | null
   fecha: string
-  datos: string
-  campos_actualizados_en: string
+  datos: Record<string, unknown>
+  campos_actualizados_en: Record<string, string>
   fotos: string[]
   capturado_en: string
   capturado_inicial_en: string
   recibido_en: string
   dispositivo: string
+  creado_en: string
   creado_por: string | null
+  actualizado_en: string
+  actualizado_por: string | null
   /** Para elegir conflictos de ejemplo (no se inserta). */
   codigo: string
-  valores: Record<string, unknown>
 }
 
 const COLUMNAS_CAPTURA = [
@@ -475,37 +497,6 @@ const COLUMNAS_CAPTURA = [
   ['actualizado_por', 'uuid'],
 ] as const
 
-function valorColumna(fila: FilaCaptura, columna: (typeof COLUMNAS_CAPTURA)[number][0]): unknown {
-  switch (columna) {
-    case 'creado_en':
-    case 'actualizado_en':
-      return fila.recibido_en
-    case 'actualizado_por':
-      return fila.creado_por
-    default:
-      return fila[columna]
-  }
-}
-
-async function insertarCapturas(ctx: ContextoDemo, capturas: FilaCaptura[], lote = 100): Promise<void> {
-  for (let inicio = 0; inicio < capturas.length; inicio += lote) {
-    const parte = capturas.slice(inicio, inicio + lote)
-    const params: unknown[] = []
-    const valores = parte.map((fila) => {
-      const marcas = COLUMNAS_CAPTURA.map(([columna, tipo]) => {
-        params.push(valorColumna(fila, columna))
-        return `$${params.length}::${tipo}`
-      })
-      return `(${marcas.join(', ')})`
-    })
-    await ctx.db.query(
-      `insert into public.capturas (${COLUMNAS_CAPTURA.map(([c]) => c).join(', ')}) values ${valores.join(', ')}
-       on conflict (id) do nothing`,
-      params,
-    )
-  }
-}
-
 /** Filas de storage.objects (y su contenido, si la base local tiene demo_interno) para las fotos. */
 export async function insertarFotos(ctx: ContextoDemo, fotos: { ruta: string; dueno: string | null; ms: number }[]): Promise<void> {
   if (fotos.length === 0) return
@@ -515,22 +506,30 @@ export async function insertarFotos(ctx: ContextoDemo, fotos: { ruta: string; du
   if (!bucket[0]?.existe) return
   const conArchivos = await filas<{ existe: boolean }>(ctx, `select to_regclass('demo_interno.archivos') is not null as existe`)
   const bytes = Uint8Array.from(atob(FOTO_DEMO_BASE64), (c) => c.charCodeAt(0))
-  const metadata = JSON.stringify({ mimetype: 'image/jpeg', size: bytes.byteLength, cacheControl: '3600' })
-  for (const foto of fotos) {
-    const marca = new Date(foto.ms).toISOString()
+  const metadata = { mimetype: 'image/jpeg', size: bytes.byteLength, cacheControl: '3600' }
+  const objetos = fotos.map((foto) => ({
+    id: uuidV5(`objeto|${foto.ruta}`, NAMESPACE_CAPTURAS_DEMO),
+    bucket_id: BUCKET_EVIDENCIAS,
+    name: foto.ruta,
+    owner: foto.dueno,
+    metadata,
+    created_at: new Date(foto.ms).toISOString(),
+    updated_at: new Date(foto.ms).toISOString(),
+  }))
+  await insertarFilas(
+    ctx.db,
+    'storage.objects',
+    [['id', 'uuid'], ['bucket_id', 'text'], ['name', 'text'], ['owner', 'uuid'], ['metadata', 'jsonb'], ['created_at', 'timestamptz'], ['updated_at', 'timestamptz']],
+    objetos,
+    'on conflict (bucket_id, name) do nothing',
+  )
+  if (conArchivos[0]?.existe) {
     await ctx.db.query(
-      `insert into storage.objects (id, bucket_id, name, owner, metadata, created_at, updated_at)
-       values ($1::uuid, $2, $3, $4::uuid, $5::jsonb, $6::timestamptz, $6::timestamptz)
+      `insert into demo_interno.archivos (bucket_id, name, tipo, datos)
+       select $1, n.name, 'image/jpeg', $3::bytea from jsonb_array_elements_text($2::jsonb) as n (name)
        on conflict (bucket_id, name) do nothing`,
-      [uuidV5(`objeto|${foto.ruta}`, NAMESPACE_CAPTURAS_DEMO), BUCKET_EVIDENCIAS, foto.ruta, foto.dueno, metadata, marca],
+      [BUCKET_EVIDENCIAS, JSON.stringify(fotos.map((f) => f.ruta)), bytes],
     )
-    if (conArchivos[0]?.existe) {
-      await ctx.db.query(
-        `insert into demo_interno.archivos (bucket_id, name, tipo, datos) values ($1, $2, 'image/jpeg', $3::bytea)
-         on conflict (bucket_id, name) do nothing`,
-        [BUCKET_EVIDENCIAS, foto.ruta, bytes],
-      )
-    }
   }
 }
 
@@ -540,6 +539,7 @@ export async function insertarFotos(ctx: ContextoDemo, fotos: { ruta: string; du
  * celular mandó una mortalidad distinta con una marca más vieja y quedó la del capturista.
  */
 async function insertarConflictos(ctx: ContextoDemo, capturas: FilaCaptura[]): Promise<number> {
+  const deAntes = new Set(ctx.centros.filter((c) => c.codigo === 'VER' || c.codigo === 'CDMX').map((c) => c.id))
   const ejemplos: { captura: FilaCaptura; revisado: boolean }[] = []
   for (const [dias, revisado] of [
     [5, true],
@@ -547,14 +547,14 @@ async function insertarConflictos(ctx: ContextoDemo, capturas: FilaCaptura[]): P
   ] as const) {
     const fecha = new Date(msDeFecha(ctx.hoy) - dias * 86_400_000).toISOString().slice(0, 10)
     const candidata = capturas
-      .filter((c) => c.fecha === fecha && (c.codigo === 'R-01' || c.codigo === 'R-02'))
-      .sort((a, b) => a.id.localeCompare(b.id))[0]
+      .filter((c) => c.fecha === fecha && deAntes.has(c.centro_id) && (c.codigo === 'R-01' || c.codigo === 'R-02'))
+      .sort((a, b) => String(a.parvada_id).localeCompare(String(b.parvada_id)))[0]
     if (candidata) ejemplos.push({ captura: candidata, revisado })
   }
 
   for (const { captura, revisado } of ejemplos) {
     const campo = captura.codigo === 'R-01' ? 'mortalidad_hembras' : 'mortalidad'
-    const valorFinal = Number(captura.valores[campo] ?? 0)
+    const valorFinal = Number(captura.datos[campo] ?? 0)
     const centro = ctx.centros.find((c) => c.id === captura.centro_id)
     const otraPersona = centro?.personas.find((p) => p.personaId !== captura.creado_por)?.personaId ?? 'otro'
     const ocurrido = new Date(Date.parse(captura.recibido_en) + 40 * 60_000).toISOString()
@@ -592,7 +592,7 @@ async function insertarConflictos(ctx: ContextoDemo, capturas: FilaCaptura[]): P
  * ---------------------------------------------------------------------------------------- */
 
 /**
- * Capturas de las tareas enviadas o revisadas (Veranda y CDMX) que todavía no tienen captura, desde
+ * Capturas de las tareas enviadas o revisadas que todavía no tienen captura, desde
  * `ctx.desde` si viene. Regresa cuántas insertó.
  */
 export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
@@ -610,7 +610,7 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
   const conCerradas = await filas<ParvadaDemo>(
     ctx,
     `select id::text as id, centro_id::text as centro_id, area_id::text as area_id, hembras_iniciales, machos_iniciales,
-            to_char(fecha_nacimiento, 'YYYY-MM-DD') as nacimiento, etapa::text as etapa, activa, origen_parvada_id::text as origen
+            to_char(fecha_nacimiento, 'YYYY-MM-DD') as nacimiento, to_char(fecha_alta, 'YYYY-MM-DD') as alta, etapa::text as etapa, activa, origen_parvada_id::text as origen
        from public.parvadas where centro_id = any($1::uuid[]) and (activa or cerrada_en is not null) and archivado_en is null order by id`,
     [centrosIds],
   )
@@ -625,17 +625,18 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
   )
   const tareas = await filas<TareaParaCaptura>(
     ctx,
-    `select t.id::text as id, t.centro_id::text as centro_id, c.codigo as centro, t.plantilla_id::text as plantilla_id,
+    `select t.id::text as id, p.codigo, t.centro_id::text as centro_id, c.codigo as centro, t.plantilla_id::text as plantilla_id,
             t.plantilla_version, to_char(t.fecha, 'YYYY-MM-DD') as fecha, t.area_id::text as area_id,
             t.parvada_id::text as parvada_id, t.estado::text as estado,
             (extract(epoch from t.creado_en) * 1000)::float8 as creado_ms, t.creado_por::text as creado_por
        from public.tareas_rutina t
        join public.centros c on c.id = t.centro_id
+       join public.plantillas_rutina p on p.id = t.plantilla_id
       where t.centro_id = any($1::uuid[])
         and t.estado in ('enviada', 'revisada')
         and ($2::date is null or t.fecha >= $2::date)
         and not exists (select 1 from public.capturas k where k.tarea_id = t.id)
-      order by t.fecha, t.id`,
+      order by t.fecha, c.codigo, p.codigo, t.parvada_id, t.area_id`,
     [centrosIds, ctx.desde],
   )
 
@@ -653,6 +654,25 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
   const ponedoraCdmx = parvadas.find((p) => p.centro_id === cdmx?.id && p.etapa === 'postura')
   if (ponedoraCdmx?.area_id) fijas.set(`${ponedoraCdmx.area_id}|${haceDias(1)}`, 'postura_baja')
 
+  // Lo que el responsable ve que faltó al firmar: lo esperado en la semana que nadie hizo ni omitió.
+  const hechas = new Set(
+    (await filas<{ id: string }>(ctx, `select id::text as id from public.tareas_rutina where centro_id = any($1::uuid[]) and estado in ('enviada', 'revisada', 'omitida')`, [centrosIds])).map((t) => t.id),
+  )
+  const faltaronEn = (centroId: string, corte: string) => {
+    let faltan = 0
+    for (let d = 1; d <= 7; d++) {
+      const fecha = new Date(msDeFecha(corte) - d * 86_400_000).toISOString().slice(0, 10)
+      faltan += (ctx.esperadas.get(`${centroId}|${fecha}`) ?? []).filter((id) => !hechas.has(id)).length
+    }
+    return faltan
+  }
+  const centroPorId = new Map(ctx.centros.map((c) => [c.id, c]))
+  /** Veracruz: normal las dos primeras semanas y luego baja hasta perder una quinta parte. */
+  const tendenciaDe = (centroId: string, fecha: string) => {
+    const c = centroPorId.get(centroId)
+    return c?.codigo === 'VCZ' ? 1 - 0.2 * Math.min(Math.max((diasEntre(c.inicio, fecha) - 14) / 35, 0), 1) : 1
+  }
+
   const tardias = tareasTardias(tareas, ctx.hoy)
   const capturas: FilaCaptura[] = []
   const fotos: { ruta: string; dueno: string | null; ms: number }[] = []
@@ -660,12 +680,12 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
   for (const tarea of tareas) {
     const plantilla = plantillas.get(tarea.plantilla_id)
     if (!plantilla) continue
-    const azar = crearAzar(semillaDeTexto(`demo:capturas:${tarea.id}`))
+    const azar = crearAzar(semillaDeTexto(`demo:capturas:${tarea.centro}|${plantilla.codigo}|${tarea.fecha}|${tarea.parvada_id ?? tarea.area_id ?? ''}`))
     const idCaptura = idCapturaDemo(tarea.id)
     // Se capturó sin señal unos minutos antes de que llegara.
     const capturadoMs = tarea.creado_ms - azar.entero(0, 8) * 60_000
     const rutas: string[] = []
-    const lugar = tarea.parvada_id ?? tarea.area_id ?? tarea.centro_id
+    const lugar = tarea.parvada_id ?? tarea.area_id ?? tarea.centro
     const parvada = tarea.parvada_id ? parvadasPorId.get(tarea.parvada_id) : undefined
     const entorno: Entorno = {
       tarea,
@@ -676,6 +696,8 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
         .reduce((s, p) => s + p.hembras_iniciales, 0),
       areasDelCentro: areas.filter((a) => a.centro_id === tarea.centro_id),
       alerta: parvada?.origen ? null : alertaDelDia(lugar, tarea.fecha, fijas),
+      tendenciaPostura: tendenciaDe(tarea.centro_id, tarea.fecha),
+      faltaron: plantilla.codigo === 'R-21' ? faltaronEn(tarea.centro_id, tarea.fecha) : 0,
       capturadoMs,
       foto: (campo) => {
         const ruta = `${tarea.centro_id}/${tarea.fecha.slice(0, 7)}/${uuidV5(`foto|${idCaptura}|${campo}`, NAMESPACE_CAPTURAS_DEMO)}.jpg`
@@ -689,6 +711,7 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
     const marca = new Date(guardadoMs).toISOString()
     for (const ruta of rutas) fotos.push({ ruta, dueno: tarea.creado_por, ms: guardadoMs })
 
+    const recibido = new Date(tardia ? guardadoMs + 3 * 60_000 : tarea.creado_ms).toISOString()
     capturas.push({
       id: idCaptura,
       tarea_id: tarea.id,
@@ -698,20 +721,22 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
       area_id: tarea.area_id,
       parvada_id: tarea.parvada_id,
       fecha: tarea.fecha,
-      datos: JSON.stringify(datos),
-      campos_actualizados_en: JSON.stringify(Object.fromEntries(Object.keys(datos).map((k) => [k, marca]))),
+      datos,
+      campos_actualizados_en: Object.fromEntries(Object.keys(datos).map((k) => [k, marca])),
       fotos: rutas,
       capturado_en: marca,
       capturado_inicial_en: marca,
-      recibido_en: new Date(tardia ? guardadoMs + 3 * 60_000 : tarea.creado_ms).toISOString(),
+      recibido_en: recibido,
       dispositivo: `celular-${(tarea.creado_por ?? 'sin-persona').slice(0, 8)}`,
+      creado_en: recibido,
       creado_por: tarea.creado_por,
+      actualizado_en: recibido,
+      actualizado_por: tarea.creado_por,
       codigo: plantilla.codigo,
-      valores: datos,
     })
   }
 
-  await insertarCapturas(ctx, capturas)
+  await insertarFilas(ctx.db, 'public.capturas', COLUMNAS_CAPTURA, capturas.map((c) => ({ ...c })), 'on conflict (id) do nothing')
   await insertarFotos(ctx, fotos)
   await insertarConflictos(ctx, capturas)
   return capturas.length

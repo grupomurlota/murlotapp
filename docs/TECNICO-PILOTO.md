@@ -129,6 +129,8 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 - **Reglas para los bloques siguientes:**
   - Las consultas de la app se limitan a lo que soporta el cliente de demostración (sin relaciones anidadas `tabla(columna)` en `select`). Si un bloque necesita algo más, lo agrega al cliente de demostración con su prueba.
   - Cada bloque agrega datos inventados de sus tablas al generador de demostración (`src/lib/demo/datos.ts`), con un generador pseudoaleatorio con semilla para que sean reproducibles, y fechas relativas a hoy (`fechaHoyMexico()`).
+  - Hay 12 semanas de historial en los cinco centros: Veranda y CDMX desde el primer día, Veracruz y Tetela desde hace unas 8 semanas y Colmena desde hace unas 3 (`datosRed.ts`). La bodega y la caja chica, solo las últimas 6 semanas. La historia que se debe poder leer: Veracruz baja en postura y Tetela mejora en rutinas.
+  - Los últimos dos informes semanales firmados llevan su copia (`datosInformes.ts`); los de antes van firmados sin copia, porque calcular cada una tarda más que sembrar todo lo demás.
   - El generador corre con los disparadores apagados: lo que en la base hace un disparador lo inserta él. Por ejemplo, la parvada que nace de una separación (con el id de su captura) y los datos de un cierre.
   - Cada Edge Function nueva tiene su manejador local en el modo demostración. Excepción: `correos`. La llama Supabase Auth, no la app, así que no tiene manejador local; el código para entrar se simula en `src/lib/demo/authDemo.ts`.
 - **Pantalla:** aviso fijo "Modo demostración: datos inventados, guardados solo en este dispositivo", entrada con botones por persona y rol (sin contraseña) y botón "Reiniciar datos de demostración".

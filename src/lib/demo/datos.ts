@@ -5,18 +5,21 @@
  * `seed.sql`, `seed/demo.sql` y la carga de las personas de demostración (`personas.ts`). Genera un
  * historial creíble para que la app se vea «usada»:
  *
- * - Bloque 1: las tareas de rutina de los últimos 30 días y de hoy en Veranda y CDMX, calculadas con
- *   el mismo motor que el celular (`generarTareasDelDia`, ids UUID v5 que la base comprueba con
- *   `public.id_tarea`).
+ * - La red: los cinco centros. Veranda y CDMX desde el primer día del historial; Veracruz, Tetela y
+ *   Colmena arrancan después (`datosRed.ts`).
+ * - Bloque 1: las tareas de rutina de las últimas 12 semanas y de hoy, calculadas con el mismo motor
+ *   que el celular (`generarTareasDelDia`, ids UUID v5 que la base comprueba con `public.id_tarea`).
  * - Bloque 2: la captura de cada tarea enviada o revisada, con sus fotos y un par de conflictos de
  *   sincronización (`datosCapturas.ts`).
+ * - Bloque 3: la operación diaria (`datosOperacion.ts`) y la copia de los informes firmados
+ *   (`datosInformes.ts`).
  *
  * Reglas (las mismas para los bloques que siguen):
  * - Todo es inventado. Nada de montos fuera del esquema `finanzas`; ninguna cifra de facturación,
  *   crédito ni utilidad.
- * - Reproducible: cada bloque usa su propio generador con semilla (`crearAzar(semillaDeTexto(...))`)
- *   y lee las filas de la base en un orden fijo (por código o por los ids fijos de `demo.sql`), nunca
- *   por ids aleatorios. Misma fecha de hoy → mismos datos.
+ * - Reproducible: cada cosa usa su propio generador con semilla (`crearAzar(semillaDeTexto(...))`) y las
+ *   filas se leen en un orden fijo. La semilla lleva el código del centro, nunca su id, que cambia de una
+ *   base a otra. Misma fecha de hoy → mismos datos.
  * - Fechas relativas a `opciones.hoy` (la fecha de la Ciudad de México, `fechaHoyMexico()`).
  * - Se puede correr dos veces sin duplicar (`on conflict (id) do nothing`). La base local lo vuelve a
  *   correr cada día con la fecha nueva (`ponerDatosAlDia` de baseLocal.ts): solo agrega lo que falta.
@@ -33,7 +36,10 @@ import { generarTareasDelDia, idTarea, type PlantillaParaTareas } from '../routi
 import type { CodigoCentro, Frecuencia, PorPlantilla } from '../routines/tipos'
 import { crearAzar, semillaDeTexto, type Azar } from './azar'
 import { generarCapturas } from './datosCapturas'
+import { firmaDeLaSemana, generarCopiasDeInformes } from './datosInformes'
+import { insertarFilas } from './datosInsertar'
 import { agregarParvadasConHistoria, generarOperacion } from './datosOperacion'
+import { arrancarCentrosNuevos, CENTROS_DEMO } from './datosRed'
 
 /** Lo mínimo de PGlite (o de una transacción de PGlite) que se usa aquí. */
 export interface BaseDemo {
@@ -54,10 +60,7 @@ export interface OpcionesDatosDemo {
 }
 
 /** Días de historial antes de hoy. */
-export const DIAS_HISTORIAL = 30
-
-/** Centros con datos de demostración (los del piloto). */
-export const CENTROS_DEMO: readonly CodigoCentro[] = ['VER', 'CDMX']
+export const DIAS_HISTORIAL = 84
 
 /** Zona de la Ciudad de México (sin horario de verano desde 2022). */
 const ZONA_MX = '-06:00'
@@ -70,6 +73,14 @@ export function sumarDias(fecha: string, dias: number): string {
   if (!m) throw new Error(`Fecha no válida (AAAA-MM-DD): «${fecha}».`)
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + dias))
   return d.toISOString().slice(0, 10)
+}
+
+function diasEntre(a: string, b: string): number {
+  return Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000)
+}
+
+function diaDeLaSemana(fecha: string): number {
+  return new Date(`${fecha}T12:00:00Z`).getUTCDay()
 }
 
 function marcaDeTiempo(fecha: string, hora: number, minuto: number): string {
@@ -96,6 +107,8 @@ interface PersonaDeCentro {
 export interface CentroDemo {
   id: string
   codigo: CodigoCentro
+  /** `AAAA-MM-DD` del primer día con datos: su arranque o, si no tiene, el del historial. */
+  inicio: string
   /** Personas activas con rol en el centro (sin quien aún no entra por primera vez), por id. */
   personas: PersonaDeCentro[]
   /** Responsable del centro (o, si no hay, el MVZ de red): quien revisa u omite rutinas. */
@@ -126,6 +139,8 @@ export interface ContextoDemo {
   diasPasados: string[]
   centros: CentroDemo[]
   plantillas: PlantillaDemo[]
+  /** Ids de las rutinas esperadas por `centro_id|fecha`, sin contar el informe semanal. */
+  esperadas: Map<string, string[]>
 }
 
 function textoOVacio(valor: unknown): string {
@@ -151,9 +166,9 @@ async function filas<T>(db: BaseDemo, sql: string, params?: unknown[]): Promise<
 }
 
 async function leerContexto(db: BaseDemo, hoy: string, desde: string | null): Promise<ContextoDemo> {
-  const centrosBase = await filas<{ id: string; codigo: CodigoCentro }>(
+  const centrosBase = await filas<{ id: string; codigo: CodigoCentro; arranque: string | null }>(
     db,
-    `select id::text as id, codigo from public.centros where codigo = any($1::text[]) order by codigo`,
+    `select id::text as id, codigo, to_char(fecha_arranque, 'YYYY-MM-DD') as arranque from public.centros where codigo = any($1::text[]) order by codigo`,
     [CENTROS_DEMO as unknown as string[]],
   )
 
@@ -178,6 +193,7 @@ async function leerContexto(db: BaseDemo, hoy: string, desde: string | null): Pr
       order by m.persona_id limit 1`,
   )
 
+  const primerDia = sumarDias(hoy, -DIAS_HISTORIAL)
   const centros: CentroDemo[] = []
   for (const c of centrosBase) {
     const personas = personasCentro.filter((p) => p.centro_id === c.id).map((p) => ({ personaId: p.persona_id, rol: p.rol }))
@@ -185,6 +201,7 @@ async function leerContexto(db: BaseDemo, hoy: string, desde: string | null): Pr
     centros.push({
       id: c.id,
       codigo: c.codigo,
+      inicio: c.arranque !== null && c.arranque > primerDia ? c.arranque : primerDia,
       personas,
       revisor: responsable ?? mvz[0]?.persona_id ?? null,
       modulos: await filas(
@@ -255,7 +272,7 @@ async function leerContexto(db: BaseDemo, hoy: string, desde: string | null): Pr
   }
 
   const diasPasados = Array.from({ length: DIAS_HISTORIAL }, (_, i) => sumarDias(hoy, i - DIAS_HISTORIAL))
-  return { db, hoy, desde, diasPasados, centros, plantillas }
+  return { db, hoy, desde, diasPasados, centros, plantillas, esperadas: new Map() }
 }
 
 /* ------------------------------------------------------------------------------------------
@@ -273,12 +290,20 @@ const MOTIVOS_OMISION = [
 
 type EstadoDemo = 'enviada' | 'revisada' | 'omitida' | 'borrador' | 'faltante'
 
+/** Qué parte de las rutinas nadie captura. Tetela empezó con más de la mitad y fue mejorando. */
+function parteFaltante(centro: CentroDemo, fecha: string): number {
+  const esDomingo = diaDeLaSemana(fecha) === 0
+  if (centro.codigo === 'TET') return Math.max(0.03, 0.55 - (0.52 * diasEntre(centro.inicio, fecha)) / 49)
+  if (centro.codigo === 'COL') return 0.15
+  return esDomingo ? 0.18 : 0.08
+}
+
 /**
  * Estado verosímil de una tarea según qué tan atrás está su fecha.
  * SUPUESTO: una tarea «faltante» (que nadie capturó) no tiene fila en `tareas_rutina`, como en la
  * vida real: la fila nace cuando alguien captura. Lo mismo con las pendientes de hoy.
  */
-function estadoDeTarea(azar: Azar, diasAtras: number, esDomingo: boolean): EstadoDemo {
+function estadoDeTarea(azar: Azar, diasAtras: number, faltantes: number): EstadoDemo {
   const x = azar.siguiente()
   if (diasAtras === 0) {
     // Hoy: algunas ya enviadas, una que otra a medias, el resto pendiente.
@@ -286,7 +311,6 @@ function estadoDeTarea(azar: Azar, diasAtras: number, esDomingo: boolean): Estad
     if (x < 0.48) return 'borrador'
     return 'faltante'
   }
-  const faltantes = esDomingo ? 0.18 : 0.08
   const omitidas = 0.03
   if (x < faltantes) return 'faltante'
   if (x < faltantes + omitidas) return 'omitida'
@@ -316,72 +340,33 @@ function horaDeCaptura(azar: Azar, horaSugerida: string | undefined, esHoy: bool
 }
 
 const COLUMNAS_TAREA = [
-  'id',
-  'centro_id',
-  'plantilla_id',
-  'plantilla_version',
-  'fecha',
-  'area_id',
-  'parvada_id',
-  'estado',
-  'motivo_omision',
-  'revisada_por',
-  'revisada_en',
-  'creado_en',
-  'creado_por',
-  'actualizado_en',
-  'actualizado_por',
+  ['id', 'uuid'],
+  ['centro_id', 'uuid'],
+  ['plantilla_id', 'uuid'],
+  ['plantilla_version', 'integer'],
+  ['fecha', 'date'],
+  ['area_id', 'uuid'],
+  ['parvada_id', 'uuid'],
+  ['estado', 'public.estado_tarea'],
+  ['motivo_omision', 'text'],
+  ['revisada_por', 'uuid'],
+  ['revisada_en', 'timestamptz'],
+  ['creado_en', 'timestamptz'],
+  ['creado_por', 'uuid'],
+  ['actualizado_en', 'timestamptz'],
+  ['actualizado_por', 'uuid'],
 ] as const
 
-const TIPOS_TAREA: Record<(typeof COLUMNAS_TAREA)[number], string> = {
-  id: 'uuid',
-  centro_id: 'uuid',
-  plantilla_id: 'uuid',
-  plantilla_version: 'integer',
-  fecha: 'date',
-  area_id: 'uuid',
-  parvada_id: 'uuid',
-  estado: 'public.estado_tarea',
-  motivo_omision: 'text',
-  revisada_por: 'uuid',
-  revisada_en: 'timestamptz',
-  creado_en: 'timestamptz',
-  creado_por: 'uuid',
-  actualizado_en: 'timestamptz',
-  actualizado_por: 'uuid',
-}
+type FilaTarea = Record<(typeof COLUMNAS_TAREA)[number][0], string | number | null>
 
-type FilaTarea = Record<(typeof COLUMNAS_TAREA)[number], string | number | null>
-
-/** Inserta filas en lotes con parámetros (nunca se arma SQL con los valores). */
-async function insertarEnLotes(db: BaseDemo, filasTarea: FilaTarea[], lote = 200): Promise<void> {
-  for (let inicio = 0; inicio < filasTarea.length; inicio += lote) {
-    const parte = filasTarea.slice(inicio, inicio + lote)
-    const params: unknown[] = []
-    const valores = parte.map((fila) => {
-      const marcas = COLUMNAS_TAREA.map((col) => {
-        params.push(fila[col])
-        return `$${params.length}::${TIPOS_TAREA[col]}`
-      })
-      return `(${marcas.join(', ')})`
-    })
-    await db.query(
-      `insert into public.tareas_rutina (${COLUMNAS_TAREA.join(', ')}) values ${valores.join(', ')}
-       on conflict (id) do nothing`,
-      params,
-    )
-  }
-}
-
-/** Historial de tareas de rutina de los últimos 30 días y de hoy (Veranda y CDMX). */
+/** Historial de tareas de rutina de cada centro, desde su primer día hasta hoy. */
 async function generarTareasRutina(ctx: ContextoDemo): Promise<number> {
-  const azar = crearAzar(semillaDeTexto('demo:tareas_rutina'))
   const filasTarea: FilaTarea[] = []
-  const dias = [...ctx.diasPasados, ctx.hoy]
 
   for (const centro of ctx.centros) {
-    for (const [indice, fecha] of dias.entries()) {
-      const diasAtras = dias.length - 1 - indice
+    for (const fecha of [...ctx.diasPasados, ctx.hoy]) {
+      if (fecha < centro.inicio) continue
+      const diasAtras = diasEntre(fecha, ctx.hoy)
       const tareas = generarTareasDelDia({
         centro: { id: centro.id, codigo: centro.codigo },
         fecha,
@@ -392,22 +377,28 @@ async function generarTareasRutina(ctx: ContextoDemo): Promise<number> {
         parvadas: centro.parvadas.filter((p) => p.nacimiento <= fecha),
         modulos: centro.modulos,
       })
-      const esDomingo = new Date(`${fecha}T12:00:00Z`).getUTCDay() === 0
+      ctx.esperadas.set(`${centro.id}|${fecha}`, tareas.filter((t) => t.plantilla.codigo !== 'R-21').map((t) => t.id))
       const esHoy = diasAtras === 0
+      const azares = tareas.map((t) => crearAzar(semillaDeTexto(`demo:tarea:${centro.codigo}|${t.plantilla.codigo}|${fecha}|${t.parvadaId ?? t.areaId ?? ''}`)))
+      const firmas = tareas.map((t) => (t.plantilla.codigo === 'R-21' ? firmaDeLaSemana(ctx, centro, fecha) : null))
       // Hoy, lo que tiene hora fija (cierre del centro, 16:15) todavía no se hace.
-      const estados = tareas.map((t) => (esHoy && t.horaSugerida ? 'faltante' : estadoDeTarea(azar, diasAtras, esDomingo)))
+      const estados = tareas.map((t, i): EstadoDemo =>
+        t.plantilla.codigo === 'R-21' ? (firmas[i] ? 'enviada' : 'faltante')
+        : esHoy && t.horaSugerida ? 'faltante'
+        : estadoDeTarea(azares[i]!, diasAtras, parteFaltante(centro, fecha)))
       // Y hoy siempre hay al menos una enviada, para que la trentera no se vea vacía.
       if (esHoy && !estados.includes('enviada')) {
-        const primera = tareas.findIndex((t, i) => !t.horaSugerida && estados[i] !== 'borrador')
+        const primera = tareas.findIndex((t, i) => !t.horaSugerida && t.plantilla.codigo !== 'R-21' && estados[i] !== 'borrador')
         if (primera >= 0) estados[primera] = 'enviada'
       }
 
       for (const [i, tarea] of tareas.entries()) {
         const plantilla = tarea.plantilla
         const estado = estados[i] ?? 'faltante'
+        if (estado === 'faltante') continue
+        const azar = azares[i]!
         const capturista = elegirCapturista(azar, centro, plantilla)
         const [hora, minuto] = horaDeCaptura(azar, tarea.horaSugerida, esHoy)
-        if (estado === 'faltante') continue
 
         // Por si el motor cambiara: el id debe ser exactamente el que comprueba la base.
         const lugar = plantilla.por === 'parvada' ? tarea.parvadaId : plantilla.por === 'area' ? tarea.areaId : undefined
@@ -415,7 +406,7 @@ async function generarTareasRutina(ctx: ContextoDemo): Promise<number> {
           throw new Error(`Id de tarea inesperado para ${plantilla.codigo} ${fecha}.`)
         }
 
-        const creadoEn = marcaDeTiempo(fecha, hora, minuto)
+        const creadoEn = firmas[i] ?? marcaDeTiempo(fecha, hora, minuto)
         const revisa = estado === 'revisada' || estado === 'omitida'
         const revisadaEn = revisa ? marcaDeTiempo(sumarDias(fecha, 1), azar.entero(7, 10), azar.entero(0, 59)) : null
         // Una omitida la registra el responsable (o el MVZ) sin captura de campo.
@@ -442,7 +433,7 @@ async function generarTareasRutina(ctx: ContextoDemo): Promise<number> {
   }
 
   const nuevas = ctx.desde ? filasTarea.filter((f) => String(f.fecha) >= (ctx.desde ?? '')) : filasTarea
-  await insertarEnLotes(ctx.db, nuevas)
+  await insertarFilas(ctx.db, 'public.tareas_rutina', COLUMNAS_TAREA, nuevas, 'on conflict (id) do nothing')
   return nuevas.length
 }
 
@@ -452,7 +443,7 @@ async function generarTareasRutina(ctx: ContextoDemo): Promise<number> {
 
 /**
  * Genera los datos inventados de demostración. Corre como superusuario en la base local, después
- * de migraciones, `seed.sql`, `seed/demo.sql` y personas de demostración. Tarda menos de un segundo.
+ * de migraciones, `seed.sql`, `seed/demo.sql` y personas de demostración.
  */
 export async function generarDatosDemo(db: BaseDemo, opciones: OpcionesDatosDemo): Promise<void> {
   if (!RE_FECHA.test(opciones.hoy)) throw new Error(`Fecha de hoy no válida (AAAA-MM-DD): «${opciones.hoy}».`)
@@ -465,7 +456,8 @@ export async function generarDatosDemo(db: BaseDemo, opciones: OpcionesDatosDemo
   try {
     // Las parvadas inventadas de `seed/demo.sql` llevan en la app toda su vida: sin esto su alta sería
     // hoy y el historial que se genera abajo no contaría en el cumplimiento.
-    await db.exec(`update public.parvadas set fecha_alta = fecha_nacimiento where id::text like 'de000000-%'`)
+    await db.exec(`update public.parvadas set fecha_alta = fecha_nacimiento where id::text like 'de000000-0000-4000-8000-0000000003%'`)
+    await arrancarCentrosNuevos(db, opciones.hoy)
     // Igual con la apertura del centro: aquí se espera desde el primer día del historial. Al ponerse al día no se recorre.
     await db.query(`update public.plantillas_rutina set esperada_desde = least(esperada_desde, $1::date) where codigo = 'R-26'`, [
       sumarDias(opciones.hoy, -DIAS_HISTORIAL),
@@ -483,25 +475,12 @@ export async function generarDatosDemo(db: BaseDemo, opciones: OpcionesDatosDemo
     // Bloque 3 · Operación diaria: rutinas por evento, vehículos y caja chica (solo en finanzas).
     await generarOperacion(ctx)
 
-    // Cómo agregan sus datos los bloques siguientes: una función por bloque, en este archivo (o en
-    // `datos.bloqueN.ts` si crece), que recibe `ctx`, usa SU PROPIA semilla y se llama aquí en orden.
-    // Cada una lee lo que necesite de `ctx` (centros, personas por rol, parvadas, días) y, si hace
-    // falta, de la base con `ctx.db.query` (ordenando por código o id fijo). Debe respetar
-    // `ctx.desde` (no insertar nada con fecha anterior). Ejemplos:
-    //
-    //   // Bloque 3 · Operación diaria
-    //   await generarMovimientosParvada(ctx) // mortalidad, traslados, salidas a cliente
-    //   await generarVacunas(ctx)            // calendario por parvada: aplicadas, próximas, una atrasada
-    //   await generarLotesIncubacion(ctx)    // Veranda: carga jueves, nacedora martes
-    //   await generarInventario(ctx)         // alimento e insumos; conteo físico los lunes
-    //   await generarVehiculos(ctx)          // CDMX: salidas y regresos con kilometraje
-    //   await generarCajaChica(ctx)          // SOLO en el esquema finanzas; montos pequeños inventados
-    //
-    //   // Bloque 4 · Mando básico
-    //   await generarAlertasYUmbrales(ctx)   // umbrales «por definir con el MVZ» y algunas alertas
-    //
-    // Si un bloque necesita sus disparadores (por ejemplo, para que la auditoría quede registrada),
-    // que haga `set session_replication_role = origin` antes de insertar y lo regrese a `replica`.
+    // Al final: la copia de cada informe firmado dice lo que ya está capturado.
+    await generarCopiasDeInformes(ctx)
+
+    // Un bloque nuevo: una función que recibe `ctx`, usa SU PROPIA semilla, respeta `ctx.desde` y se
+    // llama aquí en orden. Si necesita sus disparadores, que haga `set session_replication_role = origin`
+    // antes de insertar y lo regrese a `replica`.
   } finally {
     await db.exec('set session_replication_role = origin')
   }

@@ -422,7 +422,7 @@ describe('Datos de demostración (generarDatosDemo)', () => {
   })
   afterAll(() => base.cerrar())
 
-  it('crea tareas de Veranda y CDMX en los últimos 30 días y hoy, con ids UUID v5 válidos', () => {
+  it('crea tareas en los cinco centros desde que cada uno empezó, con ids UUID v5 válidos', () => {
     expect(tareas.length).toBeGreaterThan(100)
     const desde = sumarDias(HOY, -DIAS_HISTORIAL)
     for (const t of tareas) {
@@ -430,7 +430,11 @@ describe('Datos de demostración (generarDatosDemo)', () => {
       expect(t.id).toBe(idTarea(t.centro_id, t.codigo, t.fecha, t.parvada_id ?? t.area_id))
       expect(t.fecha >= desde && t.fecha <= HOY).toBe(true)
     }
-    expect(new Set(tareas.map((t) => t.centro))).toEqual(new Set(['CDMX', 'VER']))
+    const primera = Object.fromEntries(['CDMX', 'VER', 'VCZ', 'TET', 'COL'].map((c) => [c, tareas.filter((t) => t.centro === c).map((t) => t.fecha).sort()[0]!]))
+    expect(primera).toMatchObject({ CDMX: desde, VER: desde })
+    // El lunes de hace 8 semanas y el de hace 3; la primera rutina, ese día o poco después.
+    for (const c of ['VCZ', 'TET']) expect(primera[c]! >= '2026-10-19' && primera[c]! <= '2026-10-21', c).toBe(true)
+    expect(primera.COL! >= '2026-11-23' && primera.COL! <= '2026-11-25').toBe(true)
     // Casi todos los días pasados tienen algo.
     const dias = new Set(tareas.filter((t) => t.fecha < HOY).map((t) => t.fecha))
     expect(dias.size).toBeGreaterThanOrEqual(DIAS_HISTORIAL - 2)

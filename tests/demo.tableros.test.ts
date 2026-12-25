@@ -35,7 +35,7 @@ const suma = (valores: (number | null)[]) => {
 beforeAll(async () => {
   base = await abrirBaseDemo({ enMemoria: true, hoy: HOY })
   await base.db.exec(`create or replace function public.hoy_mx() returns date language sql stable set search_path = '' as $$ select date '${HOY}' $$`)
-  red = await indicadores(EN_CURSO, 6)
+  red = await indicadores(EN_CURSO, 13)
 }, 120_000)
 
 afterAll(async () => {
@@ -74,7 +74,9 @@ describe('la cifra del tablero es la del informe', () => {
         comparadas += 1
       }
     }
-    expect(comparadas).toBeGreaterThanOrEqual(10)
+    // Doce semanas y pico en Veranda y CDMX, casi nueve en Veracruz y Tetela y casi cuatro en Colmena.
+    expect(comparadas).toBeGreaterThanOrEqual(40)
+    expect(red.centros.filter((c) => c.arrancado).map((c) => c.codigo).sort()).toEqual(['CDMX', 'COL', 'TET', 'VCZ', 'VER'])
   }, 60_000)
 
   it('la mortalidad acumulada de hoy es la de Parvadas cuando ninguna se separó', async () => {
@@ -96,12 +98,6 @@ describe('la semana y quién ya empezó', () => {
     expect(red.semanas.map((s) => s.corte)).toEqual([...red.semanas.map((s) => s.corte)].sort())
   })
 
-  it('un centro que todavía no usa la app se nombra, sin semanas ni ceros', () => {
-    expect(red.centros).toHaveLength(5)
-    for (const codigo of ['VCZ', 'TET', 'COL'])
-      expect(red.centros.find((c) => c.codigo === codigo)).toMatchObject({ arrancado: false, arranque: null, semanas: [], al_dia: { dias_alimento: null, cumplen_12_semanas: null } })
-  })
-
   it('las semanas de antes de empezar no salen', () => {
     for (const c of red.centros.filter((x) => x.arrancado)) expect(c.semanas[0]!.corte > c.arranque!).toBe(true)
   })
@@ -111,5 +107,15 @@ describe('la semana y quién ya empezó', () => {
     await indicadores(EN_CURSO, 26)
     const ms = performance.now() - antes
     expect(ms).toBeLessThan(5_000)
+  })
+
+  // Al final: deja a Colmena sin rutinas.
+  it('un centro que todavía no usa la app se nombra, sin semanas ni ceros', async () => {
+    await base.db.exec(`begin; set local session_replication_role = replica;
+      delete from public.tareas_rutina where centro_id = (select id from public.centros where codigo = 'COL');
+      update public.centros set fecha_arranque = null where codigo = 'COL'; commit;`)
+    const sinColmena = await indicadores(EN_CURSO, 6)
+    expect(sinColmena.centros).toHaveLength(5)
+    expect(sinColmena.centros.find((c) => c.codigo === 'COL')).toMatchObject({ arrancado: false, arranque: null, semanas: [], al_dia: { dias_alimento: null, cumplen_12_semanas: null } })
   })
 })

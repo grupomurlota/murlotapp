@@ -105,14 +105,42 @@ export const PERSONAS_DEMO: readonly PersonaDemo[] = [
     descripcion: 'Entras por primera vez a Veranda: la app te pide cambiar tu contraseña.',
     mustChangePassword: true,
   },
+  {
+    id: 'd0000000-0000-4000-8000-000000000011',
+    email: 'octavio.barrera@ejemplo.test',
+    nombre: 'Octavio Barrera Luna',
+    roles: [{ rol: 'responsable_centro', centroCodigo: 'VCZ' }],
+    descripcion: 'Llevas el centro Veracruz, que usa la app desde hace unas 8 semanas.',
+  },
+  {
+    id: 'd0000000-0000-4000-8000-000000000012',
+    email: 'maribel.xolo@ejemplo.test',
+    nombre: 'Maribel Xolo Téllez',
+    roles: [{ rol: 'responsable_centro', centroCodigo: 'TET' }],
+    descripcion: 'Llevas el centro Tetela, que usa la app desde hace unas 8 semanas.',
+  },
+  {
+    id: 'd0000000-0000-4000-8000-000000000013',
+    email: 'saul.arriaga@ejemplo.test',
+    nombre: 'Saúl Arriaga Peña',
+    roles: [{ rol: 'responsable_centro', centroCodigo: 'COL' }],
+    descripcion: 'Llevas el centro Colmena, que apenas empezó con la app hace unas 3 semanas.',
+  },
+  {
+    id: 'd0000000-0000-4000-8000-000000000014',
+    email: 'noemi.fuentes@ejemplo.test',
+    nombre: 'Noemí Fuentes Arce',
+    roles: [{ rol: 'compras', centroCodigo: null }],
+    descripcion: 'Revisas la bodega, los días de alimento y el acopio de toda la red.',
+  },
 ]
 
-const NOMBRE_CENTRO: Partial<Record<CodigoCentro, string>> = { VER: 'Veranda', CDMX: 'CDMX' }
+const NOMBRE_CENTRO: Record<CodigoCentro, string> = { VER: 'Veranda', CDMX: 'CDMX', VCZ: 'Veracruz', TET: 'Tetela', COL: 'Colmena' }
 
 /** «Responsable de centro, Veranda», «MVZ, toda la red». Varios roles se separan con «; ». */
 export function rolesYCentroDemo(persona: Pick<PersonaDemo, 'roles'>): string {
   return persona.roles
-    .map((r) => `${ETIQUETAS_ROL[r.rol]}, ${r.centroCodigo ? (NOMBRE_CENTRO[r.centroCodigo] ?? r.centroCodigo) : 'toda la red'}`)
+    .map((r) => `${ETIQUETAS_ROL[r.rol]}, ${r.centroCodigo ? NOMBRE_CENTRO[r.centroCodigo] : 'toda la red'}`)
     .join('; ')
 }
 

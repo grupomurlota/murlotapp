@@ -223,9 +223,13 @@ describe('arranque de un centro', () => {
   })
 
   it('nombra los centros que todavía no usan la app, sin contarlos en la red', async () => {
+    // Colmena, como si nunca hubiera empezado.
+    await base.db.exec(`begin; set local session_replication_role = replica;
+      delete from public.tareas_rutina where centro_id = (select id from public.centros where codigo = 'COL');
+      update public.centros set activo = false, fecha_arranque = null where codigo = 'COL'; commit;`)
     const datos = await cargarDatosMando(cliente, HOY)
-    expect(datos.centros.map((c) => c.centro.codigo)).toEqual(['CDMX', 'VER'])
-    expect(datos.sinUsar.map((c) => c.codigo).sort()).toEqual(['COL', 'TET', 'VCZ'])
+    expect(datos.centros.map((c) => c.centro.codigo)).toEqual(['CDMX', 'TET', 'VCZ', 'VER'])
+    expect(datos.sinUsar.map((c) => c.codigo)).toEqual(['COL'])
     // A quien no ve las rutinas de un centro no se le dice que nadie lo usa: no se sabe.
     expect((await cargarDatosMando(await entrarComo('administracion'), HOY)).sinUsar).toEqual([])
   })
@@ -259,7 +263,7 @@ describe('arranque de un centro', () => {
   })
 
   it('sin fecha y sin capturas (proyecto recién instalado) no hay faltantes ni alertas falsas', async () => {
-    await base.db.exec('truncate public.tareas_rutina cascade')
+    await base.db.exec('truncate public.tareas_rutina cascade; update public.centros set fecha_arranque = null')
     const datos = await cargarDatosMando(cliente, HOY)
     expect(datos.alertas.filter((a) => a.indicador === 'falta_captura')).toEqual([])
     for (const r of datos.centros) {
