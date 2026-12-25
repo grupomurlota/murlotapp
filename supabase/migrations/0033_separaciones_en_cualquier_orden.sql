@@ -22,6 +22,8 @@
 --     vuelve a ganar; una anulación nueva, sí, y pasa por la revisión de siempre.
 --   - Quitar la anulación es otra actualización de capturas y vuelve a pasar por aquí: si la
 --     parvada de origen también salió de una separación anulada, se recupera igual.
+--   - El aviso pide juntar con la fecha de la separación: si la de origen ya se contó después,
+--     juntar con la fecha de hoy sumaría otra vez esas aves a lo contado.
 --   - El renglón se bloquea antes de leerlo: si la anulación y la captura llegan a la vez, la
 --     segunda espera y ve lo que dejó la primera.
 create function public.recuperar_separacion()
@@ -67,7 +69,7 @@ begin
       (captura_id, centro_id, campo, valor_a, valor_b, valor_final, dispositivo_a, dispositivo_b)
     select v_id, new.centro_id, 'Separación anulada', to_jsonb('Anulada'::text), t.texto, t.texto,
            v_separacion.dispositivo, new.dispositivo
-      from (select to_jsonb(format('Vuelve a valer: llegó una captura de %s. Si no se separó, júntala con la de origen.', v_codigo)) as texto) t;
+      from (select to_jsonb(format('Vuelve a valer: llegó una captura de %s. Si no se separó, júntala con la de origen, con la fecha de la separación.', v_codigo)) as texto) t;
   end loop;
   return null;
 end;

@@ -535,7 +535,7 @@ describe('lo que provoca cada movimiento (RF-CEN-08)', () => {
       const { codigo } = (await fila(s.id)) as { codigo: string }
       expect(await conflictos(s.id)).toEqual([{
         campo: 'Separación anulada', valor_a: 'Anulada',
-        valor_final: `Vuelve a valer: llegó una captura de ${codigo}. Si no se separó, júntala con la de origen.`,
+        valor_final: `Vuelve a valer: llegó una captura de ${codigo}. Si no se separó, júntala con la de origen, con la fecha de la separación.`,
         dispositivo_a: 'otro celular', dispositivo_b: 'celular de campo',
       }])
 
@@ -550,6 +550,16 @@ describe('lo que provoca cada movimiento (RF-CEN-08)', () => {
       // Junta la nueva con la de origen, como dice el aviso: las aves cuentan una sola vez.
       await mover(movimiento(s.id, '12', { tipo: 'juntar', parvada_destino: origen, hembras: 39, machos: 0 }))
       expect(await cifras(origen, s.id)).toMatchObject({ porVista: [99, 0], tablero: antes - 1 })
+    })
+
+    it('si la de origen se contó entre la anulación y la captura tardía, juntar con la fecha de la separación no cuenta dos veces', async () => {
+      const { origen, s, antes } = await preparar()
+      await anular(s)
+      await mover(movimiento(origen, '12', { tipo: 'conteo', hembras: 100, machos: 0 }))
+      await enviar(u.campoVer, bitacora(s.id, '11', 1))
+      expect((await cifras(origen, s.id)).porVista).toEqual([100, 39])
+      await mover(movimiento(s.id, '13', { tipo: 'juntar', parvada_destino: origen, hembras: 39, machos: 0, fecha_movimiento: '2026-05-10' }))
+      expect(await cifras(origen, s.id)).toEqual({ porVista: [100, 0], porInforme: [100, 0], tablero: antes })
     })
 
     it('anular otra vez pide lo de siempre: sin capturas vigentes en la nueva; una captura anulada no la recupera', async () => {
