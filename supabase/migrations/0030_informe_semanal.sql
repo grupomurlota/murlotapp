@@ -102,8 +102,9 @@ $$;
 -- que traen los dos datos; incubable = primera incubable entre huevo total.
 -- SUPUESTO: cada parvada sale en el área donde está hoy.
 -- SUPUESTO: una entrega tuvo incidencia si se escribió algo distinto de «no» o «ninguna».
--- SUPUESTO: una vacuna declarada (R-27) no se repite si la misma se registró (R-05) a 21
--- días o menos, el mismo margen del calendario.
+-- SUPUESTO: una vacuna declarada (R-27) no se repite si la misma dosis se registró (R-05) a
+-- 21 días o menos, el mismo margen del calendario. La dosis de un registro es la del plan
+-- más cercana a su fecha.
 create function public.contenido_informe(p_centro uuid, p_corte date)
 returns jsonb
 language sql
@@ -255,10 +256,11 @@ as $$
   lote as (
     -- Como estaba el viernes: un lote que se cargó en la semana y nació después sigue «cargado».
     select l.id, public.etiqueta_de_opcion(l.plantilla_id, l.plantilla_version, 'linea', l.linea) as linea,
-           l.huevos_ingresados, l.fecha_ingreso,
+           -- De los datos y no de la columna entera de la vista: un número imposible no deja sin informe.
+           public.numero_captura(l.datos -> 'huevos_ingresados') as huevos_ingresados, l.fecha_ingreso,
            case when l.fecha_nacedora <= s.hasta then l.fecha_nacedora end as fecha_nacedora,
            case when l.fecha_eclosion <= s.hasta then l.fecha_eclosion end as fecha_eclosion,
-           case when n.nacio then l.nacidos_vivos end as nacidos_vivos,
+           case when n.nacio then public.numero_captura(l.datos -> 'nacidos_vivos') end as nacidos_vivos,
            case when n.nacio then l.porcentaje_nacimiento end as porcentaje_nacimiento,
            case when n.nacio then l.base_nacimiento end as base_nacimiento,
            case when n.nacio then 'eclosionado'
@@ -303,6 +305,7 @@ as $$
     -- La que vale de cada dosis es la más reciente, como en el calendario.
     select distinct on (r.parvada_id, r.datos ->> 'vacuna', r.datos ->> 'semana_plan')
            r.parvada_id, r.plantilla_id, r.plantilla_version, r.datos ->> 'vacuna' as vacuna, r.datos ->> 'decision' as decision,
+           r.datos ->> 'semana_plan' as semana_plan, pv.fecha_nacimiento, pv.linea_id,
            case when public.fecha_o_nula(r.datos ->> 'fecha_aplicacion')
                      between pv.fecha_nacimiento and greatest(r.fecha, (r.capturado_en at time zone 'America/Mexico_City')::date)
                 then public.fecha_o_nula(r.datos ->> 'fecha_aplicacion') end as fecha
@@ -326,7 +329,12 @@ as $$
          select 1 from public.v_capturas_rutina r
           where r.centro_id = p_centro and r.codigo = 'R-05' and r.parvada_id = d.parvada_id
             and r.datos ->> 'vacuna' = d.vacuna and abs(r.fecha - d.fecha) <= 21
-            and (r.datos -> 'anulado') is distinct from 'true'::jsonb)
+            and (r.datos -> 'anulado') is distinct from 'true'::jsonb
+            and coalesce((
+                  select pl.semana_edad::text from public.planes_vacunacion pl
+                   where pl.activo and pl.vacuna = d.vacuna and (pl.linea_id is null or pl.linea_id = d.linea_id)
+                   order by abs(d.fecha_nacimiento + pl.semana_edad * 7 - r.fecha), pl.semana_edad
+                   limit 1), d.semana_plan) is not distinct from d.semana_plan)
   ),
   vacuna_dia as (
     select v.parvada_id, v.vacuna, v.fecha, v.declarada, sum(v.aves) as aves,
@@ -350,20 +358,32 @@ as $$
      order by k.parvada_id, k.vacuna, k.semana_edad, k.nombre
   ),
   movimiento as (
-    select m.id, m.parvada_id, pv.codigo, m.fecha, m.tipo, m.hembras, m.machos, m.aves,
+    -- Lo mismo que v_movimientos_parvada, sin su columna «diferencia»: esa arma el libro de
+    -- cada parvada y aquí no se usa.
+    select m.id, m.parvada_id, pv.codigo, m.fecha, m.tipo,
+           public.numero_captura(m.datos -> 'hembras')::integer as hembras,
+           public.numero_captura(m.datos -> 'machos')::integer as machos,
+           public.numero_captura(m.datos -> 'aves')::integer as aves,
            de.nombre as de_area, a.nombre as a_area,
            -- Al separar, la parvada nueva lleva el id de su captura.
            d.id as destino_id, d.codigo as destino_codigo
-      from public.v_movimientos_parvada m
+      from (
+        select r.id, r.parvada_id, r.datos, r.datos ->> 'tipo' as tipo, public.fecha_efectiva(r.fecha, r.datos) as fecha
+          from public.v_capturas_rutina r
+         where r.centro_id = p_centro and r.codigo = 'R-07'
+           and (r.datos -> 'anulado') is distinct from 'true'::jsonb
+      ) m
       cross join semana s
       left join public.parvadas pv on pv.id = m.parvada_id and pv.centro_id = p_centro
-      left join public.areas de on de.id = m.de_area_id and de.centro_id = p_centro
-      left join public.areas a on a.id = m.a_area_id and a.centro_id = p_centro
-      left join public.parvadas d on d.id = case when m.tipo = 'separar' then m.id else m.parvada_destino_id end and d.centro_id = p_centro
-     where m.centro_id = p_centro and not m.anulado and m.fecha between s.desde and s.hasta
+      left join public.areas de on de.id = public.uuid_o_nulo(m.datos ->> 'de_corral') and de.centro_id = p_centro
+      left join public.areas a on a.id = public.uuid_o_nulo(m.datos ->> 'a_corral') and a.centro_id = p_centro
+      left join public.parvadas d on d.id = case when m.tipo = 'separar' then m.id else public.uuid_o_nulo(m.datos ->> 'parvada_destino') end
+                                 and d.centro_id = p_centro
+     where m.fecha between s.desde and s.hasta
   ),
   acopio as (
-    select r.fecha >= s.desde as actual, r.total_piezas, r.merma, c.datos
+    select r.fecha >= s.desde as actual, c.datos,
+           public.numero_captura(c.datos -> 'total_piezas') as total_piezas, public.numero_captura(c.datos -> 'merma') as merma
       from public.v_recepciones_acopio r
       join public.v_capturas_rutina c on c.id = r.id
       cross join semana s
@@ -375,14 +395,14 @@ as $$
            coalesce(lower(trim(both ' .' from e.incidencias)), '')
              not in ('', '-', 'no', 'na', 'n/a', 'nada', 'ninguna', 'ninguno', 'sin incidencia', 'sin incidencias') as con_incidencia
       from public.v_entregas e
+      join captura c on c.id = e.id
       cross join semana s
-     where e.centro_id = p_centro and e.fecha between s.antes_desde and s.hasta
   ),
   salida_vehiculo as (
     select v.fecha >= s.desde as actual, v.km_recorridos
       from public.v_salidas_vehiculo v
+      join captura c on c.id = v.id
       cross join semana s
-     where v.centro_id = p_centro and v.fecha between s.antes_desde and s.hasta
   ),
   tiene as (
     -- Entregas y vehículos no son un módulo: los tiene el centro donde aplica su rutina.
@@ -563,6 +583,8 @@ alter table public.reportes_semanales enable row level security;
 
 -- Desde la versión 2 de R-21, si faltaron rutinas se escribe por qué. Cuántas faltaron lo
 -- sabe la app, no la base. Una firma hecha sin señal con la versión 1 se sigue aceptando.
+-- Un motivo ya guardado no se pierde ni atora el envío: al reenviar solo una parte de los
+-- datos, o al juntarse lo de dos celulares, se queda el que había.
 create function public.validar_firma_informe()
 returns trigger
 language plpgsql
@@ -574,6 +596,15 @@ begin
      and new.datos ->> 'faltaron_rutinas' = 'si'
      and coalesce(new.datos ->> 'motivo_faltantes', '') !~ '\S'
      and public.codigo_de_plantilla(new.plantilla_id) = 'R-21' then
+    -- «insert … on conflict do nothing» pasa por aquí aunque la captura ya exista: se
+    -- revisa en la actualización, ya con todo junto.
+    if tg_op = 'INSERT' and exists (select 1 from public.capturas c where c.id = new.id) then
+      return new;
+    end if;
+    if tg_op = 'UPDATE' and old.datos ->> 'motivo_faltantes' ~ '\S' then
+      new.datos := new.datos || jsonb_build_object('motivo_faltantes', old.datos -> 'motivo_faltantes');
+      return new;
+    end if;
     raise exception 'Escribe por qué faltaron rutinas.' using errcode = '22023';
   end if;
   return new;
@@ -618,9 +649,12 @@ begin
     v_contenido := public.contenido_informe(new.centro_id, new.fecha);
     -- actualizado_en y no recibido_en, que no cambia al corregir. Cuenta también lo que se
     -- anotó otro día pero pasó en la semana: un movimiento, un nacimiento, una recepción.
+    -- Solo de las rutinas que salen en el informe.
     select count(*) into v_despues
       from public.capturas c
-     where c.centro_id = new.centro_id
+     where public.codigo_de_plantilla(c.plantilla_id) in ('R-01', 'R-02', 'R-03', 'R-04', 'R-05', 'R-07', 'R-08', 'R-10',
+                                                          'R-14', 'R-15', 'R-16', 'R-19', 'R-26', 'R-27')
+       and c.centro_id = new.centro_id
        and c.actualizado_en > v_visto
        and c.id <> new.id
        and (c.fecha between new.fecha - 7 and new.fecha - 1
@@ -677,7 +711,7 @@ begin
     raise exception 'No puedes ver el informe de este centro.' using errcode = '42501';
   end if;
   -- Hasta mañana: el viernes ya se puede bajar el del sábado.
-  if p_corte is null or p_corte <> public.corte_informe(p_corte) or p_corte > public.hoy_mx() + 1 then
+  if p_corte is null or p_corte is distinct from public.corte_informe(p_corte) or p_corte > public.hoy_mx() + 1 then
     raise exception 'El informe se pide con la fecha de un sábado que ya llegó.' using errcode = '22023';
   end if;
 

@@ -167,6 +167,14 @@ describe('la copia al firmar', () => {
     expect((await copias(corte))[0].llegaron_despues).toBe(3)
   })
 
+  it('no cuenta lo que el informe no trae: la firma anterior o un pedido de insumos', async () => {
+    const corte = '2026-10-03'
+    await firmar('2026-09-26', {}, { hora: '2026-10-03T09:30' })
+    await enviar('R-24', '2026-09-29', {}, { hora: '2026-10-03T09:30' })
+    await firmar(corte, { datos_hasta: '2026-10-03T09:00:00-06:00' })
+    expect((await copias(corte))[0].llegaron_despues).toBe(0)
+  })
+
   it.each([
     ['sin la hora', '2026-11-21', undefined],
     ['con una hora que no se entiende', '2026-11-14', '2026-13-45T99:00:00Z'],
@@ -181,11 +189,13 @@ describe('la copia al firmar', () => {
     expect((await copias(corte))[0].llegaron_despues).toBe(1)
   })
 
-  it('la firma nunca se pierde, aunque falle el cálculo', async () => {
-    const corte = '2026-10-31'
+  it.each([
+    ['falle el cálculo', '2026-10-31', 'P0001'],
+    ['el cálculo se pase de tiempo', '2026-09-19', '57014'],
+  ])('la firma nunca se pierde, aunque %s', async (_caso, corte, codigo) => {
     const original = (await base.db.query<{ sql: string }>(`select pg_get_functiondef('public.contenido_informe(uuid, date)'::regprocedure) as sql`)).rows[0]!.sql
     await base.db.exec(`create or replace function public.contenido_informe(p_centro uuid, p_corte date) returns jsonb
-      language plpgsql stable security definer set search_path = '' as $f$ begin raise exception 'falla de prueba'; end $f$`)
+      language plpgsql stable security definer set search_path = '' as $f$ begin raise exception 'falla de prueba' using errcode = '${codigo}'; end $f$`)
     try {
       expect(await firmar(corte)).toBe('creada')
     } finally {
@@ -216,6 +226,21 @@ describe('la copia al firmar', () => {
       expect(await copias(otro)).toEqual([])
       expect(await firmar(otro, { faltaron_rutinas: 'si', motivo_faltantes: 'Se fue la luz' })).toBe('creada')
       expect((await informe('mvz', otro)).firma.motivo_faltantes).toBe('Se fue la luz')
+
+      // Corregir solo el comentario, sin repetir lo demás, no se rechaza.
+      expect(await firmar(otro, { faltaron_rutinas: 'si', comentario: 'Corregido' }, { hora: '2026-10-10T11:00' })).toBe('fusionada')
+      // Dos celulares sin señal: uno dijo «no» y vació el motivo después de que el otro lo escribió. La
+      // mezcla no atora el envío ni pierde el motivo.
+      const mezcla = '2026-09-12'
+      const cuerpo = (datos: Record<string, unknown>, marcas: Record<string, string>) => ({
+        id: idTarea(VER, 'R-21', mezcla), tarea_id: idTarea(VER, 'R-21', mezcla), centro_id: VER, plantilla_id: plantillas['R-21']!.id, plantilla_version: 2,
+        fecha: mezcla, datos, campos_actualizados_en: Object.fromEntries(Object.entries(marcas).map(([k, h]) => [k, `${mezcla}T${h}:00-06:00`])),
+        fotos: [], capturado_en: `${mezcla}T10:00:00-06:00`, dispositivo: 'prueba',
+      })
+      const mandar = (c: unknown) => ver<Json>('responsable_centro', 'select public.enviar_captura($1::jsonb) as r', [JSON.stringify(c)])
+      await mandar(cuerpo({ firma: true, faltaron_rutinas: 'si', motivo_faltantes: 'Se fue la luz' }, { firma: '09:00', faltaron_rutinas: '09:30', motivo_faltantes: '09:00' }))
+      await mandar(cuerpo({ firma: true, faltaron_rutinas: 'no', motivo_faltantes: null }, { firma: '09:10', faltaron_rutinas: '09:10', motivo_faltantes: '09:10' }))
+      expect((await informe('mvz', mezcla)).firma.motivo_faltantes).toBe('Se fue la luz')
     } finally {
       plantillas['R-21'] = vigente
     }
@@ -289,7 +314,7 @@ describe('quién lee el informe y qué se le quita', () => {
 
   it('solo acepta un sábado que ya llegó o es mañana', async () => {
     const futuro = sumarDiasFecha(corteDelInforme(fechaHoyMexico()), 14)
-    for (const corte of ['2026-12-16', futuro, null])
+    for (const corte of ['2026-12-16', futuro, null, '-infinity', 'infinity'])
       await expect(informe('direccion', corte as string)).rejects.toMatchObject({ code: '22023' })
     await expect(informe('direccion', CORTE, randomUUID())).rejects.toMatchObject({ code: '22023' })
   })

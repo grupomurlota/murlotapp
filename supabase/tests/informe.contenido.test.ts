@@ -134,6 +134,28 @@ describe('aves, mortalidad y huevo', () => {
     expect(parvadaDe(c, vieja)).toBeUndefined()
   })
 
+  it('la semana empieza el sábado y termina el viernes', async () => {
+    const id = await nuevaParvada('PRB-BORDE')
+    // Viernes de la anterior a la anterior, sábado y viernes de cada semana, y el sábado del corte.
+    for (const [fecha, huevo] of [['2026-12-04', 1], ['2026-12-05', 10], ['2026-12-11', 20], ['2026-12-12', 100], ['2026-12-18', 200], ['2026-12-19', 5000]] as const)
+      await capturar('R-01', fecha, bitacora(400, huevo, 0, 1), { parvada: id, hora: '23:30' })
+    expect(parvadaDe(await contenido(), id)).toMatchObject({
+      huevo: 300, huevo_anterior: 30, mortalidad: 2, mortalidad_anterior: 2, dias_bitacora: 2, dias_bitacora_anterior: 2, hembras: 395,
+    })
+  })
+
+  it('lo que se anota el sábado pero pasó el viernes es de la semana; al cerrar quedan cero aves', async () => {
+    const id = await nuevaParvada('PRB-CIERRE', { hembras: 50 })
+    await capturar('R-07', '2026-12-19', { parvada: id, tipo: 'descarte', hembras: 20, machos: 0, aves: 20, fecha_movimiento: '2026-12-18' }, { hora: '08:00' })
+    expect(parvadaDe(await contenido(), id)).toMatchObject({ hembras: 30, salidas: 20 })
+    await capturar('R-07', '2026-12-19', { parvada: id, tipo: 'cierre', motivo: 'Fin de ciclo', fecha_movimiento: '2026-12-18' }, { hora: '09:00' })
+    const c = await contenido()
+    expect(parvadaDe(c, id)).toMatchObject({ hembras: 0, machos: 0, salidas: 20 })
+    expect(c.semana.movimientos.filter((m: Json) => m.parvada_id === id).map((m: Json) => [m.fecha, m.tipo])).toEqual(
+      expect.arrayContaining([['2026-12-18', 'descarte'], ['2026-12-18', 'cierre']]),
+    )
+  })
+
   it('el huevo de ponedoras va por área, con sus días y sin postura', async () => {
     const ponedora = 'de000000-0000-4000-8000-000000000205'
     await capturar('R-03', '2026-12-10', { area: ponedora, total_huevo: 700 }, { centro: 'CDMX', area: ponedora })
@@ -262,6 +284,20 @@ describe('bodega, vacunas y movimientos', () => {
     expect(c.semana.vacunas).toEqual(aplicadas)
   })
 
+  it('una dosis declarada no se pierde porque otra dosis de la misma vacuna se registró hace poco', async () => {
+    const linea = (await base.db.query<{ id: string }>(`insert into public.lineas_geneticas (nombre) values ('Línea de dos dosis') returning id`)).rows[0]!.id
+    await base.db.query(`insert into public.planes_vacunacion (linea_id, vacuna, nombre, semana_edad) values ($1, 'gumboro', 'Gumboro', 2), ($1, 'gumboro', 'Gumboro refuerzo', 4)`, [linea])
+    // Nació el 2026-11-18: la primera toca el 2 de diciembre y el refuerzo, el 16.
+    const id = await nuevaParvada('VAC-REFUERZO', { nacimiento: '2026-11-18', linea })
+    await capturar('R-05', '2026-12-02', { parvada: id, vacuna: 'gumboro', aves_vacunadas: 100 })
+    await capturar('R-27', '2026-12-17', { parvada: id, vacuna: 'gumboro', semana_plan: 4, decision: 'ya_aplicada', fecha_aplicacion: '2026-12-16' })
+    const suyas = async () => (await contenido()).semana.vacunas.filter((v: Json) => v.parvada_id === id)
+    expect(await suyas()).toMatchObject([{ fecha: '2026-12-16', declarada: true }])
+    // Si luego llega el registro de esa misma dosis, solo queda el registro.
+    await capturar('R-05', '2026-12-15', { parvada: id, vacuna: 'gumboro', aves_vacunadas: 90 })
+    expect(await suyas()).toMatchObject([{ fecha: '2026-12-15', aves_vacunadas: 90, declarada: false }])
+  })
+
   it('lo anulado no sale, ni en movimientos ni en salidas', async () => {
     const id = await nuevaParvada('PRB-ANULA')
     const buena = await capturar('R-07', '2026-12-15', { parvada: id, tipo: 'descarte', hembras: 5, machos: 0, aves: 5 })
@@ -321,6 +357,21 @@ describe('lo que tiene cada centro', () => {
     expect(c.apartados).toEqual(['aves', 'bodega', 'vacunas', 'movimientos'])
     expect(c.semana.logistica).toEqual({ acopio: null, entregas: null, vehiculos: null })
     expect(parvadaDe(c, id)).toMatchObject({ hembras: 397, mortalidad: 3, huevo: null, postura: null, dias_bitacora: 1 })
+  })
+
+  it('un número imposible en una recepción o un lote no deja al centro sin informe', async () => {
+    await capturar('R-16', '2026-12-15', { fecha: '2026-12-15', huevo_primera: 99_999_999_999, merma: 0, total_piezas: 99_999_999_999 }, { centro: 'TET' })
+    await capturar('R-04', '2026-12-15', { fecha_ingreso: '2026-12-15', huevos_ingresados: 100, fecha_eclosion: '2026-12-16', nacidos_vivos: 99_999_999_999 }, { centro: 'TET' })
+    const c = await contenido('TET')
+    expect(c.semana.logistica.acopio.piezas).toBe(99_999_999_999)
+    expect(c.semana.incubacion[0].nacidos_vivos).toBe(99_999_999_999)
+  })
+
+  it('una entrega o una salida anulada tampoco cuenta', async () => {
+    const antes = (await contenido('CDMX')).semana.logistica
+    await capturar('R-15', '2026-12-15', { destino: 'Cliente Inventado', incidencias: 'Se cayó', anulado: true }, { centro: 'CDMX' })
+    await capturar('R-14', '2026-12-15', { vehiculo: 'Otra', km_inicial: 1, km_final: 9, km_recorridos: 8, anulado: true }, { centro: 'CDMX' })
+    expect((await contenido('CDMX')).semana.logistica).toEqual(antes)
   })
 
   it('en ningún centro hay dinero ni nombres de terceros', async () => {
