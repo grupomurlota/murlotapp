@@ -35,7 +35,7 @@ import { PaginaAlertas } from './features/mando/PaginaAlertas'
 import { PaginaIndicadores } from './features/mando/PaginaIndicadores'
 import { PaginaRed } from './features/mando/PaginaRed'
 import { PaginaReportes } from './features/mando/PaginaReportes'
-import { ROLES_ADMINISTRACION } from './lib/supabase/roles'
+import { ROLES_ADMINISTRACION, ROLES_REPORTES } from './lib/supabase/roles'
 import type { ManejoRuta } from './lib/useTituloRuta'
 import { Raiz } from './Raiz'
 
@@ -142,7 +142,15 @@ export const rutas: RouteObject[] = [
               { path: 'indicadores', element: <PaginaIndicadores />, handle: titulo('Indicadores') },
               { path: 'alertas', element: <PaginaAlertas />, handle: titulo('Alertas') },
               { path: 'abasto', element: <PaginaAbasto />, handle: titulo('Abasto') },
-              { path: 'reportes', element: <PaginaReportes />, handle: titulo('Reportes') },
+              {
+                path: 'reportes',
+                element: (
+                  <RequiereRol roles={ROLES_REPORTES} otraRuta="/mando/red">
+                    <PaginaReportes />
+                  </RequiereRol>
+                ),
+                handle: titulo('Reportes', { tituloPropio: true }),
+              },
               {
                 path: 'administracion/:seccion?',
                 element: (

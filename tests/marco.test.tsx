@@ -259,8 +259,16 @@ describe('Marco del Mando', () => {
     const menu = screen.getByRole('navigation', { name: 'Secciones del Mando' })
     expect(within(menu).getByRole('link', { name: 'Alertas', current: 'page' })).toBeInTheDocument()
     expect(within(menu).getByRole('link', { name: /^Abasto\s*En preparación$/ })).toBeInTheDocument()
-    expect(within(menu).getByRole('link', { name: /^Reportes\s*En preparación$/ })).toBeInTheDocument()
+    expect(within(menu).getByRole('link', { name: 'Reportes' })).toBeInTheDocument()
     expect(within(menu).getByRole('link', { name: 'Salir' })).toBeInTheDocument()
+  })
+
+  it.each(['comercial', 'administracion'] as const)('Reportes no existe para %s: ni en el menú ni por la dirección', async (rol) => {
+    abrir('/mando/reportes', [membresia(rol, null)])
+    expect(await screen.findByRole('heading', { level: 1, name: /Red de centros|alertas/ })).toBeInTheDocument()
+    const menu = screen.getByRole('navigation', { name: 'Secciones del Mando' })
+    expect(within(menu).getByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('link', { name: 'Reportes' })).not.toBeInTheDocument()
   })
 })
 

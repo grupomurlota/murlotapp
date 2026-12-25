@@ -31,11 +31,11 @@ export function ultimoCorte(hoy: string): string {
   return diaDeLaSemana(hoy) === 5 ? sumarDiasFecha(hoy, 1) : corteDelInforme(hoy)
 }
 
-/** El corte de una dirección: un día cualquiera se ajusta a su sábado. Nulo si no es una fecha o todavía no llega. */
-export function corteDeRuta(texto: string | undefined, hoy: string): string | null {
+/** El corte de una dirección: un día cualquiera se ajusta a su sábado. Nulo si no es una fecha o pasa de `tope`. */
+export function corteDeRuta(texto: string | null | undefined, hoy: string, tope: string = ultimoCorte(hoy)): string | null {
   if (!texto || !/^\d{4}-\d{2}-\d{2}$/.test(texto) || sumarDiasFecha(texto, 0) !== texto) return null
   const corte = corteDelInforme(texto)
-  return corte <= ultimoCorte(hoy) ? corte : null
+  return corte <= tope ? corte : null
 }
 
 /**
