@@ -525,11 +525,238 @@ comment on function public.contenido_informe(uuid, date) is
   'Informe semanal de un centro en un corte, como JSON. Interna: ve todo el centro sin revisar permisos; se lee con informe_semanal().';
 
 -- -----------------------------------------------------------------------------
+-- 3. La copia de lo firmado
+-- -----------------------------------------------------------------------------
+
+create table public.reportes_semanales (
+  id                uuid primary key default gen_random_uuid(),
+  centro_id         uuid not null references public.centros (id) on delete restrict,
+  corte             date not null check (corte = public.corte_informe(corte)),
+  -- La R-21 con que se firmó.
+  captura_id        uuid not null,
+  -- Lo que decía el informe al llegar la firma. Nulo si no se pudo calcular.
+  contenido         jsonb check (contenido is null or jsonb_typeof(contenido) = 'object'),
+  -- Capturas de la semana que entraron o cambiaron después de lo que vio quien firmó.
+  llegaron_despues  integer not null default 0 check (llegaron_despues >= 0),
+  firmado_por       uuid references public.personas (id) on delete restrict,
+  firmado_en        timestamptz not null,
+  calculado_en      timestamptz not null,
+  creado_en         timestamptz not null default now(),
+  creado_por        uuid default auth.uid(),
+  actualizado_en    timestamptz not null default now(),
+  actualizado_por   uuid,
+  constraint reportes_semanales_unico unique (centro_id, corte),
+  constraint reportes_semanales_captura foreign key (captura_id, centro_id)
+    references public.capturas (id, centro_id) on delete restrict
+);
+
+comment on table public.reportes_semanales is
+  'Copia del informe semanal al firmarse (RF-CEN-15). Nadie la lee directo: trae acopio, entregas y vehículos, que no todos los roles ven. Se lee con informe_semanal().';
+
+create trigger reportes_semanales_columnas_comunes before insert or update on public.reportes_semanales
+  for each row execute function public.fijar_columnas_comunes();
+create trigger reportes_semanales_auditar after insert or update or delete on public.reportes_semanales
+  for each row execute function public.auditar();
+
+-- Sin políticas a propósito: con sesión no se lee ni se escribe.
+alter table public.reportes_semanales enable row level security;
+
+-- Desde la versión 2 de R-21, si faltaron rutinas se escribe por qué. Cuántas faltaron lo
+-- sabe la app, no la base. Una firma hecha sin señal con la versión 1 se sigue aceptando.
+create function public.validar_firma_informe()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.plantilla_version >= 2
+     and new.datos ->> 'faltaron_rutinas' = 'si'
+     and coalesce(new.datos ->> 'motivo_faltantes', '') !~ '\S'
+     and public.codigo_de_plantilla(new.plantilla_id) = 'R-21' then
+    raise exception 'Escribe por qué faltaron rutinas.' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger capturas_firma_informe before insert or update on public.capturas
+  for each row execute function public.validar_firma_informe();
+
+-- Al llegar la firma se guarda lo que decía el informe. La primera manda: reenviarla o
+-- corregir su comentario no la cambia. Si algo falla aquí, la firma queda guardada igual
+-- (también si el cálculo se pasa de tiempo, que «others» no atrapa).
+create function public.congelar_informe()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_visto timestamptz := new.capturado_en;
+  v_contenido jsonb;
+  v_despues integer := 0;
+begin
+  if (new.datos -> 'firma') is distinct from 'true'::jsonb
+     or public.codigo_de_plantilla(new.plantilla_id) is distinct from 'R-21'
+     or new.fecha <> public.corte_informe(new.fecha)
+     or exists (select 1 from public.reportes_semanales r where r.centro_id = new.centro_id and r.corte = new.fecha) then
+    return null;
+  end if;
+
+  -- Hasta qué hora eran los datos que vio la persona. Si no viene, no se entiende o es
+  -- posterior a la firma, vale la hora de la firma.
+  begin
+    if new.datos ->> 'datos_hasta' ~ '^\d{4}-\d{2}-\d{2}[T ].*(Z|[+-]\d{2}(:?\d{2})?)$' then
+      v_visto := least((new.datos ->> 'datos_hasta')::timestamptz, new.capturado_en);
+    end if;
+  exception when others then
+    v_visto := new.capturado_en;
+  end;
+
+  begin
+    v_contenido := public.contenido_informe(new.centro_id, new.fecha);
+    -- actualizado_en y no recibido_en, que no cambia al corregir. Cuenta también lo que se
+    -- anotó otro día pero pasó en la semana: un movimiento, un nacimiento, una recepción.
+    select count(*) into v_despues
+      from public.capturas c
+     where c.centro_id = new.centro_id
+       and c.actualizado_en > v_visto
+       and c.id <> new.id
+       and (c.fecha between new.fecha - 7 and new.fecha - 1
+            or exists (select 1
+                         from unnest(array['fecha', 'fecha_movimiento', 'fecha_ingreso', 'fecha_nacedora', 'fecha_eclosion', 'fecha_aplicacion']) k
+                        where public.fecha_o_nula(c.datos ->> k) between new.fecha - 7 and new.fecha - 1));
+  exception when query_canceled or others then
+    raise warning 'El informe del % se firmó sin copia: %', new.fecha, sqlerrm;
+    v_contenido := null;
+    v_despues := 0;
+  end;
+
+  begin
+    insert into public.reportes_semanales (centro_id, corte, captura_id, contenido, llegaron_despues, firmado_por, firmado_en, calculado_en)
+    values (new.centro_id, new.fecha, new.id, v_contenido, v_despues,
+            coalesce(auth.uid(), new.actualizado_por, new.creado_por), new.capturado_en, now())
+    on conflict (centro_id, corte) do nothing;
+  exception when query_canceled or others then
+    raise warning 'No se guardó la copia del informe del %: %', new.fecha, sqlerrm;
+  end;
+  return null;
+end;
+$$;
+
+create trigger capturas_congelar_informe after insert or update on public.capturas
+  for each row execute function public.congelar_informe();
+
+-- -----------------------------------------------------------------------------
+-- 4. Leer el informe
+-- -----------------------------------------------------------------------------
+
+-- Única puerta para leerlo. Regresa:
+--   actual: lo que da hoy el cálculo. firma: quién, cuándo y la copia; nula si no hay.
+--   tareas: las rutinas de la semana, para que la app diga cuáles faltaron (las esperadas
+--     no viven en la base). arranque: desde qué día se esperan.
+--   oculto: los apartados de logística que este rol no ve (docs/02 §9). Se quitan del
+--     cálculo de hoy y de la copia firmada.
+create function public.informe_semanal(p_centro uuid, p_corte date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_actual jsonb;
+  v_firma jsonb;
+  v_copia jsonb;
+  v_oculto text[] := '{}';
+  v_llave text;
+begin
+  -- Permiso primero: quien no lo lee no sabe nada más. Sin sesión no hay rol y no pasa.
+  if p_centro is null or not public.puedo_ver_informe(p_centro) then
+    raise exception 'No puedes ver el informe de este centro.' using errcode = '42501';
+  end if;
+  -- Hasta mañana: el viernes ya se puede bajar el del sábado.
+  if p_corte is null or p_corte <> public.corte_informe(p_corte) or p_corte > public.hoy_mx() + 1 then
+    raise exception 'El informe se pide con la fecha de un sábado que ya llegó.' using errcode = '22023';
+  end if;
+
+  v_actual := public.contenido_informe(p_centro, p_corte);
+  if v_actual is null then
+    raise exception 'Este centro no existe.' using errcode = '22023';
+  end if;
+
+  if not (public.es_admin_app()
+          or public.tengo_rol_en_centro(p_centro, array['direccion', 'responsable_centro', 'compras']::public.rol_app[])) then
+    v_oculto := v_oculto || 'acopio'::text;
+  end if;
+  if not (public.es_admin_app()
+          or public.tengo_rol_en_centro(p_centro, array['direccion', 'responsable_centro']::public.rol_app[])) then
+    v_oculto := v_oculto || array['entregas', 'vehiculos'];
+  end if;
+
+  -- Una firma sin copia (anterior a esta tabla, o cuyo cálculo falló) también sale.
+  select r.contenido,
+         jsonb_build_object(
+           'nombre', p.nombre,
+           'firmado_en', coalesce(r.firmado_en, c.capturado_en),
+           'comentario', nullif(trim(c.datos ->> 'comentario'), ''),
+           'motivo_faltantes', nullif(trim(c.datos ->> 'motivo_faltantes'), ''),
+           'rutinas_faltantes', public.numero_captura(c.datos -> 'rutinas_faltantes'),
+           'llegaron_despues', coalesce(r.llegaron_despues, 0))
+    into v_copia, v_firma
+    from public.capturas c
+    left join public.reportes_semanales r on r.captura_id = c.id and r.centro_id = c.centro_id and r.corte = c.fecha
+    left join public.personas p on p.id = coalesce(r.firmado_por, c.creado_por)
+   where c.centro_id = p_centro and c.fecha = p_corte
+     and public.codigo_de_plantilla(c.plantilla_id) = 'R-21'
+     and (r.id is not null or (c.datos -> 'firma') is not distinct from 'true'::jsonb)
+   order by (r.id is not null) desc, c.capturado_en, c.id
+   limit 1;
+
+  foreach v_llave in array v_oculto loop
+    v_actual := v_actual #- array['semana', 'logistica', v_llave];
+    v_copia := v_copia #- array['semana', 'logistica', v_llave];
+  end loop;
+
+  return jsonb_build_object(
+    'actual', v_actual,
+    'firma', case when v_firma is not null then v_firma || jsonb_build_object('contenido', v_copia) end,
+    'tareas', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'id', t.id, 'fecha', t.fecha, 'codigo', pl.codigo, 'estado', t.estado, 'motivo_omision', t.motivo_omision
+             ) order by t.fecha, pl.codigo, t.id), '[]'::jsonb)
+        from public.tareas_rutina t
+        join public.plantillas_rutina pl on pl.id = t.plantilla_id
+       where t.centro_id = p_centro and t.fecha between p_corte - 7 and p_corte - 1
+         -- Logística y caja chica no tienen tarea del día; si la hubiera, no va aquí.
+         and pl.codigo not in ('R-14', 'R-15', 'R-16', 'R-17')
+    ),
+    -- La misma regla que arranque_centros(), que a campo se lo oculta.
+    'arranque', (
+      select coalesce(ce.fecha_arranque, (select min(t.fecha) from public.tareas_rutina t where t.centro_id = ce.id))
+        from public.centros ce where ce.id = p_centro
+    ),
+    'oculto', to_jsonb(v_oculto)
+  );
+end;
+$$;
+
+comment on function public.informe_semanal(uuid, date) is
+  'Informe semanal de un centro (RF-CEN-15): el cálculo de hoy, la firma con su copia y las rutinas de la semana. Revisa el rol y quita la logística que no le toca ver.';
+
+-- -----------------------------------------------------------------------------
 -- Permisos (explícitos: nada se da solo)
 -- -----------------------------------------------------------------------------
 
 revoke all on function
   public.corte_informe(date), public.puedo_ver_informe(uuid), public.aves_de_parvada_al(uuid, date),
-  public.etiqueta_de_opcion(uuid, integer, text, text), public.contenido_informe(uuid, date)
+  public.etiqueta_de_opcion(uuid, integer, text, text), public.contenido_informe(uuid, date),
+  public.validar_firma_informe(), public.congelar_informe(), public.informe_semanal(uuid, date)
   from public, anon, authenticated;
-grant execute on function public.corte_informe(date), public.puedo_ver_informe(uuid) to authenticated, service_role;
+grant execute on function
+  public.corte_informe(date), public.puedo_ver_informe(uuid), public.informe_semanal(uuid, date)
+  to authenticated, service_role;
+
+revoke all on table public.reportes_semanales from public, anon, authenticated;
+grant select on table public.reportes_semanales to service_role;

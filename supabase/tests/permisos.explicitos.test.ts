@@ -60,7 +60,8 @@ describe('proyecto nuevo de Supabase, sin permisos automáticos', () => {
   it('nadie con sesión llama las funciones internas que ven todos los centros', async () => {
     const uid = await nueva.crearUsuarioDePrueba('curioso@ejemplo.test', 'logistica', 'CDMX')
     const parvada = (await nueva.db.query<{ id: string }>(`select p.id from public.parvadas p join public.centros c on c.id = p.centro_id where c.codigo = 'VER' limit 1`)).rows[0]!.id
-    for (const sql of [`select * from public.aves_de_parvada('${parvada}')`, `select public.ultimo_km_vehiculo('${parvada}', 'x', now())`, `select public.deshacer_alta('${uid}')`]) {
+    for (const sql of [`select * from public.aves_de_parvada('${parvada}')`, `select public.ultimo_km_vehiculo('${parvada}', 'x', now())`, `select public.deshacer_alta('${uid}')`,
+      `select public.contenido_informe('${parvada}', '2026-12-19')`, `select * from public.aves_de_parvada_al('${parvada}', '2026-12-19')`, `select public.etiqueta_de_opcion('${parvada}', 1, 'x', 'y')`]) {
       await expect(nueva.comoUsuario(uid, (tx) => tx.query(sql))).rejects.toThrow(/permission denied for function/)
     }
   })

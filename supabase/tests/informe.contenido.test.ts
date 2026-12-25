@@ -334,7 +334,7 @@ describe('lo que tiene cada centro', () => {
   })
 
   it('no se mezcla lo de otro centro', async () => {
-    const quitarHora = ({ calculado_en: _, ...resto }: Json) => resto
+    const quitarHora = (c: Json) => ({ ...c, calculado_en: null })
     const antes = quitarHora(await contenido('VER'))
     const ajena = await nuevaParvada('PRB-01', { centro: 'CDMX' })
     const areaAjena = await nuevaArea('Caseta de prueba', 'CDMX')
