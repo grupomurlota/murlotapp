@@ -41,6 +41,96 @@ as $$
    where i.inicio <= public.hoy_mx();
 $$;
 
+-- El calendario de vacunas de las parvadas que ya se cerraron: v_calendario_vacunas solo trae las
+-- activas. Una fila por dosis que tocaba antes del cierre. Son las reglas de esa vista (0025); si
+-- cambia una allá, cambia aquí. Una prueba cierra una parvada y exige las mismas dosis. Interna:
+-- no revisa permisos.
+create function public.vacunas_de_parvadas_cerradas(p_centros uuid[])
+returns table (parvada_id uuid, centro_id uuid, vacuna text, semana_edad integer, fecha_efectiva date, fecha_aplicada date)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with recursive cerrada as (
+    select pv.id, pv.centro_id, pv.linea_id, pv.fecha_nacimiento, pv.cerrada_en
+      from public.parvadas pv
+     where pv.centro_id = any (p_centros) and not pv.activa and pv.cerrada_en is not null and pv.archivado_en is null
+  ),
+  prog as (
+    select distinct c.id as parvada_id, pl.vacuna, pl.semana_edad, c.fecha_nacimiento + pl.semana_edad * 7 as fecha_programada
+      from cerrada c
+      join public.planes_vacunacion pl on pl.activo and (pl.linea_id is null or pl.linea_id = c.linea_id)
+  ),
+  linaje (parvada_id, centro_id, fecha_nacimiento, registrada_id, hasta) as (
+    select c.id, c.centro_id, c.fecha_nacimiento, c.id, 'infinity'::date from cerrada c
+    union
+    select l.parvada_id, l.centro_id, l.fecha_nacimiento, hija.origen_parvada_id, least(l.hasta, hija.fecha_alta)
+      from linaje l
+      join public.parvadas hija on hija.id = l.registrada_id
+     where hija.origen_parvada_id is not null and hija.fecha_alta is not null
+  ),
+  registro as (
+    select l.parvada_id, r.codigo, r.id, r.fecha, r.capturado_en, r.datos, r.datos ->> 'vacuna' as vacuna, l.fecha_nacimiento,
+           case when r.datos ->> 'semana_plan' ~ '^\d{1,3}$' then (r.datos ->> 'semana_plan')::integer end as semana_plan
+      from public.v_capturas_rutina r
+      join linaje l on l.registrada_id = r.parvada_id and l.centro_id = r.centro_id and r.fecha <= l.hasta
+     where r.codigo in ('R-05', 'R-27')
+  ),
+  decision as (
+    select distinct on (r.parvada_id, r.vacuna, r.semana_plan)
+           r.parvada_id, r.vacuna, r.semana_plan as semana_edad,
+           case when r.datos ->> 'decision' = 'aplazada'
+                 and public.fecha_o_nula(r.datos ->> 'nueva_fecha') between r.fecha and r.fecha + 180
+                then public.fecha_o_nula(r.datos ->> 'nueva_fecha') end as nueva_fecha,
+           case when r.datos ->> 'decision' = 'ya_aplicada'
+                 and public.fecha_o_nula(r.datos ->> 'fecha_aplicacion') between r.fecha_nacimiento
+                     and greatest(r.fecha, (r.capturado_en at time zone 'America/Mexico_City')::date)
+                then public.fecha_o_nula(r.datos ->> 'fecha_aplicacion') end as fecha_declarada
+      from registro r
+     where r.codigo = 'R-27'
+     order by r.parvada_id, r.vacuna, r.semana_plan, r.capturado_en desc, r.id desc
+  ),
+  dosis as (
+    select p.parvada_id, p.vacuna, p.semana_edad, p.fecha_programada,
+           coalesce(d.nueva_fecha, p.fecha_programada) as fecha_efectiva, d.fecha_declarada,
+           max(coalesce(d.nueva_fecha, p.fecha_programada))
+             over (partition by p.parvada_id, p.vacuna order by p.semana_edad) as corrida
+      from prog p
+      left join decision d on d.parvada_id = p.parvada_id and d.vacuna = p.vacuna and d.semana_edad = p.semana_edad
+  ),
+  con_previa as (
+    select d.*, lag(d.corrida) over (partition by d.parvada_id, d.vacuna order by d.semana_edad) as previa
+      from dosis d
+  ),
+  con_inicio as (
+    select c.*,
+           case when c.previa is null then least(c.fecha_programada, c.fecha_efectiva) - 21
+                else greatest(b.toca - least(21, (b.toca - c.previa) / 2), c.previa + 1)
+           end as inicio
+      from con_previa c
+      cross join lateral (
+        select case when c.fecha_programada - c.previa >= 42 then least(c.fecha_programada, c.corrida) else c.corrida end as toca
+      ) b
+  ),
+  ventana as (
+    select i.*, lead(i.inicio) over (partition by i.parvada_id, i.vacuna order by i.semana_edad) as fin
+      from con_inicio i
+  ),
+  aplicada as (
+    select distinct on (w.parvada_id, w.vacuna, w.semana_edad)
+           w.parvada_id, w.vacuna, w.semana_edad, r.fecha as fecha_aplicada
+      from ventana w
+      join registro r on r.codigo = 'R-05' and r.parvada_id = w.parvada_id and r.vacuna = w.vacuna
+                     and r.fecha >= w.inicio and (w.fin is null or r.fecha < w.fin)
+     order by w.parvada_id, w.vacuna, w.semana_edad, abs(r.fecha - w.fecha_efectiva), r.fecha, r.capturado_en, r.id
+  )
+  select w.parvada_id, c.centro_id, w.vacuna, w.semana_edad, w.fecha_efectiva, coalesce(a.fecha_aplicada, w.fecha_declarada)
+    from ventana w
+    join cerrada c on c.id = w.parvada_id and w.fecha_efectiva < c.cerrada_en
+    left join aplicada a on a.parvada_id = w.parvada_id and a.vacuna = w.vacuna and a.semana_edad = w.semana_edad;
+$$;
+
 -- Los bloques de cada centro y corte, del más viejo al más reciente. Interna: no revisa
 -- permisos. Un bloque nulo es algo que el centro no tiene (sus módulos o sus rutinas no lo
 -- incluyen y no hay datos).
@@ -57,7 +147,8 @@ $$;
 -- que se pasaron a otra: así, al sumar parvadas, ningún ave cuenta dos veces.
 -- SUPUESTO, por confirmar con el MVZ: una vacuna se aplicó a tiempo si fue a más tardar 7 días
 -- después de su fecha, porque el plan va por semanas de edad.
--- SUPUESTO: las vacunas son las de las parvadas que siguen activas, como en el calendario.
+-- SUPUESTO: de una parvada que ya se cerró cuentan las vacunas que tocaban antes del día en que
+-- se cerró. Una que no se aplicó sigue contando como vencida o sin registro.
 create function public.cifras_de_la_red(p_centros uuid[], p_corte date, p_semanas integer)
 returns table (centro_id uuid, corte date, cifras jsonb)
 language sql
@@ -231,11 +322,11 @@ as $$
   ),
   nacimiento as (
     -- Sobre los mismos huevos que v_lotes_incubacion: los que pasaron a nacedora o, sin ese
-    -- dato, los que entraron.
+    -- dato, los que entraron. Sin fecha de nacimiento, la misma regla de contenido_informe().
     select l.centro_id, k.corte, count(*) as lotes, sum(l.ingresados) as cargados, sum(l.vivos) as nacidos,
            sum(l.vivos) filter (where b.base > 0) as num, sum(b.base) filter (where l.vivos is not null) as den
       from lote l
-      join celda k on k.centro_id = l.centro_id and l.fecha_eclosion between k.desde and k.hasta
+      join celda k on k.centro_id = l.centro_id and coalesce(l.fecha_eclosion, l.fecha_nacedora, l.fecha_ingreso) between k.desde and k.hasta
       cross join lateral (select coalesce(nullif(l.a_nacedora, 0), nullif(l.ingresados, 0)) as base) b
      where l.estado = 'eclosionado'
      group by l.centro_id, k.corte
@@ -250,19 +341,27 @@ as $$
     )
     select id, llegada from linaje
   ),
+  calendario as (
+    select v.parvada_id, v.centro_id, v.vacuna, v.semana_edad, v.fecha_efectiva, v.fecha_aplicada
+      from public.v_calendario_vacunas v
+     where v.centro_id = any (p_centros)
+    union all
+    select v.parvada_id, v.centro_id, v.vacuna, v.semana_edad, v.fecha_efectiva, v.fecha_aplicada
+      from public.vacunas_de_parvadas_cerradas(p_centros) v
+  ),
   dosis as (
+    -- Dos renglones del plan con la misma vacuna y semana son la misma dosis.
     select distinct on (v.parvada_id, v.vacuna, v.semana_edad)
            v.centro_id, v.fecha_efectiva, v.fecha_aplicada
-      from public.v_calendario_vacunas v
+      from calendario v
       join public.parvadas pv on pv.id = v.parvada_id
       join raiz r on r.id = v.parvada_id
-     where v.centro_id = any (p_centros)
-       -- Lo que le tocaba antes de llegar no es de este centro.
-       and (r.llegada is null or v.fecha_efectiva >= r.llegada)
+     -- Lo que le tocaba antes de llegar no es de este centro.
+     where (r.llegada is null or v.fecha_efectiva >= r.llegada)
        -- Lo que ya traía puesto al separarse cuenta solo en la parvada de origen.
        and (pv.origen_parvada_id is null or pv.fecha_alta is null or v.fecha_efectiva >= pv.fecha_alta
             or v.fecha_aplicada is null or v.fecha_aplicada >= pv.fecha_alta)
-     order by v.parvada_id, v.vacuna, v.semana_edad, v.nombre
+     order by v.parvada_id, v.vacuna, v.semana_edad
   ),
   sanidad as (
     select k.centro_id, k.corte, count(*) as tocaban,
@@ -292,10 +391,8 @@ as $$
      group by r.centro_id, r.corte
   ),
   entrega as (
-    -- La misma lista de contenido_informe().
     select c.centro_id, c.corte, count(*) as hechas,
-           count(*) filter (where coalesce(lower(trim(both ' .' from e.incidencias)), '')
-             not in ('', '-', 'no', 'na', 'n/a', 'nada', 'ninguna', 'ninguno', 'sin incidencia', 'sin incidencias')) as con_incidencia
+           count(*) filter (where public.hubo_incidencia(e.incidencias)) as con_incidencia
       from public.v_entregas e join captura c on c.id = e.id
      group by c.centro_id, c.corte
   ),
@@ -502,6 +599,7 @@ comment on function public.indicadores_red(date, integer) is
 -- -----------------------------------------------------------------------------
 
 revoke all on function
-  public.inicio_en_la_app(uuid), public.cifras_de_la_red(uuid[], date, integer), public.indicadores_red(date, integer)
+  public.inicio_en_la_app(uuid), public.vacunas_de_parvadas_cerradas(uuid[]), public.cifras_de_la_red(uuid[], date, integer),
+  public.indicadores_red(date, integer)
   from public, anon, authenticated;
 grant execute on function public.indicadores_red(date, integer) to authenticated;

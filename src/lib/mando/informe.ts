@@ -77,6 +77,8 @@ export interface LoteInforme {
 }
 
 export interface ProductoInforme {
+  /** El id del producto o, si no está en el catálogo, su nombre sin acentos: no cambia aunque se escriba de otro modo. */
+  clave: string
   producto: string
   unidad: string
   entradas: number | null
@@ -106,7 +108,9 @@ export interface MovimientoInforme {
   hembras: number | null
   machos: number | null
   aves: number | null
+  de_area_id: string | null
   de_area: string | null
+  a_area_id: string | null
   a_area: string | null
   parvada_destino_id: string | null
   parvada_destino_codigo: string | null
@@ -395,15 +399,16 @@ function hechosDistintos<T>(firmado: readonly T[], actual: readonly T[], clave: 
 const frase = (...partes: (string | null | false | undefined)[]) => partes.filter(Boolean).join(', ')
 const aves = (n: number) => (n === 1 ? '1 ave' : `${n} aves`)
 
-function leerMovimiento(m: MovimientoInforme): string {
+function leerMovimiento(m: MovimientoInforme, conAreas: boolean): string {
   const numero = m.hembras !== null && m.machos !== null ? `${m.hembras} hembras y ${m.machos} machos` : m.aves !== null && aves(m.aves)
-  return frase(NOMBRE_MOVIMIENTO[m.tipo] ?? m.tipo, numero, fechaCorta(m.fecha))
+  const areas = conAreas && [m.de_area && `de ${m.de_area}`, m.a_area && `a ${m.a_area}`].filter(Boolean).join(' ')
+  return frase(NOMBRE_MOVIMIENTO[m.tipo] ?? m.tipo, numero, areas, fechaCorta(m.fecha))
 }
 
 /**
  * Lo que dice hoy el informe y no decía la copia firmada. Solo los hechos de la semana (`al_dia` cambia solo), y solo
  * cifras y fechas: que un área, una parvada o un producto cambie de nombre, o que la parvada se mueva de área, no
- * cambia lo que se firmó. La logística, solo si viene en los dos.
+ * cambia lo que se firmó. Por eso todo se empareja por su id. La logística, solo si viene en los dos.
  *
  * Los textos de las observaciones no se comparan: `firma.llegaron_despues` ya dice cuántas capturas llegaron.
  */
@@ -450,7 +455,7 @@ export function diferenciasInforme(firmado: ContenidoInforme, actual: ContenidoI
     return cifrasDistintas(frase('Incubación', lote.linea, lote.fecha_ingreso && `carga del ${fechaCorta(lote.fecha_ingreso)}`), CIFRAS_LOTE, x, y)
   })
 
-  const deBodega = emparejar(f.bodega, a.bodega, (p) => `${p.producto}|${p.unidad}`).flatMap(([x, y]) => {
+  const deBodega = emparejar(f.bodega, a.bodega, (p) => `${p.clave}|${p.unidad}`).flatMap(([x, y]) => {
     const { producto, unidad } = (y ?? x)!
     return cifrasDistintas(
       'Bodega',
@@ -469,13 +474,17 @@ export function diferenciasInforme(firmado: ContenidoInforme, actual: ContenidoI
     (v) => frase(fechaCorta(v.fecha), v.aves_vacunadas !== null && aves(v.aves_vacunadas), v.declarada && 'sin registro con foto'),
   )
 
+  // Igual con los corrales de un movimiento: otro nombre no cambia nada, otro corral sí.
+  const otroCorral = new Set(
+    emparejar(f.movimientos, a.movimientos, (m) => m.captura_id).flatMap(([x, y]) => (x && y && (x.de_area_id !== y.de_area_id || x.a_area_id !== y.a_area_id) ? [y.captura_id] : [])),
+  )
   const deMovimientos = hechosDistintos(
     f.movimientos,
     a.movimientos,
     (m) => m.captura_id,
     (m) => m.parvada_codigo ?? 'Sin parvada',
     () => 'Movimiento',
-    leerMovimiento,
+    (m) => leerMovimiento(m, otroCorral.has(m.captura_id)),
   )
 
   return [...deParvadas, ...deAreas, ...deLabores, ...deLotes, ...deBodega, ...deVacunas, ...deMovimientos, ...deLogistica(f.logistica, a.logistica)]

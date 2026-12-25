@@ -89,6 +89,19 @@ as $$
   ), etiqueta_de_opcion.valor);
 $$;
 
+-- ¿Lo que se escribió en «Incidencias» de una entrega dice que hubo una? Interna; la usan el
+-- informe y los tableros (0032).
+-- SUPUESTO: hubo si se escribió algo distinto de «no» o «ninguna».
+create function public.hubo_incidencia(texto text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(lower(trim(both ' .' from hubo_incidencia.texto)), '')
+           not in ('', '-', 'no', 'na', 'n/a', 'nada', 'ninguna', 'ninguno', 'sin incidencia', 'sin incidencias');
+$$;
+
 -- Lo que dice el informe de un centro en un corte. Interna: no revisa permisos.
 --   apartados: los que ese centro tiene, por sus módulos o por lo que capturó en las dos
 --     semanas. Los demás no se mencionan.
@@ -101,7 +114,8 @@ $$;
 -- SUPUESTO: postura = huevo total entre hembras presentes, sumando los días de la semana
 -- que traen los dos datos; incubable = primera incubable entre huevo total.
 -- SUPUESTO: cada parvada sale en el área donde está hoy.
--- SUPUESTO: una entrega tuvo incidencia si se escribió algo distinto de «no» o «ninguna».
+-- SUPUESTO: un lote que nació sin que se anotara qué día cuenta en la última fecha que se sabe
+-- de él: cuando pasó a la nacedora o, si no, cuando se cargó. Igual en los tableros (0032).
 -- SUPUESTO: una vacuna declarada (R-27) no se repite si la misma dosis se registró (R-05) a
 -- 21 días o menos, el mismo margen del calendario. La dosis de un registro es la del plan
 -- más cercana a su fecha.
@@ -271,7 +285,7 @@ as $$
       from public.v_lotes_incubacion l
       cross join semana s
       cross join lateral (
-        select l.estado = 'eclosionado' and (l.fecha_eclosion is null or l.fecha_eclosion <= s.hasta) as nacio
+        select l.estado = 'eclosionado' and coalesce(l.fecha_eclosion, l.fecha_nacedora, l.fecha_ingreso) <= s.hasta as nacio
       ) n
      where l.centro_id = p_centro
        and (l.datos -> 'anulado') is distinct from 'true'::jsonb
@@ -286,7 +300,7 @@ as $$
   ),
   bodega as (
     -- Lo preparado en el centro cuenta como entrada.
-    select (array_agg(i.producto order by i.capturado_en desc, i.id))[1] as producto, i.unidad_base as unidad,
+    select i.grupo, (array_agg(i.producto order by i.capturado_en desc, i.id))[1] as producto, i.unidad_base as unidad,
            sum(i.cantidad_base) filter (where i.tipo in ('entrada', 'produccion')) as entradas,
            sum(i.cantidad_base) filter (where i.tipo = 'salida') as salidas,
            sum(i.cantidad_base) filter (where i.tipo = 'consumo') as consumos,
@@ -364,7 +378,7 @@ as $$
            public.numero_captura(m.datos -> 'hembras')::integer as hembras,
            public.numero_captura(m.datos -> 'machos')::integer as machos,
            public.numero_captura(m.datos -> 'aves')::integer as aves,
-           de.nombre as de_area, a.nombre as a_area,
+           de.id as de_area_id, de.nombre as de_area, a.id as a_area_id, a.nombre as a_area,
            -- Al separar, la parvada nueva lleva el id de su captura.
            d.id as destino_id, d.codigo as destino_codigo
       from (
@@ -392,8 +406,7 @@ as $$
   ),
   entrega as (
     select e.fecha >= s.desde as actual,
-           coalesce(lower(trim(both ' .' from e.incidencias)), '')
-             not in ('', '-', 'no', 'na', 'n/a', 'nada', 'ninguna', 'ninguno', 'sin incidencia', 'sin incidencias') as con_incidencia
+           public.hubo_incidencia(e.incidencias) as con_incidencia
       from public.v_entregas e
       join captura c on c.id = e.id
       cross join semana s
@@ -462,7 +475,8 @@ as $$
       ),
       'bodega', (
         select coalesce(jsonb_agg(jsonb_build_object(
-                 'producto', b.producto, 'unidad', b.unidad, 'entradas', trim_scale(b.entradas), 'salidas', trim_scale(b.salidas),
+                 -- La clave no cambia si al producto le cambian el nombre: con ella se compara lo firmado.
+                 'clave', b.grupo, 'producto', b.producto, 'unidad', b.unidad, 'entradas', trim_scale(b.entradas), 'salidas', trim_scale(b.salidas),
                  'consumos', trim_scale(b.consumos), 'conteo', trim_scale(b.conteo), 'conteo_fecha', b.conteo_fecha
                ) order by b.producto, b.unidad), '[]'::jsonb)
           from bodega b
@@ -478,7 +492,8 @@ as $$
       'movimientos', (
         select coalesce(jsonb_agg(jsonb_build_object(
                  'captura_id', m.id, 'parvada_id', m.parvada_id, 'parvada_codigo', m.codigo, 'fecha', m.fecha, 'tipo', m.tipo,
-                 'hembras', m.hembras, 'machos', m.machos, 'aves', m.aves, 'de_area', m.de_area, 'a_area', m.a_area,
+                 'hembras', m.hembras, 'machos', m.machos, 'aves', m.aves,
+                 'de_area_id', m.de_area_id, 'de_area', m.de_area, 'a_area_id', m.a_area_id, 'a_area', m.a_area,
                  'parvada_destino_id', m.destino_id, 'parvada_destino_codigo', m.destino_codigo
                ) order by m.fecha, m.id), '[]'::jsonb)
           from movimiento m
@@ -786,7 +801,7 @@ comment on function public.informe_semanal(uuid, date) is
 
 revoke all on function
   public.corte_informe(date), public.puedo_ver_informe(uuid), public.aves_de_parvada_al(uuid, date),
-  public.etiqueta_de_opcion(uuid, integer, text, text), public.contenido_informe(uuid, date),
+  public.etiqueta_de_opcion(uuid, integer, text, text), public.hubo_incidencia(text), public.contenido_informe(uuid, date),
   public.validar_firma_informe(), public.congelar_informe(), public.informe_semanal(uuid, date)
   from public, anon, authenticated;
 grant execute on function

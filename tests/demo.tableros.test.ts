@@ -67,7 +67,7 @@ describe('la cifra del tablero es la del informe', () => {
           .toEqual(acopio && { recepciones: acopio.recepciones, piezas: acopio.piezas, merma: acopio.merma_piezas })
         expect(s.logistica.entregas, donde).toEqual(entregas && { hechas: entregas.hechas, con_incidencia: entregas.con_incidencia })
         expect(s.logistica.vehiculos, donde).toEqual(vehiculos)
-        const nacidos = semana.incubacion.filter((l: Json) => l.estado === 'eclosionado' && l.fecha_eclosion >= semanaDe(s).desde)
+        const nacidos = semana.incubacion.filter((l: Json) => l.estado === 'eclosionado' && (l.fecha_eclosion ?? l.fecha_nacedora ?? l.fecha_ingreso) >= semanaDe(s).desde)
         expect(s.incubacion && { lotes: s.incubacion.lotes, nacidos: s.incubacion.nacidos }, donde)
           .toEqual(s.incubacion && { lotes: nacidos.length, nacidos: suma(nacidos.map((l: Json) => l.nacidos_vivos)) })
         expect(centro.al_dia.dias_alimento, donde).toEqual(al_dia.dias_alimento)

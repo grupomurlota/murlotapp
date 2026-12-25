@@ -227,6 +227,25 @@ describe('limpieza, observaciones e incubación', () => {
     expect(filas[0]).toMatchObject({ linea: 'Domi', estado: 'eclosionado', nacidos_vivos: 320, porcentaje_nacimiento: 80, base_nacimiento: 'nacedora' })
     expect(filas[1]).toMatchObject({ estado: 'cargado', nacidos_vivos: null, fecha_nacedora: null, fecha_eclosion: null })
   })
+
+  it('un lote que nació sin fecha cuenta cuando pasó a la nacedora, no antes, y el tablero dice lo mismo', async () => {
+    const sinFecha = await capturar('R-04', '2026-11-16', { linea: 'domi', huevos_ingresados: 100, fecha_ingreso: '2026-11-16', fecha_nacedora: '2026-12-04', nacidos_vivos: 60 }, { centro: 'TET' })
+    const soloCarga = await capturar('R-04', '2026-12-01', { linea: 'domi', huevos_ingresados: 50, fecha_ingreso: '2026-12-01', nacidos_vivos: 20 }, { centro: 'TET' })
+    await base.db.query(`update public.centros set fecha_arranque = '2026-11-01' where id = $1`, [centros.TET])
+    try {
+      const nacidos = async (corte: string) => Object.fromEntries((await contenido('TET', corte)).semana.incubacion.map((l: Json) => [l.captura_id, l.nacidos_vivos]))
+      expect((await nacidos('2026-11-21'))[sinFecha]).toBeNull()
+      expect(await nacidos('2026-12-05')).toMatchObject({ [sinFecha]: 60, [soloCarga]: 20 })
+      const { rows } = await base.db.query<{ corte: string; i: Json }>(
+        `select corte::text as corte, cifras -> 'incubacion' as i from public.cifras_de_la_red(array[$1::uuid], '2026-12-05', 3) order by corte`, [centros.TET])
+      const deLaRed = Object.fromEntries(rows.map((f) => [f.corte, f.i]))
+      expect(deLaRed['2026-11-21']).toMatchObject({ lotes: 0, nacidos: null })
+      expect(deLaRed['2026-12-05']).toMatchObject({ lotes: 2, nacidos: 80, nacimiento_num: 80, nacimiento_den: 150 })
+    } finally {
+      await base.db.query('delete from public.capturas where id = any ($1)', [[sinFecha, soloCarga]])
+      await base.db.query('update public.centros set fecha_arranque = null where id = $1', [centros.TET])
+    }
+  })
 })
 
 describe('bodega, vacunas y movimientos', () => {
@@ -239,7 +258,7 @@ describe('bodega, vacunas y movimientos', () => {
     await mover('2026-12-18', 'conteo', 118)
     const c = await contenido()
     expect(c.semana.bodega.find((b: Json) => b.producto === 'Melaza de prueba')).toEqual({
-      producto: 'Melaza de prueba', unidad: 'kg', entradas: 100, salidas: null, consumos: 30, conteo: 118, conteo_fecha: '2026-12-18',
+      clave: 'melaza de prueba', producto: 'Melaza de prueba', unidad: 'kg', entradas: 100, salidas: null, consumos: 30, conteo: 118, conteo_fecha: '2026-12-18',
     })
     expect(c.al_dia.existencias).toContainEqual({ producto: 'Melaza de prueba', unidad: 'kg', existencia: 118 })
   })

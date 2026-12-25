@@ -130,9 +130,9 @@ describe('Solo lo que el centro tiene y la persona puede ver', () => {
       informe: informe(contenido(
         {
           incubacion: [{ captura_id: 'i1', linea: 'Línea Prueba', huevos_ingresados: 900, fecha_ingreso: '2026-11-24', fecha_nacedora: '2026-12-12', fecha_eclosion: '2026-12-15', nacidos_vivos: 700, porcentaje_nacimiento: 82.4, base_nacimiento: 'nacedora', estado: 'eclosionado' }],
-          bodega: [{ producto: 'Maíz', unidad: 'kg', entradas: 500, salidas: null, consumos: 120, conteo: 380, conteo_fecha: '2026-12-18' }],
+          bodega: [{ clave: 'maiz', producto: 'Maíz', unidad: 'kg', entradas: 500, salidas: null, consumos: 120, conteo: 380, conteo_fecha: '2026-12-18' }],
           vacunas: [{ parvada_id: 'p1', parvada_codigo: 'PRB-01', vacuna: 'viruela', nombre: 'Viruela', fecha: '2026-12-16', aves_vacunadas: null, declarada: true }],
-          movimientos: [{ captura_id: 'm1', parvada_id: 'p1', parvada_codigo: 'PRB-01', fecha: '2026-12-16', tipo: 'traslado', hembras: 10, machos: 0, aves: 10, de_area: 'Caseta Prueba 1', a_area: 'Caseta Prueba 2', parvada_destino_id: null, parvada_destino_codigo: null }],
+          movimientos: [{ captura_id: 'm1', parvada_id: 'p1', parvada_codigo: 'PRB-01', fecha: '2026-12-16', tipo: 'traslado', hembras: 10, machos: 0, aves: 10, de_area_id: 'a1', de_area: 'Caseta Prueba 1', a_area_id: 'a2', a_area: 'Caseta Prueba 2', parvada_destino_id: null, parvada_destino_codigo: null }],
         },
         {
           apartados: ['aves', 'incubacion', 'bodega', 'vacunas', 'movimientos'],

@@ -119,9 +119,9 @@ describe('diferenciasInforme', () => {
   it('limpiezas, foto, lotes, bodega, vacunas y movimientos se emparejan por su clave', () => {
     const labor = { captura_id: 'l1', fecha: '2026-12-14', tipo: 'Encalado', producto: null }
     const lote = { captura_id: 'i1', linea: 'Domi', huevos_ingresados: 900, fecha_ingreso: '2026-11-24', fecha_nacedora: null, fecha_eclosion: null, nacidos_vivos: null, porcentaje_nacimiento: null, base_nacimiento: null, estado: 'cargado' as const }
-    const producto = { producto: 'Maíz', unidad: 'kg', entradas: 500, salidas: null, consumos: 120, conteo: null, conteo_fecha: null }
+    const producto = { clave: 'maiz', producto: 'Maíz', unidad: 'kg', entradas: 500, salidas: null, consumos: 120, conteo: null, conteo_fecha: null }
     const vacuna = { parvada_id: PARVADA, parvada_codigo: 'PRB-01', vacuna: 'newcastle', nombre: 'Newcastle', fecha: '2026-12-16', aves_vacunadas: 380, declarada: false }
-    const movimiento = { captura_id: 'm1', parvada_id: PARVADA, parvada_codigo: 'PRB-01', fecha: '2026-12-16', tipo: 'salida_cliente', hembras: 10, machos: 0, aves: 10, de_area: 'Caseta Prueba 1', a_area: null, parvada_destino_id: null, parvada_destino_codigo: null }
+    const movimiento = { captura_id: 'm1', parvada_id: PARVADA, parvada_codigo: 'PRB-01', fecha: '2026-12-16', tipo: 'salida_cliente', hembras: 10, machos: 0, aves: 10, de_area_id: 'a1', de_area: 'Caseta Prueba 1', a_area_id: null, a_area: null, parvada_destino_id: null, parvada_destino_codigo: null }
     const antes = contenido({
       areas: [area({ labores: [labor], foto: { ruta: 'x/1.jpg', fecha: '2026-12-14' } }), area({ area_id: 'a2', nombre: 'Caseta Prueba 2' })],
       incubacion: [lote], bodega: [producto], vacunas: [vacuna], movimientos: [movimiento],
@@ -131,7 +131,7 @@ describe('diferenciasInforme', () => {
       incubacion: [{ ...lote, captura_id: 'i2', huevos_ingresados: 300 }, { ...lote, fecha_nacedora: '2026-12-15' }],
       bodega: [{ ...producto, consumos: 150 }],
       vacunas: [],
-      movimientos: [{ ...movimiento, captura_id: 'm2', tipo: 'conteo', hembras: 370, machos: 39, aves: 409, de_area: null }, { ...movimiento, hembras: 12, aves: 12, de_area: 'Caseta Renombrada' }],
+      movimientos: [{ ...movimiento, captura_id: 'm2', tipo: 'conteo', hembras: 370, machos: 39, aves: 409, de_area_id: null, de_area: null }, { ...movimiento, hembras: 12, aves: 12, de_area: 'Caseta Renombrada' }],
     })
     expect(diferenciasInforme(antes, antes)).toEqual([])
     expect(diferenciasInforme(antes, ahora)).toEqual([
@@ -144,6 +144,16 @@ describe('diferenciasInforme', () => {
       { lugar: 'PRB-01', dato: 'Vacuna Newcastle', antes: '16 dic, 380 aves', ahora: null },
       { lugar: 'PRB-01', dato: 'Movimiento', antes: null, ahora: 'Conteo, 370 hembras y 39 machos, 16 dic' },
       { lugar: 'PRB-01', dato: 'Movimiento', antes: 'Salida a cliente, 10 hembras y 0 machos, 16 dic', ahora: 'Salida a cliente, 12 hembras y 0 machos, 16 dic' },
+    ])
+  })
+
+  it('un producto o un corral con otro nombre no es un cambio; otro corral, sí', () => {
+    const producto = { clave: 'p1', producto: 'Maíz', unidad: 'kg', entradas: 500, salidas: null, consumos: 120, conteo: null, conteo_fecha: null }
+    const traslado = { captura_id: 'm1', parvada_id: PARVADA, parvada_codigo: 'PRB-01', fecha: '2026-12-16', tipo: 'traslado', hembras: 10, machos: 0, aves: 10, de_area_id: 'a1', de_area: 'Caseta Prueba 1', a_area_id: 'a2', a_area: 'Caseta Prueba 2', parvada_destino_id: null, parvada_destino_codigo: null }
+    const antes = contenido({ bodega: [producto], movimientos: [traslado] })
+    expect(diferenciasInforme(antes, contenido({ bodega: [{ ...producto, producto: 'Maíz molido' }], movimientos: [{ ...traslado, a_area: 'Caseta Renombrada' }] }))).toEqual([])
+    expect(diferenciasInforme(antes, contenido({ bodega: [producto], movimientos: [{ ...traslado, a_area_id: 'a3', a_area: 'Caseta Prueba 3' }] }))).toMatchObject([
+      { lugar: 'PRB-01', antes: expect.stringContaining('de Caseta Prueba 1 a Caseta Prueba 2, 16 dic'), ahora: expect.stringContaining('de Caseta Prueba 1 a Caseta Prueba 3, 16 dic') },
     ])
   })
 

@@ -205,6 +205,35 @@ describe('las cifras', () => {
     expect(semanaDe(red, 'CDMX').sanidad).toMatchObject({ tocaban: 3, a_tiempo: 0, tarde: 0, por_aplicar: 0, atrasadas: 3 })
   })
 
+  it('una parvada que ya se cerró conserva las vacunas de sus semanas; lo que tocaba después del cierre no cuenta', async () => {
+    const calendario = `select v.vacuna, v.semana_edad, v.fecha_efectiva::text as efectiva, v.fecha_aplicada::text as aplicada`
+    const [cerrada] = (await base.db.query<{ id: string }>(`select id from public.parvadas where codigo = 'CRE-2'`)).rows
+    const p = plantillas['R-27']!
+    // Una decisión de cada tipo, para comparar el calendario completo.
+    const decisiones: string[] = []
+    for (const datos of [{ vacuna: 'bronquitis', semana_plan: 3, decision: 'aplazada', nueva_fecha: '2026-12-10', motivo: 'clima' }, { vacuna: 'newcastle', semana_plan: 1, decision: 'ya_aplicada', fecha_aplicacion: '2026-11-25' }]) {
+      const id = randomUUID()
+      decisiones.push(id)
+      await base.db.query(
+        `insert into public.capturas (id, centro_id, plantilla_id, plantilla_version, parvada_id, fecha, datos, capturado_en) values ($1, $2, $3, $4, $5, '2026-12-08', $6::jsonb, '2026-12-08T12:00:00-06:00')`,
+        [id, centros.CDMX, p.id, p.version, cerrada!.id, JSON.stringify(datos)],
+      )
+    }
+    try {
+      const antes = await pedir('direccion')
+      const abiertas = (await base.db.query<{ efectiva: string }>(`${calendario} from public.v_calendario_vacunas v where v.parvada_id = $1 order by 1, 2`, [cerrada!.id])).rows
+      expect(new Set(abiertas.map((d) => d.efectiva < '2026-12-11')).size).toBe(2)
+      await base.db.query(`update public.parvadas set activa = false, cerrada_en = '2026-12-11' where id = $1`, [cerrada!.id])
+      const despues = (await base.db.query(`${calendario} from public.vacunas_de_parvadas_cerradas(array[$2::uuid]) v where v.parvada_id = $1 order by 1, 2`, [cerrada!.id, centros.CDMX])).rows
+      expect(despues).toEqual(abiertas.filter((d) => d.efectiva < '2026-12-11'))
+      const red = await pedir('direccion')
+      for (const corte of ['2026-12-05', CORTE]) expect(semanaDe(red, 'CDMX', corte).sanidad, corte).toEqual(semanaDe(antes, 'CDMX', corte).sanidad)
+    } finally {
+      await base.db.query('update public.parvadas set activa = true, cerrada_en = null where id = $1', [cerrada!.id])
+      await base.db.query('delete from public.capturas where id = any ($1)', [decisiones])
+    }
+  })
+
   it('al separar una parvada, la vacuna que ya debía se cuenta en las dos y la ya puesta solo en la de origen', async () => {
     const antes = await pedir('direccion')
     const alta = async (codigo: string, origen: string | null, nacimiento: string, fechaAlta: string) => {
