@@ -8,7 +8,7 @@ Los bloques 0 a 4 están terminados y **la app ya está publicada: https://murlo
 
 Lo que ya quedó:
 
-1. **Base de datos (Supabase, `murlotapp-piloto`, región Oregon, plan gratuito).** Migraciones 0001 a 0013 y seed aplicados (0012 y 0013, aplicadas el 22 de diciembre de 2026); 0020 a 0022, aplicadas el 24 de diciembre de 2026, `finanzas` expuesto, registro público apagado, mínimo 10 caracteres, bucket `evidencias` privado. Sin datos de demostración. Permisos de 0001 a 0009 comparados con los de las pruebas: iguales.
+1. **Base de datos (Supabase, `murlotapp-piloto`, región Oregon, plan gratuito).** Migraciones 0001 a 0013 y seed aplicados (0012 y 0013, aplicadas el 22 de diciembre de 2026); 0020 a 0022 y 0023 a 0026, aplicadas el 24 de diciembre de 2026, `finanzas` expuesto, registro público apagado, mínimo 10 caracteres, bucket `evidencias` privado. Sin datos de demostración. Permisos de 0001 a 0009 comparados con los de las pruebas: iguales.
 2. **Primer usuario**, con `admin_app` y `direccion` de toda la red. Entró y cambió su contraseña temporal en la app publicada.
 3. **Función `admin-usuarios`** desplegada desde el panel de Supabase (un solo archivo con `_shared` incluido). Comprobado en vivo: rechaza a quien no tiene sesión y reconoce a quien administra (rechazó un alta con correo repetido). Actualizada el 22 de diciembre de 2026 con la entrega B de acceso. Esta versión también se comprobó ese día con la sesión de quien administra: un alta con un usuario que ya existe se rechaza (409) y no cambia nada. La prueba de APLICAR §11.4 cubre un alta completa, una contraseña temporal nueva y una baja. El exporte nocturno sigue **apagado** (APLICAR §10).
 4. **Vercel** conectado a `main`, con las dos variables solo en Production; *Site URL* de Supabase con la dirección publicada.
@@ -33,7 +33,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 8).
 - Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): publicadas el 24 de diciembre de 2026 (PR 13; ver «Centros · Mejoras de captura» al final).
 - Parvadas que cuadran (separar, juntar, contar, cerrar y anular): publicadas el 24 de diciembre de 2026, con sus migraciones 0020 a 0022 aplicadas (PR 14; ver «Parvadas · Que las aves cuadren» al final).
-- Captura y alertas (apertura y cierre, días anteriores, vacunas aplazadas, base del nacimiento y caída de postura): **construido, sin publicar**, con las migraciones 0023 a 0026 sin aplicar (ver «Centros y Mando · Captura y alertas» al final).
+- Captura y alertas (apertura y cierre, días anteriores, vacunas aplazadas, base del nacimiento y caída de postura): publicadas el 24 de diciembre de 2026, con sus migraciones 0023 a 0026 aplicadas (PR 15; ver «Centros y Mando · Captura y alertas» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -601,7 +601,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Centros y Mando · Captura y alertas (24 de diciembre de 2026)
 
-**Construido, sin publicar.** Cubre RF-CEN-02, 09, 11 y 15, RF-MAN-02, 03 y 04, y RF-ADM-04. Cambia la base (0023 a 0026) y las rutinas: R-04, R-10 y R-19 pasan a la versión 2, y R-26 y R-27 son nuevas. Las reglas están en docs/04, secciones 3.2 y 5.1.
+**Publicado el 24 de diciembre de 2026 (PR 15).** Las migraciones 0023 a 0026 están aplicadas y se compararon con una base nueva hecha con los mismos archivos: iguales. Cubre RF-CEN-02, 09, 11 y 15, RF-MAN-02, 03 y 04, y RF-ADM-04. Cambia la base (0023 a 0026) y las rutinas: R-04, R-10 y R-19 pasan a la versión 2, y R-26 y R-27 son nuevas. Las reglas están en docs/04, secciones 3.2 y 5.1.
 
 ### Qué quedó
 
@@ -611,10 +611,10 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - **Mando** distingue lo capturado después: no falta ni abre alerta, pero no sube el porcentaje, y dice cuántas fueron.
 - **Vacunas:** una aplicada tarde cuenta para su dosis y nunca para dos. Se puede aplazar o decir que ya se aplicó. Campo las ve, sin registrarlas.
 - **Incubación:** el porcentaje de nacimiento es sobre los huevos que pasaron a nacedora; cada lote dice su base. Los lotes de la versión anterior conservan la suya.
-- **Alertas:** caída de postura contra los 7 días anteriores de la misma parvada, mínimo de aves muertas y límites que se apagan en toda la red o en un centro. Al publicar no se calla nada: los límites que había quedan iguales, y el mínimo de aves queda en 0.
+- **Alertas:** caída de postura contra los 7 días anteriores de la misma parvada, mínimo de aves muertas y límites que se apagan en toda la red o en un centro. Al publicar no se calló nada: los límites que había quedaron iguales, y el mínimo de aves queda en 0.
 - **Postura del centro:** cada parvada cuenta según sus gallinas.
 - **Regreso de las rutinas:** `supabase/emergencia/regresar_plantillas_captura.sql`.
-- **Pruebas:** 2116 en verde, y las 402 de la base también sin los permisos automáticos de Supabase.
+- **Pruebas:** 2117 en verde, y las 402 de la base también sin los permisos automáticos de Supabase.
 - **Ensayo del orden:** la app publicada, con la base nueva y datos inventados, abrió sin errores Hoy, Vacunas, Incubación, Parvadas, Capturar, Red, Indicadores, Alertas y Umbrales. Fue en la base local, no en Supabase.
 
 ### Cómo probarlo
