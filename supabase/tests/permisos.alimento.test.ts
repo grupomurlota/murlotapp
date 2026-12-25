@@ -3,16 +3,57 @@
  * Bodega (RF-CEN-10): quién cambia el catálogo de productos y sus otros nombres, y qué existencias, diferencias de
  * conteo y nombres por ligar ve cada quien. Productos y cantidades inventados.
  */
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { crearBaseDePrueba, type BaseDePrueba } from './harness'
 
 let base: BaseDePrueba
 let TET = ''
+let parvada = ''
 const u: Record<string, string> = {}
+const plantillas: Record<string, { id: string; version: number }> = {}
 
 async function ver<T>(uid: string, sql: string, params: unknown[] = []): Promise<T[]> {
   return base.comoUsuario(uid, async (tx) => (await tx.query<T>(sql, params)).rows)
 }
+
+function fechaMx(dias = 0): string {
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date())
+  const [a, m, d] = hoy.split('-').map(Number)
+  return new Date(Date.UTC(a!, m! - 1, d! + dias)).toISOString().slice(0, 10)
+}
+
+/** Envía una captura de hace `dias` días, hecha a esa hora (de México, sin horario de verano). Regresa lo enviado. */
+async function enviar(codigo: string, dias: number, hora: string, datos: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  const fecha = fechaMx(-dias)
+  const capturadoEn = new Date(`${fecha}T${hora}:00-06:00`).toISOString()
+  const c = {
+    id: randomUUID(), tarea_id: null, centro_id: TET, plantilla_id: plantillas[codigo]!.id, plantilla_version: plantillas[codigo]!.version, fecha,
+    datos, campos_actualizados_en: Object.fromEntries(Object.keys(datos).map((k) => [k, capturadoEn])), fotos: [], capturado_en: capturadoEn, dispositivo: 'prueba', ...extra,
+  }
+  await ver(u.resp!, 'select public.enviar_captura($1::jsonb)', [JSON.stringify(c)])
+  return c
+}
+
+const mover = (dias: number, hora: string, tipo: string, producto: string, cantidad: number | null, unidad = 'kg') =>
+  enviar('R-08', dias, hora, { producto, tipo_movimiento: tipo, cantidad, unidad })
+const servir = (dias: number, etapa: string, datos: Record<string, unknown>) =>
+  enviar('R-02', dias, '08:00', { alimento_etapa: etapa, ...datos }, { parvada_id: parvada })
+
+const existencias = (quien: string, producto: string) =>
+  ver<{ unidad: string; existencia: number; esperado: number | null }>(
+    quien,
+    `select unidad_base as unidad, existencia::float8, esperado_hoy::float8 as esperado from public.v_existencias
+      where centro_id = $1 and producto = $2 order by unidad_base`,
+    [TET, producto],
+  )
+const conteos = (quien: string, producto: string) =>
+  ver<{ fecha: string; contado: number; esperado: number | null; diferencia: number | null; anterior: string | null }>(
+    quien,
+    `select fecha::text, contado::float8, esperado::float8, diferencia::float8, conteo_anterior_fecha::text as anterior
+       from public.v_conteos_inventario where centro_id = $1 and producto = $2 order by capturado_en`,
+    [TET, producto],
+  )
 
 async function idInsumo(nombre: string): Promise<string> {
   return (await base.db.query<{ id: string }>('select id from public.insumos where nombre = $1', [nombre])).rows[0]!.id
@@ -29,6 +70,15 @@ beforeAll(async () => {
   u.campo = await base.crearUsuarioDePrueba('campo.tet@ejemplo.test', 'campo', 'TET')
   u.logistica = await base.crearUsuarioDePrueba('logistica.tet@ejemplo.test', 'logistica', 'TET')
   u.campoCdmx = await base.crearUsuarioDePrueba('campo.cdmx@ejemplo.test', 'campo', 'CDMX')
+  for (const f of (await base.db.query<{ codigo: string; id: string; version: number }>('select codigo, id, version from public.plantillas_rutina where vigente')).rows)
+    plantillas[f.codigo] = { id: f.id, version: f.version }
+  parvada = (
+    await base.db.query<{ id: string }>(
+      `insert into public.parvadas (centro_id, codigo, fecha_nacimiento, hembras_iniciales, etapa)
+       values ($1, 'PRUEBA-1', public.hoy_mx() - 60, 500, 'crecimiento') returning id`,
+      [TET],
+    )
+  ).rows[0]!.id
   const org = await base.db.query<{ id: string }>(`insert into public.organizaciones (tipo, nombre) values ('empresa', 'Empresa Inventada') returning id`)
   u.cliente = await base.crearUsuarioDePrueba('cliente@ejemplo.test', 'cliente_admin', null, { organizacionId: org.rows[0]!.id })
 }, 60_000)
@@ -98,5 +148,107 @@ describe('catálogo de productos y otros nombres', () => {
     expect(await ver(u.resp!, cambiar(3))).toEqual([])
     expect(await ver(u.direccion!, cambiar(3))).toEqual([{ dia_conteo: 3 }])
     await expect(ver(u.direccion!, cambiar(7))).rejects.toThrow(/check constraint/)
+  })
+})
+
+describe('existencias y diferencia de cada conteo', () => {
+  it('la diferencia del conteo descuenta lo servido entre los dos', async () => {
+    const prod = 'Alimento crecimiento'
+    await mover(5, '09:00', 'conteo', prod, 100)
+    // Lo servido el día del conteo ya no se descuenta: se cuenta después de dar de comer.
+    await servir(5, 'crecimiento', { alimento_cantidad: 7, alimento_unidad: 'kg', alimento_kg: 7 })
+    await mover(4, '09:00', 'entrada', prod, 2, 'bulto_50')
+    await servir(3, 'crecimiento', { alimento_cantidad: 20, alimento_unidad: 'kg', alimento_kg: 20 })
+    await servir(2, 'crecimiento', { alimento_cantidad: 25, alimento_unidad: 'kg', alimento_kg: 25 })
+    expect(await existencias(u.resp!, prod)).toEqual([{ unidad: 'kg', existencia: 200, esperado: 155 }])
+    await mover(1, '09:00', 'conteo', prod, 150)
+    expect(await conteos(u.resp!, prod)).toEqual([
+      { fecha: fechaMx(-5), contado: 100, esperado: null, diferencia: null, anterior: null },
+      { fecha: fechaMx(-1), contado: 150, esperado: 155, diferencia: -5, anterior: fechaMx(-5) },
+    ])
+    expect(await existencias(u.resp!, prod)).toEqual([{ unidad: 'kg', existencia: 150, esperado: 150 }])
+  })
+
+  it('corregir un conteo no borra lo que entró después', async () => {
+    const conteo = await mover(4, '09:00', 'conteo', 'Maíz', 80)
+    await mover(3, '09:00', 'entrada', 'Maíz', 20)
+    const despues = new Date().toISOString()
+    await ver(u.resp!, 'select public.enviar_captura($1::jsonb)', [
+      JSON.stringify({ ...conteo, datos: { ...conteo.datos, cantidad: 90 }, campos_actualizados_en: { cantidad: despues }, capturado_en: despues }),
+    ])
+    expect(await existencias(u.resp!, 'Maíz')).toEqual([{ unidad: 'kg', existencia: 110, esperado: 110 }])
+    // Y el conteo que sigue se compara con lo corregido.
+    await mover(2, '09:00', 'conteo', 'Maíz', 100)
+    expect((await conteos(u.resp!, 'Maíz'))[1]).toMatchObject({ contado: 100, esperado: 110, diferencia: -10 })
+  })
+
+  it('sin ligar no hay comparación', async () => {
+    await mover(3, '10:00', 'conteo', 'Alimento Inventado', 50)
+    await mover(2, '10:00', 'conteo', 'Alimento Inventado', 60)
+    expect(await existencias(u.resp!, 'Alimento Inventado')).toEqual([{ unidad: 'kg', existencia: 60, esperado: null }])
+    expect((await conteos(u.resp!, 'Alimento Inventado')).map((c) => c.esperado)).toEqual([null, null])
+  })
+
+  it('sin conteo no hay esperado, un conteo sin cantidad no es un cero y contar 0 sí', async () => {
+    await mover(3, '11:00', 'entrada', 'Salvado', 30)
+    await mover(2, '11:00', 'conteo', 'Salvado', null)
+    expect(await existencias(u.resp!, 'Salvado')).toEqual([{ unidad: 'kg', existencia: 30, esperado: null }])
+    expect(await conteos(u.resp!, 'Salvado')).toEqual([])
+    await mover(1, '11:00', 'conteo', 'Salvado', 0)
+    expect(await existencias(u.resp!, 'Salvado')).toEqual([{ unidad: 'kg', existencia: 0, esperado: 0 }])
+  })
+
+  it('un costal de 40 sin kilos calculados también cuenta como servido', async () => {
+    const c = await servir(2, 'desarrollo', { alimento_cantidad: 2, alimento_unidad: 'costal_40' })
+    expect(await ver(u.resp!, 'select etapa_alimento, kg::float8, como from public.v_alimento_servido where captura_id = $1', [c.id])).toEqual([
+      { etapa_alimento: 'desarrollo', kg: 80, como: null },
+    ])
+  })
+
+  it('con dos productos de la misma etapa no se sabe cuál se sirvió', async () => {
+    await base.db.query(`insert into public.insumos (nombre, categoria, unidad_base, etapa_alimento) values ('Alimento Iniciador Dos', 'alimento', 'kg', 'iniciador'), ('Alimento Sin Etapa', 'alimento', 'kg', null)`)
+    await mover(3, '12:00', 'conteo', 'Alimento iniciador', 40)
+    expect((await existencias(u.resp!, 'Alimento iniciador'))[0]?.esperado).toBe(40)
+    await mover(2, '12:00', 'entrada', 'Alimento Iniciador Dos', 10)
+    expect((await existencias(u.resp!, 'Alimento iniciador'))[0]).toMatchObject({ existencia: 40, esperado: null })
+    await mover(2, '12:00', 'conteo', 'Alimento Sin Etapa', 15)
+    expect((await existencias(u.resp!, 'Alimento Sin Etapa'))[0]).toMatchObject({ existencia: 15, esperado: null })
+  })
+
+  it('otro nombre junta la existencia al ligarlo', async () => {
+    await mover(2, '13:00', 'conteo', 'Alimento postura', 70)
+    await mover(1, '13:00', 'entrada', 'Mezcla Prueba', 10)
+    const porLigar = () => ver(u.compras!, `select producto, veces, centros, ultima_fecha::text from public.v_nombres_por_ligar where producto_clave = 'mezcla prueba'`)
+    expect(await porLigar()).toEqual([{ producto: 'Mezcla Prueba', veces: 1, centros: 1, ultima_fecha: fechaMx(-1) }])
+    expect((await existencias(u.resp!, 'Alimento postura'))[0]?.existencia).toBe(70)
+    await ver(u.compras!, 'insert into public.insumos_nombres (nombre, insumo_id) values ($1, $2)', ['mezcla  PRUEBA', await idInsumo('Alimento postura')])
+    expect(await porLigar()).toEqual([])
+    expect(await existencias(u.resp!, 'Alimento postura')).toEqual([{ unidad: 'kg', existencia: 80, esperado: 80 }])
+  })
+
+  it('litros y kilos no se suman', async () => {
+    await mover(2, '14:00', 'conteo', 'Producto Prueba', 5, 'litros')
+    await mover(1, '14:00', 'conteo', 'Producto Prueba', 40)
+    expect(await existencias(u.resp!, 'Producto Prueba')).toEqual([
+      { unidad: 'kg', existencia: 40, esperado: null },
+      { unidad: 'litros', existencia: 5, esperado: null },
+    ])
+  })
+
+  it('no se ve lo que no toca: sin ver las bitácoras, lo esperado de alimento es nulo y no un número a medias', async () => {
+    await mover(3, '15:00', 'conteo', 'Cajas', 12, 'piezas')
+    await mover(2, '15:00', 'salida', 'Cajas', 2, 'piezas')
+    expect(await existencias(u.logistica!, 'Alimento crecimiento')).toEqual([{ unidad: 'kg', existencia: 150, esperado: null }])
+    expect((await conteos(u.logistica!, 'Alimento crecimiento')).map((c) => [c.contado, c.esperado, c.diferencia])).toEqual([[100, null, null], [150, null, null]])
+    expect(await existencias(u.logistica!, 'Cajas')).toEqual([{ unidad: 'piezas', existencia: 10, esperado: 10 }])
+    for (const quien of ['campo', 'mvz', 'compras', 'direccion', 'admin']) expect((await existencias(u[quien]!, 'Alimento crecimiento'))[0]?.esperado, quien).toBe(150)
+    const servicio = await base.comoServicio((tx) => tx.query(`select esperado::float8 from public.v_conteos_inventario where producto = 'Alimento crecimiento' and esperado is not null`))
+    expect(servicio.rows).toEqual([{ esperado: 155 }])
+    for (const vista of ['v_alimento_servido', 'v_existencias', 'v_conteos_inventario', 'v_movimientos_inventario', 'v_tramos_inventario', 'v_nombres_por_ligar']) {
+      const filtro = vista === 'v_nombres_por_ligar' ? '' : ` where centro_id = '${TET}'`
+      expect((await ver(u.resp!, `select 1 from public.${vista}${filtro}`)).length, vista).toBeGreaterThan(0)
+      expect(await ver(u.campoCdmx!, `select 1 from public.${vista}${filtro}`), vista).toEqual([])
+      await expect(base.comoAnon((tx) => tx.query(`select 1 from public.${vista}`)), vista).rejects.toThrow(/permission denied/)
+    }
   })
 })
