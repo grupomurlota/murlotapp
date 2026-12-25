@@ -603,6 +603,12 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
        select gen_random_uuid(), id, $1, $2, $3, $4, fecha, '{}'::jsonb, now() from tarea`,
       [VER, plantilla.id, plantilla.version, PARVADA_VER],
     )
+    // Otro celular la capturó un minuto antes: también es tardía.
+    await base.db.query(
+      `insert into public.capturas_hora_temprana (captura_id, capturado_en)
+       select id, capturado_inicial_en - interval '1 minute' from public.capturas where fecha = public.hoy_mx() - 2 and plantilla_id = $1`,
+      [plantilla.id],
+    )
     // Lo propio: también se reconoce por persona, no solo por rol.
     await consultar(toda, `insert into public.dispositivos (persona_id, nombre) values ($1, 'Celular inventado')`, [toda])
     await consultar(
