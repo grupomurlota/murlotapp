@@ -42,7 +42,8 @@ function consecuencia(m: MovimientoParvada): string {
 /** «Anular» un movimiento ya enviado, con su motivo y una confirmación. Corregirlo es anular y registrar de nuevo. */
 export function AnularMovimiento({ movimiento: m, nombre, centroId, autorId, conError, nuevaConCapturas, nuevaCerrada }: Props) {
   const id = useId()
-  const cual = `${FEMENINOS.includes(m.tipo) ? 'la' : 'el'} ${nombre.charAt(0).toLowerCase()}${nombre.slice(1)} del ${fechaCorta(m.fecha)}`
+  const femenino = FEMENINOS.includes(m.tipo)
+  const cual = `${femenino ? 'la' : 'el'} ${nombre.charAt(0).toLowerCase()}${nombre.slice(1)} del ${fechaCorta(m.fecha)}`
   const boton = useRef<HTMLButtonElement>(null)
   const listo = useRef<HTMLParagraphElement>(null)
   const [abierto, setAbierto] = useState(false)
@@ -69,7 +70,7 @@ export function AnularMovimiento({ movimiento: m, nombre, centroId, autorId, con
   if (hecho) {
     return (
       <p ref={listo} tabIndex={-1} className="text-base focus:outline-none">
-        {m.anulado && !m.sinEnviar ? 'Quedó anulado.' : 'Quedó anulado. Se envía solo cuando haya señal.'}
+        {`Quedó ${femenino ? 'anulada' : 'anulado'}.${m.anulado && !m.sinEnviar ? '' : ` Se envía ${femenino ? 'sola' : 'solo'} cuando haya señal.`}`}
       </p>
     )
   }
@@ -117,7 +118,7 @@ export function AnularMovimiento({ movimiento: m, nombre, centroId, autorId, con
       alCancelar={() => setAbierto(false)}
     >
       <div className="flex flex-col gap-3">
-        <p>{consecuencia(m)} Se queda en la lista como anulado.</p>
+        <p>{`${consecuencia(m)} Se queda en la lista como ${femenino ? 'anulada' : 'anulado'}.`}</p>
         <CampoTexto
           id={`${id}-motivo`}
           etiqueta="Motivo"

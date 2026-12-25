@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { Icono, type NombreIcono } from '../../components/Icono'
 import { ROLES_ADMINISTRACION, ROLES_REPORTES, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
@@ -109,21 +109,28 @@ function ListaMenu({ id }: { id?: string }) {
 /** Menú del Mando: lateral color noche en pantallas anchas; desplegable en el celular. */
 export function MenuMando() {
   const barra = useRef<HTMLDivElement>(null)
+  const boton = useRef<HTMLButtonElement>(null)
   useMargenBarra(barra)
   const { pathname } = useLocation()
   // El menú del celular queda abierto solo en la página donde se abrió: al navegar se cierra.
   const [abiertoEn, setAbiertoEn] = useState<string | null>(null)
   const abierto = abiertoEn === pathname
+  const cerrarConEscape = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Escape' || !abierto) return
+    setAbiertoEn(null)
+    boton.current?.focus()
+  }
 
   return (
     <>
       {/* Celular y tableta vertical */}
-      <div ref={barra} className="@container sticky top-0 z-20 bg-noche text-white lg:hidden print:hidden">
+      <div ref={barra} onKeyDown={cerrarConEscape} className="@container sticky top-0 z-20 bg-noche text-white lg:hidden print:hidden">
         {/* Con letra muy grande el nombre no cabe y queda solo el sello; el botón del menú nunca se encoge ni se sale. */}
         <div className="flex min-h-14 items-center gap-[10px] pr-1 pl-[min(1rem,16px)]">
           <Marca className="size-[min(2.25rem,48px)] p-0.5" />
           <p className="min-w-0 flex-1 truncate font-titulo text-[1.1875rem] font-extrabold @max-3xs:sr-only">MurlotApp</p>
           <button
+            ref={boton}
             type="button"
             data-recorrido="menu-boton"
             onClick={() => setAbiertoEn(abierto ? null : pathname)}

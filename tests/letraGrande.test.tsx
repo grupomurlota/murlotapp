@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { render, screen, within } from '@testing-library/react'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { Aviso } from '../src/components/Aviso'
@@ -170,6 +171,14 @@ describe('Barra del Mando en el celular con letra grande', () => {
     const nombre = within(fila).getByText('MurlotApp')
     expect(clases(nombre)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'truncate']))
     expect(clases(within(fila).getByRole('img', { name: 'Grupo Murlota' }))).toContain('shrink-0')
+    // Escape cierra el menú y deja el foco en su botón.
+    const user = userEvent.setup()
+    await user.click(boton)
+    expect(boton).toHaveAttribute('aria-expanded', 'true')
+    await user.tab()
+    await user.keyboard('{Escape}')
+    expect(boton).toHaveAttribute('aria-expanded', 'false')
+    expect(boton).toHaveFocus()
   })
 })
 

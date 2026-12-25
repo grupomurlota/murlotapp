@@ -1290,6 +1290,29 @@ describe('Movimientos de parvada', () => {
     await waitFor(() => expect(cola.guardarBorrador.mock.calls.at(-1)?.[0].datos).toMatchObject({ centro_destino: OTRO.id, aves: 10 }))
   })
 
+  it('al elegir la parvada se llena «De corral» con el suyo, sin cambiar el que puso la persona', async () => {
+    const OTRO_CORRAL = 'a0000000-0000-4000-8000-0000000000f2'
+    const MIO = 'a0000000-0000-4000-8000-0000000000f3'
+    await guardarMovimientos()
+    const area = (await db.areas.get(AREA_REPRO))!
+    await db.areas.bulkPut([{ ...area, id: OTRO_CORRAL, nombre: 'Corral Dos' }, { ...area, id: MIO, nombre: 'Corral Tres' }])
+    await db.parvadas.update(DESTINO, { area_id: OTRO_CORRAL })
+    const ultimos = () => cola.guardarBorrador.mock.calls.at(-1)?.[0].datos
+    const user = userEvent.setup()
+    montar(R07)
+    await screen.findByRole('radio', { name: /^REP-DEMO-01/ })
+    await elegir(user, /^REP-DEMO-01/)
+    await elegir(user, /^Descarte/)
+    await waitFor(() => expect(ultimos()).toMatchObject({ parvada: PARVADA, de_corral: AREA_REPRO }))
+    // Cambia la parvada: el corral la sigue.
+    await elegir(user, /^REP-DEMO-02/)
+    await waitFor(() => expect(ultimos()).toMatchObject({ parvada: DESTINO, de_corral: OTRO_CORRAL }))
+    // La persona pone otro: ya no se toca.
+    await elegir(user, 'Corral Tres')
+    await elegir(user, /^REP-DEMO-01/)
+    await waitFor(() => expect(ultimos()).toMatchObject({ parvada: PARVADA, de_corral: MIO }))
+  })
+
   it.each([
     ['separar', true],
     ['juntar', true],

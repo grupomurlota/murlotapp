@@ -933,6 +933,7 @@ describe('Aves de una parvada: contar, cerrar y anular', () => {
     const fila = within(renglon)
     await userEvent.setup().click(await fila.findByRole('button', { name: /^Anular/ }))
     expect(fila.getByRole('alertdialog')).toHaveTextContent('Si la otra parvada ya se contó después, su número no cambia.')
+    expect(fila.getByRole('alertdialog')).toHaveTextContent('Se queda en la lista como anulada.')
   })
 
   it('lo ya anulado se queda en la lista con la palabra «Anulado»; lo que falta por enviar no se anula', async () => {

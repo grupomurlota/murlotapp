@@ -578,6 +578,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     // Si la parvada de la captura pasa a ser la que estaba de destino, el destino se vuelve a preguntar.
     if (campoId === campoParvada(plantilla)?.id) {
       for (const c of plantilla.campos) if (c.tipo === 'parvada' && c.id !== campoId && v[c.id] === valor) cambios[c.id] = null
+      // «De corral» sigue a la parvada, salvo que la persona haya puesto otro corral.
+      const corralDe = (id: ValorCampo | undefined) => catalogo.parvadas.find((p) => p.id === id)?.area_id ?? null
+      const corral = corralDe(valor)
+      if (corral && plantilla.campos.some((c) => c.id === 'de_corral') && (!v.de_corral || v.de_corral === corralDe(v[campoId]))) cambios.de_corral = corral
     }
     cambiarVarios(cambios)
   }
