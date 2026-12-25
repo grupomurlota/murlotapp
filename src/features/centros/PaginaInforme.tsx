@@ -147,6 +147,8 @@ function InformeDeCorte({ corte, hoy }: { corte: string; hoy: string }) {
         sePuedeFirmar ? (
           <Seccion titulo="Falta firmar" className="print:hidden">
             {estado === 'falta' && (dijoNo(local) || enServidor) ? <p className="text-lg leading-snug">El informe se envió con «No» en la firma. Ábrelo y elige «Sí» para firmarlo.</p> : null}
+            {/* Lo que se escribió en otro celular no baja a este; un campo vacío no lo borra en la base. */}
+            {estado === 'falta' && enServidor && !local ? <p className="text-lg leading-snug">Se envió desde otro celular. Si llevaba un comentario, sigue guardado; si escribes otro, lo reemplaza.</p> : null}
             <EnlaceBoton to={rutaFirmar(corte)} tamano="captura" ancho>
               Revisar y firmar
             </EnlaceBoton>

@@ -61,8 +61,9 @@ export function LayoutCentros() {
       <title>{`${titulo} · MurlotApp`}</title>
       <SaltarAlContenido />
       {/* Fija arriba: la conexión y los pendientes por enviar se ven aunque se baje en la página (docs/05 §2.4).
-          SUPUESTO: con el celular acostado (menos de 416 px de alto) no se fija; no dejaría lugar para capturar. */}
-      <div ref={barra} className="sticky top-0 z-30 [@media(max-height:26rem)]:static print:hidden">
+          SUPUESTO: con el celular acostado (menos de 416 px de alto) no se fija; no dejaría lugar para capturar.
+          Tampoco con letra tan grande que tapa el formulario (`data-alta`, ver `useMargenBarra`). */}
+      <div ref={barra} className="sticky top-0 z-30 data-alta:static data-alta:z-auto [@media(max-height:26rem)]:static [@media(max-height:26rem)]:z-auto print:hidden">
         {/* En la franja fija solo va la línea corta del aviso; la explicación va abajo y se desplaza con la página. */}
         {modoDemo ? <AvisoDemo explicacionAparte={explicacionDemo} /> : null}
         <BarraSuperior titulo={titulo} regreso={regreso} cola={cola} estado={pantalla?.estado} tono={pantalla?.tono} />

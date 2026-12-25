@@ -8,10 +8,24 @@ interface Paso {
   manejo: Partial<ManejoRuta>
 }
 
+/** `saltada`: entre las dos hubo una pantalla más profunda; se llega con la liga y no con el historial. */
+type Anterior = Paso & { saltada?: true }
+
 interface Rastro {
   actual: Paso
   /** Pantalla anterior de cada entrada del historial, por su `location.key`. */
-  anteriores: Record<string, Paso | null>
+  anteriores: Record<string, Anterior | null>
+}
+
+/**
+ * De dónde se llegó a `pathname` avanzando desde `de`. Si `de` es más profunda (Firmar → Informe) y se había entrado
+ * por esta misma pantalla, cuenta lo que había antes de ella.
+ */
+function origenDe(de: Paso, pathname: string, anteriores: Rastro['anteriores']): Anterior | null {
+  if (de.pathname === pathname) return null
+  const entrada = de.pathname.startsWith(`${pathname}/`) ? anteriores[de.key] : null
+  const antes = entrada?.pathname === pathname ? anteriores[entrada.key] : null
+  return antes ? { ...antes, saltada: true } : de
 }
 
 export interface Regreso extends Destino {
@@ -33,7 +47,7 @@ export function useRegreso(): Regreso | null {
   let { anteriores } = rastro
   if (rastro.actual.key !== key) {
     const de = rastro.actual
-    if (tipo === 'PUSH') anteriores = { ...anteriores, [key]: de.pathname === pathname ? null : de }
+    if (tipo === 'PUSH') anteriores = { ...anteriores, [key]: origenDe(de, pathname, anteriores) }
     else if (tipo === 'REPLACE') anteriores = { ...anteriores, [key]: anteriores[de.key] ?? null }
     setRastro({ actual: { key, pathname, manejo }, anteriores })
   }
@@ -47,6 +61,7 @@ export function useRegreso(): Regreso | null {
     a: anterior.pathname,
     nombre: anterior.pathname === fijo.a ? fijo.nombre : anterior.manejo.titulo,
     onClick: (evento) => {
+      if (anterior.saltada) return
       // Abrir en otra pestaña (Ctrl, ⌘ o Mayús) sigue siendo cosa del navegador.
       if (evento.button !== 0 || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return
       evento.preventDefault()

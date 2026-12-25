@@ -183,6 +183,15 @@ describe('Flecha para volver', () => {
     expect(m.ruta()).toBe('/centros/parvadas')
   })
 
+  it('al avanzar desde una más profunda, recuerda por dónde se había entrado', async () => {
+    const m = montarMarco('/centros/hoy')
+    await m.ir('/centros/parvadas/p1')
+    await m.ir('/centros/parvadas/p1/editar')
+    await m.ir('/centros/parvadas/p1')
+    await m.volver('Hoy')
+    expect(m.ruta()).toBe('/centros/hoy')
+  })
+
   it('recuerda de dónde se llegó después de ir más adentro, volver y reemplazar la ruta', async () => {
     const m = montarMarco('/centros/hoy')
     await m.ir('/centros/parvadas/p1')
