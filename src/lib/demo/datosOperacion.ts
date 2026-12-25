@@ -12,8 +12,9 @@
  *   Veranda que queda vencida (para ver el aviso).
  * - R-04 lotes de incubación en Veranda: carga los jueves, nacedora a los 19 (martes) y eclosión a los
  *   21; cada lote es una sola captura que se fue completando.
- * - R-08 inventario: conteo los lunes, entradas en bultos y algunas salidas; CDMX queda con pocos
- *   días de alimento (para la alerta del bloque 4) y Veranda con suficiente.
+ * - R-08 inventario: conteo los lunes y entradas en bultos; CDMX queda con pocos días de alimento
+ *   (para la alerta del bloque 4) y Veranda con suficiente, de crecimiento y de reproductora, y con
+ *   tres ingredientes contados.
  * - R-14 salidas de vehículo en CDMX con kilometraje que siempre sube; catálogo de vehículos.
  * - R-15 entregas y R-16 acopio de cuatro productores inventados (uno con merma que sube).
  * - Caja chica: SOLO en finanzas.movimientos_caja, montos pequeños inventados.
@@ -388,14 +389,14 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
   }
 
   // R-08 · Inventario ------------------------------------------------------------------------
-  // Consumo de alimento de las bitácoras (ya generadas) por centro y día.
-  const bitacoras = await filas<{ centro_id: string; fecha: string; kg: number }>(
+  // Consumo de alimento de las bitácoras (ya generadas) por centro, día y rutina.
+  const bitacoras = await filas<{ centro_id: string; fecha: string; codigo: string; kg: number }>(
     ctx,
-    `select c.centro_id::text as centro_id, to_char(c.fecha, 'YYYY-MM-DD') as fecha,
+    `select c.centro_id::text as centro_id, to_char(c.fecha, 'YYYY-MM-DD') as fecha, p.codigo,
             coalesce(sum(public.numero_captura(c.datos -> 'alimento_kg')), 0)::float8 as kg
        from public.capturas c join public.plantillas_rutina p on p.id = c.plantilla_id and p.version = c.plantilla_version
       where p.codigo in ('R-01', 'R-02') and c.centro_id = any($1::uuid[])
-      group by 1, 2`,
+      group by 1, 2, 3`,
     [[ver.id, cdmx.id]],
   )
   const ultimoLunes = (() => {
@@ -403,30 +404,41 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
     while (diaSemana(f) !== 1) f = sumar(f, -1)
     return f
   })()
-  for (const [centro, producto, diasObjetivo] of [
-    [ver, 'Alimento crecimiento', 22],
-    [cdmx, 'Alimento crecimiento', 5],
+  const quienCuenta = (centro: typeof ver) => persona(ctx, centro.id, centro.codigo === 'CDMX' ? ['campo', 'logistica'] : ['campo'])
+  for (const [centro, producto, rutinas, diasObjetivo] of [
+    [ver, 'Alimento crecimiento', ['R-02'], 22],
+    [ver, 'Alimento reproductora', ['R-01'], 22],
+    [cdmx, 'Alimento crecimiento', ['R-01', 'R-02'], 5],
   ] as const) {
-    const quien = persona(ctx, centro.id, centro.codigo === 'CDMX' ? ['campo', 'logistica'] : ['campo'])
-    const delCentro = bitacoras.filter((b) => b.centro_id === centro.id)
-    const ultimos = delCentro.filter((b) => b.fecha > sumar(hoy, -7) && b.kg > 0)
+    const quien = quienCuenta(centro)
+    const clave = `${centro.id}|${producto}`
+    // Lo que comen las aves de ese alimento, por día.
+    const porDia = new Map<string, number>()
+    for (const b of bitacoras) if (b.centro_id === centro.id && rutinas.some((r) => r === b.codigo)) porDia.set(b.fecha, (porDia.get(b.fecha) ?? 0) + b.kg)
+    const servido = [...porDia].map(([fecha, kg]) => ({ fecha, kg }))
+    const ultimos = servido.filter((b) => b.fecha > sumar(hoy, -7) && b.kg > 0)
     const diario = ultimos.length ? ultimos.reduce((s, b) => s + b.kg, 0) / ultimos.length : 100
     for (let lunes = ultimoLunes; lunes >= inicio; lunes = sumar(lunes, -7)) {
-      const consumidoDesde = delCentro.filter((b) => b.fecha > lunes).reduce((s, b) => s + b.kg, 0)
+      const consumidoDesde = servido.filter((b) => b.fecha > lunes).reduce((s, b) => s + b.kg, 0)
       // El último conteo deja los días objetivo a hoy; los anteriores, un nivel cómodo.
-      const azar = az(`r08|${centro.id}|${lunes}`)
+      const azar = az(`r08|${clave}|${lunes}`)
       const kg = lunes === ultimoLunes ? Math.round(consumidoDesde + diasObjetivo * diario) : Math.round(diario * (14 + azar.entero(0, 6)))
-      capturas.push({ id: id(`r08|conteo|${centro.id}|${lunes}`), centroId: centro.id, codigo: 'R-08', fecha: lunes, parvadaId: null, datos: { producto, tipo_movimiento: 'conteo', cantidad: kg, unidad: 'kg', cantidad_kg: kg }, capturadoEn: marca(lunes, 7, 10), creadoPor: quien, fotos: [] })
+      capturas.push({ id: id(`r08|conteo|${clave}|${lunes}`), centroId: centro.id, codigo: 'R-08', fecha: lunes, parvadaId: null, datos: { producto, tipo_movimiento: 'conteo', cantidad: kg, unidad: 'kg', cantidad_kg: kg }, capturadoEn: marca(lunes, 7, 10), creadoPor: quien, fotos: [] })
       // Entradas el miércoles de esa semana (si ya pasó y no es de la semana en curso).
       const miercoles = sumar(lunes, 2)
       if (lunes !== ultimoLunes && miercoles < hoy) {
         const bultos = azar.entero(20, 40)
-        const ruta = foto(centro.id, miercoles, `r08|entrada|${centro.id}|${miercoles}`, quien, Date.parse(marca(miercoles, 12)))
-        capturas.push({ id: id(`r08|entrada|${centro.id}|${miercoles}`), centroId: centro.id, codigo: 'R-08', fecha: miercoles, parvadaId: null, datos: { producto, tipo_movimiento: 'entrada', cantidad: bultos, unidad: 'bulto_25', cantidad_kg: bultos * 25, origen_destino: 'Proveedor de alimento (inventado)', comprobante: ruta }, capturadoEn: marca(miercoles, 12), creadoPor: quien, fotos: [ruta] })
+        const ruta = foto(centro.id, miercoles, `r08|entrada|${clave}|${miercoles}`, quien, Date.parse(marca(miercoles, 12)))
+        capturas.push({ id: id(`r08|entrada|${clave}|${miercoles}`), centroId: centro.id, codigo: 'R-08', fecha: miercoles, parvadaId: null, datos: { producto, tipo_movimiento: 'entrada', cantidad: bultos, unidad: 'bulto_25', cantidad_kg: bultos * 25, origen_destino: 'Proveedor de alimento (inventado)', comprobante: ruta }, capturadoEn: marca(miercoles, 12), creadoPor: quien, fotos: [ruta] })
       }
     }
-    // Otros insumos: un conteo y una salida.
-    for (const [prod, unidad, cant] of [['Cal hidratada', 'kg', 120], ['Etiquetas', 'piezas', 2000]] as const) {
+  }
+  // Lo demás de la bodega: un conteo del último lunes. Los ingredientes, solo donde se prepara alimento.
+  const comunes = [['Cal hidratada', 'kg', 120], ['Etiquetas', 'piezas', 2000]] as const
+  const ingredientes = [['Maíz', 'kg', 800], ['Pasta de soya', 'kg', 400], ['Salvado', 'kg', 200]] as const
+  for (const centro of [ver, cdmx]) {
+    const quien = quienCuenta(centro)
+    for (const [prod, unidad, cant] of centro === ver ? [...comunes, ...ingredientes] : comunes) {
       capturas.push({ id: id(`r08|conteo|${centro.id}|${prod}|${ultimoLunes}`), centroId: centro.id, codigo: 'R-08', fecha: ultimoLunes, parvadaId: null, datos: { producto: prod, tipo_movimiento: 'conteo', cantidad: cant, unidad, ...(unidad === 'kg' ? { cantidad_kg: cant } : {}) }, capturadoEn: marca(ultimoLunes, 7, 20), creadoPor: quien, fotos: [] })
     }
   }

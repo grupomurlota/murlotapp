@@ -143,6 +143,20 @@ describe('Una base que todavía no tiene lo nuevo', () => {
     expect(guardada.centrosRed).toEqual(red)
   })
 
+  it('sin la tabla de otros nombres de producto, las aves y las existencias se guardan igual', async () => {
+    // Como las manda la base anterior: sin producto reconocido ni lo esperado.
+    const existencia = { producto_clave: 'maíz', producto: 'Maíz', unidad_base: 'kg', categoria: 'ingrediente', existencia: '120.5', ultimo_conteo_fecha: null, ultimo_movimiento_fecha: '2026-12-17' }
+    const { cliente, comoSupabase } = crearClienteFalso({ tablas: { ...tablas, v_aves_parvada: [aves], v_existencias: [existencia] } })
+    const consultar = cliente.from.getMockImplementation()!
+    const { cliente: sinTabla } = crearClienteFalso({ errorConsultas: { code: '42P01', message: 'relation "public.insumos_nombres" does not exist' } })
+    cliente.from.mockImplementation((tabla) => (tabla === 'insumos_nombres' ? sinTabla.from(tabla) : consultar(tabla)))
+    await sincronizarOperacion(CENTRO, comoSupabase, HOY)
+    const guardada = await leerOperacion(CENTRO)
+    expect(guardada.aves).toEqual([aves])
+    expect(guardada.insumosNombres).toEqual([])
+    expect(guardada.existencias).toEqual([{ ...existencia, existencia: 120.5, esperado_hoy: null }])
+  })
+
   it('solo perdona que falte en la base: cualquier otro error detiene la descarga', async () => {
     for (const code of ['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205']) await expect(siExiste(Promise.reject({ code }), 'previo')).resolves.toBe('previo')
     for (const error of [{ code: '42501' }, new TypeError('Failed to fetch')]) await expect(siExiste(Promise.reject(error), 'previo')).rejects.toBe(error)

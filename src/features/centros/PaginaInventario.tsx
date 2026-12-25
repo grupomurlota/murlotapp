@@ -20,6 +20,11 @@ import { useOperacionActiva } from './operacion/useOperacionActiva'
 const ROLES_INVENTARIO = ['responsable_centro', 'campo', 'logistica'] as const
 const LUNES = 1
 
+/** Lo que no es alimento ni ingrediente, y lo que no está en la lista de productos, va en «Otros». */
+const GRUPOS = ['Alimento', 'Ingredientes', 'Otros'] as const
+const grupoDe = (e: Existencia): (typeof GRUPOS)[number] =>
+  e.categoria === 'alimento' ? 'Alimento' : e.categoria === 'ingrediente' ? 'Ingredientes' : 'Otros'
+
 type TipoMovimiento = 'conteo' | 'entrada' | 'salida'
 const BOTONES: Record<TipoMovimiento, { texto: string; icono: NombreIcono }> = {
   conteo: { texto: 'Hacer conteo', icono: 'inventario' },
@@ -64,7 +69,7 @@ export function PaginaInventario() {
 
   return (
     <div className="flex flex-col gap-8">
-      <Alimento dias={operacion.diasAlimento} existencias={existencias} />
+      <Alimento dias={operacion.diasAlimento} existencias={existencias} registra={registra} />
 
       {registra ? (
         <div className="grid gap-3">
@@ -79,11 +84,23 @@ export function PaginaInventario() {
       ) : null}
 
       <Seccion titulo="Existencias" detalle="Último conteo, más entradas y menos salidas. No descuenta el alimento servido a las aves.">
-        <ListaFilas>
-          {existencias.map((e) => (
-            <FilaExistencia key={e.producto_clave} existencia={e} />
-          ))}
-        </ListaFilas>
+        <div className="flex flex-col gap-6">
+          {GRUPOS.map((grupo) => {
+            const suyas = existencias.filter((e) => grupoDe(e) === grupo)
+            return suyas.length === 0 ? null : (
+              <section key={grupo} aria-labelledby={`existencias-${grupo}`} className="flex flex-col gap-1">
+                <h3 id={`existencias-${grupo}`} className="text-xl">
+                  {grupo}
+                </h3>
+                <ListaFilas>
+                  {suyas.map((e) => (
+                    <FilaExistencia key={`${e.producto_clave}|${e.unidad_base}`} existencia={e} />
+                  ))}
+                </ListaFilas>
+              </section>
+            )
+          })}
+        </div>
       </Seccion>
 
       <Seccion titulo="Movimientos recientes">
@@ -98,10 +115,12 @@ export function PaginaInventario() {
 }
 
 /** Para cuántos días alcanza el alimento y de dónde sale la cuenta. */
-function Alimento({ dias, existencias }: { dias: DiasAlimento | null; existencias: Existencia[] }) {
+function Alimento({ dias, existencias, registra }: { dias: DiasAlimento | null; existencias: Existencia[]; registra: boolean }) {
   const quedan = diasDeAlimento(dias?.existencia_kg, dias?.consumo_diario_kg)
   const semaforo = semaforoDias(quedan)
   const cuenta = cuentaDeAlimento(existencias, dias?.existencia_kg)
+  // Con ingredientes en bodega y nada hecho, lo más probable es que el alimento se prepare en el centro.
+  const faltaAnotar = registra && !((dias?.existencia_kg ?? 0) > 0) && existencias.some((e) => e.categoria === 'ingrediente' && e.existencia > 0)
   return (
     <section aria-labelledby="titulo-dias" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -139,6 +158,7 @@ function Alimento({ dias, existencias }: { dias: DiasAlimento | null; existencia
           </p>
         </>
       )}
+      {faltaAnotar ? <p className="text-lg font-bold">Anota como entrada el alimento que prepares.</p> : null}
     </section>
   )
 }

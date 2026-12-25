@@ -193,6 +193,44 @@ describe('Inventario', () => {
     expect(screen.getByText('Sin dato')).toBeVisible()
   })
 
+  it('separa Alimento, Ingredientes y Otros, y lo que está en dos unidades son dos renglones', async () => {
+    const prueba = { producto_clave: 'producto prueba', producto: 'Producto Prueba', categoria: null }
+    await guardar({
+      ...conAlimento,
+      existencias: [
+        existencia({}),
+        existencia({ producto_clave: 'maíz', producto: 'Maíz', categoria: 'ingrediente', existencia: 120, ultimo_conteo_fecha: null }),
+        existencia({ producto_clave: 'cajas', producto: 'Cajas', categoria: 'empaque', unidad_base: 'piezas', existencia: 30 }),
+        existencia({ ...prueba, unidad_base: 'litros', existencia: 5 }),
+        existencia({ ...prueba, unidad_base: 'kg', existencia: 40 }),
+      ],
+    })
+    montar(<PaginaInventario />)
+    const renglones = async (grupo: string) =>
+      within(await screen.findByRole('region', { name: grupo })).getAllByRole('listitem').map((r) => r.textContent)
+    expect(await renglones('Alimento')).toEqual([expect.stringContaining('Alimento crecimiento')])
+    expect(await renglones('Ingredientes')).toEqual([expect.stringMatching(/^Maíz.*Sin conteo todavía.*120 kg$/)])
+    expect(await renglones('Otros')).toEqual([
+      expect.stringContaining('Cajas'),
+      expect.stringMatching(/^Producto Prueba.*5 litros$/),
+      expect.stringMatching(/^Producto Prueba.*40 kg$/),
+    ])
+    expect(screen.queryByText(/Anota como entrada/)).not.toBeInTheDocument()
+    expect(amarillos()).toHaveLength(1)
+  })
+
+  it('sin alimento hecho y con ingredientes en bodega, pide anotar lo que se prepare', async () => {
+    const maiz = existencia({ producto_clave: 'maíz', producto: 'Maíz', categoria: 'ingrediente', existencia: 120 })
+    await guardar({ existencias: [existencia({ existencia: 0 }), maiz], diasAlimento: { existencia_kg: 0, consumo_diario_kg: 50, ultimo_conteo: '2026-12-21' } })
+    montar(<PaginaInventario />)
+    expect(await screen.findByText('Anota como entrada el alimento que prepares.')).toBeVisible()
+    cleanup()
+    // Quien no registra inventario no recibe la indicación.
+    montar(<PaginaInventario />, ['mvz'])
+    expect(await screen.findByText('Maíz')).toBeVisible()
+    expect(screen.queryByText(/Anota como entrada/)).not.toBeInTheDocument()
+  })
+
   it('la cuenta solo se muestra si cuadra', () => {
     expect(cuentaDeAlimento([existencia({ existencia: 100.4 }), existencia({ categoria: 'limpieza', existencia: 900 })], 60.6)).toEqual({ enExistencias: 100, servido: 39, quedan: 61 })
     expect(cuentaDeAlimento([existencia({ existencia: 100 })], 100)).toBeNull()
