@@ -13,6 +13,7 @@ import {
   type PuntoTendencia,
   type RutinasRed,
 } from '../../lib/mando/tablero'
+import type { DatosMando } from './useDatosMando'
 import type { DatosTablero } from './useTablero'
 
 /* Cómo se arma la pantalla de toda la red (lógica pura, sin React). */
@@ -48,6 +49,12 @@ export function rutinasDeLaRed({ red, tareas, tardias }: DatosTablero, catalogo:
   )
 }
 
+/** Las rutinas por semana, según lo que el Mando ya leyó de la persona. */
+export function rutinasQueVe(tablero: DatosTablero, datos: Pick<DatosMando, 'catalogo' | 'centros'>): RutinasRed {
+  // Un centro inactivo no viene en `datos`: ahí deciden los permisos del informe, que son de los mismos roles.
+  return rutinasDeLaRed(tablero, datos.catalogo, (c) => datos.centros.find((r) => r.centro.id === c.id)?.veRutinas ?? !c.sin_permiso.includes('informe'))
+}
+
 /** ¿El rol de la persona incluye ese indicador en ese centro? */
 export function veIndicador(centro: CentroRed, clave: ClaveIndicador, rutinas: RutinasRed): boolean {
   const { bloque } = INDICADORES[clave]
@@ -62,6 +69,20 @@ export function noSeMide(centro: CentroRed, clave: ClaveIndicador): boolean {
   if (clave !== 'postura' && clave !== 'incubable') return false
   const hay = (llave: 'huevo_ponedoras' | 'huevo_reproductoras') => centro.semanas.some((s) => typeof s.produccion?.[llave] === 'number')
   return hay('huevo_ponedoras') && !hay('huevo_reproductoras')
+}
+
+/**
+ * El centro no tiene esa semana las aves de esa cifra: ninguna, o solo las que están en crecimiento, que no ponen.
+ * Tampoco es un dato que alguien olvidó.
+ */
+export function noAplica(centro: CentroRed, clave: ClaveIndicador, corte: string): boolean {
+  const suya = centro.semanas.find((s) => s.corte === corte)
+  if (!suya || INDICADORES[clave].bloque !== 'produccion' || centro.sin_permiso.includes('produccion')) return false
+  const p = suya.produccion
+  if (p === null) return true
+  if (clave !== 'huevo' && clave !== 'postura' && clave !== 'incubable') return false
+  const aves = (p.hembras ?? 0) + (p.machos ?? 0)
+  return p.huevo_reproductoras === null && p.huevo_ponedoras === null && aves > 0 && suya.crecimiento?.aves === aves
 }
 
 /** Lo que la persona no puede ver, en palabras: un hueco sin explicar parece una falta de captura. */

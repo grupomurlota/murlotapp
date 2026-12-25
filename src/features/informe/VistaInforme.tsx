@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
@@ -10,7 +10,6 @@ import { SinCortar } from '../../components/SinCortar'
 import { enLista, plural } from '../../components/trenteraConteo'
 import { fechaConAnio } from '../../lib/dominio/fechas'
 import { etiquetaEtapa } from '../../lib/dominio/parvadas'
-import { iphoneInstalado } from '../../lib/instalar'
 import {
   diferenciasInforme,
   ordenarAreas,
@@ -33,7 +32,6 @@ import { fechaYHora } from '../centros/formatoHora'
 import { diasDeAlimento } from '../centros/operacion/alimento'
 import { numero, numero1 } from '../centros/operacion/formato'
 import { cuandoToca, fechaCorta, unir } from '../centros/operacion/textos'
-import { useModoDemo } from '../demo/contextoDemo'
 import {
   agruparCambios,
   agruparFaltantes,
@@ -50,6 +48,8 @@ import {
   textoProducto,
   textoSemana,
 } from './textos'
+import { EncabezadoImpreso, Imprimir } from './Papel'
+import { useTituloAlImprimir } from './useTituloAlImprimir'
 
 interface Props {
   informe: InformeSemanal
@@ -92,7 +92,7 @@ export function VistaInforme({ informe, faltantes, fotos }: Props) {
 
   return (
     <div className="flex flex-col gap-8">
-      <EncabezadoImpreso centro={centro} />
+      <EncabezadoImpreso titulo={`Informe semanal, ${centro}`} />
       <Seccion titulo={textoSemana(c.desde, c.hasta)} detalle={`Semana ${c.semana_iso}. Se entrega el ${fechaConAnio(c.corte)}.`}>
         <EstadoFirma firma={firma} />
         <p className="text-base text-tinta-2">{`Datos hasta el ${fechaYHora(c.calculado_en)}.`}</p>
@@ -267,55 +267,6 @@ function PedirFotos({ cuantas, abiertas, alTocar }: { cuantas: number; abiertas:
       <Icono nombre={abiertas ? 'ocultar' : 'camara'} className="size-6" />
       {abiertas ? 'Ocultar fotos' : `Ver fotos (${cuantas})`}
     </Boton>
-  )
-}
-
-/** En pantalla el centro lo dice el marco, que no se imprime. */
-function EncabezadoImpreso({ centro }: { centro: string }) {
-  const modoDemo = useModoDemo()
-  return (
-    <div className="hidden print:block">
-      <p className="font-titulo text-3xl leading-tight font-extrabold text-noche">{`Informe semanal, ${centro}`}</p>
-      {modoDemo ? <p className="text-base">Demostración: datos inventados.</p> : null}
-    </div>
-  )
-}
-
-/** El navegador propone el título de la página como nombre del PDF. También si se imprime desde su menú. */
-function useTituloAlImprimir(titulo: string) {
-  useEffect(() => {
-    let previo: string | null = null
-    const antes = () => {
-      previo ??= document.title
-      document.title = titulo
-    }
-    const despues = () => {
-      if (previo !== null) document.title = previo
-      previo = null
-    }
-    window.addEventListener('beforeprint', antes)
-    window.addEventListener('afterprint', despues)
-    return () => {
-      window.removeEventListener('beforeprint', antes)
-      window.removeEventListener('afterprint', despues)
-      despues()
-    }
-  }, [titulo])
-}
-
-/** Imprime lo que está a la vista; espera a que las fotos terminen de llegar para que no salgan huecos. */
-function Imprimir({ listas, sinFotos }: { listas: boolean; sinFotos: boolean }) {
-  const enLinea = useEnLinea()
-  if (!enLinea) return null
-  // SUPUESTO: la app instalada en iPhone no abre la impresión. No se ha probado en un iPhone.
-  if (iphoneInstalado()) return <p className="text-base text-tinta-2 print:hidden">Para imprimirlo o guardarlo en PDF, abre la app en Safari o en una computadora.</p>
-  return (
-    <div className="flex flex-col items-start gap-1 print:hidden">
-      <Boton variante="secundario" ocupado={!listas} textoOcupado="Preparando fotos…" onClick={() => window.print()}>
-        Imprimir o guardar PDF
-      </Boton>
-      {sinFotos ? <p className="text-base text-tinta-2">Las fotos solo salen si están a la vista.</p> : null}
-    </div>
   )
 }
 

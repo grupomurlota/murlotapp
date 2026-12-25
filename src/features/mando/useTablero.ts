@@ -15,7 +15,8 @@ export interface DatosTablero {
   tardias: ReadonlySet<string>
 }
 
-export type LecturaTablero = { estado: 'cargando' } | { estado: 'error' } | { estado: 'no_existe' } | ({ estado: 'listo' } & DatosTablero)
+/** `leido`: cuándo se leyeron estas cifras (marca ISO). */
+export type LecturaTablero = { estado: 'cargando' } | { estado: 'error' } | { estado: 'no_existe' } | ({ estado: 'listo'; leido: string } & DatosTablero)
 
 /** Semanas por petición: cada tramo se lee por páginas y todos a la vez, para que 26 semanas no vayan en fila. */
 const SEMANAS_POR_TRAMO = 4
@@ -51,9 +52,9 @@ export async function cargarTablero(cliente: SupabaseClient, corte: string, sema
 
 /**
  * El tablero en línea: el Mando no lo guarda en el celular. Al cambiar de semana o de periodo se lee otro;
- * con «Actualizar», el que había sigue en la pantalla hasta que llega el nuevo.
+ * con «Actualizar», o cuando cambia `con`, el que había sigue en la pantalla hasta que llega el nuevo.
  */
-export function useTablero(corte: string, semanas: number) {
+export function useTablero(corte: string, semanas: number, con?: unknown) {
   const { cliente } = useSesion()
   const de = `${corte}|${semanas}`
   const [vuelta, setVuelta] = useState(0)
@@ -63,7 +64,7 @@ export function useTablero(corte: string, semanas: number) {
     let activo = true
     cargarTablero(cliente, corte, semanas).then(
       (datos) => {
-        if (activo) setLeido({ de, vuelta, lectura: datos ? { estado: 'listo', ...datos } : { estado: 'no_existe' }, fallo: false })
+        if (activo) setLeido({ de, vuelta, lectura: datos ? { estado: 'listo', leido: new Date().toISOString(), ...datos } : { estado: 'no_existe' }, fallo: false })
       },
       () => {
         if (!activo) return
@@ -73,7 +74,7 @@ export function useTablero(corte: string, semanas: number) {
     return () => {
       activo = false
     }
-  }, [cliente, corte, semanas, de, vuelta])
+  }, [cliente, corte, semanas, de, vuelta, con])
   const recargar = useCallback(() => setVuelta((v) => v + 1), [])
   const suyo = leido?.de === de ? leido : null
   const lectura: LecturaTablero = suyo?.lectura ?? { estado: 'cargando' }

@@ -32,13 +32,14 @@ import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { CampoOpciones } from '../admin/Campos'
 import { AreasRed } from './AreasRed'
 import { CajaChicaRed } from './CajaChicaRed'
+import { Cifra, Nota } from './CifraRed'
 import { DatosDeLas } from './DatosDeLas'
 import { IndicadoresDeCentro } from './IndicadoresDeCentro'
 import { SinCentros } from './SinCentros'
 import { TendenciaRed } from './TendenciaRed'
 import type { Alerta, DatosEnPantalla, DatosMando } from './useDatosMando'
 import { useTablero } from './useTablero'
-import { PERIODOS, PERIODO_INICIAL, frasesSinPermiso, noSeMide, opcionesDeSemana, rutinasDeLaRed, textoCorte, veIndicador } from './vistaTablero'
+import { PERIODOS, PERIODO_INICIAL, frasesSinPermiso, noAplica, noSeMide, opcionesDeSemana, rutinasQueVe, textoCorte, veIndicador } from './vistaTablero'
 
 /** Los que leen toda la caja chica (política `movimientos_caja_ver`, 0002). */
 const ROLES_VEN_CAJA: readonly RolApp[] = ['direccion', 'administracion']
@@ -148,11 +149,7 @@ interface PropsTablero {
 function Tablero({ datos, lectura, corte, controles, children }: PropsTablero) {
   const { roles } = useSesion()
   const { red } = lectura
-  const rutinas = useMemo(
-    // Un centro inactivo no viene en `datos`: ahí deciden los permisos del informe, que son de los mismos roles.
-    () => rutinasDeLaRed(lectura, datos.catalogo, (c) => datos.centros.find((r) => r.centro.id === c.id)?.veRutinas ?? !c.sin_permiso.includes('informe')),
-    [lectura, datos],
-  )
+  const rutinas = useMemo(() => rutinasQueVe(lectura, datos), [lectura, datos])
   const semana = red.semanas.find((s) => s.corte === corte) ?? red.semanas.at(-1)!
   const arrancados = red.centros.filter((c) => c.arrancado)
   const sinPermiso = frasesSinPermiso(red, rutinas)
@@ -220,20 +217,6 @@ function descargar(texto: string, nombre: string) {
 
 const REJILLA = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-x-5 gap-y-4'
 
-/** Cifra con su nombre arriba y sus notas abajo. */
-function Cifra({ nombre, valor, grande = false, children }: { nombre: string; valor: string; grande?: boolean; children?: ReactNode }) {
-  const tamano = grande ? (/\d/.test(valor) ? 'text-3xl' : 'text-2xl') : /\d/.test(valor) ? 'text-xl' : 'text-lg'
-  return (
-    <div className="min-w-0">
-      <dt className="text-base leading-snug font-bold">{nombre}</dt>
-      <dd className={`font-titulo leading-tight font-extrabold text-noche tabular-nums ${tamano}`}>{valor}</dd>
-      {children}
-    </div>
-  )
-}
-
-const Nota = ({ children }: { children: ReactNode }) => <dd className="text-base leading-snug text-pretty text-tinta-2">{children}</dd>
-
 function CifrasDeLaRed({ red, semana, rutinas }: { red: IndicadoresRed; semana: SemanaRed; rutinas: RutinasRed }) {
   const { corte, en_curso } = semana
   const cifras = CIFRAS.map(({ clave }) => ({ clave, cifra: cifraDeLaRed(red, clave, corte, rutinas) }))
@@ -256,7 +239,7 @@ function CifrasDeLaRed({ red, semana, rutinas }: { red: IndicadoresRed; semana: 
             )
           }
           const { actual, texto } = compararRed(red, clave, corte, rutinas)
-          const faltan = cifra.sinDato.filter((nombre) => !red.centros.some((c) => c.nombre === nombre && noSeMide(c, clave)))
+          const faltan = cifra.sinDato.filter((nombre) => !red.centros.some((c) => c.nombre === nombre && (noSeMide(c, clave) || noAplica(c, clave, corte))))
           return (
             <Cifra key={clave} grande nombre={INDICADORES[clave].nombre} valor={textoDe(clave, cifra.medida)}>
               {en_curso || actual === null ? null : <Nota>{texto}</Nota>}
@@ -335,10 +318,8 @@ function Centro({ red, centro, semana, rutinas, alertas, conDetalle }: PropsCent
             const critica = suyas.some((a) => a.severidad === 'critica')
             const nombre = clave === 'informes' ? 'Informe' : INDICADORES[clave].nombre
             const { actual, anterior } = compararCentro(red, centro, clave, corte, rutinas)
-            // Sin aves en el centro no hay nada que capturar: no es un dato que falte.
-            const noAplica = INDICADORES[clave].bloque === 'produccion' && suya.produccion === null
             const sinMedir = noSeMide(centro, clave)
-            const valor = clave === 'informes' ? (en_curso ? 'Todavía no' : suya.informe?.firmado ? 'Firmado' : 'Sin firma') : noAplica ? 'No aplica' : sinMedir ? 'No se mide' : textoDe(clave, actual)
+            const valor = clave === 'informes' ? (en_curso ? 'Todavía no' : suya.informe?.firmado ? 'Firmado' : 'Sin firma') : noAplica(centro, clave, corte) ? 'No aplica' : sinMedir ? 'No se mide' : textoDe(clave, actual)
             return (
               <Cifra key={clave} nombre={nombre} valor={valor}>
                 {suyas.length > 0 ? (
