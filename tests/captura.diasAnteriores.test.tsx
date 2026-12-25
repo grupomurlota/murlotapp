@@ -213,6 +213,24 @@ describe('Qué días y qué rutinas faltan', () => {
     expect(dias.map((d) => [d.fecha, d.rutinas[0].estado])).toEqual([['2026-03-12', 'pendiente'], ['2026-03-10', 'borrador']])
   })
 
+  it('al pasar una parvada de crecedora a reproductora, los días con su bitácora anterior no piden la otra', async () => {
+    const r01 = (fecha: string) => idTarea(CENTRO.id, 'R-01', fecha, PARVADA)
+    const corral = 'a0000000-0000-4000-8000-000000000009'
+    const reproductora = 'm0000000-0000-4000-8000-000000000009'
+    await guardar({ plantillas: [fila('R-01'), fila('R-02')], parvadas: [{ ...PARVADA_BASE, area_id: corral }] })
+    await db.modulos.put({ id: reproductora, centro_id: CENTRO.id, tipo: 'reproductora', activo: true })
+    await db.areas.put({ id: corral, centro_id: CENTRO.id, modulo_id: reproductora, nombre: 'Caseta Ejemplo', tipo_area: 'caseta', capacidad: 200, activa: true })
+    await enServidor(r02('2026-03-12'), 'R-02', '2026-03-12', 'enviada')
+    // La del 11 sigue en la cola; la del 10 no se hizo y sí falta.
+    expect(codigos(await faltantes(HOY, ['campo'], [captura('2026-03-11', 'pendiente')]))).toEqual([['2026-03-10', 'R-01']])
+    const buscar = async (fecha: string) => buscarRutinaReciente(await leerCatalogo(CENTRO.id), CENTRO, HOY, r01(fecha), ['campo'])
+    expect(await buscar('2026-03-12')).toBeNull()
+    expect((await buscar('2026-03-10'))?.rutina.codigo).toBe('R-01')
+    // Una que ya se hizo se sigue abriendo.
+    await enServidor(r01('2026-03-12'), 'R-01', '2026-03-12', 'enviada')
+    expect((await buscar('2026-03-12'))?.rutina.codigo).toBe('R-01')
+  })
+
   it('una tarea se encuentra con su día; la de hace 9 días o de antes del arranque, no', async () => {
     await guardar({ arranque: '2026-03-07' })
     const buscar = async (fecha: string) => buscarRutinaReciente(await leerCatalogo(CENTRO.id), CENTRO, HOY, r02(fecha), ['campo'])
