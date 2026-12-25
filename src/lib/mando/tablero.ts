@@ -169,7 +169,7 @@ const fraccion = (num: number | null | undefined, den: number | null | undefined
   num === null || num === undefined || !den ? null : { num, den }
 
 /** El bloque de donde sale un indicador, o nulo si el centro no lo tiene o no se puede ver. */
-function bloqueDe(clave: ClaveIndicador, s: SemanaCentro): object | null {
+export function bloqueDe(clave: ClaveIndicador, s: SemanaCentro): object | null {
   const { bloque } = INDICADORES[clave]
   if (bloque === 'rutinas' || bloque === 'bodega') return null
   if (bloque === 'acopio' || bloque === 'entregas' || bloque === 'vehiculos') return s.logistica[bloque]
@@ -478,7 +478,7 @@ export function fraseDeLaRed(red: IndicadoresRed, corte: string, alertas: readon
   return semana.en_curso ? 'Todavía no hay datos de esta semana.' : 'No hay datos de esa semana.'
 }
 
-const NOMBRE_BLOQUE: Record<BloqueRed, string> = {
+export const NOMBRE_BLOQUE: Record<BloqueRed, string> = {
   produccion: 'producción',
   incubacion: 'incubación',
   crecimiento: 'crecimiento',

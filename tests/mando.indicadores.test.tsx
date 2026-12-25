@@ -55,9 +55,10 @@ vi.mock('../src/features/mando/useDatosMando', () => ({
   }),
 }))
 
+// Red enlaza así: con el centro ya elegido.
 const abrir = () =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/mando/indicadores?centro=VER']}>
       <PaginaIndicadores />
     </MemoryRouter>,
   )
