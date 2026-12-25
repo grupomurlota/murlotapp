@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { leerTodo } from '../../../supabase/functions/_shared/paginas'
 import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
-import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { Seccion } from '../../components/Seccion'
 import { fechaConAnio } from '../../lib/dominio/fechas'
 import { useSesion } from '../../lib/supabase/sesionContexto'
@@ -25,6 +24,16 @@ interface Props {
 
 /** Suma en centavos: con pesos y decimales, 0.1 + 0.2 no da 0.3. */
 const sumar = (suyos: readonly Movimiento[]) => suyos.reduce((s, m) => s + Math.round(Number(m.monto) * 100), 0) / 100
+
+/** Un renglón: no se toca, así que va más bajo que los de una lista. El total lleva la línea noche. */
+function Monto({ nombre, monto, total = false }: { nombre: string; monto: number; total?: boolean }) {
+  return (
+    <div className={`flex flex-wrap items-baseline justify-between gap-x-3 border-t-2 py-2 ${total ? 'border-noche' : 'border-linea'}`}>
+      <dt className={`text-base ${total ? 'font-bold' : ''}`}>{nombre}</dt>
+      <dd className={`ml-auto font-titulo leading-tight font-extrabold text-noche tabular-nums ${total ? 'text-xl' : 'text-lg'}`}>{pesos.format(monto)}</dd>
+    </div>
+  )
+}
 
 /**
  * Caja chica del mes por centro y categoría. Solo se monta para Dirección y Administración, y la base lo vuelve a
@@ -91,16 +100,16 @@ export function CajaChicaRed({ centros, hoy, vuelta }: Props) {
           {conMovimientos.map((c) => (
             <div key={c.id} className="flex min-w-0 flex-col gap-1">
               <h3 className="text-xl">{c.nombre}</h3>
-              <ListaFilas>
+              <dl>
                 {[...new Set(c.gastos.map((m) => m.categoria))]
                   .map((categoria) => ({ categoria, monto: sumar(c.gastos.filter((m) => m.categoria === categoria)) }))
                   .sort((a, b) => b.monto - a.monto)
                   .map(({ categoria, monto }) => (
-                    <FilaLista key={categoria} titulo={NOMBRE_CATEGORIA[categoria] ?? categoria} valor={pesos.format(monto)} />
+                    <Monto key={categoria} nombre={NOMBRE_CATEGORIA[categoria] ?? categoria} monto={monto} />
                   ))}
-                <FilaLista titulo="Total de gastos" valor={pesos.format(sumar(c.gastos))} />
-                {c.ingresos.length > 0 ? <FilaLista titulo="Entró a la caja" valor={pesos.format(sumar(c.ingresos))} /> : null}
-              </ListaFilas>
+                <Monto nombre="Total de gastos" monto={sumar(c.gastos)} total />
+                {c.ingresos.length > 0 ? <Monto nombre="Entró a la caja" monto={sumar(c.ingresos)} /> : null}
+              </dl>
             </div>
           ))}
         </div>

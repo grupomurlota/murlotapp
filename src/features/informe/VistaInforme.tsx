@@ -91,7 +91,8 @@ export function VistaInforme({ informe, faltantes, fotos }: Props) {
   useTituloAlImprimir(`Informe semanal, ${centro}, ${c.corte}`)
 
   return (
-    <div className="flex flex-col gap-8">
+    // En papel va a cuatro quintos (la letra queda en 9.6 puntos): a tamaño normal ocupaba ocho hojas, con medias hojas vacías.
+    <div className="flex flex-col gap-8 print:gap-5 print:[zoom:0.8]">
       <EncabezadoImpreso titulo={`Informe semanal, ${centro}`} />
       <Seccion titulo={textoSemana(c.desde, c.hasta)} detalle={`Semana ${c.semana_iso}. Se entrega el ${fechaConAnio(c.corte)}.`}>
         <EstadoFirma firma={firma} />
@@ -454,7 +455,7 @@ function Bodega({ contenido: { semana, al_dia: alDia, calculado_en } }: { conten
       {alDia.existencias.length > 0 || alimento ? (
         <div className="flex flex-col gap-1">
           <h3 className="text-lg">Existencias</h3>
-          <p className="text-base text-tinta-2">{unir(fechaYHora(calculado_en))}</p>
+          <p className="text-base text-tinta-2 print:break-after-avoid">{unir(fechaYHora(calculado_en))}</p>
           <Datos>
             {alDia.existencias.map((e) => (
               <Dato key={`${e.producto}|${e.unidad}`} etiqueta={e.producto} valor={`${numero1(e.existencia)}\u00a0${e.unidad}`} />

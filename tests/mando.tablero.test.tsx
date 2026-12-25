@@ -7,7 +7,8 @@ import { LayoutMando } from '../src/features/mando/LayoutMando'
 import { PaginaIndicadores } from '../src/features/mando/PaginaIndicadores'
 import { PaginaRed } from '../src/features/mando/PaginaRed'
 import { cargarTablero } from '../src/features/mando/useTablero'
-import { topeDeEscala, tramosConDato } from '../src/features/mando/vistaTablero'
+import type { Alerta } from '../src/features/mando/useDatosMando'
+import { fraseDeCriticas, topeDeEscala, tramosConDato } from '../src/features/mando/vistaTablero'
 import { sumarDiasFecha } from '../src/lib/dominio/fechas'
 import type { BloqueRed, CentroRed, IndicadoresRed, SemanaCentro } from '../src/lib/mando/tablero'
 import type { RolApp } from '../src/lib/supabase/roles'
@@ -120,7 +121,7 @@ describe('Toda la red: la semana', () => {
     expect(pedidos).toEqual([`${COMPLETA} 12`])
     expect(screen.getByText('La postura subió 1 punto contra la semana anterior: 81 %.')).toBeVisible()
     expect(cifra(toda, 'Postura')).toHaveTextContent('Postura81 %Subió 1 punto; la semana anterior, 80 %')
-    expect(cifra(toda, 'Huevo')).toHaveTextContent('Con bitácora: 6 de 7 días')
+    expect(cifra(toda, 'Huevo')).toHaveTextContent('Bitácoras hechas: 6 de 7')
     expect(cifra(toda, 'Informes firmados')).toHaveTextContent('1 de 1')
     expect(screen.getByRole('option', { name: '12 dic a 18 dic, en curso, 3 de 7 días' })).toHaveValue(EN_CURSO)
   })
@@ -133,7 +134,7 @@ describe('Toda la red: la semana', () => {
     expect(toda).toHaveTextContent('en curso, 3 de 7 días')
     expect(toda).not.toHaveTextContent(/Subió|menos que|Igual que/)
     expect(cifra(toda, 'Informes firmados')).toHaveTextContent('Todavía noSe firman el sábado 19 dic')
-    await user.click(screen.getByRole('radio', { name: '26 semanas' }))
+    await user.click(screen.getByRole('radio', { name: '26' }))
     await waitFor(() => expect(pedidos.at(-1)).toBe(`${EN_CURSO} 26`))
     expect(router.state.location.search).toBe(`?corte=${EN_CURSO}&semanas=26`)
   })
@@ -167,7 +168,14 @@ describe('Toda la red: los centros', () => {
     expect(cifra(alfa, 'Mortalidad')).toHaveTextContent('Crítica')
     expect(cifra(alfa, 'Postura')).not.toHaveTextContent(/Crítica|Aviso/)
     expect(within(alfa).getByText('1 alerta crítica')).toBeVisible()
-    expect(screen.getByText('Alfa necesita atención: 1 alerta crítica abierta de esa semana.')).toBeVisible()
+    expect(screen.getByText('Alfa necesita atención: 1 alerta crítica abierta del 5 dic a 11 dic.')).toBeVisible()
+  })
+
+  it('la frase nombra a todos los centros con alertas críticas, no solo al primero', () => {
+    const r = red(COMPLETA, 1)
+    const de = (centro_id: string, severidad = 'critica') => ({ centro_id, severidad, estado: 'abierta', fecha: '2026-12-08' }) as Alerta
+    expect(fraseDeCriticas(r, r.semanas[0]!, [de('c1'), de('c2'), de('c2')])).toBe('Beta y Alfa necesitan atención: 3 alertas críticas abiertas del 5 dic a 11 dic.')
+    expect(fraseDeCriticas(r, r.semanas[0]!, [de('c1', 'aviso')])).toBeNull()
   })
 
   it('de Red se llega al detalle de 14 días y de ahí a toda la red', async () => {
@@ -217,8 +225,8 @@ describe('Toda la red: según el rol', () => {
     abrir({ roles: ['administracion'], veRutinas: false, responde: (c, n) => ({ data: red(c, n, { sin: PRODUCCION }), error: null }) })
     expect(await screen.findByText('Tu rol no incluye: producción, incubación, crecimiento, vacunas, bodega, informe y rutinas.')).toBeVisible()
     expect(screen.queryByRole('region', { name: 'Toda la red' })).not.toBeInTheDocument()
-    const alfa = within(screen.getByRole('region', { name: 'Por centro' })).getByRole('heading', { name: 'Alfa' }).closest('li')!
-    expect(alfa).not.toHaveTextContent(/Sin dato|Postura|\d %/)
+    // Sin ninguna cifra que ver de Alfa, no sale vacío.
+    expect(within(screen.getByRole('region', { name: 'Por centro' })).queryByRole('heading', { name: 'Alfa' })).not.toBeInTheDocument()
     expect(screen.queryByText(/No hay datos de esa semana/)).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Acopio y entregas' })).toHaveTextContent('900 piezas en 2 recepciones, merma 1 %')
     expect(await seccion('Caja chica del mes')).toBeVisible()

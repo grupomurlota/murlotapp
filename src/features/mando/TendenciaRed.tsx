@@ -1,9 +1,9 @@
 import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Seccion } from '../../components/Seccion'
 import { fechaCorta, sumarDiasFecha } from '../../lib/dominio/fechas'
-import { INDICADORES, bloqueDe, tendencia, textoDe, type ClaveIndicador, type IndicadoresRed, type PuntoTendencia, type RutinasRed } from '../../lib/mando/tablero'
+import { INDICADORES, bloqueDe, tendencia, textoDe, type CentroRed, type ClaveIndicador, type IndicadoresRed, type PuntoTendencia, type RutinasRed } from '../../lib/mando/tablero'
 import { CampoOpciones } from '../admin/Campos'
-import { noSeMide, textoCorte, topeDeEscala, tramosConDato, veIndicador } from './vistaTablero'
+import { noAplica, noSeMide, textoCorte, topeDeEscala, tramosConDato, veIndicador } from './vistaTablero'
 
 interface Props {
   red: IndicadoresRed
@@ -37,8 +37,9 @@ export function TendenciaRed({ red, rutinas }: Props) {
     .filter((c) => veIndicador(c, clave, rutinas) && !noSeMide(c, clave))
     .map((c) => ({ centro: c, puntos: tendencia(red, clave, c, rutinas) }))
   const conDatos = suyos.filter((s) => s.puntos.some((p) => p.valor !== null))
-  // Un centro sin acopio, por ejemplo, no tiene un dato que falte: no se nombra.
-  const sinDatos = suyos.filter((s) => !conDatos.includes(s) && (clave === 'rutinas' || s.centro.semanas.some((x) => bloqueDe(clave, x)))).map((s) => s.centro.nombre)
+  // Un centro sin acopio, o uno sin gallinas que pongan, no tiene un dato que falte: no se nombra.
+  const leFalta = (c: CentroRed) => clave === 'rutinas' || c.semanas.some((x) => bloqueDe(clave, x) && !noAplica(c, clave, x.corte))
+  const sinDatos = suyos.filter((s) => !conDatos.includes(s) && leFalta(s.centro)).map((s) => s.centro.nombre)
   const tope = topeDeEscala(clave, conDatos.map((s) => s.puntos))
   const { nombre } = INDICADORES[clave]
   return (

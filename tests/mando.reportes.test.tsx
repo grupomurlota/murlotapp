@@ -115,7 +115,7 @@ describe('Reportes: la red en una hoja', () => {
     const toda = screen.getByRole('region', { name: 'Toda la red' })
     expect(toda).toHaveTextContent('Aves1,500')
     expect(toda).toHaveTextContent('Postura80 %Subió 10 puntos; la semana anterior, 70 %')
-    expect(toda).toHaveTextContent('Con bitácora: 12 de 14 días. Huevo de acopio: 900 piezas.')
+    expect(toda).toHaveTextContent('Bitácoras hechas: 12 de 14. Huevo de acopio: 900 piezas.')
     const renglon = (nombre: string) => screen.getByRole('heading', { level: 3, name: nombre }).closest('li')!
     expect(renglon('Prueba')).toHaveTextContent('Firmado el 20 dic, después del sábado')
     expect(renglon('Prueba')).toHaveTextContent('Huevo800Antes 700')

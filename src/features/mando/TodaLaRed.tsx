@@ -30,16 +30,18 @@ import { tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { CampoOpciones } from '../admin/Campos'
+import { numerosPegados } from '../centros/operacion/textos'
 import { AreasRed } from './AreasRed'
 import { CajaChicaRed } from './CajaChicaRed'
 import { Cifra, Nota } from './CifraRed'
 import { DatosDeLas } from './DatosDeLas'
+import { cuentaAlertas } from './gruposAlertas'
 import { IndicadoresDeCentro } from './IndicadoresDeCentro'
 import { SinCentros } from './SinCentros'
 import { TendenciaRed } from './TendenciaRed'
 import type { Alerta, DatosEnPantalla, DatosMando } from './useDatosMando'
 import { useTablero } from './useTablero'
-import { PERIODOS, PERIODO_INICIAL, frasesSinPermiso, noAplica, noSeMide, opcionesDeSemana, rutinasQueVe, textoCorte, veIndicador } from './vistaTablero'
+import { PERIODOS, PERIODO_INICIAL, fraseDeCriticas, frasesSinPermiso, noAplica, noSeMide, opcionesDeSemana, rutinasQueVe, textoBitacoras, textoCorte, veIndicador } from './vistaTablero'
 
 /** Los que leen toda la caja chica (política `movimientos_caja_ver`, 0002). */
 const ROLES_VEN_CAJA: readonly RolApp[] = ['direccion', 'administracion']
@@ -96,11 +98,11 @@ export function TodaLaRed({ mando }: { mando: DatosEnPantalla }) {
         </CampoOpciones>
       </div>
       <Selector
-        etiqueta="Periodo de la tendencia"
+        etiqueta="Semanas de la tendencia"
         etiquetaVisible
         valor={String(periodo)}
         onCambio={(semanas) => ir({ semanas })}
-        opciones={PERIODOS.map((p) => ({ valor: String(p), etiqueta: `${p} semanas` }))}
+        opciones={PERIODOS.map((p) => ({ valor: String(p), etiqueta: String(p) }))}
       />
     </div>
   )
@@ -157,7 +159,7 @@ function Tablero({ datos, lectura, corte, controles, children }: PropsTablero) {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <p className="max-w-prose font-titulo text-2xl leading-tight font-extrabold text-balance text-noche lg:text-3xl">{frase(red, semana, datos.alertas)}</p>
+        <p className="max-w-prose font-titulo text-2xl leading-tight font-extrabold text-balance text-noche lg:text-3xl">{numerosPegados(frase(red, semana, datos.alertas))}</p>
         {children}
       </div>
       {controles}
@@ -200,7 +202,7 @@ function frase(red: IndicadoresRed, semana: SemanaRed, alertas: readonly Alerta[
   if (arrancados.length === 0) return 'Ningún centro usa la app todavía.'
   // Sin permiso de producción, «no hay datos» sería falso.
   if (arrancados.every((c) => c.sin_permiso.includes('produccion'))) return `Semana del ${textoCorte(semana.corte)}.`
-  return fraseDeLaRed(red, semana.corte, alertas)
+  return fraseDeCriticas(red, semana, alertas) ?? fraseDeLaRed(red, semana.corte)
 }
 
 function descargar(texto: string, nombre: string) {
@@ -244,9 +246,7 @@ function CifrasDeLaRed({ red, semana, rutinas }: { red: IndicadoresRed; semana: 
             <Cifra key={clave} grande nombre={INDICADORES[clave].nombre} valor={textoDe(clave, cifra.medida)}>
               {en_curso || actual === null ? null : <Nota>{texto}</Nota>}
               {clave === 'huevo' && dias.posibles > 0 ? (
-                <Nota>
-                  Con bitácora: {dias.dias} de {plural(dias.posibles, 'día', 'días')}
-                </Nota>
+                <Nota>{textoBitacoras(dias)}</Nota>
               ) : null}
               {actual !== null && faltan.length > 0 ? <Nota>Sin dato de {enLista(faltan)}</Nota> : null}
               {cifra.sinPermiso.length > 0 ? <Nota>No incluye {enLista(cifra.sinPermiso)}: tu rol no lo ve</Nota> : null}
@@ -260,10 +260,13 @@ function CifrasDeLaRed({ red, semana, rutinas }: { red: IndicadoresRed; semana: 
 
 function PorCentro({ red, semana, rutinas, datos }: { red: IndicadoresRed; semana: SemanaRed; rutinas: RutinasRed; datos: DatosMando }) {
   const deLaSemana = datos.alertas.filter((a) => a.estado === 'abierta' && a.fecha >= semana.desde && a.fecha <= semana.hasta)
+  // Donde el rol no ve ninguna cifra no hay nada que comparar: arriba ya se dijo qué no incluye.
+  const centros = red.centros.filter((c) => !c.arrancado || CIFRAS.some(({ clave }) => veIndicador(c, clave, rutinas)))
+  if (centros.length === 0) return null
   return (
     <Seccion titulo="Por centro" detalle="Las marcas son alertas abiertas de esa semana" className="gap-1">
       <ul role="list">
-        {red.centros.map((c) => (
+        {centros.map((c) => (
           <li key={c.id} className="flex flex-col gap-2 border-t-2 border-linea py-4">
             <Centro red={red} centro={c} semana={semana} rutinas={rutinas} alertas={deLaSemana.filter((a) => a.centro_id === c.id)} conDetalle={datos.centros.some((r) => r.centro.id === c.id)} />
           </li>
@@ -307,7 +310,7 @@ function Centro({ red, centro, semana, rutinas, alertas, conDetalle }: PropsCent
         {alertas.length > 0 ? (
           <Insignia
             estado={criticas > 0 ? 'alerta' : 'aviso'}
-            texto={criticas > 0 ? plural(criticas, 'alerta crítica', 'alertas críticas') : plural(alertas.length, 'aviso', 'avisos')}
+            texto={cuentaAlertas(alertas)}
           />
         ) : null}
       </div>

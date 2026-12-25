@@ -1,4 +1,4 @@
-import { enLista } from '../../components/trenteraConteo'
+import { enLista, plural } from '../../components/trenteraConteo'
 import { fechaCorta, sumarDiasFecha } from '../../lib/dominio/fechas'
 import { corteDelInforme, rangoDelInforme } from '../../lib/dominio/informe'
 import type { CatalogoRed } from '../../lib/mando/cumplimiento'
@@ -12,8 +12,9 @@ import {
   type IndicadoresRed,
   type PuntoTendencia,
   type RutinasRed,
+  type SemanaRed,
 } from '../../lib/mando/tablero'
-import type { DatosMando } from './useDatosMando'
+import type { Alerta, DatosMando } from './useDatosMando'
 import type { DatosTablero } from './useTablero'
 
 /* Cómo se arma la pantalla de toda la red (lógica pura, sin React). */
@@ -37,6 +38,20 @@ export function opcionesDeSemana(hoy: string): { corte: string; texto: string }[
     ...Array.from({ length: 26 }, (_, i) => sumarDiasFecha(completa, -7 * i)).map((corte) => ({ corte, texto: `${textoCorte(corte)} de ${rangoDelInforme(corte).hasta.slice(0, 4)}` })),
   ]
 }
+
+/** Los centros con alertas críticas abiertas de esa semana, todos: nombrar solo uno diría que los demás van bien. Nula si no hay. */
+export function fraseDeCriticas(red: IndicadoresRed, semana: SemanaRed, alertas: readonly Alerta[]): string | null {
+  const criticas = alertas.filter((a) => a.severidad === 'critica' && a.estado === 'abierta' && a.fecha >= semana.desde && a.fecha <= semana.hasta)
+  const cuantas = (c: CentroRed) => criticas.filter((a) => a.centro_id === c.id).length
+  const centros = red.centros.filter((c) => cuantas(c) > 0).sort((a, b) => cuantas(b) - cuantas(a) || a.nombre.localeCompare(b.nombre, 'es'))
+  if (centros.length === 0) return null
+  const total = centros.reduce((t, c) => t + cuantas(c), 0)
+  const quienes = `${enLista(centros.map((c) => c.nombre))} ${centros.length === 1 ? 'necesita' : 'necesitan'} atención`
+  return `${quienes}: ${plural(total, 'alerta crítica abierta', 'alertas críticas abiertas')} del ${textoCorte(semana.corte)}.`
+}
+
+/** Hay una por parvada y por día: «81 de 95 días» en una semana no se entiende. */
+export const textoBitacoras = ({ dias, posibles }: { dias: number; posibles: number }) => `Bitácoras hechas: ${dias} de ${posibles}`
 
 /** Las rutinas por semana de los centros donde la persona las puede ver. */
 export function rutinasDeLaRed({ red, tareas, tardias }: DatosTablero, catalogo: CatalogoRed, veRutinas: (centro: CentroRed) => boolean): RutinasRed {

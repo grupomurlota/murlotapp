@@ -17,7 +17,7 @@ import { Cifra, Nota } from './CifraRed'
 import { SinCentros } from './SinCentros'
 import type { DatosMando } from './useDatosMando'
 import { useTablero, type LecturaTablero } from './useTablero'
-import { frasesSinPermiso, noAplica, noSeMide, rutinasQueVe, veIndicador } from './vistaTablero'
+import { frasesSinPermiso, noAplica, noSeMide, rutinasQueVe, textoBitacoras, veIndicador } from './vistaTablero'
 
 /** Las que llevan la semana anterior, en este orden. Las firmas van aparte. */
 const CIFRAS: ClaveIndicador[] = ['aves', 'huevo', 'postura', 'mortalidad', 'rutinas']
@@ -116,7 +116,7 @@ function Firmas({ red, corte }: { red: IndicadoresRed; corte: string }) {
       ? 'Ningún centro usaba la app esa semana.'
       : faltan.length === 0
         ? `${informes.length === 1 ? 'Firmó el único centro' : `Firmaron los ${informes.length} centros`} que usaban la app esa semana.`
-        : `${firmados === 0 ? 'Todavía no firma nadie' : `${firmados === 1 ? 'Firmó' : 'Firmaron'} ${firmados} de ${plural(informes.length, 'centro', 'centros')}`}. Falta ${enLista(faltan)}.`
+        : `${firmados === 0 ? 'Todavía no firma nadie' : `${firmados === 1 ? 'Firmó' : 'Firmaron'} ${firmados} de ${plural(informes.length, 'centro', 'centros')}`}. ${faltan.length === 1 ? 'Falta' : 'Faltan'} ${enLista(faltan)}.`
   return <p className="max-w-prose font-titulo text-xl leading-tight font-extrabold text-balance text-noche print:max-w-none">{texto}</p>
 }
 
@@ -125,9 +125,9 @@ const tambien = (medida: (clave: ClaveIndicador) => Medida | null) =>
     const m = medida(clave)
     return m ? [`${INDICADORES[clave].nombre}: ${textoDe(clave, m)}`] : []
   })
-/** «Con bitácora: 6 de 7 días. Nacimiento: 78 %.» */
-const enFrases = (partes: string[]) => numerosPegados(partes.filter(Boolean).map((p) => `${p}.`).join(' '))
-const conBitacora = (dias: number, posibles: number) => (posibles > 0 ? `Con bitácora: ${dias} de ${plural(posibles, 'día', 'días')}` : '')
+/** «Bitácoras hechas: 6 de 7. Nacimiento: 78 %.» */
+const enFrases = (partes: string[]) => numerosPegados(partes.filter(Boolean).map((p) => `${p}.`).join(' ')).replace(/(\d) %/g, '$1\u00a0%')
+const conBitacora = (dias: number, posibles: number) => (posibles > 0 ? textoBitacoras({ dias, posibles }) : '')
 
 function DeLaRed({ red, semana: { corte }, rutinas }: { red: IndicadoresRed; semana: SemanaRed; rutinas: RutinasRed }) {
   const cifras = CIFRAS.map((clave) => ({ clave, cifra: cifraDeLaRed(red, clave, corte, rutinas) }))
