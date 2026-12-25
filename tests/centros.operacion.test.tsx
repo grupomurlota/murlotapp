@@ -698,12 +698,13 @@ describe('Aplazar o aclarar una vacuna', () => {
     await conR27([vacuna({}), vacuna({ plan_id: 'v16', semana_edad: 16, nombre: 'Viruela refuerzo' })])
     await db.capturas.put(enElCelular(APLAZADA))
     montar(<PaginaVacunas />)
-    const fila = await renglon('Viruela')
-    await waitFor(() => expect(fila).toHaveTextContent('Por enviar: aplazada al 4 ene'))
-    expect(within(fila).queryByRole('link', { name: /^Aplazar/ })).not.toBeInTheDocument()
-    expect(await renglon('Viruela refuerzo')).toHaveTextContent('Vencida desde el 14 dic')
+    // Ya no cuenta como vencida: pasa a lo que sigue.
+    const siguen = await screen.findByRole('region', { name: 'En las próximas semanas' })
+    await waitFor(() => expect(siguen).toHaveTextContent('Por enviar: aplazada al 4 ene'))
+    expect(within(siguen).queryByRole('link', { name: /^Aplazar/ })).not.toBeInTheDocument()
+    expect(within(await screen.findByRole('region', { name: '1 vacuna vencida' })).getByRole('listitem')).toHaveTextContent('Viruela refuerzo')
     await db.capturas.update('d1', { estado: 'error' })
-    await waitFor(() => expect(fila).toHaveTextContent('Vencida desde el 14 dic'))
+    expect(await screen.findByRole('region', { name: '2 vacunas vencidas' })).toBeVisible()
   })
 
   it('ya enviada y sin descargar, lo sigue diciendo; con una descarga más nueva manda la base', () => {
