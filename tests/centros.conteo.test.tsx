@@ -8,9 +8,10 @@ import { db, type CapturaLocal, type ConteoBorrador } from '../src/lib/offline/d
 import { operacionVacia, type Existencia, type Operacion } from '../src/lib/offline/operacion'
 import { leerEstadoCola } from '../src/lib/offline/useEstadoCola'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
+import { idTarea } from '../src/lib/routines/tareas'
 import type { RolApp } from '../src/lib/supabase/roles'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
-import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
+import type { CentroResumen, ModuloCentro, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
 import { rutas } from '../src/router'
 import { crearClienteFalso } from './apoyo/clienteFalso'
 
@@ -248,6 +249,54 @@ describe('lo que esperaba la app', () => {
     expect(renglon('Maíz')).toHaveTextContent('Hay movimientos por enviar; compara cuando se envíen.')
     await user.click(screen.getByText('Cuenta después de dar de comer.'))
     expect(renglon('Alimento crecimiento')).toHaveTextContent('La app esperaba')
+  })
+})
+
+describe('el alimento, si faltan bitácoras', () => {
+  const PARVADA = 'a0000000-0000-4000-8000-000000000001'
+  const tarea = (fecha: string) => idTarea(CENTRO.id, 'R-02', fecha, PARVADA)
+  /** Una parvada en crecimiento y el último conteo del 21: tocaban las bitácoras del 22 y del 23. */
+  async function conParvada(enviadas: string[]) {
+    const crecimiento = PLANTILLAS_FASE_1.find((x) => x.codigo === 'R-02')!
+    await guardar({ operacion: { existencias: OPERACION.existencias!.map((e) => ({ ...e, ultimo_conteo_fecha: '2026-12-21' })) } })
+    await db.plantillas.put({ ...crecimiento, id: 't-R-02', roles_captura: crecimiento.rolesCaptura, frecuencia_texto: null, quien_captura: null } as unknown as PlantillaRutinaFila)
+    await db.modulos.put({ id: 'm1', centro_id: CENTRO.id, tipo: 'crecedora', activo: true } as ModuloCentro)
+    await db.parvadas.put({
+      id: PARVADA, centro_id: CENTRO.id, area_id: null, linea_id: null, codigo: 'CRE-DEMO-01', lote_origen: null, fecha_nacimiento: '2026-11-01',
+      hembras_iniciales: 100, machos_iniciales: 0, etapa: 'crecimiento', destino: null, activa: true,
+    })
+    await db.tareas.bulkPut(
+      enviadas.map((fecha) => ({ id: tarea(fecha), centro_id: CENTRO.id, plantilla_id: 't-R-02', plantilla_version: 1, fecha, area_id: null, parvada_id: PARVADA, estado: 'enviada' as const, motivo_omision: null })),
+    )
+  }
+  async function contar() {
+    montar()
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Alimento crecimiento'), '130')
+    await user.type(screen.getByLabelText('Maíz'), '150')
+    await user.click(screen.getByText('Cuenta después de dar de comer.'))
+  }
+
+  it('sin la de hoy no dice que falta alimento: dice qué bitácora falta, y los ingredientes sí se comparan', async () => {
+    await conParvada(['2026-12-22'])
+    await contar()
+    expect(renglon('Alimento crecimiento')).toHaveTextContent('Falta la bitácora de hoy; compara cuando se capture.')
+    expect(renglon('Alimento crecimiento')).not.toHaveTextContent('La app esperaba')
+    expect(renglon('Maíz')).toHaveTextContent('La app esperaba')
+    // Al capturarla, sin salir de la pantalla: falta que se envíe.
+    await db.capturas.put(movimientoLocal('R-02', {}, { tareaId: tarea(HOY), parvadaId: PARVADA }))
+    await waitFor(() => expect(renglon('Alimento crecimiento')).toHaveTextContent('Hay bitácoras por enviar; compara cuando se envíen.'))
+  })
+
+  it('sin la de un día anterior tampoco; con todas, compara', async () => {
+    await conParvada([HOY])
+    await contar()
+    expect(renglon('Alimento crecimiento')).toHaveTextContent(/Falta la bitácora del 22\sdic; compara cuando se capture\./)
+    cleanup()
+    await db.conteos.clear()
+    await conParvada(['2026-12-22', HOY])
+    await contar()
+    expect(renglon('Alimento crecimiento')).toHaveTextContent(/La app esperaba 155\skg, contaste 130\skg: faltan 25\skg\./)
   })
 })
 

@@ -493,10 +493,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     return { areaId: lugar.areaId ?? elegida('area'), parvadaId: lugar.parvadaId ?? elegida('parvada') }
   }
 
-  // Un movimiento que ya se quiso enviar y el servidor no tiene conserva su hora al corregirlo: de ella depende si va
+  // Un movimiento de aves o de bodega que ya se quiso enviar y el servidor no tiene conserva su hora al corregirlo: de ella depende si va
   // antes o después de un conteo (si el servidor ya lo tiene, él guarda la primera).
   // SUPUESTO: un borrador que nunca se envió cuenta desde que se termina.
-  const conservaHora = fila.codigo === 'R-07' && !!previa && !previa.resultado && (previa.estado === 'error' || !!previa.ultimoIntento)
+  const conservaHora = ['R-07', 'R-08'].includes(fila.codigo) && !!previa && !previa.resultado && (previa.estado === 'error' || !!previa.ultimoIntento)
 
   const armarCaptura = (v: ValoresCaptura, campos: Record<string, string>, estado: CapturaLocal['estado']): CapturaLocal => {
     const l = lugarDe(v)

@@ -2,8 +2,9 @@
  * Conteo de la bodega en una pantalla (RF-CEN-10): qué productos se cuentan, su diferencia contra lo esperado y las
  * capturas de R-08 que salen de él. Lógica pura: sirve sin señal.
  */
-import { diaDeLaSemana } from '../../../lib/dominio/fechas'
+import { diaDeLaSemana, sumarDiasFecha } from '../../../lib/dominio/fechas'
 import { buscarInsumo, claveInsumo, enUnidadBase, unidadesDe, type Insumo } from '../../../lib/dominio/insumos'
+import { DIAS_ATRAS } from '../../../lib/offline/cache'
 import type { CapturaNueva } from '../../../lib/offline/cola'
 import type { CapturaLocal, ConteoBorrador, FilaConteo } from '../../../lib/offline/db'
 import type { Existencia, MovimientoInventario, Operacion } from '../../../lib/offline/operacion'
@@ -13,6 +14,7 @@ import { validarCaptura } from '../../../lib/routines/validar'
 import { fechaHoyMexico, type CentroResumen, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { aPlantillaMotor, datosParaGuardar, nuevoId } from '../captura/logica'
 import { numero1 } from './formato'
+import { fechaCorta } from './textos'
 
 type Productos = Pick<Operacion, 'insumos' | 'insumosNombres'>
 
@@ -90,20 +92,25 @@ export function diferencia(
   return { esperado, contado: contado.cantidad, diferencia: Math.round((contado.cantidad - esperado) * 1000) / 1000 }
 }
 
-/** Qué se puede decir de un renglón ya contado: su diferencia, o que antes hay que enviar algo. */
+/** Qué se puede decir de un renglón ya contado: su diferencia, o que antes hay que enviar o capturar algo. */
 export type Comparacion =
   | { tipo: 'por_enviar'; que: 'movimientos' | 'bitacoras' }
+  | { tipo: 'sin_bitacora'; fechas: string[]; hoy: string }
   | { tipo: 'diferencia'; esperado: number; contado: number; diferencia: number; unidad: string; ingrediente: boolean }
 
 /**
  * Compara lo contado con lo que esperaba la app, solo si ese número está completo: se descargó hoy, el producto se contó
  * hoy y no hay en el celular ni en la descarga algo de ese producto que lo cambie. Si no, nulo.
+ *
+ * El alimento pide además todas las bitácoras desde el último conteo: lo que ya comieron las aves y nadie ha capturado
+ * se leería como un faltante. `sinBitacora` son los días que faltan (ver `diasSinBitacora`); nulo si no se sabe.
  */
 export function compararFila(
   fila: FilaConteo,
   operacion: Pick<Operacion, 'existencias' | 'inventario' | 'sincronizadoEn'> & Productos,
   locales: readonly Pick<CapturaLocal, 'plantillaCodigo' | 'datos' | 'estado' | 'enviadaEn'>[],
   hoy: string,
+  sinBitacora: readonly string[] | null,
 ): Comparacion | null {
   const { insumos, insumosNombres, sincronizadoEn } = operacion
   const esSuyo = (producto: unknown) => typeof producto === 'string' && mismoProducto(producto, fila.producto, operacion)
@@ -123,6 +130,13 @@ export function compararFila(
   if (suyas.some((c) => (c.enviadaEn ?? '') >= sincronizadoEn)) return null
   // Lo que entró o salió después de contar sí viene, y no estaba en lo contado.
   if (operacion.inventario.some((m) => esSuyo(m.producto) && Date.parse(m.capturado_en ?? '') > Date.parse(contadoEn))) return null
+  if (existencia.categoria === 'alimento') {
+    const desde = existencia.ultimo_conteo_fecha?.slice(0, 10)
+    // De los días más viejos el celular no guarda qué se capturó.
+    if (!sinBitacora || !desde || desde < sumarDiasFecha(hoy, -DIAS_ATRAS - 1)) return null
+    const fechas = sinBitacora.filter((f) => f > desde)
+    if (fechas.length > 0) return { tipo: 'sin_bitacora', fechas, hoy }
+  }
   return { tipo: 'diferencia', ...resultado, unidad: existencia.unidad_base, ingrediente: existencia.categoria === 'ingrediente' }
 }
 
@@ -131,6 +145,11 @@ const UNA: Record<string, string> = { piezas: 'pieza', litros: 'litro', frascos:
 /** «La app esperaba 155 kg, contaste 150 kg: faltan 5 kg.» */
 export function textoComparacion(c: Comparacion): string {
   if (c.tipo === 'por_enviar') return c.que === 'movimientos' ? 'Hay movimientos por enviar; compara cuando se envíen.' : 'Hay bitácoras por enviar; compara cuando se envíen.'
+  if (c.tipo === 'sin_bitacora') {
+    const [fecha] = c.fechas
+    if (c.fechas.length > 1) return `Faltan bitácoras de ${c.fechas.length}\u00a0días; compara cuando se capturen.`
+    return `Falta la bitácora ${fecha === c.hoy ? 'de hoy' : `del ${fechaCorta(fecha)}`}; compara cuando se capture.`
+  }
   // Con el mismo redondeo que se lee, para que la resta cuadre.
   const [esperado, contado] = [c.esperado, c.contado].map((n) => Math.round(n * 10) / 10) as [number, number]
   const con = (n: number) => `${numero1(n).replace('-', '−')}\u00a0${n === 1 ? (UNA[c.unidad] ?? c.unidad) : c.unidad}`

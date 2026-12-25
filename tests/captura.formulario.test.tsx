@@ -1405,6 +1405,23 @@ describe('Movimientos de parvada', () => {
       await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
       expect(cola.encolarCaptura.mock.calls[0]?.[0]).toMatchObject({ id: DESCARTE, capturadoEn: esperada })
     })
+
+    it.each(['conteo', 'salida'])('en la bodega también: un movimiento de «%s» rechazado y corregido otro día conserva su hora y su día', async (tipo) => {
+      await guardarMovimientos()
+      await db.plantillas.put(aFila(plantilla('R-08')))
+      const ANTES = '2026-12-15T15:00:00.000Z'
+      const datos = { producto: 'Maíz', tipo_movimiento: tipo, cantidad: 80, unidad: 'kg', cantidad_kg: 80 }
+      cola.guardadas.set(DESCARTE, {
+        id: DESCARTE, tareaId: null, centroId: CENTRO.id, plantillaId: 't-R-08', plantillaVersion: 2, plantillaCodigo: 'R-08', fecha: '2026-12-15',
+        areaId: null, parvadaId: null, datos, camposActualizadosEn: Object.fromEntries(Object.keys(datos).map((k) => [k, ANTES])),
+        fotoIds: [], capturadoEn: ANTES, estado: 'error', intentos: 1, ultimoIntento: ANTES,
+      })
+      const user = userEvent.setup()
+      montar(`/centros/capturas/${DESCARTE}`)
+      await user.click(await screen.findByRole('button', { name: /^Enviar/ }))
+      await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
+      expect(cola.encolarCaptura.mock.calls[0]?.[0]).toMatchObject({ id: DESCARTE, fecha: '2026-12-15', capturadoEn: ANTES })
+    })
   })
 
   describe('un borrador de otro día que nunca se envió', () => {

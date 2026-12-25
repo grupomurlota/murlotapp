@@ -87,6 +87,34 @@ export function diasConFaltantes(
     .filter((d) => d.rutinas.length > 0)
 }
 
+/** El catálogo y la operación se piden a la vez, pero no en el mismo instante. */
+const MISMA_DESCARGA_MS = 5_000
+
+/**
+ * Hoy y los días anteriores en que a alguna parvada le falta su bitácora diaria, del más reciente al más antiguo: lo
+ * que comió ese día no se sabe. No mira roles, y una omitida también falta. Nulo si no se puede saber: con el catálogo
+ * más nuevo que la operación (`operacionEn`), una bitácora puede venir en las tareas y no en lo que se sirvió.
+ */
+export function diasSinBitacora(
+  catalogo: CatalogoCentro,
+  centro: CentroResumen,
+  hoy: string,
+  locales: readonly Pick<CapturaLocal, 'tareaId' | 'estado'>[],
+  operacionEn: string | null,
+): string[] | null {
+  if (!operacionEn || (catalogo.sincronizadoEn && Date.parse(catalogo.sincronizadoEn) - Date.parse(operacionEn) > MISMA_DESCARGA_MS)) return null
+  const capturadas = new Set([
+    ...catalogo.tareas.filter((t) => t.estado === 'enviada' || t.estado === 'revisada').map((t) => t.id),
+    ...locales.filter((c) => c.estado !== 'borrador').map((c) => c.tareaId),
+  ])
+  return [hoy, ...diasAtras(hoy)].filter((fecha) =>
+    rutinasDelDia(catalogo, centro, fecha).some((r) => {
+      const otra = idOtraBitacora(centro.id, r.codigo, fecha, r.parvadaId)
+      return otra !== null && !capturadas.has(r.id) && !capturadas.has(otra)
+    }),
+  )
+}
+
 /** La rutina de esa tarea y su día, si es de hoy o de los días que todavía se pueden capturar. */
 export function buscarRutinaReciente(
   catalogo: CatalogoCentro,

@@ -4,6 +4,8 @@
  */
 import Dexie from 'dexie'
 import { capturasDeConteo, compararFila, diferencia, filasDeConteo, textoComparacion, tocaContar } from '../src/features/centros/operacion/conteo'
+import { diasSinBitacora } from '../src/features/centros/diasAnteriores'
+import type { CatalogoCentro } from '../src/lib/offline/cache'
 import { encolarConteo, listarPendientes } from '../src/lib/offline/cola'
 import { conteoEmpezado, descartarConteo, guardarConteo, leerConteo, listarConteos } from '../src/lib/offline/conteos'
 import { BaseMurlotApp, db, type CapturaLocal, type ConteoBorrador, type FilaConteo } from '../src/lib/offline/db'
@@ -11,6 +13,7 @@ import { operacionVacia, type Existencia } from '../src/lib/offline/operacion'
 import { configurarSincronizacion, detenerSincronizacion } from '../src/lib/offline/sincronizar'
 import { leerEstadoCola } from '../src/lib/offline/useEstadoCola'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
+import { idTarea } from '../src/lib/routines/tareas'
 import type { PlantillaRutinaFila } from '../src/lib/supabase/tipos'
 
 const CENTRO = 'c0000000-0000-4000-8000-0000000000aa'
@@ -100,7 +103,7 @@ describe('cuándo se compara con lo esperado', () => {
   const alimento = existencia({ producto_clave: 'alimento crecimiento', producto: 'Alimento crecimiento', categoria: 'alimento', insumo_id: 'i1' })
   const operacion = { ...operacionVacia(CENTRO), ...productos, sincronizadoEn: '2026-12-21T14:00:00.000Z', existencias: [existencia({}), alimento] }
   const local = (codigo: string, estado: CapturaLocal['estado'], datos = {}, enviadaEn?: string) => ({ plantillaCodigo: codigo, estado, datos, enviadaEn })
-  const comparar = (f: FilaConteo, locales: ReturnType<typeof local>[] = [], op = operacion) => compararFila(f, op, locales, HOY)
+  const comparar = (f: FilaConteo, locales: ReturnType<typeof local>[] = [], op = operacion, sinBitacora: string[] | null = []) => compararFila(f, op, locales, HOY, sinBitacora)
   const maiz = fila('Maíz quebrado', '150')
   const racion = fila('Alimento crecimiento', '150')
 
@@ -126,6 +129,22 @@ describe('cuándo se compara con lo esperado', () => {
     expect(comparar(maiz, [], { ...operacion, inventario: [{ ...entrada, capturado_en: '2026-12-21T13:30:00+00:00' }] })).not.toBeNull()
   })
 
+  it('el alimento no se compara si falta una bitácora desde el último conteo, o si no se puede saber', () => {
+    const con = (sinBitacora: string[] | null, f = racion) => comparar(f, [], operacion, sinBitacora)
+    const texto = (sinBitacora: string[]) => textoComparacion(con(sinBitacora)!).replaceAll('\u00a0', ' ')
+    expect(texto([HOY])).toBe('Falta la bitácora de hoy; compara cuando se capture.')
+    expect(texto(['2026-12-15'])).toBe('Falta la bitácora del 15 dic; compara cuando se capture.')
+    expect(texto([HOY, '2026-12-19', '2026-12-14'])).toBe('Faltan bitácoras de 2 días; compara cuando se capturen.')
+    // La del día del último conteo ya está en lo contado.
+    expect(con(['2026-12-14'])).toMatchObject({ tipo: 'diferencia' })
+    expect(con(null)).toBeNull()
+    // Un conteo de hace más días que los que guarda el celular.
+    const viejo = { ...operacion, existencias: [{ ...alimento, ultimo_conteo_fecha: '2026-12-12' }] }
+    expect(comparar(racion, [], viejo)).toBeNull()
+    expect(con([HOY], maiz)).toMatchObject({ tipo: 'diferencia' })
+    expect(con(null, maiz)).toMatchObject({ tipo: 'diferencia' })
+  })
+
   it('en palabras, con un redondeo que cuadra', () => {
     const texto = (esperado: number, contado: number, unidad = 'kg', ingrediente = false) =>
       textoComparacion({ tipo: 'diferencia', esperado, contado, diferencia: contado - esperado, unidad, ingrediente }).replaceAll('\u00a0', ' ')
@@ -135,6 +154,36 @@ describe('cuándo se compara con lo esperado', () => {
     expect(texto(10, 9, 'piezas')).toBe('La app esperaba 10 piezas, contaste 9 piezas: falta 1 pieza.')
     expect(texto(150.04, 150)).toBe('La app esperaba 150 kg, contaste 150 kg: es lo mismo.')
     expect(texto(155.24, 150.17)).toBe('La app esperaba 155.2 kg, contaste 150.2 kg: faltan 5 kg.')
+  })
+})
+
+describe('días a los que les falta una bitácora', () => {
+  const PARVADA = 'a0000000-0000-4000-8000-000000000001'
+  const EN = '2026-12-21T14:00:00.000Z'
+  const centro = { id: CENTRO, codigo: 'VER', nombre: 'CIIDENNA Prueba', activo: true }
+  const rutina = (codigo: string) => {
+    const p = PLANTILLAS_FASE_1.find((x) => x.codigo === codigo)!
+    return { ...p, id: `t-${codigo}`, roles_captura: p.rolesCaptura, frecuencia_texto: null, quien_captura: null }
+  }
+  const tarea = (codigo: string, fecha: string, estado: string) => ({ id: idTarea(CENTRO, codigo, fecha, PARVADA), centro_id: CENTRO, fecha, estado })
+  const catalogo = (tareas: ReturnType<typeof tarea>[]) =>
+    ({
+      centroId: CENTRO, centro, modulos: [{ id: 'm1', centro_id: CENTRO, tipo: 'crecedora', activo: true }], areas: [], lineas: [], planSemanal: [],
+      parvadas: [{ id: PARVADA, centro_id: CENTRO, area_id: null, codigo: 'CRE-DEMO-01', etapa: 'crecimiento', activa: true, fecha_nacimiento: '2026-11-01', fecha_alta: '2026-12-18' }],
+      plantillas: [rutina('R-01'), rutina('R-02')], plantillasAnteriores: [], tareas, sincronizadoEn: EN,
+    }) as unknown as CatalogoCentro
+  const TAREAS = [tarea('R-02', '2026-12-18', 'enviada'), tarea('R-02', '2026-12-19', 'omitida'), tarea('R-01', '2026-12-20', 'revisada')]
+
+  it('cuenta desde el alta de la parvada; vale la otra bitácora o la guardada en el celular, no un borrador ni una omitida', () => {
+    const deHoy = idTarea(CENTRO, 'R-02', HOY, PARVADA)
+    expect(diasSinBitacora(catalogo(TAREAS), centro, HOY, [], EN)).toEqual([HOY, '2026-12-19'])
+    expect(diasSinBitacora(catalogo(TAREAS), centro, HOY, [{ tareaId: deHoy, estado: 'borrador' }], EN)).toEqual([HOY, '2026-12-19'])
+    expect(diasSinBitacora(catalogo(TAREAS), centro, HOY, [{ tareaId: deHoy, estado: 'enviada' }], EN)).toEqual(['2026-12-19'])
+  })
+
+  it('con la operación más vieja que el catálogo no se sabe: una bitácora de otro celular no estaría en lo esperado', () => {
+    expect(diasSinBitacora(catalogo(TAREAS), centro, HOY, [], '2026-12-21T13:00:00.000Z')).toBeNull()
+    expect(diasSinBitacora(catalogo(TAREAS), centro, HOY, [], null)).toBeNull()
   })
 })
 

@@ -10,17 +10,19 @@ import { Icono } from '../../../components/Icono'
 import { plural } from '../../../components/trenteraConteo'
 import { retenerActualizacion } from '../../../lib/actualizacion'
 import { buscarInsumo } from '../../../lib/dominio/insumos'
+import type { CatalogoCentro } from '../../../lib/offline/cache'
 import { encolarConteo } from '../../../lib/offline/cola'
 import { conteoEmpezado, descartarConteo, guardarConteo, leerConteo } from '../../../lib/offline/conteos'
 import { db, type CapturaLocal, type ConteoBorrador, type FilaConteo } from '../../../lib/offline/db'
 import type { Operacion } from '../../../lib/offline/operacion'
 import type { Campo } from '../../../lib/routines/tipos'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
-import { fechaHoyMexico, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
+import { fechaHoyMexico, type CentroResumen, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { usePantalla } from '../../../lib/usePantalla'
 import { CampoProducto } from '../captura/CampoProducto'
 import { MarcoMensaje } from '../captura/ConfirmacionEnvio'
 import { aPlantillaMotor, type ProductosBodega } from '../captura/logica'
+import { diasSinBitacora } from '../diasAnteriores'
 import { buscarPlantilla } from '../rutinasCentro'
 import { capturasDeConteo, compararFila, filaDeProducto, filaNueva, filasDeConteo, textoComparacion, unidadesDeFila } from './conteo'
 import { fechaCorta } from './textos'
@@ -62,11 +64,12 @@ export function PaginaConteo() {
     )
   }
   const autorId = sesion?.user?.id ?? persona?.id ?? ''
-  return <AbrirConteo key={`${centro.id}|${autorId}`} centroId={centro.id} autorId={autorId} operacion={operacion} plantilla={plantilla} hoy={hoy} />
+  return <AbrirConteo key={`${centro.id}|${autorId}`} centro={centro} catalogo={catalogo} autorId={autorId} operacion={operacion} plantilla={plantilla} hoy={hoy} />
 }
 
 interface PropsConteo {
-  centroId: string
+  centro: CentroResumen
+  catalogo: CatalogoCentro
   /** Vacío si no se sabe. */
   autorId: string
   operacion: Operacion
@@ -76,7 +79,8 @@ interface PropsConteo {
 
 /** Lee lo que quedó a medias; si es de otro día, pregunta antes de seguirlo. */
 function AbrirConteo(props: PropsConteo) {
-  const { centroId, autorId, hoy } = props
+  const { centro, autorId, hoy } = props
+  const centroId = centro.id
   const [previo, setPrevio] = useState<ConteoBorrador | 'error' | null | undefined>(undefined)
   const [seguir, setSeguir] = useState(false)
   const [fallo, setFallo] = useState(false)
@@ -152,7 +156,8 @@ function useCapturasDeBodega(centroId: string): CapturaLocal[] | null {
   return capturas
 }
 
-function Conteo({ centroId, autorId, operacion, plantilla, hoy, previo }: PropsConteo & { previo: ConteoBorrador | null }) {
+function Conteo({ centro, catalogo, autorId, operacion, plantilla, hoy, previo }: PropsConteo & { previo: ConteoBorrador | null }) {
+  const centroId = centro.id
   const [creadoEn] = useState(() => previo?.creadoEn ?? new Date().toISOString())
   const [filas, setFilas] = useState<FilaConteo[]>(() => previo?.filas ?? [])
   // Lo que se descarga con la pantalla abierta agrega renglones; los que ya están no cambian.
@@ -163,6 +168,7 @@ function Conteo({ centroId, autorId, operacion, plantilla, hoy, previo }: PropsC
     if (faltan.length > 0) setFilas([...filas, ...faltan])
   }
   const locales = useCapturasDeBodega(centroId)
+  const sinBitacora = useMemo(() => (locales ? diasSinBitacora(catalogo, centro, hoy, locales, operacion.sincronizadoEn) : null), [catalogo, centro, hoy, locales, operacion.sincronizadoEn])
   const [guardado, setGuardado] = useState<'si' | 'error' | null>(previo ? 'si' : null)
   const [intento, setIntento] = useState(false)
   const [enviando, setEnviando] = useState(false)
@@ -267,7 +273,7 @@ function Conteo({ centroId, autorId, operacion, plantilla, hoy, previo }: PropsC
       ) : (
         <ul role="list" className="border-t-4 border-noche">
           {filas.map((f) => {
-            const comparacion = locales ? compararFila(f, operacion, locales, hoy) : null
+            const comparacion = locales ? compararFila(f, operacion, locales, hoy, sinBitacora) : null
             return (
               <Renglon
                 key={f.capturaId}

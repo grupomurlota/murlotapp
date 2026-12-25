@@ -6,8 +6,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { desligarNombre, guardarInsumo, leerProductos, ligarNombre, tieneMovimientos } from '../src/features/admin/datosAlimento'
 import { actualizarCentro } from '../src/features/admin/datosCatalogos'
+import { diasSinBitacora } from '../src/features/centros/diasAnteriores'
 import { buscarPlantilla } from '../src/features/centros/rutinasCentro'
-import { capturasDeConteo, compararFila, filasDeConteo, tocaContar } from '../src/features/centros/operacion/conteo'
+import { capturasDeConteo, compararFila, filasDeConteo, textoComparacion, tocaContar } from '../src/features/centros/operacion/conteo'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
 import { diaDeLaSemana, sumarDiasFecha } from '../src/lib/dominio/fechas'
@@ -17,6 +18,7 @@ import { guardarConteo, leerConteo } from '../src/lib/offline/conteos'
 import { db, type ConteoBorrador } from '../src/lib/offline/db'
 import { sincronizarOperacion } from '../src/lib/offline/operacion'
 import { configurarSincronizacion, crearTransporteSupabase, detenerSincronizacion } from '../src/lib/offline/sincronizar'
+import { idTarea } from '../src/lib/routines/tareas'
 import { fechaHoyMexico, type CentroResumen } from '../src/lib/supabase/tipos'
 
 const hoy = fechaHoyMexico()
@@ -42,7 +44,7 @@ async function enviar(codigo: string, dias: number, datos: Record<string, unknow
   const plantilla = (await base.db.query<{ id: string; version: number }>('select id, version from public.plantillas_rutina where vigente and codigo = $1', [codigo])).rows[0]!
   const { error } = await responsable.rpc('enviar_captura', {
     p: {
-      id: crypto.randomUUID(), tarea_id: null, centro_id: centro.id, plantilla_id: plantilla.id, plantilla_version: plantilla.version, fecha,
+      id: crypto.randomUUID(), tarea_id: codigo === 'R-02' ? idTarea(centro.id, codigo, fecha, parvada) : null, centro_id: centro.id, plantilla_id: plantilla.id, plantilla_version: plantilla.version, fecha,
       parvada_id: codigo === 'R-02' ? parvada : null, datos, campos_actualizados_en: Object.fromEntries(Object.keys(datos).map((k) => [k, capturadoEn])),
       fotos: [], capturado_en: capturadoEn, dispositivo: 'prueba',
     },
@@ -68,7 +70,9 @@ beforeAll(async () => {
   direccion = await entrarComo('lucia.ortega@ejemplo.test')
   autorId = (await responsable.auth.getSession()).data.session!.user.id
   centro = (await base.db.query<CentroResumen>(`select id, codigo, nombre, activo from public.centros where codigo = 'VER'`)).rows[0]!
-  parvada = (await base.db.query<{ id: string }>(`select id from public.parvadas where centro_id = $1 limit 1`, [centro.id])).rows[0]!.id
+  // Una sola parvada en el centro: con su bitácora, el día está completo.
+  parvada = (await base.db.query<{ id: string }>(`select id from public.parvadas where centro_id = $1 and activa order by id limit 1`, [centro.id])).rows[0]!.id
+  await base.db.query(`update public.parvadas set activa = false where centro_id = $1 and id <> $2`, [centro.id, parvada])
 })
 afterAll(async () => {
   detenerSincronizacion()
@@ -79,6 +83,7 @@ beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()))
   await base.db.exec(`set session_replication_role = replica;
     delete from public.capturas where plantilla_id in (select id from public.plantillas_rutina where codigo in ('R-01', 'R-02', 'R-08'));
+    delete from public.tareas_rutina where plantilla_id in (select id from public.plantillas_rutina where codigo in ('R-01', 'R-02'));
     set session_replication_role = origin;`)
 })
 
@@ -88,6 +93,8 @@ describe('el conteo de la bodega', () => {
     await mover(4, 'entrada', 'Alimento desarrollo', 2, 'bulto_50')
     await servir(3, { alimento_cantidad: 45, alimento_unidad: 'kg', alimento_kg: 45 })
     await servir(2, { alimento_cantidad: 1, alimento_unidad: 'costal_40', alimento_kg: 40 })
+    // Los demás días también tienen su bitácora, con otro alimento.
+    for (const dia of [4, 1, 0]) await servir(dia, { alimento_etapa: 'crecimiento', alimento_cantidad: 5, alimento_unidad: 'kg', alimento_kg: 5 })
     await mover(5, 'conteo', 'Maíz', 90)
     await mover(3, 'salida', 'Maíz', 12.5)
     await mover(4, 'entrada', 'Cajas', 30, 'piezas')
@@ -108,7 +115,7 @@ describe('el conteo de la bodega', () => {
     })
     const borrador: ConteoBorrador = { centroId: centro.id, autorId, fecha: hoy, creadoEn: contadoEn, filas }
     await guardarConteo(borrador)
-    const enCelular = Object.fromEntries(filas.filter((f) => f.cantidad).map((f) => [f.capturaId, compararFila(f, operacion, [], hoy)]))
+    const enCelular = Object.fromEntries(filas.filter((f) => f.cantidad).map((f) => [f.capturaId, compararFila(f, operacion, [], hoy, diasSinBitacora(catalogo, centro, hoy, [], operacion.sincronizadoEn))]))
     const { capturas, errores } = capturasDeConteo((await leerConteo(centro.id, autorId))!, plantilla, operacion)
     expect(errores).toEqual([])
     await encolarConteo(centro.id, capturas)
@@ -137,6 +144,24 @@ describe('el conteo de la bodega', () => {
     }
     // Al descargar, lo contado es la existencia.
     expect(await enElCelular('Alimento desarrollo')).toEqual([{ unidad: 'kg', existencia: 300, esperado: 300 }])
+  })
+
+  it('contado antes de la bitácora de hoy no dice que falta alimento; con ella, cuadra', async () => {
+    const HOY_COMIERON = { alimento_cantidad: 20, alimento_unidad: 'kg', alimento_kg: 20 }
+    const loQueDice = async () => {
+      const catalogo = await sincronizarCatalogo(centro.id, responsable, hoy)
+      const operacion = await sincronizarOperacion(centro.id, responsable, hoy)
+      const fila = { capturaId: crypto.randomUUID(), producto: 'Alimento desarrollo', cantidad: '240', unidad: 'kg', contadoEn: new Date().toISOString() }
+      const c = compararFila(fila, operacion, [], hoy, diasSinBitacora(catalogo, centro, hoy, [], operacion.sincronizadoEn))
+      return c && textoComparacion(c).replaceAll('\u00a0', ' ')
+    }
+    await mover(3, 'conteo', 'Alimento desarrollo', 300)
+    await servir(2, HOY_COMIERON)
+    expect(await loQueDice()).toBe('Faltan bitácoras de 2 días; compara cuando se capturen.')
+    await servir(1, HOY_COMIERON)
+    expect(await loQueDice()).toBe('Falta la bitácora de hoy; compara cuando se capture.')
+    await servir(0, HOY_COMIERON)
+    expect(await loQueDice()).toBe('La app esperaba 240 kg, contaste 240 kg: es lo mismo.')
   })
 
   it('el día que pone Dirección en los datos del centro es el que avisa en el celular', async () => {

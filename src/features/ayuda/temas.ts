@@ -71,7 +71,7 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_INVENTARIO,
     pregunta: '¿Qué es «La app esperaba…»?',
     respuesta:
-      'Es el conteo anterior más lo que entró, menos lo que salió y el alimento servido. Si no coincide, revisa si faltó registrar algo; si no, envía lo que contaste. No sale cuando falta algún dato para calcularlo.',
+      'Es el conteo anterior más lo que entró, menos lo que salió y el alimento servido. Si no coincide, revisa si faltó registrar algo; si no, envía lo que contaste. No sale cuando falta algún dato para calcularlo, como la bitácora de hoy.',
   },
   {
     id: 'inventario-producto',
