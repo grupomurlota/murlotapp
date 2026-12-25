@@ -663,14 +663,14 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 - **El producto se elige de una lista** y se reconoce aunque se haya escrito con otro nombre, con o sin acentos. Lo ya capturado no cambia: al ligar un nombre, su historial se junta.
 - **Unidades:** bultos y costales de 40 y 50 kg, litros y frascos. Lo que se lleva en unidades distintas ya no se suma.
-- **Conteo de la bodega en una pantalla,** también sin señal: se guarda solo, se puede dejar a medias y se envía completo o no se envía. Dice cuánto esperaba la app y cuánto falta o sobra; si no lo puede calcular completo, no compara.
+- **Conteo de la bodega en una pantalla,** también sin señal: se guarda solo, se puede dejar a medias y se envía completo o no se envía. Dice cuánto esperaba la app y cuánto falta o sobra; si no lo puede calcular completo, no compara, y en alimento dice qué bitácora falta.
 - **Día de conteo** por centro, en Administración → Centros. Ese día sale un aviso en Hoy, que no cuenta como rutina.
 - **Inventario** separa alimento, ingredientes y lo demás.
 - **Bitácoras:** dicen si el alimento se pesó o se calculó, y el agua es opcional. Sin medir no es 0.
 - **Administración → Productos:** catálogo y nombres por ligar. Los cambian Compras y quien administra la app; Dirección los ve. Compras entra a Administración solo a esta sección.
 - **Ayuda:** cuatro dudas nuevas, de Inventario y de Productos.
 - **Regreso de las rutinas:** `supabase/emergencia/regresar_plantillas_alimento.sql`.
-- **Pruebas:** 2241 en verde, y las 420 de la base también sin los permisos automáticos de Supabase. Una captura la misma bodega en la base de antes y en la nueva, y comprueba que la app publicada lee lo mismo.
+- **Pruebas:** 2249 en verde, y las 420 de la base también sin los permisos automáticos de Supabase. Una captura la misma bodega en la base de antes y en la nueva, y comprueba que la app publicada lee lo mismo.
 
 ### Cómo probarlo
 
