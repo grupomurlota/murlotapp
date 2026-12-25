@@ -142,11 +142,13 @@ describe('catálogo de productos y otros nombres', () => {
     await expect(ver(u.compras!, `update public.insumos set unidad_habitual = 'tarimas' where nombre = 'Maíz'`)).rejects.toThrow(/check constraint/)
   })
 
-  it('el día de conteo es lunes mientras no se diga otro; lo cambia dirección, no el responsable', async () => {
+  it('el día de conteo es lunes mientras no se diga otro; lo cambian dirección y el administrador de la app, no el responsable', async () => {
     const cambiar = (dia: number) => `update public.centros set dia_conteo = ${dia} where id = '${TET}' returning dia_conteo`
     expect(await ver(u.resp!, 'select dia_conteo from public.centros where id = $1', [TET])).toEqual([{ dia_conteo: 1 }])
     expect(await ver(u.resp!, cambiar(3))).toEqual([])
     expect(await ver(u.direccion!, cambiar(3))).toEqual([{ dia_conteo: 3 }])
+    for (const quien of ['resp', 'campo', 'logistica', 'compras']) expect(await ver(u[quien]!, cambiar(5)), quien).toEqual([])
+    expect(await ver(u.admin!, cambiar(4))).toEqual([{ dia_conteo: 4 }])
     await expect(ver(u.direccion!, cambiar(7))).rejects.toThrow(/check constraint/)
   })
 })

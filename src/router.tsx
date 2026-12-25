@@ -19,8 +19,9 @@ import { PaginaInventario } from './features/centros/PaginaInventario'
 import { PaginaMas } from './features/centros/PaginaMas'
 import { PaginaParvadas } from './features/centros/PaginaParvadas'
 import { PaginaPendientes } from './features/centros/PaginaPendientes'
-import { ROLES_CONFLICTOS } from './features/centros/permisosCentros'
+import { ROLES_CONFLICTOS, ROLES_INVENTARIO } from './features/centros/permisosCentros'
 import { PaginaCajaChica } from './features/centros/operacion/PaginaCajaChica'
+import { PaginaConteo } from './features/centros/operacion/PaginaConteo'
 import { PaginaFormularioParvada } from './features/centros/operacion/PaginaFormularioParvada'
 import { PaginaIncubacion } from './features/centros/operacion/PaginaIncubacion'
 import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from './features/centros/operacion/PaginasLogistica'
@@ -84,6 +85,15 @@ export const rutas: RouteObject[] = [
               { path: 'acopio', element: <PaginaAcopio />, handle: titulo('Acopio', A_MAS) },
               { path: 'caja', element: <PaginaCajaChica />, handle: titulo('Caja chica', A_MAS) },
               { path: 'inventario', element: <PaginaInventario />, handle: titulo('Inventario') },
+              {
+                path: 'inventario/conteo',
+                element: (
+                  <RequiereRol roles={ROLES_INVENTARIO} otraRuta="/centros/inventario">
+                    <PaginaConteo />
+                  </RequiereRol>
+                ),
+                handle: titulo('Conteo de la bodega', { volver: { a: '/centros/inventario', nombre: 'Inventario' }, sinBarra: true }),
+              },
               { path: 'mas', element: <PaginaMas />, handle: titulo('Más') },
               { path: 'pendientes', element: <PaginaPendientes />, handle: titulo('Por enviar', A_MAS) },
               {

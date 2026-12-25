@@ -3,7 +3,7 @@
  * y que un celular con capturas sin enviar no pierda nada al actualizarse. Datos INVENTADOS.
  */
 import Dexie from 'dexie'
-import { capturasDeConteo, diferencia, filasDeConteo, tocaContar } from '../src/features/centros/operacion/conteo'
+import { capturasDeConteo, compararFila, diferencia, filasDeConteo, textoComparacion, tocaContar } from '../src/features/centros/operacion/conteo'
 import { encolarConteo, listarPendientes } from '../src/lib/offline/cola'
 import { conteoEmpezado, descartarConteo, guardarConteo, leerConteo, listarConteos } from '../src/lib/offline/conteos'
 import { BaseMurlotApp, db, type CapturaLocal, type ConteoBorrador, type FilaConteo } from '../src/lib/offline/db'
@@ -93,6 +93,48 @@ describe('diferencia contra lo esperado', () => {
     expect(diferencia(fila('Maíz', '150'), existencia({ esperado_hoy: undefined }))).toBeNull()
     expect(diferencia(fila('Maíz', '3', { unidad: 'piezas' }), existencia({}))).toBeNull()
     expect(diferencia(fila('Maíz', '150'), undefined)).toBeNull()
+  })
+})
+
+describe('cuándo se compara con lo esperado', () => {
+  const alimento = existencia({ producto_clave: 'alimento crecimiento', producto: 'Alimento crecimiento', categoria: 'alimento', insumo_id: 'i1' })
+  const operacion = { ...operacionVacia(CENTRO), ...productos, sincronizadoEn: '2026-12-21T14:00:00.000Z', existencias: [existencia({}), alimento] }
+  const local = (codigo: string, estado: CapturaLocal['estado'], datos = {}, enviadaEn?: string) => ({ plantillaCodigo: codigo, estado, datos, enviadaEn })
+  const comparar = (f: FilaConteo, locales: ReturnType<typeof local>[] = [], op = operacion) => compararFila(f, op, locales, HOY)
+  const maiz = fila('Maíz quebrado', '150')
+  const racion = fila('Alimento crecimiento', '150')
+
+  it('con todo enviado y descargado hoy, sí', () => {
+    expect(comparar(maiz)).toEqual({ tipo: 'diferencia', esperado: 155, contado: 150, diferencia: -5, unidad: 'kg', ingrediente: true })
+    expect(comparar(racion, [local('R-08', 'pendiente', { producto: 'Maíz' }), local('R-01', 'borrador')])).toMatchObject({ diferencia: -5, ingrediente: false })
+  })
+
+  it('con algo por enviar lo dice: movimientos de ese producto y, en alimento, bitácoras', () => {
+    expect(comparar(maiz, [local('R-08', 'error', { producto: 'MAIZ' })])).toEqual({ tipo: 'por_enviar', que: 'movimientos' })
+    expect(comparar(racion, [local('R-02', 'pendiente')])).toEqual({ tipo: 'por_enviar', que: 'bitacoras' })
+    expect(comparar(maiz, [local('R-02', 'pendiente')])).toMatchObject({ tipo: 'diferencia' })
+  })
+
+  it('si lo esperado puede estar incompleto, no compara', () => {
+    // Contado otro día, descarga de otro día, enviado después de descargar, o un movimiento posterior al conteo.
+    expect(comparar({ ...maiz, contadoEn: '2026-12-20T15:00:00.000Z' })).toBeNull()
+    expect(comparar(maiz, [], { ...operacion, sincronizadoEn: '2026-12-20T14:00:00.000Z' })).toBeNull()
+    expect(comparar(maiz, [local('R-08', 'enviada', { producto: 'Maíz' }, '2026-12-21T14:30:00.000Z')])).toBeNull()
+    expect(comparar(maiz, [local('R-08', 'enviada', { producto: 'Maíz' }, '2026-12-21T13:30:00.000Z')])).not.toBeNull()
+    const entrada = { id: 'm1', fecha: HOY, producto: 'Maíz', tipo: 'entrada', cantidad: 5, unidad: 'kg', cantidad_base: 5, unidad_base: 'kg' }
+    expect(comparar(maiz, [], { ...operacion, inventario: [{ ...entrada, capturado_en: '2026-12-21T15:30:00+00:00' }] })).toBeNull()
+    expect(comparar(maiz, [], { ...operacion, inventario: [{ ...entrada, capturado_en: '2026-12-21T13:30:00+00:00' }] })).not.toBeNull()
+  })
+
+  it('en palabras, con un redondeo que cuadra', () => {
+    const texto = (esperado: number, contado: number, unidad = 'kg', ingrediente = false) =>
+      textoComparacion({ tipo: 'diferencia', esperado, contado, diferencia: contado - esperado, unidad, ingrediente }).replaceAll('\u00a0', ' ')
+    expect(texto(155, 150)).toBe('La app esperaba 155 kg, contaste 150 kg: faltan 5 kg.')
+    expect(texto(150, 155)).toBe('La app esperaba 150 kg, contaste 155 kg: sobran 5 kg.')
+    expect(texto(155, 35, 'kg', true)).toBe('La app esperaba 155 kg, contaste 35 kg: se usaron o faltan 120 kg.')
+    expect(texto(10, 9, 'piezas')).toBe('La app esperaba 10 piezas, contaste 9 piezas: falta 1 pieza.')
+    expect(texto(150.04, 150)).toBe('La app esperaba 150 kg, contaste 150 kg: es lo mismo.')
+    expect(texto(155.24, 150.17)).toBe('La app esperaba 155.2 kg, contaste 150.2 kg: faltan 5 kg.')
   })
 })
 

@@ -91,11 +91,12 @@ describe('Rutas', () => {
     }
   })
 
-  it('solo las capturas quitan la barra de abajo', () => {
+  it('solo las capturas y el conteo de la bodega quitan la barra de abajo', () => {
     expect(espacio('/centros').filter((r) => r.handle.sinBarra).map((r) => r.path)).toEqual([
       'capturar/nueva/:codigo',
       'capturar/:tareaId',
       'capturas/:capturaId',
+      'inventario/conteo',
     ])
   })
 })

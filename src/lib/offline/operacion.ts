@@ -158,6 +158,8 @@ export interface MovimientoInventario {
   unidad: string | null
   cantidad_base: number | null
   unidad_base: string
+  /** Cuándo se capturó por primera vez. Ausente en una copia del celular de antes. */
+  capturado_en?: string | null
 }
 
 export interface Vehiculo {

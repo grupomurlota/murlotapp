@@ -3,14 +3,16 @@
  * capturas de R-08 que salen de él. Lógica pura: sirve sin señal.
  */
 import { diaDeLaSemana } from '../../../lib/dominio/fechas'
-import { buscarInsumo, claveInsumo, enUnidadBase, type Insumo } from '../../../lib/dominio/insumos'
+import { buscarInsumo, claveInsumo, enUnidadBase, unidadesDe, type Insumo } from '../../../lib/dominio/insumos'
 import type { CapturaNueva } from '../../../lib/offline/cola'
 import type { CapturaLocal, ConteoBorrador, FilaConteo } from '../../../lib/offline/db'
 import type { Existencia, MovimientoInventario, Operacion } from '../../../lib/offline/operacion'
 import { aNumero } from '../../../lib/routines/calcular'
+import type { OpcionCampo } from '../../../lib/routines/tipos'
 import { validarCaptura } from '../../../lib/routines/validar'
 import { fechaHoyMexico, type CentroResumen, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { aPlantillaMotor, datosParaGuardar, nuevoId } from '../captura/logica'
+import { numero1 } from './formato'
 
 type Productos = Pick<Operacion, 'insumos' | 'insumosNombres'>
 
@@ -29,13 +31,40 @@ function unidadInicial(base: string, insumo: Insumo | null, opciones: readonly s
   return [insumo?.unidad_habitual, base, 'kg', 'piezas'].find(sirve) ?? ''
 }
 
+const unidadesDeRutina = (plantilla: PlantillaRutinaFila): OpcionCampo[] => aPlantillaMotor(plantilla).campos.find((c) => c.id === 'unidad')?.opciones ?? []
+
+/** Las unidades en que se puede contar ese renglón: las de su producto y la que ya tenía. */
+export function unidadesDeFila(fila: Pick<FilaConteo, 'producto' | 'unidad'>, plantilla: PlantillaRutinaFila, { insumos, insumosNombres }: Productos): OpcionCampo[] {
+  const opciones = unidadesDeRutina(plantilla)
+  const suyas = unidadesDe(buscarInsumo(fila.producto, insumos, insumosNombres), opciones.map((o) => o.valor))
+  return opciones.filter((o) => suyas.includes(o.valor) || o.valor === fila.unidad)
+}
+
+/** ¿Los dos nombres son el mismo producto? Por el catálogo o, si no está en él, por lo escrito. */
+function mismoProducto(a: string, b: string, { insumos, insumosNombres }: Productos): boolean {
+  const id = (texto: string) => buscarInsumo(texto, insumos, insumosNombres)?.id ?? claveInsumo(texto)
+  return id(a) === id(b)
+}
+
+/** El renglón que ya tiene ese producto, aunque se escriba de otra forma. */
+export function filaDeProducto(filas: readonly FilaConteo[], producto: string, productos: Productos): FilaConteo | undefined {
+  return filas.find((f) => mismoProducto(f.producto, producto, productos))
+}
+
+/** Un renglón para un producto que se agrega a mano. Si no está en la lista, la unidad la elige la persona. */
+export function filaNueva(producto: string, plantilla: PlantillaRutinaFila, { insumos, insumosNombres }: Productos): FilaConteo {
+  const insumo = buscarInsumo(producto, insumos, insumosNombres)
+  const unidad = insumo ? unidadInicial(insumo.unidad_base, insumo, unidadesDeRutina(plantilla).map((o) => o.valor)) : ''
+  return { capturaId: nuevoId(), producto: insumo?.nombre.trim() ?? producto.trim(), cantidad: '', unidad, contadoEn: null }
+}
+
 /**
  * Los renglones con los que empieza un conteo: uno por producto y unidad con movimientos en el centro y, mientras nadie
  * haya contado, también los alimentos e ingredientes activos. Las unidades salen de la R-08 vigente.
  */
 export function filasDeConteo(operacion: Pick<Operacion, 'existencias'> & Productos, plantilla: PlantillaRutinaFila): FilaConteo[] {
   const { existencias, insumos, insumosNombres } = operacion
-  const opciones = (aPlantillaMotor(plantilla).campos.find((c) => c.id === 'unidad')?.opciones ?? []).map((o) => o.valor)
+  const opciones = unidadesDeRutina(plantilla).map((o) => o.valor)
   const renglones = existencias.map((e) => ({ producto: e.producto, base: e.unidad_base as string, insumo: buscarInsumo(e.producto, insumos, insumosNombres), categoria: e.categoria }))
   if (!existencias.some((e) => e.ultimo_conteo_fecha)) {
     const yaEstan = new Set(renglones.map((r) => r.insumo?.id))
@@ -59,6 +88,59 @@ export function diferencia(
   const contado = enUnidadBase(cantidad, fila.unidad, existencia.categoria ? { unidad_base: existencia.unidad_base, categoria: existencia.categoria } : null)
   if (contado?.base !== existencia.unidad_base) return null
   return { esperado, contado: contado.cantidad, diferencia: Math.round((contado.cantidad - esperado) * 1000) / 1000 }
+}
+
+/** Qué se puede decir de un renglón ya contado: su diferencia, o que antes hay que enviar algo. */
+export type Comparacion =
+  | { tipo: 'por_enviar'; que: 'movimientos' | 'bitacoras' }
+  | { tipo: 'diferencia'; esperado: number; contado: number; diferencia: number; unidad: string; ingrediente: boolean }
+
+/**
+ * Compara lo contado con lo que esperaba la app, solo si ese número está completo: se descargó hoy, el producto se contó
+ * hoy y no hay en el celular ni en la descarga algo de ese producto que lo cambie. Si no, nulo.
+ */
+export function compararFila(
+  fila: FilaConteo,
+  operacion: Pick<Operacion, 'existencias' | 'inventario' | 'sincronizadoEn'> & Productos,
+  locales: readonly Pick<CapturaLocal, 'plantillaCodigo' | 'datos' | 'estado' | 'enviadaEn'>[],
+  hoy: string,
+): Comparacion | null {
+  const { insumos, insumosNombres, sincronizadoEn } = operacion
+  const esSuyo = (producto: unknown) => typeof producto === 'string' && mismoProducto(producto, fila.producto, operacion)
+  const base = enUnidadBase(1, fila.unidad, buscarInsumo(fila.producto, insumos, insumosNombres))?.base
+  const existencia = operacion.existencias.find((e) => e.unidad_base === base && esSuyo(e.producto))
+  const resultado = diferencia(fila, existencia)
+  if (!existencia || !resultado || !fila.contadoEn || !sincronizadoEn) return null
+
+  const suyas = locales.filter((c) => c.estado !== 'borrador' && (c.plantillaCodigo === 'R-08' ? esSuyo(c.datos.producto) : existencia.categoria === 'alimento'))
+  const porEnviar = suyas.filter((c) => c.estado !== 'enviada')
+  if (porEnviar.length > 0) return { tipo: 'por_enviar', que: porEnviar.some((c) => c.plantillaCodigo === 'R-08') ? 'movimientos' : 'bitacoras' }
+
+  const { contadoEn } = fila
+  const esDeHoy = (iso: string) => fechaHoyMexico(new Date(iso)) === hoy
+  if (!esDeHoy(contadoEn) || !esDeHoy(sincronizadoEn)) return null
+  // Lo que se terminó de enviar después de descargar no viene en lo esperado.
+  if (suyas.some((c) => (c.enviadaEn ?? '') >= sincronizadoEn)) return null
+  // Lo que entró o salió después de contar sí viene, y no estaba en lo contado.
+  if (operacion.inventario.some((m) => esSuyo(m.producto) && Date.parse(m.capturado_en ?? '') > Date.parse(contadoEn))) return null
+  return { tipo: 'diferencia', ...resultado, unidad: existencia.unidad_base, ingrediente: existencia.categoria === 'ingrediente' }
+}
+
+const UNA: Record<string, string> = { piezas: 'pieza', litros: 'litro', frascos: 'frasco' }
+
+/** «La app esperaba 155 kg, contaste 150 kg: faltan 5 kg.» */
+export function textoComparacion(c: Comparacion): string {
+  if (c.tipo === 'por_enviar') return c.que === 'movimientos' ? 'Hay movimientos por enviar; compara cuando se envíen.' : 'Hay bitácoras por enviar; compara cuando se envíen.'
+  // Con el mismo redondeo que se lee, para que la resta cuadre.
+  const [esperado, contado] = [c.esperado, c.contado].map((n) => Math.round(n * 10) / 10) as [number, number]
+  const con = (n: number) => `${numero1(n).replace('-', '−')}\u00a0${n === 1 ? (UNA[c.unidad] ?? c.unidad) : c.unidad}`
+  const resta = Math.round((contado - esperado) * 10) / 10
+  const frase = `La app esperaba ${con(esperado)}, contaste ${con(contado)}`
+  if (resta === 0) return `${frase}: es lo mismo.`
+  const una = Math.abs(resta) === 1
+  // Prepararlos no los descuenta: lo que falta puede haberse usado.
+  const verbo = resta > 0 ? (una ? 'sobra' : 'sobran') : `${c.ingrediente ? (una ? 'se usó o ' : 'se usaron o ') : ''}${una ? 'falta' : 'faltan'}`
+  return `${frase}: ${verbo} ${con(Math.abs(resta))}.`
 }
 
 export interface CapturasDeConteo {

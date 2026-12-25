@@ -175,14 +175,20 @@ describe('Inventario', () => {
     expect(lista.getByRole('button', { name: 'Ver menos movimientos' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('el conteo es lo principal solo el lunes y hasta que se hace', async () => {
-    vi.setSystemTime(new Date('2026-12-21T18:00:00Z')) // lunes
+  it('el conteo es lo principal solo el día de conteo del centro y hasta que se hace', async () => {
+    vi.setSystemTime(new Date('2026-12-21T18:00:00Z')) // lunes: el de los centros que no dicen otro
     await guardar(conAlimento)
     montar(<PaginaInventario />)
-    expect(await screen.findByText(/Hoy es lunes/)).toBeVisible()
-    expect(amarillos()).toEqual([screen.getByRole('link', { name: 'Hacer conteo' })])
+    expect(await screen.findByText('Hoy toca contar la bodega.')).toBeVisible()
+    const contar = screen.getByRole('link', { name: 'Hacer conteo' })
+    expect(contar).toHaveAttribute('href', '/centros/inventario/conteo')
+    expect(amarillos()).toEqual([contar])
+    await db.centros.put({ ...CENTRO, dia_conteo: 3 })
+    await waitFor(() => expect(screen.queryByText(/toca contar/)).not.toBeInTheDocument())
+    await db.centros.put(CENTRO)
+    expect(await screen.findByText(/toca contar/)).toBeVisible()
     await db.operacion.put({ ...operacionVacia(CENTRO.id), sincronizadoEn: '2026-12-21T12:00:00.000Z', ...conAlimento, inventario: [movimiento('m1', 'conteo', 3101, '2026-12-21')] })
-    await waitFor(() => expect(screen.queryByText(/Hoy es lunes/)).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText(/toca contar/)).not.toBeInTheDocument())
     expect(amarillos()).toEqual([screen.getByRole('link', { name: 'Registrar entrada' })])
   })
 
