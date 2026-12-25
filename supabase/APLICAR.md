@@ -919,7 +919,7 @@ Si el proyecto es nuevo y todavía no hay celulares usando la app, aplica las cu
 
    ```sql
    select v as nombre, has_table_privilege('authenticated', v, 'select') as app, has_table_privilege('anon', v, 'select') as visitante
-     from unnest(array['public.v_tareas_tardias', 'public.v_calendario_vacunas', 'public.v_lotes_incubacion',
+     from unnest(array['public.capturas_hora_temprana', 'public.v_tareas_tardias', 'public.v_calendario_vacunas', 'public.v_lotes_incubacion',
                        'public.v_indicadores_parvada_dia', 'public.v_tendencia_parvada', 'public.v_alertas']) v
    union all
    select f, has_function_privilege('authenticated', f, 'execute'), has_function_privilege('anon', f, 'execute')
@@ -955,4 +955,4 @@ Regresa solo la parte que falla, con el sí de Murlota.
 
 - **La app.** En Vercel, vuelve al despliegue anterior: funciona con la base nueva. Una vacuna aplazada se ve con su fecha del plan, y lo capturado después se ve como a tiempo.
 - **Las alertas.** En Mando → Administración → Umbrales, quita «Avisar» a la caída de postura y pon en 0 las aves muertas. Hazlo antes de regresar la app: la anterior no tiene esas opciones.
-- **La base.** No borres columnas, vistas ni funciones.
+- **La base.** No borres tablas, columnas, vistas ni funciones.

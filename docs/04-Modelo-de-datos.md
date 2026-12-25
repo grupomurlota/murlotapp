@@ -108,7 +108,7 @@ Están en la migración 0025: construida, sin publicar.
 
 - **Dosis:** una vacuna del plan en una semana de edad de una parvada. `v_calendario_vacunas` da una fila por dosis, con la fecha del plan (`fecha_programada`) y la que vale hoy (`fecha_efectiva`: la nueva si se aplazó).
 - **Qué aplicación cuenta para cada dosis.** Las dosis de una misma vacuna se reparten el tiempo en periodos seguidos que no se enciman, así que una aplicación nunca cubre dos. El de la primera empieza 21 días antes de su fecha y el de la última no termina. Entre dos dosis, el corte es 21 días antes de la siguiente, o a la mitad si están a menos de 42 días. Si en un periodo caen varias, vale la más cercana. Los 21 días están por confirmar con el MVZ.
-- **Aplazar o aclarar (R-27)** es una captura más, con parvada, vacuna, semana del plan y decisión. Vale la más reciente por hora de captura. Si el plan cambia de semana, la decisión deja de aplicar.
+- **Aplazar o aclarar (R-27)** es una captura más, con parvada, vacuna, semana del plan y decisión. Vale la más reciente por hora de captura. Si el plan cambia de semana, la decisión deja de aplicar. Una fecha imposible no vale y la dosis sigue en su fecha: la nueva va del día de la captura a 180 días después (por confirmar), y la de aplicación, del nacimiento al día de la captura. Solo cuenta lo capturado en el centro de la parvada.
 - **Declarada:** «ya se aplicó» deja la dosis aplicada con `declarada = true`, sin registro ni foto. Una vacunación registrada (R-05) le gana. Una fecha posterior al día en que se capturó no la da por aplicada.
 - **Parvada separada:** hereda las aplicaciones y las decisiones hasta el día de la separación.
 - **Nacimiento:** `v_lotes_incubacion` lo calcula sobre los huevos que pasaron a nacedora o, si faltan, sobre los que entraron; `base_nacimiento` dice cuál (`nacedora` o `ingresados`). `porcentaje_sobre_ingresados` va siempre aparte. Los lotes de la versión 1 de la rutina conservan su cálculo.
@@ -132,13 +132,14 @@ Están en la migración 0025: construida, sin publicar.
 | `reportes_semanales` | Reporte del sábado | centro, semana, indicadores (JSON), alertas, comentario, firmado por, fecha de firma |
 | `umbrales_alerta` | Límites que fija el MVZ | indicador, etapa, centro (o toda la red), valor, severidad, por definir, activo, `apagado` (no avisa y no usa el de la red), `minimo_aves` (mortalidad: aves muertas en 3 días desde las que avisa; 0 = desde la primera) |
 | `alertas` | Alertas generadas | centro, parvada, indicador, valor, umbral, `estado` (abierta, atendida, cerrada), acción tomada |
+| `capturas_hora_temprana` | Hora más temprana de una captura cuyo primer envío traía una posterior. La escribe la base; la ve quien ve la captura | captura, capturado en |
 | `conflictos_sincronizacion` | Choques entre capturas sin señal | registro, campo, valor A, valor B, valor que quedó, revisado por |
 
 ### 5.1 Lo capturado después y las alertas
 
 Están en las migraciones 0024 y 0026: construidas, sin publicar.
 
-- **Capturado después:** desde las 4:00 del día siguiente, hora de México (por confirmar). Se mide con la hora de la primera captura (`capturado_inicial_en`), así que corregirla no la vuelve tardía, y lo hecho a tiempo sin señal es a tiempo aunque llegue días después. Lo anterior a esa columna cuenta como a tiempo. Si una tarea tiene varias capturas, basta una a tiempo.
+- **Capturado después:** desde las 4:00 del día siguiente, hora de México (por confirmar). Se mide con la hora más temprana en que se capturó, así que corregirla no la vuelve tardía, y lo hecho a tiempo sin señal es a tiempo aunque llegue días después, también si otro celular la capturó tarde y envió primero. Esa hora es `capturado_inicial_en` o, si después llegó un envío con una anterior, la de `capturas_hora_temprana`. Lo anterior a `capturado_inicial_en` cuenta como a tiempo. Si una tarea tiene varias capturas, basta una a tiempo.
 - **Caída de postura:** promedio de los 7 días de calendario anteriores menos la postura del día, en puntos, con al menos 3 días de bitácora. El promedio vuelve a empezar si las hembras suben más de 5 % y al menos 10 aves. Avisa si baja **más** que el límite.
 - **Qué límite manda,** por severidad: el activo más específico (centro y etapa, centro, etapa, red). Si está apagado, no hay alerta y no se baja al siguiente. Con `activo = false` el renglón no cuenta y manda el que sigue.
 - **Valores iniciales, por definir con el MVZ:** aviso de caída a 10 puntos; la crítica existe, apagada; el mínimo de aves es 0 en todos.
