@@ -8,6 +8,7 @@
  *
  * Las alertas por umbral del MVZ (`tipo: 'umbral'`) no se evalúan aquí: las evalúa el bloque 4.
  */
+import { DIAS_MAXIMOS_PARA_APLAZAR, seAplaza } from '../dominio/vacunas.ts'
 import { esRol } from '../supabase/roles.ts'
 import { aNumero, analizarFormula, calcularCampos, FUNCIONES_CALCULO } from './calcular.ts'
 import {
@@ -527,6 +528,13 @@ export function validarCaptura(plantilla: Plantilla, valores: ValoresCaptura, co
         // La evalúa el bloque 4 con los umbrales del MVZ.
         break
     }
+  }
+
+  // 3. Una vacuna aplazada muy lejos: la base no toma esa fecha y la dosis seguiría avisando. Va aquí y no en la
+  // plantilla porque sus reglas no suman días.
+  const nuevaFecha = plantilla.codigo === 'R-27' && visibles.has('nueva_fecha') ? todos.nueva_fecha : null
+  if (dia(contexto.fecha) !== null && dia(nuevaFecha) !== null && String(nuevaFecha) > contexto.fecha! && !seAplaza(String(nuevaFecha), contexto.fecha!)) {
+    errores.push({ campo: 'nueva_fecha', mensaje: `Se aplaza a lo más ${DIAS_MAXIMOS_PARA_APLAZAR} días. Elige una fecha más cercana.` })
   }
 
   return { errores, avisos, calculados }

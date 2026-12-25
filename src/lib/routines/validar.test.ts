@@ -430,6 +430,9 @@ describe('limpieza, incubación y vacunas aplazadas', () => {
     const el20 = (valores: ValoresCaptura) => validarCaptura(plantilla('R-27'), { ...dosis, ...valores }, { fecha: '2026-03-20' }).errores.map((e) => e.campo)
     expect(el20({ decision: 'aplazada', nueva_fecha: '2026-03-20', motivo: 'clima' })).toEqual([])
     expect(el20({ decision: 'aplazada', nueva_fecha: '2025-03-27', motivo: 'clima' })).toEqual(['nueva_fecha'])
+    // La base aplaza a lo más 180 días.
+    expect(el20({ decision: 'aplazada', nueva_fecha: '2026-09-16', motivo: 'clima' })).toEqual([])
+    expect(el20({ decision: 'aplazada', nueva_fecha: '2026-09-17', motivo: 'clima' })).toEqual(['nueva_fecha'])
     expect(el20({ decision: 'ya_aplicada', fecha_aplicacion: '2026-03-20' })).toEqual([])
     expect(el20({ decision: 'ya_aplicada', fecha_aplicacion: '2026-03-21' })).toEqual(['fecha_aplicacion'])
     expect(campos('R-27', { ...dosis, semana_plan: 121, decision: 'ya_aplicada', fecha_aplicacion: '2026-02-02' })).toEqual(['semana_plan'])
