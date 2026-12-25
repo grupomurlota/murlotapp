@@ -3,6 +3,7 @@
 -- Catálogo de productos de la bodega (RF-CEN-10):
 --   - Un producto se reconoce por su nombre o por otro nombre que le pusieron en un
 --     centro, sin importar mayúsculas, acentos ni espacios. Lo capturado no se toca.
+--     Un nombre es de un solo producto.
 --   - Bultos y costales de 40 y 50 kg, y la etapa que come cada alimento.
 --   - Qué día cuenta su bodega cada centro.
 -- =============================================================================
@@ -105,16 +106,111 @@ as $$
   select k.insumo_id from public.claves_insumo() k where k.clave = public.clave_insumo(insumo_de_nombre.texto);
 $$;
 
+-- Un nombre es de un solo producto: ni un producto nuevo o con otro nombre toma el de
+-- otro, ni se liga a uno el nombre propio de otro. Si no, el historial se pasaría de un
+-- producto a otro sin aviso. Van como disparadores y no como índice único porque el
+-- catálogo puede traer repetidos de antes: esos se quedan como están y solo se rechaza
+-- un conflicto nuevo.
+
+-- Dos altas a la vez no se ven entre sí. Por eso cada instrucción que toca un nombre
+-- aparta el catálogo hasta que termina su transacción: la segunda espera y, al revisar,
+-- ya ve lo que guardó la primera (en read committed, el nivel normal de Supabase). Se aparta antes de tomar ningún renglón, para que dos
+-- cambios no se queden esperando uno al otro.
+create function public.apartar_nombres_insumos()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('murlotapp.nombres_insumos', 0));
+  return null;
+end;
+$$;
+
+-- El detalle «nombre_de_insumo» le dice a la app que el mensaje es para la persona
+-- (mensajeErrorCatalogo en src/features/admin/errores.ts).
+create function public.revisar_nombre_insumo()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_clave text := public.clave_insumo(new.nombre);
+  v_otro record;
+begin
+  if tg_op = 'UPDATE' then
+    if v_clave = public.clave_insumo(old.nombre) then
+      return new;
+    end if;
+  end if;
+
+  select trim(i.nombre) as nombre, i.activo into v_otro
+    from public.insumos i
+   where i.id <> new.id and public.clave_insumo(i.nombre) = v_clave
+   order by i.activo desc, i.creado_en, i.id
+   limit 1;
+  if found then
+    raise exception '%', format(case when v_otro.activo then 'Ya existe el producto «%s». Usa otro nombre.'
+                                     else 'Ya existe el producto «%s», pero está inactivo. Actívalo o usa otro nombre.' end, v_otro.nombre)
+      using errcode = '23505', detail = 'nombre_de_insumo';
+  end if;
+
+  -- Uno de sus propios nombres anteriores sí se vale.
+  select trim(i.nombre) as nombre into v_otro
+    from public.insumos_nombres n
+    join public.insumos i on i.id = n.insumo_id
+   where n.clave = v_clave and n.activo and n.insumo_id <> new.id;
+  if found then
+    raise exception '«%» ya es otro nombre de «%». Desliga ese nombre o usa uno distinto.', trim(new.nombre), v_otro.nombre
+      using errcode = '23505', detail = 'nombre_de_insumo';
+  end if;
+  return new;
+end;
+$$;
+
+create function public.revisar_nombre_ligado()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_otro text;
+begin
+  select trim(i.nombre) into v_otro
+    from public.insumos i
+   where new.activo and i.id <> new.insumo_id and public.clave_insumo(i.nombre) = public.clave_insumo(new.nombre)
+   order by i.activo desc, i.creado_en, i.id
+   limit 1;
+  if found then
+    raise exception '«%» es el nombre del producto «%»: no se puede ligar a otro.', trim(new.nombre), v_otro
+      using errcode = '23505', detail = 'nombre_de_insumo';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger insumos_apartar_nombres before insert or update of nombre on public.insumos
+  for each statement execute function public.apartar_nombres_insumos();
+create trigger insumos_revisar_nombre before insert or update of nombre on public.insumos
+  for each row execute function public.revisar_nombre_insumo();
+create trigger insumos_nombres_apartar_nombres before insert or update on public.insumos_nombres
+  for each statement execute function public.apartar_nombres_insumos();
+create trigger insumos_nombres_revisar_nombre before insert or update on public.insumos_nombres
+  for each row execute function public.revisar_nombre_ligado();
+
 -- Al cambiar el nombre de un producto, el anterior queda como otro nombre: lo ya
--- capturado se sigue reconociendo. Si ese nombre estaba ligado (o desligado) de
--- antes, ahora es de este producto, que es a quien reconocía hasta hoy.
+-- capturado se sigue reconociendo. Si ese nombre estaba desligado de antes, ahora es de
+-- este producto, que es a quien reconocía hasta hoy. Si otro producto se llama igual
+-- (repetidos de antes), el nombre se queda con ese otro.
 create function public.guardar_nombre_anterior_insumo()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
-  if public.clave_insumo(old.nombre) is distinct from public.clave_insumo(new.nombre) then
+  if public.clave_insumo(old.nombre) is distinct from public.clave_insumo(new.nombre)
+     and not exists (select 1 from public.insumos i
+                      where i.id <> new.id and public.clave_insumo(i.nombre) = public.clave_insumo(old.nombre)) then
     insert into public.insumos_nombres (nombre, insumo_id)
     values (old.nombre, new.id)
     on conflict (clave) do update set nombre = excluded.nombre, insumo_id = excluded.insumo_id, activo = true;
@@ -304,6 +400,7 @@ grant all on public.insumos_nombres to service_role;
 
 revoke all on function
   public.clave_insumo(text), public.claves_insumo(), public.insumo_de_nombre(text), public.guardar_nombre_anterior_insumo(),
+  public.apartar_nombres_insumos(), public.revisar_nombre_insumo(), public.revisar_nombre_ligado(),
   public.kg_por_unidad(text), public.base_de_unidad(text, text, text), public.a_unidad_base(numeric, text, text, text),
   public.calcular_campos_captura(jsonb, jsonb)
   from public, anon, authenticated;

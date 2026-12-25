@@ -667,10 +667,11 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - **Día de conteo** por centro, en Administración → Centros. Ese día sale un aviso en Hoy, que no cuenta como rutina.
 - **Inventario** separa alimento, ingredientes y lo demás.
 - **Bitácoras:** dicen si el alimento se pesó o se calculó, y el agua es opcional. Sin medir no es 0.
-- **Administración → Productos:** catálogo y nombres por ligar. Los cambian Compras y quien administra la app; Dirección los ve. Compras entra a Administración solo a esta sección.
+- **Administración → Productos:** catálogo y nombres por ligar. Los cambian Compras y quien administra la app; Dirección los ve. Compras entra a Administración solo a esta sección. Un nombre es de un solo producto: si ya es de otro, no se guarda y dice de cuál.
+- **Lo que todavía no está en el catálogo** es una sola existencia aunque se escriba con otro acento o espacio, igual en la base y en el celular.
 - **Ayuda:** cuatro dudas nuevas, de Inventario y de Productos.
 - **Regreso de las rutinas:** `supabase/emergencia/regresar_plantillas_alimento.sql`.
-- **Pruebas:** 2249 en verde, y las 420 de la base también sin los permisos automáticos de Supabase. Una captura la misma bodega en la base de antes y en la nueva, y comprueba que la app publicada lee lo mismo.
+- **Pruebas:** 2260 en verde, y las 426 de la base también sin los permisos automáticos de Supabase. Una captura la misma bodega en la base de antes y en la nueva, y comprueba que la app publicada lee lo mismo.
 
 ### Cómo probarlo
 

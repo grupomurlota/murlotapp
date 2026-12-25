@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { desligarNombre, guardarInsumo, leerProductos, ligarNombre, tieneMovimientos } from '../src/features/admin/datosAlimento'
 import { actualizarCentro } from '../src/features/admin/datosCatalogos'
+import { mensajeErrorCatalogo } from '../src/features/admin/errores'
 import { diasSinBitacora } from '../src/features/centros/diasAnteriores'
 import { buscarPlantilla } from '../src/features/centros/rutinasCentro'
 import { capturasDeConteo, compararFila, filasDeConteo, textoComparacion, tocaContar } from '../src/features/centros/operacion/conteo'
@@ -195,6 +196,29 @@ describe('ligar un nombre en Administración', () => {
 
     await desligarNombre(compras, ligado.id)
     expect(await enElCelular('Alimento desarrollo')).toEqual([{ unidad: 'kg', existencia: 100, esperado: 100 }])
+  })
+
+  it('sin ligar, el mismo nombre con otro acento es un solo renglón y el conteo se puede enviar', async () => {
+    await mover(4, 'conteo', 'Meláza Prueba', 30)
+    await mover(3, 'entrada', 'Melaza  Prueba', 10)
+    await mover(2, 'salida', 'Melaza Prueba', 5)
+    expect(await enElCelular('Melaza Prueba')).toEqual([{ unidad: 'kg', existencia: 35, esperado: null }])
+    const operacion = await sincronizarOperacion(centro.id, responsable, hoy)
+    const plantilla = buscarPlantilla(await sincronizarCatalogo(centro.id, responsable, hoy), centro, 'R-08')!
+    const contadoEn = new Date().toISOString()
+    const filas = filasDeConteo(operacion, plantilla).map((f) => ({ ...f, cantidad: '20', contadoEn }))
+    expect(filas.map((f) => f.producto)).toEqual(['Melaza Prueba'])
+    const { capturas, errores } = capturasDeConteo({ centroId: centro.id, autorId, fecha: hoy, creadoEn: contadoEn, filas }, plantilla, operacion)
+    expect([capturas.length, errores]).toEqual([1, []])
+  })
+
+  it('un nombre que ya es de otro producto se rechaza diciendo de cuál, al darlo de alta y al ligarlo', async () => {
+    const paja = (await leerProductos(compras))!.insumos.find((i) => i.nombre === 'Paja')!
+    const error = (hacer: Promise<unknown>) => hacer.then(() => null, (e: unknown) => mensajeErrorCatalogo(e))
+    const { id: _id, ...datos } = paja
+    expect(await error(guardarInsumo(compras, { ...datos, nombre: 'maiz' }))).toBe('Ya existe el producto «Maíz». Usa otro nombre.')
+    expect(await error(guardarInsumo(compras, { ...datos, nombre: 'maiz' }, paja.id))).toBe('Ya existe el producto «Maíz». Usa otro nombre.')
+    expect(await error(ligarNombre(compras, 'MAIZ', paja.id))).toBe('«MAIZ» es el nombre del producto «Maíz»: no se puede ligar a otro.')
   })
 
   it('Compras da de alta y desactiva un producto; inactivo sigue reconociendo lo que ya se capturó', async () => {

@@ -116,12 +116,14 @@ describe('el celular y el servidor reconocen el mismo producto', () => {
 
   it('primero el nombre y luego otro nombre activo; con dos iguales, el activo y luego el más antiguo', async () => {
     const id = (n: number) => `00000000-0000-4000-8000-0000000000${n}`
-    await base.db.exec(`
+    // La base ya no deja repetirlos; un catálogo de antes puede traerlos.
+    await base.db.exec(`set session_replication_role = replica;
       insert into public.insumos (id, nombre, categoria, unidad_base, activo) values
         ('${id(13)}', 'Polvo Uno', 'otro', 'kg', false), ('${id(12)}', 'Pólvo Uno', 'otro', 'kg', true), ('${id(11)}', 'Pólvo  Uno', 'otro', 'kg', true),
         ('${id(14)}', 'Retirado Dos', 'otro', 'kg', false);
       insert into public.insumos_nombres (nombre, insumo_id, activo) values
-        ('Polvo uno', '${id(14)}', true), ('Molido Dos', '${id(14)}', true), ('Desligado', '${id(14)}', false);`)
+        ('Polvo uno', '${id(14)}', true), ('Molido Dos', '${id(14)}', true), ('Desligado', '${id(14)}', false);
+      set session_replication_role = origin;`)
     const insumos = (await base.db.query<{ f: Insumo }>('select to_jsonb(i) as f from public.insumos i order by random()')).rows.map((r) => r.f)
     const nombres = (await base.db.query<{ f: InsumoNombre }>('select to_jsonb(n) as f from public.insumos_nombres n')).rows.map((r) => r.f)
     for (const [texto, esperado] of [

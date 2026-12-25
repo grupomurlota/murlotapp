@@ -73,18 +73,24 @@ select r.id, r.centro_id, r.fecha,
 -- Cada conteo de un producto empieza un tramo; el 0 es lo anterior al primero. Un
 -- renglón por centro, producto, unidad y tramo, con lo contado y lo que cambió después.
 -- De aquí salen v_existencias y v_conteos_inventario, para que cuenten igual.
+-- Lo que no se reconoce se junta por clave_insumo, como en el celular y en
+-- v_nombres_por_ligar: «Melaza» y «Meláza» son una sola existencia. Su nombre es el que se
+-- escribió la última vez, y producto_clave, ese mismo en minúsculas: así lo busca la app
+-- publicada.
 create view public.v_tramos_inventario with (security_invoker = true) as
 with mov as (
   -- Un conteo sin cantidad no fija nada: no es un cero.
-  select m.*, coalesce(m.tipo = 'conteo' and m.cantidad_base is not null, false) as fija
+  select m.*, coalesce(m.tipo = 'conteo' and m.cantidad_base is not null, false) as fija,
+         coalesce(m.insumo_id::text, public.clave_insumo(m.producto)) as grupo
     from public.v_movimientos_inventario m
 ),
 numerado as (
   select m.*,
          -- A la misma hora, el movimiento va antes que el conteo: ya está en lo contado.
          count(*) filter (where m.fija) over (
-           partition by m.centro_id, m.producto_clave, m.unidad_base order by m.capturado_en, m.fija, m.id
+           partition by m.centro_id, m.grupo, m.unidad_base order by m.capturado_en, m.fija, m.id
          )::integer as tramo,
+         first_value(m.producto) over (partition by m.centro_id, m.grupo order by m.capturado_en desc, m.id) as nombre,
          -- ¿Es el único producto de su etapa en el centro?
          -- SUPUESTO: otro de la misma etapa cuenta aunque ya no se mueva.
          min(m.insumo_id::text) over (partition by m.centro_id, m.etapa_alimento)
@@ -92,8 +98,8 @@ numerado as (
     from mov m
 ),
 agrupado as (
-  select n.centro_id, n.producto_clave, n.unidad_base, n.tramo,
-         max(n.producto) as producto, max(n.categoria) as categoria,
+  select n.centro_id, lower(max(n.nombre)) as producto_clave, n.unidad_base, n.tramo,
+         max(n.nombre) as producto, max(n.categoria) as categoria,
          max(n.insumo_id::text)::uuid as insumo_id, max(n.etapa_alimento) as etapa_alimento, bool_and(n.unico) as unico,
          max(n.id::text) filter (where n.fija)::uuid as conteo_id,
          max(n.fecha) filter (where n.fija) as conteo_fecha,
@@ -103,7 +109,7 @@ agrupado as (
                            when n.tipo in ('salida', 'consumo') then -n.cantidad_base end), 0) as cambio,
          max(n.fecha) as ultima_fecha
     from numerado n
-   group by n.centro_id, n.producto_clave, n.unidad_base, n.tramo
+   group by n.centro_id, n.grupo, n.unidad_base, n.tramo
 )
 select a.centro_id, a.producto_clave, a.unidad_base, a.tramo, a.producto, a.categoria, a.insumo_id, a.etapa_alimento,
        a.conteo_id, a.conteo_fecha, a.conteo_en, a.contado, a.cambio, a.ultima_fecha,

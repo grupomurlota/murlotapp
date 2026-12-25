@@ -84,10 +84,12 @@ describe('la bodega de la app publicada', () => {
   }, 120_000)
   afterAll(() => Promise.all([antes, despues].map((b) => b?.cerrar())))
 
-  /** Captura unos días de bodega y bitácora con las rutinas vigentes, y lee lo que lee la app publicada. */
-  async function capturarYLeer(base: BaseDePrueba) {
-    const centro = await base.idCentro('TET')
-    const resp = await base.crearUsuarioDePrueba('resp.tet@ejemplo.test', 'responsable_centro', 'TET')
+  const EXISTENCIAS = 'select producto_clave, producto, unidad_base, categoria, existencia::float8, ultimo_conteo_fecha::text, ultimo_movimiento_fecha::text from public.v_existencias order by 1, 3'
+
+  /** Con qué capturar y leer como la persona responsable de ese centro, con las rutinas vigentes. */
+  async function entrar(base: BaseDePrueba, codigoCentro: 'TET' | 'VER') {
+    const centro = await base.idCentro(codigoCentro)
+    const resp = await base.crearUsuarioDePrueba(`resp.${codigoCentro.toLowerCase()}@ejemplo.test`, 'responsable_centro', codigoCentro)
     const parvada = (
       await base.db.query<{ id: string }>(
         `insert into public.parvadas (centro_id, codigo, fecha_nacimiento, hembras_iniciales, etapa) values ($1, 'PRUEBA-1', public.hoy_mx() - 60, 500, 'crecimiento') returning id`,
@@ -107,6 +109,13 @@ describe('la bodega de la app publicada', () => {
     }
     const mover = (dias: number, tipo_movimiento: string, producto: string, cantidad: number, unidad: string, kilos?: number) =>
       enviar('R-08', dias, { producto, tipo_movimiento, cantidad, unidad, ...(kilos === undefined ? {} : { cantidad_kg: kilos }) })
+    const leer = (sql: string) => base.comoUsuario(resp, async (tx) => (await tx.query(sql)).rows)
+    return { vigentes, enviar, mover, leer }
+  }
+
+  /** Captura unos días de bodega y bitácora, y lee lo que lee la app publicada. */
+  async function capturarYLeer(base: BaseDePrueba) {
+    const { vigentes, enviar, mover, leer } = await entrar(base, 'TET')
     await mover(6, 'conteo', 'Alimento crecimiento', 500, 'kg', 500)
     await mover(5, 'entrada', ' Alimento crecimiento ', 4, 'bulto_25', 100)
     await mover(5, 'conteo', 'Maíz', 90, 'kg', 90)
@@ -117,10 +126,9 @@ describe('la bodega de la app publicada', () => {
     await enviar('R-02', 3, { alimento_etapa: 'crecimiento', alimento_cantidad: 2, alimento_unidad: 'costal_20', alimento_kg: 40, agua_litros: 80 })
     await enviar('R-02', 2, { alimento_etapa: 'crecimiento', alimento_cantidad: 50, alimento_unidad: 'kg', alimento_kg: 50, agua_litros: 100 })
 
-    const leer = (sql: string) => base.comoUsuario(resp, async (tx) => (await tx.query(sql)).rows)
     return {
       versiones: vigentes.map((p) => `${p.codigo}@${p.version}`),
-      existencias: await leer('select producto_clave, producto, unidad_base, categoria, existencia::float8, ultimo_conteo_fecha::text, ultimo_movimiento_fecha::text from public.v_existencias order by 1, 3'),
+      existencias: await leer(EXISTENCIAS),
       movimientos: await leer('select fecha::text, capturado_en, producto, producto_clave, tipo, cantidad::float8, unidad, cantidad_base::float8, unidad_base, categoria from public.v_movimientos_inventario order by capturado_en, producto_clave, tipo'),
       dias: await leer('select existencia_kg::float8, consumo_diario_kg::float8, ultimo_conteo::text from public.v_dias_alimento'),
       // La app publicada pide los productos por estas columnas.
@@ -134,5 +142,31 @@ describe('la bodega de la app publicada', () => {
     expect(previa.existencias).toHaveLength(4)
     expect(previa.dias).toEqual([{ existencia_kg: 510, consumo_diario_kg: 45, ultimo_conteo: expect.any(String) }])
     expect(nueva).toEqual(previa)
+  })
+
+  it('solo cambia lo que dice supabase/APLICAR.md, 15.2: lo escrito de otra forma se junta, con el nombre del catálogo o el último escrito', async () => {
+    const leerDe = async (base: BaseDePrueba) => {
+      const { mover, leer } = await entrar(base, 'VER')
+      await mover(5, 'conteo', 'Maíz', 90, 'kg', 90)
+      await mover(4, 'salida', 'maiz', 20, 'kg', 20)
+      await mover(5, 'conteo', 'Meláza Prueba', 50, 'kg', 50)
+      await mover(3, 'entrada', 'Melaza  Prueba', 8, 'kg', 8)
+      await mover(2, 'salida', 'Melaza Prueba', 6, 'kg', 6)
+      // El aceite se lleva en litros: 1 kilo cuenta como 1 litro.
+      await mover(2, 'conteo', 'Aceite', 6, 'kg', 6)
+      // Escrito siempre igual, no cambia: ni su acento.
+      await mover(2, 'conteo', 'Pólvo Prueba', 7, 'kg', 7)
+      return ((await leer(EXISTENCIAS)) as { producto_clave: string; producto: string; existencia: number; unidad_base: string }[])
+        .map((e) => [e.producto_clave, e.producto, e.existencia, e.unidad_base] as const)
+        .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    }
+    expect(await leerDe(antes)).toEqual([
+      ['aceite', 'Aceite', 6, 'kg'], ['maiz', 'maiz', -20, 'kg'], ['maíz', 'Maíz', 90, 'kg'],
+      ['melaza  prueba', 'Melaza  Prueba', 8, 'kg'], ['melaza prueba', 'Melaza Prueba', -6, 'kg'], ['meláza prueba', 'Meláza Prueba', 50, 'kg'],
+      ['pólvo prueba', 'Pólvo Prueba', 7, 'kg'],
+    ])
+    expect(await leerDe(despues)).toEqual([
+      ['aceite', 'Aceite', 6, 'litros'], ['maíz', 'Maíz', 70, 'kg'], ['melaza prueba', 'Melaza Prueba', 52, 'kg'], ['pólvo prueba', 'Pólvo Prueba', 7, 'kg'],
+    ])
   })
 })

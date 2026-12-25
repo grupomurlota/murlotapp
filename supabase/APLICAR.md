@@ -29,7 +29,7 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 19. `supabase/migrations/0024_captura_tardia.sql`: desde qué día se espera una rutina (`esperada_desde`) y qué se capturó después de su día (`v_tareas_tardias`). Necesita 0020 y 0023, y va **enseguida** de 0023.
 20. `supabase/migrations/0025_vacunas_y_lotes.sql`: vacunas aplicadas tarde, aplazadas o declaradas, y sobre qué huevos se calcula cada nacimiento. Campo ya puede ver las vacunas registradas. Necesita 0021 y 0023.
 21. `supabase/migrations/0026_alertas_utiles.sql`: caída de postura, mínimo de aves muertas y límites que se pueden apagar. No apaga ningún límite que ya avisa. Necesita 0008 y 0025. Los pasos de las cuatro están en la [sección 14](#14-captura-y-alertas-0023-a-0026).
-22. `supabase/migrations/0027_alimento_catalogo.sql`: otros nombres de cada producto, costales y bultos de 40 y 50 kg, la etapa de cada alimento y el día de conteo de cada centro. Necesita 0013.
+22. `supabase/migrations/0027_alimento_catalogo.sql`: otros nombres de cada producto (un nombre es de un solo producto), costales y bultos de 40 y 50 kg, la etapa de cada alimento y el día de conteo de cada centro. Necesita 0013.
 23. `supabase/migrations/0028_alimento_existencias.sql`: existencias por producto reconocido y por unidad, la diferencia de cada conteo y los nombres por ligar. Necesita 0020 y 0027.
 24. `supabase/migrations/0029_plantillas_alimento.sql`: versión 2 de las bitácoras (R-01 y R-02) y de inventario (R-08). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0028 y **va días después de la app**. Los pasos de las tres están en la [sección 15](#15-bodega-y-alimento-0027-a-0029).
 25. Las migraciones que vengan después, siempre en orden numérico.
@@ -1012,7 +1012,14 @@ order by revision;
 ### 15.2 Migraciones 0027 y 0028
 
 1. Aplica, en este orden y como dice la sección 1: `0027_alimento_catalogo.sql` y `0028_alimento_existencias.sql`. Si la segunda falla, la app sigue funcionando con la primera sola.
-2. Repite las dos consultas que guardaste. Deben dar lo mismo, salvo en tres casos, que son correcciones: un producto que se capturó en unidades distintas ahora sale en un renglón por unidad; los nombres que solo cambian en acentos o espacios ahora son un solo producto; y un conteo que se corrigió después ya no borra lo que entró o salió entre tanto. Si algo más cambió, detente y pide ayuda antes de publicar la app.
+2. Repite las dos consultas que guardaste. Deben dar lo mismo, salvo en estos casos, que son correcciones:
+   - Un producto que se capturó en unidades distintas ahora sale en un renglón por unidad.
+   - Un ingrediente que se lleva en litros (el aceite) y se capturó en kilos ahora sale en litros, con el mismo número.
+   - Los nombres que solo cambian en acentos o espacios ahora son un solo renglón, estén o no en el catálogo: sus cantidades se juntan y vale el conteo más reciente.
+   - Un producto del catálogo ahora sale con su nombre del catálogo, aunque se haya escrito distinto (`maiz` ahora es `maíz`). Lo que no está en el catálogo sale como se escribió la última vez.
+   - Un conteo que se corrigió después ya no borra lo que entró o salió entre tanto.
+
+   Si algo más cambió, detente y pide ayuda antes de publicar la app.
 3. Revisa la conversión y que las rutinas sigan en la versión 1. Solo lee; las dos columnas deben decir `true`:
 
    ```sql
@@ -1048,7 +1055,15 @@ order by revision;
    select relrowsecurity as rls, has_table_privilege('authenticated', oid, 'delete') as borra from pg_class where oid = 'public.insumos_nombres'::regclass;
    ```
 
-7. Entra a la app con tu cuenta y comprueba que Red y Alertas abren con datos; con la de un responsable, que Inventario abre.
+7. Busca productos del catálogo que ya estuvieran repetidos (el mismo nombre con otro acento o espacio). Solo lee; lo normal es que no salga ninguno:
+
+   ```sql
+   select string_agg(nombre, ' / ' order by activo desc, creado_en, id) as repetidos from public.insumos
+    group by public.clave_insumo(nombre) having count(*) > 1;
+   ```
+
+   Si sale alguno, no es un error y la migración no lo cambió: todo lo capturado cuenta con el primero. Cuando esté la app nueva, Compras le cambia el nombre al otro en Productos. Desde `0027` ya no se puede repetir un nombre.
+8. Entra a la app con tu cuenta y comprueba que Red y Alertas abren con datos; con la de un responsable, que Inventario abre.
 
 ### 15.3 La app nueva y los ajustes, en este orden
 

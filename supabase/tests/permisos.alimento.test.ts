@@ -4,6 +4,7 @@
  * conteo y nombres por ligar ve cada quien. Productos y cantidades inventados.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { crearBaseDePrueba, type BaseDePrueba } from './harness'
 
@@ -88,6 +89,8 @@ describe('catálogo de productos y otros nombres', () => {
   const ligar = `insert into public.insumos_nombres (nombre, insumo_id) values ($1, $2)
     on conflict (clave) do update set nombre = excluded.nombre, insumo_id = excluded.insumo_id, activo = true returning id, clave`
 
+  const nuevo = `insert into public.insumos (nombre, categoria, unidad_base) values ($1, 'otro', 'kg') returning id`
+
   it('la tabla nueva tiene RLS y auditoría; anon no la lee y nadie borra', async () => {
     const r = await base.db.query(
       `select c.relrowsecurity as rls,
@@ -121,15 +124,67 @@ describe('catálogo de productos y otros nombres', () => {
     expect(await ver(u.compras!, `select insumo_id, activo from public.insumos_nombres where clave = 'revuelto inventado'`)).toEqual([{ insumo_id: soya, activo: true }])
   })
 
-  it('al cambiar el nombre de un producto, el anterior lo sigue reconociendo, aunque antes fuera de otro', async () => {
-    const [paja, maiz] = [await idInsumo('Paja'), await idInsumo('Maíz')]
-    // Antes de tener producto propio, «paja» se había ligado a otro.
-    await ver(u.compras!, ligar, ['paja', maiz])
-    await ver(u.compras!, `update public.insumos set nombre = 'Paja Inventada' where id = $1`, [paja])
-    expect(await ver(u.campo!, `select public.insumo_de_nombre('PAJA') as viejo, public.insumo_de_nombre('paja inventada') as nuevo`)).toEqual([{ viejo: paja, nuevo: paja }])
+  it('al cambiar el nombre de un producto, el anterior lo sigue reconociendo, aunque antes se hubiera ligado a otro; y puede volver a llamarse como antes', async () => {
+    const maiz = await idInsumo('Maíz')
+    // Antes de tener producto propio, «forraje prueba» estuvo ligado a otro.
+    await ver(u.compras!, ligar, ['forraje prueba', maiz])
+    await ver(u.compras!, `update public.insumos_nombres set activo = false where clave = 'forraje prueba'`)
+    const [{ id }] = (await ver<{ id: string }>(u.compras!, nuevo, ['Forraje Prueba'])) as [{ id: string }]
+    const llamar = (nombre: string) => ver(u.compras!, 'update public.insumos set nombre = $2 where id = $1 returning nombre', [id, nombre])
+    await llamar('Forraje Inventado')
+    expect(await ver(u.campo!, `select public.insumo_de_nombre('FORRAJE prueba') as viejo, public.insumo_de_nombre('forraje inventado') as nuevo`)).toEqual([{ viejo: id, nuevo: id }])
     // Cambiar solo un acento o una mayúscula no deja otro nombre.
-    await ver(u.compras!, `update public.insumos set nombre = 'PAJA Inventada' where id = $1`, [paja])
-    expect(await ver(u.compras!, `select 1 from public.insumos_nombres where clave = 'paja inventada'`)).toEqual([])
+    await llamar('FORRAJE Inventado')
+    expect(await ver(u.compras!, `select 1 from public.insumos_nombres where clave = 'forraje inventado'`)).toEqual([])
+    expect(await llamar('Forraje Prueba')).toEqual([{ nombre: 'Forraje Prueba' }])
+    expect(await llamar('Forraje Inventado')).toEqual([{ nombre: 'Forraje Inventado' }])
+  })
+
+  it('un producto nuevo o con otro nombre no toma el de otro, ni un nombre ligado a otro; el mensaje dice de cuál', async () => {
+    const [soya, salvado] = [await idInsumo('Pasta de soya'), await idInsumo('Salvado')]
+    const renombrar = 'update public.insumos set nombre = $2 where id = $1 returning id'
+    const yaExiste = { code: '23505', detail: 'nombre_de_insumo', message: 'Ya existe el producto «Maíz». Usa otro nombre.' }
+    await expect(ver(u.compras!, nuevo, ['  MAIZ '])).rejects.toMatchObject(yaExiste)
+    await expect(ver(u.compras!, renombrar, [soya, 'Maiz'])).rejects.toMatchObject(yaExiste)
+    await ver(u.compras!, ligar, ['Cáscara  Prueba', salvado])
+    const ligado = { code: '23505', detail: 'nombre_de_insumo', message: '«Cáscara Prueba» ya es otro nombre de «Salvado». Desliga ese nombre o usa uno distinto.' }
+    await expect(ver(u.admin!, nuevo, ['Cáscara Prueba'])).rejects.toMatchObject(ligado)
+    await expect(ver(u.admin!, renombrar, [soya, 'Cáscara Prueba'])).rejects.toMatchObject(ligado)
+    // Desligado ya se puede usar.
+    await ver(u.compras!, `update public.insumos_nombres set activo = false where clave = 'cascara prueba'`)
+    const [{ id }] = (await ver<{ id: string }>(u.compras!, nuevo, ['Cáscara Prueba'])) as [{ id: string }]
+    // De uno inactivo también se avisa: sigue reconociendo su historial.
+    await ver(u.compras!, 'update public.insumos set activo = false where id = $1', [id])
+    await expect(ver(u.compras!, nuevo, ['cascara prueba'])).rejects.toMatchObject({ message: 'Ya existe el producto «Cáscara Prueba», pero está inactivo. Actívalo o usa otro nombre.' })
+    // Tampoco dos iguales en la misma instrucción.
+    await expect(ver(u.compras!, `insert into public.insumos (nombre, categoria, unidad_base) values ('Doble Prueba', 'otro', 'kg'), ('Dóble  Prueba', 'otro', 'kg')`)).rejects.toMatchObject({
+      message: 'Ya existe el producto «Doble Prueba». Usa otro nombre.',
+    })
+  })
+
+  it('el nombre propio de un producto no se liga a otro, ni volviendo a ligar una fila desligada', async () => {
+    const [maiz, soya] = [await idInsumo('Maíz'), await idInsumo('Pasta de soya')]
+    const propio = { code: '23505', detail: 'nombre_de_insumo', message: '«maiz» es el nombre del producto «Maíz»: no se puede ligar a otro.' }
+    await expect(ver(u.compras!, ligar, ['maiz', soya])).rejects.toMatchObject(propio)
+    expect(await ver(u.compras!, ligar, ['maiz', maiz])).toHaveLength(1)
+    await expect(ver(u.compras!, `update public.insumos_nombres set insumo_id = $1 where clave = 'maiz'`, [soya])).rejects.toMatchObject(propio)
+    await ver(u.compras!, `update public.insumos_nombres set insumo_id = $1, activo = false where clave = 'maiz'`, [soya])
+    await expect(ver(u.compras!, `update public.insumos_nombres set activo = true where clave = 'maiz'`)).rejects.toMatchObject(propio)
+    expect(await ver(u.campo!, `select public.insumo_de_nombre('maiz') as r`)).toEqual([{ r: maiz }])
+  })
+
+  it('los cambios de nombre van de uno en uno: cada instrucción aparta el catálogo antes de revisar', async () => {
+    const apartados = `select count(*)::int as n from pg_locks where locktype = 'advisory' and granted`
+    const alEscribir = (sql: string) =>
+      base.comoUsuario(u.compras!, async (tx) => {
+        await tx.query(sql)
+        return (await tx.query<{ n: number }>(apartados)).rows[0]!.n
+      })
+    // Sin filas que cambiar también se aparta: va antes de tomar ningún renglón.
+    expect(await alEscribir(`update public.insumos set nombre = 'Nada' where false`)).toBe(1)
+    expect(await alEscribir(`update public.insumos_nombres set activo = false where false`)).toBe(1)
+    expect(await alEscribir(`insert into public.insumos (nombre, categoria, unidad_base) select 'Nada', 'otro', 'kg' where false`)).toBe(1)
+    expect(await alEscribir(`update public.insumos set unidad_habitual = null where false`)).toBe(0)
   })
 
   it('la etapa solo va en alimentos y los del catálogo inicial ya la traen', async () => {
@@ -228,6 +283,27 @@ describe('existencias y diferencia de cada conteo', () => {
     expect(await existencias(u.resp!, 'Alimento postura')).toEqual([{ unidad: 'kg', existencia: 80, esperado: 80 }])
   })
 
+  it('lo que no está en el catálogo se junta aunque cambien los acentos o los espacios, y se lee como se escribió la última vez', async () => {
+    await mover(4, '16:00', 'conteo', 'Polvo Prueba', 30)
+    await mover(3, '16:00', 'entrada', 'Pólvo  Prueba', 12)
+    await mover(2, '16:00', 'conteo', 'POLVO PRUEBA', 40)
+    await mover(1, '16:00', 'salida', 'Pólvo Prueba', 5)
+    // Otra unidad va aparte, pero con el mismo nombre.
+    await mover(5, '16:00', 'entrada', 'polvo prueba', 3, 'piezas')
+    const suyas = (vista: string, orden: string) =>
+      ver(u.resp!, `select * from public.${vista} where centro_id = $1 and public.clave_insumo(producto) = 'polvo prueba' order by ${orden}`, [TET])
+    const nombre = { producto: 'Pólvo Prueba', producto_clave: 'pólvo prueba' }
+    expect(await suyas('v_existencias', 'unidad_base')).toMatchObject([
+      { ...nombre, unidad_base: 'kg', existencia: '35.000', esperado_hoy: null },
+      { ...nombre, unidad_base: 'piezas', existencia: '3.000', esperado_hoy: null },
+    ])
+    expect(await suyas('v_conteos_inventario', 'capturado_en')).toMatchObject([
+      { ...nombre, contado: '30.000', conteo_anterior_fecha: null },
+      { ...nombre, contado: '40.000', esperado: null, conteo_anterior_fecha: expect.anything() },
+    ])
+    expect(await ver(u.compras!, `select producto, veces from public.v_nombres_por_ligar where producto_clave = 'polvo prueba'`)).toEqual([{ producto: 'Pólvo Prueba', veces: 5 }])
+  })
+
   it('litros y kilos no se suman', async () => {
     await mover(2, '14:00', 'conteo', 'Producto Prueba', 5, 'litros')
     await mover(1, '14:00', 'conteo', 'Producto Prueba', 40)
@@ -290,5 +366,37 @@ describe('bitácoras sin agua y con alimento pesado o calculado', () => {
       JSON.stringify({ ...anterior, datos: { alimento_cantidad: 2 }, campos_actualizados_en: { alimento_cantidad: hora }, capturado_en: hora }),
     ])
     expect(await ver(u.resp!, `select plantilla_version as version, datos ->> 'alimento_kg' as kg, datos ->> 'agua_litros' as agua from public.capturas where id = $1`, [anterior.id])).toEqual([{ version: 1, kg: '50', agua: '50' }])
+  })
+})
+
+describe('un catálogo que ya traía dos productos con el mismo nombre', () => {
+  let previa: BaseDePrueba
+  beforeAll(async () => {
+    previa = await crearBaseDePrueba({ migraciones: (archivo) => archivo < '0027' })
+  }, 60_000)
+  afterAll(() => previa?.cerrar())
+
+  it('0027 se aplica sin cambiar nada; solo se rechaza un conflicto nuevo y el que ya estaba se puede arreglar', async () => {
+    const DOS = `nombre in ('Maíz', 'Maiz', 'Maíz Molido')`
+    const leer = async () => (await previa.db.query(`select id, nombre, categoria, unidad_base, activo, creado_en from public.insumos order by id`)).rows
+    await previa.db.exec(`insert into public.insumos (nombre, categoria, unidad_base, creado_en) values ('Maiz', 'otro', 'piezas', now() + interval '1 minute')`)
+    const antes = await leer()
+    await previa.db.exec(readFileSync(new URL('../migrations/0027_alimento_catalogo.sql', import.meta.url), 'utf8'))
+    expect(await leer()).toEqual(antes)
+
+    const deQuien = async () => (await previa.db.query(`select i.nombre from public.insumos i where i.id = public.insumo_de_nombre('MAÍZ')`)).rows
+    expect(await deQuien()).toEqual([{ nombre: 'Maíz' }])
+    // La consulta de supabase/APLICAR.md, 15.2, los encuentra; el primero es el que cuenta.
+    const repetidos = await previa.db.query(`select string_agg(nombre, ' / ' order by activo desc, creado_en, id) as repetidos from public.insumos
+      group by public.clave_insumo(nombre) having count(*) > 1`)
+    expect(repetidos.rows).toEqual([{ repetidos: 'Maíz / Maiz' }])
+    await expect(previa.db.query(`insert into public.insumos (nombre, categoria, unidad_base) values ('Máiz', 'otro', 'kg')`)).rejects.toThrow('Ya existe el producto «Maíz».')
+    // Guardar los demás datos manda también el nombre, sin cambiarlo.
+    await previa.db.query(`update public.insumos set nombre = nombre, activo = false where nombre = 'Maiz'`)
+    // Al cambiarle el nombre, el anterior se queda con el otro producto.
+    await previa.db.query(`update public.insumos set nombre = 'Maíz Molido' where nombre = 'Maiz'`)
+    expect((await previa.db.query(`select nombre, activo from public.insumos where ${DOS} order by nombre`)).rows).toEqual([{ nombre: 'Maíz', activo: true }, { nombre: 'Maíz Molido', activo: false }])
+    expect((await previa.db.query('select * from public.insumos_nombres')).rows).toEqual([])
+    expect(await deQuien()).toEqual([{ nombre: 'Maíz' }])
   })
 })

@@ -5,6 +5,7 @@ interface ErrorBase {
   status?: number
   name?: string
   message?: string
+  details?: string | null
 }
 
 function comoError(error: unknown): ErrorBase {
@@ -46,7 +47,8 @@ export function mensajeErrorCatalogo(error: unknown, alCargar = false): string {
   if (e.code === '42501' || e.code === 'PGRST301' || e.status === 401 || e.status === 403) return MENSAJES_CATALOGO.permiso
   if (/row-level security|permission denied/i.test(e.message ?? '')) return MENSAJES_CATALOGO.permiso
   if (esErrorDeRed(e)) return MENSAJES_CATALOGO.sinSenal
-  if (e.code === '23505') return MENSAJES_CATALOGO.repetido
+  // La base dice de qué producto es ese nombre (0027). Un índice único también da 23505, pero en inglés.
+  if (e.code === '23505') return e.details === 'nombre_de_insumo' && e.message ? e.message : MENSAJES_CATALOGO.repetido
   if (e.code === '23514' || e.code === '23502' || e.code === '22P02' || e.code === '23503') return MENSAJES_CATALOGO.invalido
   return alCargar ? MENSAJES_CATALOGO.cargar : MENSAJES_CATALOGO.otro
 }

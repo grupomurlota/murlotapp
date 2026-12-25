@@ -156,6 +156,16 @@ describe('Nombres por ligar', () => {
     expect(screen.getByRole('heading', { name: 'Nombres por ligar (2)' })).toBeVisible()
   })
 
+  it('si el nombre ya es de otro producto, dice de cuál y sigue por ligar', async () => {
+    const { user, control } = await montar()
+    const message = '«Mezcla Prueba» es el nombre del producto «Mézcla Prueba»: no se puede ligar a otro.'
+    control.error = { code: '23505', message, details: 'nombre_de_insumo' }
+    const pregunta = await ligarMezclaA(user, 'Paja')
+    await user.click(screen.getByRole('button', { name: 'Sí, ligar' }))
+    expect(await within(pregunta).findByText(message)).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Nombres por ligar (2)' })).toBeVisible()
+  })
+
   it('un nombre se desliga sin borrarlo, y vuelve a quedar por ligar', async () => {
     const { user, escrituras } = await montar()
     await user.click(screen.getByRole('button', { name: 'Desligar Rastrojo Prueba de Paja' }))
@@ -234,6 +244,21 @@ describe('Catálogo de productos', () => {
     expect(await screen.findByText('No tienes permiso para este cambio')).toBeVisible()
     expect(screen.queryByText(/^Guardamos/)).toBeNull()
     expect(screen.getByLabelText('Nombre')).toHaveValue('Paja nueva')
+  })
+
+  it.each([
+    ['dice cuál es el otro producto', { message: 'Ya existe el producto «Pája». Usa otro nombre.', details: 'nombre_de_insumo' }, 'Ya existe el producto «Pája». Usa otro nombre.'],
+    ['no muestra el texto en inglés de la base', { message: 'duplicate key value violates unique constraint', details: 'Key (lower) already exists.' }, 'Ya existe un registro con ese nombre. Usa otro nombre.'],
+  ])('con un nombre repetido %s y el formulario sigue abierto', async (_caso, error, texto) => {
+    const { user, control, escrituras } = await montar()
+    control.error = { code: '23505', ...error }
+    await user.click(screen.getByRole('button', { name: 'Editar Alimento crecimiento' }))
+    await user.clear(screen.getByLabelText('Nombre'))
+    await user.type(screen.getByLabelText('Nombre'), 'PAJA')
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByText(texto)).toBeVisible()
+    expect(screen.getByLabelText('Nombre')).toHaveValue('PAJA')
+    expect(escrituras).toEqual([])
   })
 
   it('un producto inactivo conserva sus nombres y todavía se le puede ligar lo que ya se capturó', async () => {
