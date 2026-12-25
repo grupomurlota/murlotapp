@@ -43,6 +43,7 @@ describe('faltantesDeLaSemana', () => {
       faltan: [{ ...renglon, tareaId: id('2026-12-18'), fecha: '2026-12-18' }],
       omitidas: [{ ...renglon, tareaId: id('2026-12-17'), fecha: '2026-12-17', motivo: 'Sin agua' }],
       porEnviar: [],
+      hoySinContar: false,
     })
   })
 
@@ -56,6 +57,15 @@ describe('faltantesDeLaSemana', () => {
     const r = faltantesDeLaSemana(catalogo(), CENTRO, CORTE, [...tareas.slice(0, 4), tarea(DIAS[4]!, 'borrador'), tarea(DIAS[5]!, 'enviada', null, 'R-02')], INICIO, new Set([id('2026-12-18', 'R-02')]))
     expect(r.faltan.map((x) => x.fecha)).toEqual(['2026-12-16'])
     expect(r.porEnviar.map((x) => x.fecha)).toEqual(['2026-12-18'])
+  })
+
+  it('mientras corre la semana, ni hoy ni los días que siguen cuentan; el sábado ya cuentan todos', () => {
+    const el = (hoy: string, tareasDelDia: TareaInforme[] = [], porEnviar = new Set<string>()) => faltantesDeLaSemana(catalogo(), CENTRO, CORTE, tareasDelDia, INICIO, porEnviar, hoy)
+    expect(el('2026-12-14').faltan.map((x) => x.fecha)).toEqual(DIAS.slice(0, 2))
+    expect(el('2026-12-18')).toMatchObject({ hoySinContar: true, faltan: DIAS.slice(0, 6).map((fecha) => ({ fecha })) })
+    // Lo de hoy que ya tiene respuesta sí se ve.
+    expect(el('2026-12-18', [], new Set([id('2026-12-18')])).porEnviar.map((x) => x.fecha)).toEqual(['2026-12-18'])
+    expect(el(CORTE)).toMatchObject({ hoySinContar: false, faltan: DIAS.map((fecha) => ({ fecha })) })
   })
 
   it('antes del arranque no falta nada; sin arranque, tampoco', () => {

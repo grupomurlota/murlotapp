@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { VistaInforme } from '../src/features/informe/VistaInforme'
 import { textoSemana } from '../src/features/informe/textos'
-import type { AreaInforme, ContenidoInforme, FirmaInforme, InformeSemanal, LogisticaInforme, ParvadaInforme, RutinaFaltante } from '../src/lib/mando/informe'
+import type { AreaInforme, ContenidoInforme, FirmaInforme, InformeSemanal, LogisticaInforme, ParvadaInforme, RutinaFaltante, VacunaPendienteInforme } from '../src/lib/mando/informe'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 
 /* La vista del informe semanal. Datos INVENTADOS. */
@@ -151,8 +151,38 @@ describe('Solo lo que el centro tiene y la persona puede ver', () => {
     const texto = document.body.textContent.replace(/\s+/g, ' ')
     for (const frase of [
       '82.4 % de los que pasaron a nacedora', 'Entradas 500 kg, consumo 120 kg', 'Conteo del 18 dic: 380 kg', 'Alcanza el alimento 7 días', 'PRB-01, 16 dic, según el centro, sin foto',
-      'Vencida desde el 10 dic', 'Aplazada al 23 dic, por el clima', 'Tocaba el 1 oct, sin registro', 'PRB-01, 10 hembras, de Caseta Prueba 1 a Caseta Prueba 2, 16 dic',
+      'Vencida desde el 10 dic', 'Aplazada al 23 dic, por el clima', 'Tocaba el 1 de octubre de 2026', 'PRB-01, 10 hembras, de Caseta Prueba 1 a Caseta Prueba 2, 16 dic',
     ]) expect(texto).toContain(frase)
+  })
+})
+
+describe('Vacunas por aplicar', () => {
+  const dosis = (nombre: string, fecha: string, estado: VacunaPendienteInforme['estado'] = 'sin_registro', parvada_codigo = 'PRB-01'): VacunaPendienteInforme => ({
+    parvada_id: parvada_codigo, parvada_codigo, vacuna: nombre.toLowerCase(), nombre, fecha_programada: fecha, fecha_efectiva: fecha, aplazada_motivo: null, estado,
+  })
+  const conVacunas = (vacunas_pendientes: VacunaPendienteInforme[]) => montar({ informe: informe(contenido({}, { al_dia: { existencias: [], dias_alimento: null, vacunas_pendientes } })) })
+  const renglones = () => seccion('Vacunas').getAllByRole('listitem').map((l) => l.textContent.replace(/\s+/g, ' '))
+
+  it('las que nadie registró van en un renglón por parvada, con su año', () => {
+    conVacunas([
+      dosis('Newcastle', '2026-02-10'), dosis('Viruela', '2025-12-01'), dosis('Newcastle', '2025-11-03'), dosis('Coriza', '2026-10-01', 'sin_registro', 'PRB-02'), dosis('Cólera', '2026-10-20', 'sin_registro', 'PRB-02'),
+      dosis('Triple', '2026-12-10', 'vencida'),
+    ])
+    expect(renglones()).toEqual([
+      'TriplePRB-01Vencida desde el 10 dic',
+      'PRB-013 vacunas: Newcastle (2 dosis) y ViruelaTocaban del 3 de noviembre de 2025 al 10 de febrero de 2026',
+      'PRB-022 vacunas: Coriza y CóleraTocaban del 1 de octubre al 20 de octubre de 2026',
+    ])
+  })
+
+  it('la de hoy no está vencida', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-18T18:00:00Z') })
+    try {
+      conVacunas([dosis('Triple', '2026-12-18', 'vencida'), dosis('Viruela', '2026-12-17', 'vencida')])
+      expect(renglones()).toEqual(['TriplePRB-01Toca hoy', 'ViruelaPRB-01Vencida desde el 17 dic'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -180,7 +210,7 @@ describe('Firma, cambios y faltantes', () => {
 
   it('las faltantes de la misma rutina van juntas, y lo que no se hizo con motivo o sigue en el celular, aparte', () => {
     const falta = (fecha: string, motivo?: string): RutinaFaltante => ({ tareaId: fecha, fecha, codigo: 'R-01', nombre: 'Bitácora de prueba', lugar: 'PRB-01', ...(motivo ? { motivo } : {}) })
-    montar({ faltantes: { faltan: [falta('2026-12-14'), falta('2026-12-15')], omitidas: [falta('2026-12-16', 'Sin agua')], porEnviar: [falta('2026-12-17')] } })
+    montar({ faltantes: { faltan: [falta('2026-12-14'), falta('2026-12-15')], omitidas: [falta('2026-12-16', 'Sin agua')], porEnviar: [falta('2026-12-17')], hoySinContar: false } })
     const rutinas = seccion('Rutinas que faltaron')
     expect(rutinas.getByText('Faltaron 2 rutinas.')).toBeVisible()
     expect(rutinas.getAllByRole('listitem').map((l) => l.textContent.replace(/\s+/g, ' '))).toEqual([
@@ -188,6 +218,12 @@ describe('Firma, cambios y faltantes', () => {
       'Bitácora de pruebaPRB-01, 1 día: 16 dic, motivo: Sin agua',
       'Bitácora de pruebaPRB-01, 1 día: 17 dic',
     ])
+    expect(screen.queryByText(/todavía no se cuentan/)).not.toBeInTheDocument()
+  })
+
+  it('con la semana en curso dice que hoy no cuenta', () => {
+    montar({ faltantes: { faltan: [], omitidas: [], porEnviar: [], hoySinContar: true } })
+    expect(seccion('Rutinas que faltaron').getByText('Las rutinas de hoy todavía no se cuentan.')).toBeVisible()
   })
 
   it('no pinta ningún botón amarillo', () => {

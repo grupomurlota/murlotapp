@@ -24,9 +24,11 @@ import {
   type ObservacionInforme,
   type ParvadaInforme,
   type RutinaFaltante,
+  type VacunaPendienteInforme,
 } from '../../lib/mando/informe'
 import { nombreCentro } from '../../lib/nombreCentro'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
+import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { fechaYHora } from '../centros/formatoHora'
 import { diasDeAlimento } from '../centros/operacion/alimento'
 import { numero, numero1 } from '../centros/operacion/formato'
@@ -35,6 +37,7 @@ import { useModoDemo } from '../demo/contextoDemo'
 import {
   agruparCambios,
   agruparFaltantes,
+  agruparSinRegistro,
   BASE_NACIMIENTO,
   ESTADO_LOTE,
   NOMBRE_CLASE,
@@ -151,23 +154,7 @@ export function VistaInforme({ informe, faltantes, fotos }: Props) {
               ))}
             </ListaFilas>
           )}
-          <h3 className="text-lg">Por aplicar</h3>
-          {alDia.vacunas_pendientes.length === 0 ? (
-            <Vacio>Ninguna pendiente hasta una semana después de la entrega.</Vacio>
-          ) : (
-            <ListaFilas>
-              {alDia.vacunas_pendientes.map((v) => (
-                <FilaLista
-                  key={`${v.parvada_id}|${v.vacuna}|${v.fecha_programada}`}
-                  icono={v.estado === 'vencida' ? 'alertas' : v.estado === 'proxima' ? 'hoy' : 'pendiente'}
-                  tono={v.estado === 'vencida' ? 'error' : 'normal'}
-                  titulo={v.nombre}
-                  detalle={v.parvada_codigo}
-                  masDetalle={`${cuandoToca(v)}${v.estado === 'sin_registro' ? ', sin registro' : ''}`}
-                />
-              ))}
-            </ListaFilas>
-          )}
+          <PorAplicar vacunas={alDia.vacunas_pendientes} />
         </Seccion>
       ) : null}
 
@@ -451,6 +438,49 @@ function Lote({ lote: l }: { lote: LoteInforme }) {
   )
 }
 
+/** Las vencidas y las próximas, una por una. Las que nadie registró hace semanas, juntas por parvada: pueden ser decenas. */
+function PorAplicar({ vacunas }: { vacunas: readonly VacunaPendienteInforme[] }) {
+  const hoy = fechaHoyMexico()
+  const porAplicar = vacunas.filter((v) => v.estado !== 'sin_registro')
+  const sinRegistro = agruparSinRegistro(vacunas.filter((v) => v.estado === 'sin_registro'))
+  return (
+    <>
+      <h3 className="text-lg">Por aplicar</h3>
+      {porAplicar.length === 0 ? (
+        <Vacio>Ninguna pendiente hasta una semana después de la entrega.</Vacio>
+      ) : (
+        <ListaFilas>
+          {porAplicar.map((v) => {
+            // La base cuenta contra la entrega: antes de ella, la de hoy todavía está a tiempo.
+            const estado = v.estado === 'vencida' && v.fecha_efectiva >= hoy ? 'hoy' : v.estado
+            return (
+              <FilaLista
+                key={`${v.parvada_id}|${v.vacuna}|${v.fecha_programada}`}
+                icono={estado === 'vencida' ? 'alertas' : 'hoy'}
+                tono={estado === 'vencida' ? 'error' : 'normal'}
+                titulo={v.nombre}
+                detalle={v.parvada_codigo}
+                masDetalle={cuandoToca({ ...v, estado })}
+              />
+            )
+          })}
+        </ListaFilas>
+      )}
+      {sinRegistro.length > 0 ? (
+        <>
+          <h3 className="text-lg">Sin registro</h3>
+          <p className="text-base">Pasó su fecha y no se sabe si se aplicaron.</p>
+          <ListaFilas>
+            {sinRegistro.map((g) => (
+              <FilaLista key={g.clave} icono="pendiente" titulo={g.codigo} detalle={g.cuales} masDetalle={g.cuando} />
+            ))}
+          </ListaFilas>
+        </>
+      ) : null}
+    </>
+  )
+}
+
 function Bodega({ contenido: { semana, al_dia: alDia, calculado_en } }: { contenido: ContenidoInforme }) {
   const alimento = alDia.dias_alimento
   const dias = diasDeAlimento(alimento?.existencia_kg, alimento?.consumo_diario_kg)
@@ -526,7 +556,7 @@ function Logistica({ logistica: { acopio, entregas, vehiculos } }: { logistica: 
  * Rutinas y firma
  * ---------------------------------------------------------------------------------------- */
 
-function Faltantes({ faltantes: { faltan, omitidas, porEnviar }, arrancado }: { faltantes: FaltantesSemana; arrancado: boolean }) {
+function Faltantes({ faltantes: { faltan, omitidas, porEnviar, hoySinContar }, arrancado }: { faltantes: FaltantesSemana; arrancado: boolean }) {
   return (
     <Seccion titulo="Rutinas que faltaron">
       {!arrancado ? (
@@ -539,6 +569,7 @@ function Faltantes({ faltantes: { faltan, omitidas, porEnviar }, arrancado }: { 
           <ListaRutinas de={faltan} />
         </>
       )}
+      {hoySinContar ? <p className="text-base">Las rutinas de hoy todavía no se cuentan.</p> : null}
       {omitidas.length > 0 ? (
         <>
           <h3 className="text-lg">No se hicieron, con motivo</h3>

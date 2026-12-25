@@ -5,7 +5,7 @@
 import { NOMBRE_MOVIMIENTO } from '../dominio/aves'
 import { fechaCorta, sumarDiasFecha } from '../dominio/fechas'
 import { rangoDelInforme } from '../dominio/informe'
-import type { CentroResumen } from '../supabase/tipos'
+import { fechaHoyMexico, type CentroResumen } from '../supabase/tipos'
 import { idQueCuenta, tareasEsperadas, type CatalogoRed } from './cumplimiento'
 
 /* ------------------------------------------------------------------------------------------
@@ -216,6 +216,8 @@ export interface FaltantesSemana {
   omitidas: RutinaFaltante[]
   /** Capturadas en este celular, sin llegar todavía. */
   porEnviar: RutinaFaltante[]
+  /** La semana no ha terminado: lo que falta de hoy no está en `faltan`. */
+  hoySinContar: boolean
 }
 
 /** El informe no se cuenta a sí mismo. */
@@ -227,6 +229,7 @@ const ENTREGADAS = new Set(['enviada', 'revisada'])
  *
  * @param tareas las de `informe_semanal`.
  * @param porEnviar ids de tarea (no de captura) de lo que sigue en la cola del celular.
+ * @param hoy todavía se puede capturar: ni ese día ni los que siguen cuentan como faltantes.
  *
  * SUPUESTO heredado de Red: las reglas de las plantillas y las áreas de días pasados son las de hoy.
  */
@@ -237,14 +240,16 @@ export function faltantesDeLaSemana(
   tareas: readonly TareaInforme[],
   arranque: string | null,
   porEnviar: ReadonlySet<string> = new Set(),
+  hoy: string = fechaHoyMexico(),
 ): FaltantesSemana {
-  const resultado: FaltantesSemana = { faltan: [], omitidas: [], porEnviar: [] }
+  const resultado: FaltantesSemana = { faltan: [], omitidas: [], porEnviar: [], hoySinContar: false }
   if (arranque === null) return resultado
   const enServidor = new Map(tareas.map((t) => [t.id, t]))
   const areas = new Map(catalogo.areas.map((a) => [a.id, a.nombre]))
   const parvadas = new Map(catalogo.parvadas.map((p) => [p.id, p]))
   const estado = (id: string) => enServidor.get(id)?.estado ?? ''
   const { desde, hasta } = rangoDelInforme(corte)
+  resultado.hoySinContar = hoy >= desde && hoy >= arranque && hoy <= hasta
 
   for (let fecha = desde < arranque ? arranque : desde; fecha <= hasta; fecha = sumarDiasFecha(fecha, 1)) {
     for (const t of tareasEsperadas(catalogo, centro, fecha)) {
@@ -268,7 +273,7 @@ export function faltantesDeLaSemana(
       else if (omitida) {
         const motivo = enServidor.get(omitida)?.motivo_omision?.trim()
         resultado.omitidas.push(motivo ? { ...renglon, motivo } : renglon)
-      } else resultado.faltan.push(renglon)
+      } else if (fecha < hoy) resultado.faltan.push(renglon)
     }
   }
   return resultado

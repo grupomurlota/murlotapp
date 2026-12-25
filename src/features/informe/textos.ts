@@ -1,6 +1,6 @@
 import { NOMBRE_MOVIMIENTO } from '../../lib/dominio/aves'
 import { fechaConAnio, fechaLarga } from '../../lib/dominio/fechas'
-import type { DiferenciaInforme, LoteInforme, MovimientoInforme, ProductoInforme, RutinaFaltante } from '../../lib/mando/informe'
+import type { DiferenciaInforme, LoteInforme, MovimientoInforme, ProductoInforme, RutinaFaltante, VacunaPendienteInforme } from '../../lib/mando/informe'
 import { enLista, plural } from '../../components/trenteraConteo'
 import { numero, numero1 } from '../centros/operacion/formato'
 import { fechaCorta, unir } from '../centros/operacion/textos'
@@ -76,6 +76,31 @@ export function agruparFaltantes(rutinas: readonly RutinaFaltante[]): { clave: s
   return [...grupos].map(([clave, suyas]) => {
     const { nombre, lugar, motivo } = suyas[0]!
     return { clave, nombre, detalle: unir(lugar, `${plural(suyas.length, 'día', 'días')}: ${enLista(suyas.map((r) => fechaCorta(r.fecha)))}`, motivo && `motivo: ${motivo}`) }
+  })
+}
+
+/** «3 de enero al 4 de marzo de 2025»; si cambia el año, dice los dos. */
+function entreFechas(desde: string, hasta: string): string {
+  const inicio = fechaConAnio(desde)
+  return `${desde.slice(0, 4) === hasta.slice(0, 4) ? inicio.replace(/ de \d{4}$/, '') : inicio} al ${fechaConAnio(hasta)}`
+}
+
+/** Las vacunas que nadie registró, en un renglón por parvada: cuántas, cuáles y entre qué fechas tocaban. */
+export function agruparSinRegistro(vacunas: readonly VacunaPendienteInforme[]): { clave: string; codigo: string; cuales: string; cuando: string }[] {
+  const grupos = new Map<string, VacunaPendienteInforme[]>()
+  for (const v of vacunas) grupos.set(v.parvada_id, [...(grupos.get(v.parvada_id) ?? []), v])
+  return [...grupos].map(([clave, suyas]) => {
+    const fechas = suyas.map((v) => v.fecha_efectiva).sort()
+    const [primera, ultima] = [fechas[0]!, fechas.at(-1)!]
+    const dosis = new Map<string, number>()
+    for (const v of suyas) dosis.set(v.nombre, (dosis.get(v.nombre) ?? 0) + 1)
+    const nombres = [...dosis].map(([nombre, n]) => (n === 1 ? nombre : `${nombre} (${n} dosis)`))
+    return {
+      clave,
+      codigo: suyas[0]!.parvada_codigo,
+      cuales: `${plural(suyas.length, 'vacuna', 'vacunas')}: ${enLista(nombres)}`,
+      cuando: primera === ultima ? `${suyas.length === 1 ? 'Tocaba' : 'Tocaban'} el ${fechaConAnio(primera)}` : `Tocaban del ${entreFechas(primera, ultima)}`,
+    }
   })
 }
 
