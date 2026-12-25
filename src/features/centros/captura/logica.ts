@@ -184,6 +184,17 @@ export function ofreceIgualQueAyer(campoId: string): boolean {
   return campoId === 'hembras_presentes' || campoId === 'machos_presentes'
 }
 
+/** Con qué arranca una captura nueva: las opciones que la rutina recuerda, como se eligieron la vez anterior. */
+export function opcionesRecordadas(plantilla: Pick<Plantilla, 'campos'>, anterior: ValoresCaptura | null): ValoresCaptura {
+  const recordadas = plantilla.campos.filter((c) => c.recordar && c.opciones?.some((o) => o.valor === anterior?.[c.id]))
+  return Object.fromEntries(recordadas.map((c) => [c.id, anterior?.[c.id]]))
+}
+
+/** El agua opcional que se dejó vacía: el resumen dice «sin medir», para que no parezca un cero. */
+export function sinMedir(plantilla: Pick<Plantilla, 'campos'>, valores: ValoresCaptura): Campo[] {
+  return plantilla.campos.filter((c) => c.id === 'agua_litros' && !c.obligatorio && vacio(valores[c.id]))
+}
+
 /** Movimientos en los que muchas veces se va la parvada completa. */
 const SE_PUEDEN_IR_TODAS: readonly unknown[] = ['separar', 'juntar', 'salida_cliente', 'salida_centro']
 

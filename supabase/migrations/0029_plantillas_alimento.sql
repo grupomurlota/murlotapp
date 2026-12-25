@@ -11,8 +11,578 @@
 -- que solo lleva las versiones nuevas (las capturas guardan la versión con la que se
 -- hicieron).
 --
--- Plantillas: R-08
+-- Plantillas: R-01, R-02, R-08
 -- =============================================================================
+
+-- R-01 · Bitácora diaria de reproductoras (versión 2)
+update public.plantillas_rutina set vigente = false where codigo = 'R-01' and version <> 2 and vigente;
+insert into public.plantillas_rutina (codigo, version, vigente, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos, validaciones, foto, sop, indicador, fase)
+values (
+  'R-01',
+  2,
+  true,
+  'Bitácora diaria de reproductoras',
+  'reproductora',
+  array['VER', 'VCZ', 'TET']::text[],
+  '{
+  "tipo": "diaria",
+  "momento": "Cierre del día"
+}'::jsonb,
+  'Diaria · Cierre del día',
+  'parvada',
+  'Personal de campo',
+  array['campo', 'responsable_centro']::public.rol_app[],
+  '[
+  {
+    "id": "parvada",
+    "etiqueta": "Caseta o parvada",
+    "tipo": "parvada",
+    "obligatorio": true,
+    "paso": "Aves",
+    "ayuda": "La app la llena con la parvada de la tarea."
+  },
+  {
+    "id": "hembras_presentes",
+    "etiqueta": "Hembras presentes",
+    "tipo": "entero",
+    "unidad": "aves",
+    "min": 0,
+    "max": 20000,
+    "obligatorio": true,
+    "paso": "Aves"
+  },
+  {
+    "id": "machos_presentes",
+    "etiqueta": "Machos presentes",
+    "tipo": "entero",
+    "unidad": "aves",
+    "min": 0,
+    "max": 5000,
+    "obligatorio": true,
+    "paso": "Aves"
+  },
+  {
+    "id": "mortalidad_hembras",
+    "etiqueta": "Hembras muertas",
+    "tipo": "entero",
+    "unidad": "aves",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Mortalidad"
+  },
+  {
+    "id": "mortalidad_machos",
+    "etiqueta": "Machos muertos",
+    "tipo": "entero",
+    "unidad": "aves",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Mortalidad"
+  },
+  {
+    "id": "alimento_tipo",
+    "etiqueta": "Tipo de alimento",
+    "tipo": "opcion",
+    "obligatorio": true,
+    "paso": "Alimento",
+    "opciones": [
+      {
+        "valor": "reproductora",
+        "etiqueta": "Reproductora"
+      },
+      {
+        "valor": "prepostura",
+        "etiqueta": "Prepostura"
+      },
+      {
+        "valor": "postura",
+        "etiqueta": "Postura"
+      },
+      {
+        "valor": "macho",
+        "etiqueta": "Macho"
+      },
+      {
+        "valor": "otro",
+        "etiqueta": "Otro"
+      }
+    ]
+  },
+  {
+    "id": "alimento_cantidad",
+    "etiqueta": "Alimento servido",
+    "tipo": "decimal",
+    "min": 0,
+    "max": 5000,
+    "obligatorio": true,
+    "paso": "Alimento"
+  },
+  {
+    "id": "alimento_unidad",
+    "etiqueta": "Unidad del alimento",
+    "tipo": "opcion",
+    "obligatorio": true,
+    "paso": "Alimento",
+    "opciones": [
+      {
+        "valor": "kg",
+        "etiqueta": "Kilos"
+      },
+      {
+        "valor": "costal_20",
+        "etiqueta": "Costales de 20 kg"
+      },
+      {
+        "valor": "costal_25",
+        "etiqueta": "Costales de 25 kg"
+      },
+      {
+        "valor": "costal_40",
+        "etiqueta": "Costales de 40 kg"
+      },
+      {
+        "valor": "costal_50",
+        "etiqueta": "Costales de 50 kg"
+      }
+    ]
+  },
+  {
+    "id": "alimento_kg",
+    "etiqueta": "Alimento en kilos",
+    "tipo": "calculado",
+    "unidad": "kg",
+    "formula": "convertir_a_kg(alimento_cantidad, alimento_unidad)",
+    "paso": "Alimento"
+  },
+  {
+    "id": "alimento_como",
+    "etiqueta": "¿Cómo sacaste la cantidad?",
+    "tipo": "opcion",
+    "obligatorio": true,
+    "recordar": true,
+    "paso": "Alimento",
+    "opciones": [
+      {
+        "valor": "pesado",
+        "etiqueta": "Lo pesé o conté costales"
+      },
+      {
+        "valor": "calculado",
+        "etiqueta": "Lo calculé por número de aves"
+      }
+    ]
+  },
+  {
+    "id": "agua_litros",
+    "etiqueta": "Agua",
+    "tipo": "decimal",
+    "unidad": "L",
+    "min": 0,
+    "max": 20000,
+    "paso": "Agua",
+    "ayuda": "Solo si la mediste. Si no, déjala vacía."
+  },
+  {
+    "id": "huevo_primera_incubable",
+    "etiqueta": "Primera incubable",
+    "tipo": "entero",
+    "unidad": "piezas",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Huevo"
+  },
+  {
+    "id": "huevo_primera_no_incubable",
+    "etiqueta": "Primera no incubable",
+    "tipo": "entero",
+    "unidad": "piezas",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Huevo"
+  },
+  {
+    "id": "huevo_jumbo",
+    "etiqueta": "Jumbo",
+    "tipo": "entero",
+    "unidad": "piezas",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Huevo"
+  },
+  {
+    "id": "huevo_canica",
+    "etiqueta": "Canica",
+    "tipo": "entero",
+    "unidad": "piezas",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Huevo"
+  },
+  {
+    "id": "huevo_fragil",
+    "etiqueta": "Frágil",
+    "tipo": "entero",
+    "unidad": "piezas",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Huevo"
+  },
+  {
+    "id": "huevo_deforme",
+    "etiqueta": "Deforme",
+    "tipo": "entero",
+    "unidad": "piezas",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Huevo"
+  },
+  {
+    "id": "huevo_roto",
+    "etiqueta": "Roto",
+    "tipo": "entero",
+    "unidad": "piezas",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Huevo"
+  },
+  {
+    "id": "huevo_picado",
+    "etiqueta": "Picado",
+    "tipo": "entero",
+    "unidad": "piezas",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Huevo"
+  },
+  {
+    "id": "total_huevo",
+    "etiqueta": "Total de huevo",
+    "tipo": "calculado",
+    "unidad": "piezas",
+    "formula": "suma(huevo_primera_incubable, huevo_primera_no_incubable, huevo_jumbo, huevo_canica, huevo_fragil, huevo_deforme, huevo_roto, huevo_picado)",
+    "paso": "Huevo"
+  },
+  {
+    "id": "porcentaje_postura",
+    "etiqueta": "% de postura",
+    "tipo": "calculado",
+    "unidad": "%",
+    "formula": "porcentaje(total_huevo, hembras_presentes)",
+    "paso": "Huevo",
+    "ayuda": "Total de huevo entre hembras presentes, por 100."
+  },
+  {
+    "id": "porcentaje_incubable",
+    "etiqueta": "% de huevo incubable",
+    "tipo": "calculado",
+    "unidad": "%",
+    "formula": "porcentaje(huevo_primera_incubable, total_huevo)",
+    "paso": "Huevo"
+  },
+  {
+    "id": "observaciones",
+    "etiqueta": "Observaciones",
+    "tipo": "texto",
+    "paso": "Observaciones"
+  },
+  {
+    "id": "foto",
+    "etiqueta": "Foto",
+    "tipo": "foto",
+    "paso": "Observaciones"
+  }
+]'::jsonb,
+  '[
+  {
+    "tipo": "no_mayor_que",
+    "campo": "mortalidad_hembras",
+    "otro": "hembras_presentes",
+    "mensaje": "Las hembras muertas no pueden ser más que las presentes."
+  },
+  {
+    "tipo": "no_mayor_que",
+    "campo": "mortalidad_machos",
+    "otro": "machos_presentes",
+    "mensaje": "Los machos muertos no pueden ser más que los presentes."
+  },
+  {
+    "tipo": "no_mayor_que",
+    "campo": "hembras_presentes",
+    "otro": "contexto.hembras_actuales",
+    "severidad": "aviso",
+    "mensaje": "Anotaste más hembras de las que tiene la parvada. ¿Hubo un movimiento sin registrar?"
+  },
+  {
+    "tipo": "rango",
+    "campo": "porcentaje_postura",
+    "max": 100,
+    "severidad": "aviso",
+    "mensaje": "La postura pasa de 100 %. Revisa el huevo y las hembras presentes."
+  },
+  {
+    "tipo": "repite_ayer",
+    "campos": [
+      "hembras_presentes",
+      "machos_presentes",
+      "mortalidad_hembras",
+      "mortalidad_machos",
+      "alimento_cantidad",
+      "agua_litros",
+      "huevo_primera_incubable",
+      "huevo_primera_no_incubable",
+      "huevo_jumbo",
+      "huevo_canica",
+      "huevo_fragil",
+      "huevo_deforme",
+      "huevo_roto",
+      "huevo_picado"
+    ]
+  },
+  {
+    "tipo": "umbral",
+    "indicador": "caida_postura_7_dias",
+    "campo": "porcentaje_postura"
+  },
+  {
+    "tipo": "umbral",
+    "indicador": "mortalidad_diaria",
+    "campo": "mortalidad_hembras"
+  }
+]'::jsonb,
+  'opcional',
+  'SOP-PRO-01, SOP-PRO-07',
+  '% postura, huevo incubable, mortalidad, consumo real contra estándar',
+  1
+)
+on conflict (codigo, version) do update set vigente = excluded.vigente;
+
+-- R-02 · Bitácora diaria de crecimiento (versión 2)
+update public.plantillas_rutina set vigente = false where codigo = 'R-02' and version <> 2 and vigente;
+insert into public.plantillas_rutina (codigo, version, vigente, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos, validaciones, foto, sop, indicador, fase)
+values (
+  'R-02',
+  2,
+  true,
+  'Bitácora diaria de crecimiento',
+  'crecedora',
+  array['CDMX', 'VER', 'VCZ', 'TET', 'COL']::text[],
+  '{
+  "tipo": "diaria",
+  "momento": "Cierre del día"
+}'::jsonb,
+  'Diaria · Cierre del día',
+  'parvada',
+  'Personal de campo',
+  array['campo', 'responsable_centro']::public.rol_app[],
+  '[
+  {
+    "id": "parvada",
+    "etiqueta": "Corral y parvada",
+    "tipo": "parvada",
+    "obligatorio": true,
+    "paso": "Aves",
+    "ayuda": "La app la llena con la parvada de la tarea."
+  },
+  {
+    "id": "hembras_presentes",
+    "etiqueta": "Hembras presentes",
+    "tipo": "entero",
+    "unidad": "aves",
+    "min": 0,
+    "max": 20000,
+    "obligatorio": true,
+    "paso": "Aves"
+  },
+  {
+    "id": "mortalidad",
+    "etiqueta": "Aves muertas",
+    "tipo": "entero",
+    "unidad": "aves",
+    "min": 0,
+    "obligatorio": true,
+    "paso": "Mortalidad"
+  },
+  {
+    "id": "alimento_etapa",
+    "etiqueta": "Alimento por etapa",
+    "tipo": "opcion",
+    "obligatorio": true,
+    "paso": "Alimento",
+    "opciones": [
+      {
+        "valor": "iniciador",
+        "etiqueta": "Iniciador"
+      },
+      {
+        "valor": "crecimiento",
+        "etiqueta": "Crecimiento"
+      },
+      {
+        "valor": "desarrollo",
+        "etiqueta": "Desarrollo"
+      }
+    ]
+  },
+  {
+    "id": "alimento_cantidad",
+    "etiqueta": "Cantidad de alimento",
+    "tipo": "decimal",
+    "min": 0,
+    "max": 5000,
+    "obligatorio": true,
+    "paso": "Alimento"
+  },
+  {
+    "id": "alimento_unidad",
+    "etiqueta": "Unidad del alimento",
+    "tipo": "opcion",
+    "obligatorio": true,
+    "paso": "Alimento",
+    "opciones": [
+      {
+        "valor": "kg",
+        "etiqueta": "Kilos"
+      },
+      {
+        "valor": "costal_20",
+        "etiqueta": "Costales de 20 kg"
+      },
+      {
+        "valor": "costal_25",
+        "etiqueta": "Costales de 25 kg"
+      },
+      {
+        "valor": "costal_40",
+        "etiqueta": "Costales de 40 kg"
+      },
+      {
+        "valor": "costal_50",
+        "etiqueta": "Costales de 50 kg"
+      }
+    ]
+  },
+  {
+    "id": "alimento_kg",
+    "etiqueta": "Alimento en kilos",
+    "tipo": "calculado",
+    "unidad": "kg",
+    "formula": "convertir_a_kg(alimento_cantidad, alimento_unidad)",
+    "paso": "Alimento"
+  },
+  {
+    "id": "alimento_como",
+    "etiqueta": "¿Cómo sacaste la cantidad?",
+    "tipo": "opcion",
+    "obligatorio": true,
+    "recordar": true,
+    "paso": "Alimento",
+    "opciones": [
+      {
+        "valor": "pesado",
+        "etiqueta": "Lo pesé o conté costales"
+      },
+      {
+        "valor": "calculado",
+        "etiqueta": "Lo calculé por número de aves"
+      }
+    ]
+  },
+  {
+    "id": "agua_litros",
+    "etiqueta": "Agua",
+    "tipo": "decimal",
+    "unidad": "L",
+    "min": 0,
+    "max": 20000,
+    "paso": "Agua",
+    "ayuda": "Solo si la mediste. Si no, déjala vacía."
+  },
+  {
+    "id": "temperatura_criadora",
+    "etiqueta": "Temperatura de la criadora",
+    "tipo": "decimal",
+    "unidad": "°C",
+    "min": 0,
+    "max": 50,
+    "paso": "Ambiente",
+    "ayuda": "Si el corral ya no usa criadora, déjalo vacío."
+  },
+  {
+    "id": "comportamiento",
+    "etiqueta": "Comportamiento",
+    "tipo": "opcion",
+    "obligatorio": true,
+    "paso": "Ambiente",
+    "opciones": [
+      {
+        "valor": "normal",
+        "etiqueta": "Normal"
+      },
+      {
+        "valor": "decaido",
+        "etiqueta": "Decaído"
+      },
+      {
+        "valor": "picaje",
+        "etiqueta": "Picaje"
+      }
+    ]
+  },
+  {
+    "id": "foto",
+    "etiqueta": "Foto",
+    "tipo": "foto",
+    "paso": "Ambiente",
+    "ayuda": "Tómala si hay mortalidad alta o algo raro en el corral."
+  }
+]'::jsonb,
+  '[
+  {
+    "tipo": "no_mayor_que",
+    "campo": "mortalidad",
+    "otro": "hembras_presentes",
+    "mensaje": "Las aves muertas no pueden ser más que las presentes."
+  },
+  {
+    "tipo": "no_mayor_que",
+    "campo": "hembras_presentes",
+    "otro": "contexto.hembras_actuales",
+    "severidad": "aviso",
+    "mensaje": "Anotaste más aves de las que tiene la parvada. ¿Hubo un movimiento sin registrar?"
+  },
+  {
+    "tipo": "rango",
+    "campo": "temperatura_criadora",
+    "min": 18,
+    "max": 38,
+    "severidad": "aviso"
+  },
+  {
+    "tipo": "repite_ayer",
+    "campos": [
+      "hembras_presentes",
+      "mortalidad",
+      "alimento_cantidad",
+      "agua_litros",
+      "temperatura_criadora"
+    ]
+  },
+  {
+    "tipo": "umbral",
+    "indicador": "mortalidad_diaria",
+    "campo": "mortalidad"
+  },
+  {
+    "tipo": "umbral",
+    "indicador": "mortalidad_acumulada_12_semanas"
+  }
+]'::jsonb,
+  'opcional',
+  'SOP-PRO-06',
+  'Mortalidad acumulada a 12 semanas, consumo real contra estándar',
+  1
+)
+on conflict (codigo, version) do update set vigente = excluded.vigente;
 
 -- R-08 · Inventario de alimento e insumos (versión 2)
 update public.plantillas_rutina set vigente = false where codigo = 'R-08' and version <> 2 and vigente;

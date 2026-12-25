@@ -247,7 +247,7 @@ afterEach(() => {
 })
 
 /** Llena R-01 hasta el resumen con los mismos números de ayer. */
-async function llenarR01(user: ReturnType<typeof userEvent.setup>) {
+async function llenarR01(user: ReturnType<typeof userEvent.setup>, { agua = '50' } = {}) {
   expect(await screen.findByText('Paso 1 de 7')).toBeInTheDocument()
   expect(pasoActual()).toHaveTextContent('¿Cuántas aves hay?')
   await escribir(user, 'Hembras presentes', '400')
@@ -266,10 +266,11 @@ async function llenarR01(user: ReturnType<typeof userEvent.setup>) {
   // Conversión de costales a kg al vuelo.
   expect(screen.getByText('50 kg')).toBeInTheDocument()
   expect(screen.getByText('costales de 25 kg')).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: 'Lo pesé o conté costales' }))
   await siguiente(user)
 
   expect(pasoActual()).toHaveTextContent('¿Cuánta agua usaste?')
-  await escribir(user, 'Agua', '50')
+  if (agua) await escribir(user, 'Agua (opcional)', agua)
   await siguiente(user)
 
   expect(pasoActual()).toHaveTextContent('¿Cuánto huevo hubo?')
@@ -323,7 +324,7 @@ describe('Captura de la bitácora R-01 por pasos', () => {
       tareaId: ID_TAREA_R01,
       centroId: CENTRO.id,
       plantillaId: 't-R-01',
-      plantillaVersion: 1,
+      plantillaVersion: 2,
       plantillaCodigo: 'R-01',
       fecha: HOY,
       parvadaId: PARVADA,
@@ -338,6 +339,50 @@ describe('Captura de la bitácora R-01 por pasos', () => {
       porcentaje_postura: 80,
     })
     expect(enviada.camposActualizadosEn.hembras_presentes).toMatch(/^2026-12-18T/)
+  })
+
+  it('sin medir el agua se envía sin ese dato, y el resumen lo dice', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await llenarR01(user, { agua: '' })
+    expect(screen.getByText('Agua: sin medir')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Enviar bitácora/ }))
+    await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
+    const { datos } = cola.encolarCaptura.mock.calls[0][0]
+    expect(datos).not.toHaveProperty('agua_litros')
+    expect(datos).toMatchObject({ alimento_como: 'pesado', alimento_kg: 50, porcentaje_postura: 80 })
+  })
+
+  it('propone cómo se sacó el alimento la vez anterior, a la vista y con su marca; la primera vez sale vacío', async () => {
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    const alAlimento = async () => {
+      await screen.findByText('Paso 1 de 7')
+      await escribir(user, 'Hembras presentes', '400')
+      await escribir(user, 'Machos presentes', '40')
+      await siguiente(user)
+      await escribir(user, 'Hembras muertas', '1')
+      await escribir(user, 'Machos muertos', '0')
+      await siguiente(user)
+    }
+    const como = (nombre: RegExp) => screen.getByRole('radio', { name: nombre })
+    const vista = montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await alAlimento()
+    expect(como(/^Lo pesé/)).not.toBeChecked()
+    expect(como(/^Lo calculé/)).not.toBeChecked()
+    vista.unmount()
+
+    cola.guardadas.clear()
+    cola.ayer = { ...AYER, alimento_como: 'calculado' }
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await alAlimento()
+    expect(como(/^Lo calculé/)).toBeChecked()
+    await waitFor(() => expect(cola.guardarBorrador.mock.calls.at(-1)?.[0]).toMatchObject({ datos: { alimento_como: 'calculado' }, camposActualizadosEn: { alimento_como: '2026-12-18T18:00:00.000Z' } }))
+    // Las cantidades no se proponen.
+    expect(screen.getByLabelText('Alimento servido')).toHaveValue('')
+    await user.click(como(/^Lo pesé/))
+    await waitFor(() => expect(cola.guardarBorrador.mock.calls.at(-1)?.[0].datos).toMatchObject({ alimento_como: 'pesado' }))
   })
 
   it('un doble toque en el último «Siguiente» muestra el resumen, no envía', async () => {
@@ -606,7 +651,7 @@ describe('Una rutina que cambió de versión', () => {
     const r01 = plantilla('R-01')
     const campos = r01.campos.map((c) => (c.id === 'hembras_presentes' ? { ...c, etiqueta: ETIQUETA_V1 } : c))
     await db.plantillas.bulkPut([
-      aFila(r01, { id: V1, vigente: false, campos: campos as unknown as PlantillaRutinaFila['campos'] }),
+      aFila(r01, { id: V1, version: 1, vigente: false, campos: campos as unknown as PlantillaRutinaFila['campos'] }),
       aFila(r01, { id: V2, version: 2 }),
     ])
   }
@@ -716,12 +761,13 @@ describe('Una rutina que cambió de versión', () => {
 
   it('si la versión nueva llega a media captura, se termina con la que se empezó', async () => {
     await guardarCatalogo()
+    await db.plantillas.put(aFila(plantilla('R-01'), { version: 1 }))
     const user = userEvent.setup()
     montar(`/centros/capturar/${ID_TAREA_R01}`)
     await screen.findByText('Paso 1 de 7')
     await escribir(user, 'Hembras presentes', '4')
     await db.plantillas.bulkPut([
-      aFila(plantilla('R-01'), { vigente: false }),
+      aFila(plantilla('R-01'), { version: 1, vigente: false }),
       aFila(plantilla('R-01'), { id: V2, version: 2, nombre: 'Bitácora nueva' }),
     ])
     // Tiempo para que la pantalla reciba el catálogo nuevo.

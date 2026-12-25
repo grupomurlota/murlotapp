@@ -95,6 +95,11 @@ export interface Campo {
    * bodega). Lo que se guarda sigue siendo el nombre. Una app anterior lo ignora y dibuja un cuadro de texto.
    */
   catalogo?: 'insumos'
+  /**
+   * Solo para `opcion`: propone lo que se eligió en la captura anterior, a la vista y editable. Nunca en cantidades:
+   * repetirlas sin contar escondería un problema.
+   */
+  recordar?: boolean
   /** Bloque de captura (un paso por pantalla: `Aves`, `Mortalidad`, `Alimento`, ...). */
   paso?: string
   /** Texto corto de ayuda debajo del campo. */

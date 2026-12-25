@@ -57,8 +57,10 @@ import {
   indicacionPaso,
   mensajeFaltaFoto,
   nuevoId,
+  opcionesRecordadas,
   pasoPorTerminar,
   preguntaPaso,
+  sinMedir,
   textoNumero,
   urlCaptura,
   valoresDesdeDatos,
@@ -300,8 +302,9 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const [creadaEn] = useState(() => previa?.capturadoEn ?? new Date().toISOString())
   // Quién captura: el motor solo la envía con la sesión de esta persona (celular compartido).
   const autorId = sesion?.user?.id ?? persona?.id ?? null
+  // Lo que ya viene puesto en una captura nueva.
+  const [deInicio] = useState<ValoresCaptura>(() => (previa ? {} : { ...opcionesRecordadas(plantillaBase, ayer), ...valoresIniciales }))
   const [valores, setValores] = useState<ValoresCaptura>(() => {
-    const deInicio = previa ? {} : (valoresIniciales ?? {})
     const inicial: ValoresCaptura = { ...deInicio, ...valoresDesdeDatos(previa?.datos), ...fijos }
     // El lugar elegido en el paso «Lugar» viaja en areaId/parvadaId (no en datos): se recupera al retomar.
     if (previa?.areaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_AREA)) inicial[CAMPO_LUGAR_AREA] = previa.areaId
@@ -320,7 +323,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
       return Object.fromEntries(Object.entries(previa.camposActualizadosEn).filter(([campo]) => !incubadora || campo !== CAMPO_INCUBADORA))
     }
     // Lo preseleccionado cuenta como capturado al abrir (viaja con su marca de tiempo).
-    return Object.fromEntries(Object.keys(valoresIniciales ?? {}).map((k) => [k, creadaEn]))
+    return Object.fromEntries(Object.keys(deInicio).map((k) => [k, creadaEn]))
   })
   // Lo último capturado: una foto que termina de guardarse después de otro cambio no lo deshace.
   const ultimo = useRef({ valores, campos: actualizados })
@@ -892,6 +895,12 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
             </dl>
           </section>
         ) : null}
+
+        {sinMedir(plantilla, valores).map((c) => (
+          <p key={c.id} className="text-lg">
+            {c.etiqueta}: sin medir
+          </p>
+        ))}
 
         {fila.foto !== 'no' ? (
           <p className="flex items-center gap-2 text-lg">

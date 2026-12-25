@@ -10,7 +10,7 @@ import type { Plantilla } from './tipos.ts'
 export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   {
     "codigo": "R-01",
-    "version": 1,
+    "version": 2,
     "vigente": true,
     "nombre": "Bitácora diaria de reproductoras",
     "modulo": "reproductora",
@@ -133,6 +133,14 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
           {
             "valor": "costal_25",
             "etiqueta": "Costales de 25 kg"
+          },
+          {
+            "valor": "costal_40",
+            "etiqueta": "Costales de 40 kg"
+          },
+          {
+            "valor": "costal_50",
+            "etiqueta": "Costales de 50 kg"
           }
         ]
       },
@@ -145,14 +153,32 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "paso": "Alimento"
       },
       {
+        "id": "alimento_como",
+        "etiqueta": "¿Cómo sacaste la cantidad?",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "recordar": true,
+        "paso": "Alimento",
+        "opciones": [
+          {
+            "valor": "pesado",
+            "etiqueta": "Lo pesé o conté costales"
+          },
+          {
+            "valor": "calculado",
+            "etiqueta": "Lo calculé por número de aves"
+          }
+        ]
+      },
+      {
         "id": "agua_litros",
         "etiqueta": "Agua",
         "tipo": "decimal",
         "unidad": "L",
         "min": 0,
         "max": 20000,
-        "obligatorio": true,
-        "paso": "Agua"
+        "paso": "Agua",
+        "ayuda": "Solo si la mediste. Si no, déjala vacía."
       },
       {
         "id": "huevo_primera_incubable",
@@ -328,7 +354,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   },
   {
     "codigo": "R-02",
-    "version": 1,
+    "version": 2,
     "vigente": true,
     "nombre": "Bitácora diaria de crecimiento",
     "modulo": "crecedora",
@@ -426,6 +452,14 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
           {
             "valor": "costal_25",
             "etiqueta": "Costales de 25 kg"
+          },
+          {
+            "valor": "costal_40",
+            "etiqueta": "Costales de 40 kg"
+          },
+          {
+            "valor": "costal_50",
+            "etiqueta": "Costales de 50 kg"
           }
         ]
       },
@@ -438,14 +472,32 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "paso": "Alimento"
       },
       {
+        "id": "alimento_como",
+        "etiqueta": "¿Cómo sacaste la cantidad?",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "recordar": true,
+        "paso": "Alimento",
+        "opciones": [
+          {
+            "valor": "pesado",
+            "etiqueta": "Lo pesé o conté costales"
+          },
+          {
+            "valor": "calculado",
+            "etiqueta": "Lo calculé por número de aves"
+          }
+        ]
+      },
+      {
         "id": "agua_litros",
         "etiqueta": "Agua",
         "tipo": "decimal",
         "unidad": "L",
         "min": 0,
         "max": 20000,
-        "obligatorio": true,
-        "paso": "Agua"
+        "paso": "Agua",
+        "ayuda": "Solo si la mediste. Si no, déjala vacía."
       },
       {
         "id": "temperatura_criadora",

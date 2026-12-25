@@ -150,6 +150,15 @@ describe('capturas de demostración (generarCapturas)', () => {
     }
   })
 
+  it('las bitácoras dicen si el alimento se pesó o se calculó, y algunas van sin agua', () => {
+    const bitacoras = capturas.filter((c) => c.codigo === 'R-01' || c.codigo === 'R-02')
+    for (const como of ['pesado', 'calculado']) expect(bitacoras.filter((c) => c.datos.alimento_como === como).length, como).toBeGreaterThan(10)
+    expect(bitacoras.every((c) => ['pesado', 'calculado'].includes(String(c.datos.alimento_como)))).toBe(true)
+    const sinAgua = bitacoras.filter((c) => !('agua_litros' in c.datos)).length / bitacoras.length
+    expect(sinAgua).toBeGreaterThan(0.1)
+    expect(sinAgua).toBeLessThan(0.3)
+  })
+
   it('las fotos obligatorias existen en el bucket evidencias, en la carpeta de su centro', async () => {
     const conFotos = capturas.filter((c) => c.fotos.length > 0)
     expect(conFotos.some((c) => c.codigo === 'R-10')).toBe(true)
