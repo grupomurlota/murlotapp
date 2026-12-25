@@ -34,6 +34,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): publicadas el 24 de diciembre de 2026 (PR 13; ver «Centros · Mejoras de captura» al final).
 - Parvadas que cuadran (separar, juntar, contar, cerrar y anular): publicadas el 24 de diciembre de 2026, con sus migraciones 0020 a 0022 aplicadas (PR 14; ver «Parvadas · Que las aves cuadren» al final).
 - Captura y alertas (apertura y cierre, días anteriores, vacunas aplazadas, base del nacimiento y caída de postura): **construido, sin publicar**, con las migraciones 0023 a 0026 sin aplicar (ver «Centros y Mando · Captura y alertas» al final).
+- Bodega y alimento (productos de una lista, costales de 40 y 50 kg, conteo en una pantalla y nombres por ligar): **construido, sin publicar**, con las migraciones 0027 a 0029 sin aplicar (ver «Centros · Bodega y alimento» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -244,7 +245,7 @@ Revisado así en el navegador el 19 de diciembre (salvo la foto del comprobante,
 
 - Lo del bloque 3 son vistas sobre las capturas, no tablas aparte: un solo canal sin señal, sin duplicados.
 - Plan de vacunación provisional (Marek semana 0, Gumboro 2, Bronquitis 3, Newcastle + Bronquitis 4 y 16, Viruela 8, Triple 10, Encefalomielitis 12). Una vacuna es "vencida" hasta 28 días después de su fecha; después ya no se marca. Una aplicación cuenta para la dosis más cercana dentro de 21 días.
-- Días de alimento: existencia del último conteo menos lo que dicen las bitácoras desde entonces; consumo = promedio de los últimos 7 días con dato. Semáforo: 14 días o más suficiente, 7 a 13 pocos, menos de 7 se acaba.
+- Días de alimento: existencia del último conteo menos lo que dicen las bitácoras desde entonces; consumo = promedio de los últimos 7 días con dato. Semáforo: 14 días o más suficiente, 7 a 13 pocos, menos de 7 se acaba. Sigue igual con la bodega nueva: una sola cuenta por centro.
 - Las salidas y descartes de R-07 capturados sin sexo (versión 1) se restan de las hembras.
 - Dar de alta o editar una parvada necesita señal; toda parvada activa debe tener área.
 - Caja chica: un movimiento capturado sin señal guarda su monto en el celular solo hasta que llega al servidor. Los comprobantes van en `evidencias/{centro}/finanzas/` y los ven Dirección, Administración y quien lo subió. Categorías provisionales.
@@ -255,7 +256,7 @@ Revisado así en el navegador el 19 de diciembre (salvo la foto del comprobante,
 
 1. ¿Cuál es el plan de vacunación real por línea genética? (lo debe definir el MVZ)
 2. ¿Con cuántos días de alimento se considera "pocos" y "se acaba"?
-3. ¿El consumo de alimento se toma de las bitácoras o se debe pesar aparte?
+3. ¿El consumo de alimento se toma de las bitácoras o se debe pesar aparte? *Mientras tanto, cada bitácora dirá si se pesó o se calculó (ver «Centros · Bodega y alimento» al final).*
 4. Las salidas a cliente y descartes, ¿salen de hembras, de machos o se capturan por separado? (la versión 2 de R-07 ya los pide por separado; falta confirmarlo)
 5. ¿Quién da de alta parvadas: solo el responsable y el MVZ?
 6. ¿Qué categorías de caja chica usan, y hay un tope por movimiento que requiera autorización?
@@ -651,3 +652,57 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - Al capturar otro día, el aviso de números repetidos dice «ayer», aunque compara con el día anterior al capturado.
 - Una captura hecha a tiempo que el servidor rechaza y se corrige otro día cuenta como capturada después.
 - Copiar al Brain los cambios de docs/02, docs/04 y docs/05, y las rutinas R-04, R-10, R-19, R-26 y R-27.
+
+---
+
+## Centros · Bodega y alimento (25 de diciembre de 2026)
+
+**Construido, sin publicar.** Cubre RF-CEN-10 y parte de RF-ADM-01. Cambia la base (0027 y 0028) y las rutinas: R-01, R-02 y R-08 pasan a la versión 2 (0029). Las reglas están en docs/04, sección 3.3.
+
+### Qué quedó
+
+- **El producto se elige de una lista** y se reconoce aunque se haya escrito con otro nombre, con o sin acentos. Lo ya capturado no cambia: al ligar un nombre, su historial se junta.
+- **Unidades:** bultos y costales de 40 y 50 kg, litros y frascos. Lo que se lleva en unidades distintas ya no se suma.
+- **Conteo de la bodega en una pantalla,** también sin señal: se guarda solo, se puede dejar a medias y se envía completo o no se envía. Dice cuánto esperaba la app y cuánto falta o sobra; si no lo puede calcular completo, no compara.
+- **Día de conteo** por centro, en Administración → Centros. Ese día sale un aviso en Hoy, que no cuenta como rutina.
+- **Inventario** separa alimento, ingredientes y lo demás.
+- **Bitácoras:** dicen si el alimento se pesó o se calculó, y el agua es opcional. Sin medir no es 0.
+- **Administración → Productos:** catálogo y nombres por ligar. Los cambian Compras y quien administra la app; Dirección los ve. Compras entra a Administración solo a esta sección.
+- **Ayuda:** cuatro dudas nuevas, de Inventario y de Productos.
+- **Regreso de las rutinas:** `supabase/emergencia/regresar_plantillas_alimento.sql`.
+- **Pruebas:** 2241 en verde, y las 420 de la base también sin los permisos automáticos de Supabase. Una captura la misma bodega en la base de antes y en la nueva, y comprueba que la app publicada lee lo mismo.
+
+### Cómo probarlo
+
+- `npm run dev` sin variables de Supabase y «Entrar como…» con Graciela (responsable de Veranda): Inventario → «Hacer conteo», también con la red apagada. Con Ernesto (administrador de la app): Administración → Productos, y el día de conteo al abrir un centro.
+- Para ver un nombre por ligar: con Graciela, registra una entrada, elige «Otro» y escribe un nombre que no exista; luego entra con Ernesto.
+- Automáticas: `npx vitest run tests/bodega.integracion.test.ts tests/centros.conteo.test.tsx supabase/tests/permisos.alimento.test.ts`.
+
+### Supuestos
+
+- Se cuenta después de dar de comer: lo servido ese día ya no se descuenta.
+- El día de conteo es el lunes mientras el centro no tenga otro.
+- Un litro cuenta como un kilo solo en ingredientes, como el aceite.
+- Si un centro ha manejado dos productos de la misma etapa, no se compara: no se sabe cuál se sirvió.
+- Compras mantiene los productos y liga los nombres.
+
+### Lo que todavía no hace
+
+- El alimento que se prepara en el centro no descuenta sus ingredientes. Se anota como entrada, y los ingredientes se corrigen con el conteo.
+- Los días de alimento siguen siendo una sola cuenta por centro, no por etapa.
+- En un centro que mezcla su alimento hay que apagar la alerta de días de alimento antes de ligar nombres. Mientras esté apagada, la app no avisa si se le acaba.
+
+### Preguntas para Murlota
+
+1. Para los centros: ¿el alimento servido se pesa, se cuentan costales o se calcula por número de aves? ¿Pueden medir el agua?
+2. Para los centros: ¿qué nombres usan en la bodega y de cuántos kilos es cada costal? ¿El aceite se cuenta en litros o en kilos?
+3. Para los centros: ¿qué día cuentan la bodega, y antes o después de dar de comer?
+4. Para Dirección: ¿Compras mantiene los productos y liga los nombres? ¿Quién vigila el alimento donde se apague la alerta?
+
+### Pendiente
+
+- Aplicar las migraciones y publicar, en el orden de `supabase/APLICAR.md`, sección 15. `0029` va días después de la app.
+- Probar en un celular de gama de entrada: el conteo y la lista de productos con el teclado abierto, letra grande y lector de pantalla. No se ha revisado en un celular ni en un navegador.
+- Contar un solo producto ya quita el aviso del día.
+- Un conteo de otro día que se sigue vuelve a preguntar si se cierra y se abre otra vez.
+- Copiar al Brain los cambios de docs/02, docs/04 y docs/05, y las rutinas R-01, R-02 y R-08.

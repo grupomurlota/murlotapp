@@ -29,7 +29,10 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 19. `supabase/migrations/0024_captura_tardia.sql`: desde qué día se espera una rutina (`esperada_desde`) y qué se capturó después de su día (`v_tareas_tardias`). Necesita 0020 y 0023, y va **enseguida** de 0023.
 20. `supabase/migrations/0025_vacunas_y_lotes.sql`: vacunas aplicadas tarde, aplazadas o declaradas, y sobre qué huevos se calcula cada nacimiento. Campo ya puede ver las vacunas registradas. Necesita 0021 y 0023.
 21. `supabase/migrations/0026_alertas_utiles.sql`: caída de postura, mínimo de aves muertas y límites que se pueden apagar. No apaga ningún límite que ya avisa. Necesita 0008 y 0025. Los pasos de las cuatro están en la [sección 14](#14-captura-y-alertas-0023-a-0026).
-22. Las migraciones que vengan después, siempre en orden numérico.
+22. `supabase/migrations/0027_alimento_catalogo.sql`: otros nombres de cada producto, costales y bultos de 40 y 50 kg, la etapa de cada alimento y el día de conteo de cada centro. Necesita 0013.
+23. `supabase/migrations/0028_alimento_existencias.sql`: existencias por producto reconocido y por unidad, la diferencia de cada conteo y los nombres por ligar. Necesita 0020 y 0027.
+24. `supabase/migrations/0029_plantillas_alimento.sql`: versión 2 de las bitácoras (R-01 y R-02) y de inventario (R-08). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0028 y **va días después de la app**. Los pasos de las tres están en la [sección 15](#15-bodega-y-alimento-0027-a-0029).
+25. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -955,4 +958,144 @@ Regresa solo la parte que falla, con el sí de Murlota.
 
 - **La app.** En Vercel, vuelve al despliegue anterior: funciona con la base nueva. Una vacuna aplazada se ve con su fecha del plan, y lo capturado después se ve como a tiempo.
 - **Las alertas.** En Mando → Administración → Umbrales, quita «Avisar» a la caída de postura y pon en 0 las aves muertas. Hazlo antes de regresar la app: la anterior no tiene esas opciones.
+- **La base.** No borres tablas, columnas, vistas ni funciones.
+
+## 15. Bodega y alimento: 0027 a 0029
+
+> **Estado de `murlotapp-piloto`:** construido, sin publicar. Ninguna de las tres está aplicada.
+
+Con esto, el producto se elige de una lista y se reconoce aunque se escriba distinto, hay costales de 40 y 50 kg, la bodega se cuenta en una sola pantalla y cada conteo dice cuánto faltó o sobró. Va en este orden, y **la última parte espera días**:
+
+1. **Migraciones 0027 y 0028.** Solo agregan. La app publicada sigue funcionando con ellas.
+2. **La versión nueva de la app.** Trabaja con las rutinas que ya están vigentes.
+3. **Días después, 0029** (las rutinas nuevas), cuando todos los celulares tengan la app nueva. Una app anterior puede capturarlas, pero no calcula los kilos de los costales de 40 y 50: los días de alimento y los indicadores quedarían cortos.
+
+No dependen de `0014`: se aplican igual si todavía no está. Si el proyecto es nuevo y todavía no hay celulares usando la app, aplica las tres seguidas (sección 1).
+
+**Para saber en qué punto vas**, pega esto en el SQL Editor. Solo lee; se puede repetir cuando quieras:
+
+```sql
+select '0027' as revision, to_regclass('public.insumos_nombres') is not null as listo
+union all
+select '0028', to_regclass('public.v_conteos_inventario') is not null
+union all
+select '0029', exists (select 1 from public.plantillas_rutina where codigo = 'R-08' and version = 2)
+order by revision;
+```
+
+### 15.1 Antes de empezar
+
+1. La consulta de arriba debe decir `false` en las tres. Si no es así, detente y pide ayuda.
+2. Revisa que esté lo que se necesita. Solo lee; las cuatro filas deben decir `true`:
+
+   ```sql
+   select '0013' as revision, to_regprocedure('public.exigir_envio_de(jsonb, text)') is not null as listo
+   union all
+   select '0020', to_regprocedure('public.libro_aves(uuid, uuid)') is not null
+   union all
+   select '0026', to_regclass('public.v_tendencia_parvada') is not null
+   union all
+   select 'versiones 1', (select count(*) = 3 from public.plantillas_rutina where vigente and version = 1 and codigo in ('R-01', 'R-02', 'R-08'))
+   order by revision;
+   ```
+
+3. Guarda el resultado de estas dos consultas, para compararlo después. Solo leen. No las copies al repositorio:
+
+   ```sql
+   select centro_id, producto_clave, unidad_base, existencia, ultimo_conteo_fecha from public.v_existencias order by 1, 2, 3;
+   ```
+
+   ```sql
+   select centro_id, existencia_kg, consumo_diario_kg, ultimo_conteo from public.v_dias_alimento order by 1;
+   ```
+
+### 15.2 Migraciones 0027 y 0028
+
+1. Aplica, en este orden y como dice la sección 1: `0027_alimento_catalogo.sql` y `0028_alimento_existencias.sql`. Si la segunda falla, la app sigue funcionando con la primera sola.
+2. Repite las dos consultas que guardaste. Deben dar lo mismo, salvo en tres casos, que son correcciones: un producto que se capturó en unidades distintas ahora sale en un renglón por unidad; los nombres que solo cambian en acentos o espacios ahora son un solo producto; y un conteo que se corrigió después ya no borra lo que entró o salió entre tanto. Si algo más cambió, detente y pide ayuda antes de publicar la app.
+3. Revisa la conversión y que las rutinas sigan en la versión 1. Solo lee; las dos columnas deben decir `true`:
+
+   ```sql
+   select public.kg_por_unidad('bulto_50') = 50 as conversion,
+          (select count(*) = 3 from public.plantillas_rutina where vigente and version = 1 and codigo in ('R-01', 'R-02', 'R-08')) as rutinas;
+   ```
+
+4. Revisa que las vistas respeten los permisos de cada persona. Solo lee; las seis deben decir `security_invoker=true`:
+
+   ```sql
+   select relname, reloptions from pg_class
+    where oid in ('public.v_alimento_servido'::regclass, 'public.v_movimientos_inventario'::regclass, 'public.v_tramos_inventario'::regclass,
+                  'public.v_existencias'::regclass, 'public.v_conteos_inventario'::regclass, 'public.v_nombres_por_ligar'::regclass)
+    order by relname;
+   ```
+
+5. Revisa quién puede leer y usar lo nuevo. Solo lee; `app` debe decir `true` y `visitante`, `false`, en todas:
+
+   ```sql
+   select v as nombre, has_table_privilege('authenticated', v, 'select') as app, has_table_privilege('anon', v, 'select') as visitante
+     from unnest(array['public.insumos_nombres', 'public.v_alimento_servido', 'public.v_movimientos_inventario', 'public.v_tramos_inventario',
+                       'public.v_existencias', 'public.v_conteos_inventario', 'public.v_nombres_por_ligar']) v
+   union all
+   select f, has_function_privilege('authenticated', f, 'execute'), has_function_privilege('anon', f, 'execute')
+     from unnest(array['public.veo_rutina(uuid, text)', 'public.clave_insumo(text)', 'public.claves_insumo()', 'public.insumo_de_nombre(text)',
+                       'public.kg_por_unidad(text)', 'public.a_unidad_base(numeric, text, text, text)', 'public.base_de_unidad(text, text, text)',
+                       'public.calcular_campos_captura(jsonb, jsonb)']) f;
+   ```
+
+6. Revisa que la tabla nueva tenga RLS y que nadie pueda borrar. Solo lee; debe decir `true` y `false`:
+
+   ```sql
+   select relrowsecurity as rls, has_table_privilege('authenticated', oid, 'delete') as borra from pg_class where oid = 'public.insumos_nombres'::regclass;
+   ```
+
+7. Entra a la app con tu cuenta y comprueba que Red y Alertas abren con datos; con la de un responsable, que Inventario abre.
+
+### 15.3 La app nueva y los ajustes, en este orden
+
+1. Publica la versión nueva de la app: se fusiona su pull request en GitHub y Vercel la publica sola.
+2. Pide a cada centro que abra la app **con señal** en todos sus celulares. Se reconoce porque en Inventario «Hacer conteo» abre una pantalla con todos los productos. Confírmalo persona por persona: no hay una consulta que diga qué versión tiene cada celular.
+3. **Antes de ligar nombres:** en cada centro que mezcla su propio alimento, el MVZ o quien administra la app apaga los días de alimento de ese centro, en Mando → Administración → Umbrales: en el aviso y en la crítica, «Poner un límite propio para un centro» y quitar «Avisar». Al reconocerse los productos, un centro sin alimento hecho tendría una alerta crítica todos los días. **Mientras esté apagada, la app no avisa si a ese centro se le acaba el alimento:** acuerden quién lo vigila.
+4. Dirección pone el día de conteo de cada centro en Mando → Administración → Centros, al abrir el centro. Mientras no se cambie, es el lunes.
+5. Compras, o quien administra la app, abre Mando → Administración → Productos, completa la unidad habitual y la etapa de cada alimento, y liga los nombres. Un nombre mal ligado se desliga ahí mismo.
+6. Cada centro hace un primer conteo completo, después de dar de comer. La diferencia sale desde el segundo.
+
+Mientras no esté `0029`, los bultos de 40 y 50 kg se anotan en kilos.
+
+### 15.4 Migración 0029, días después
+
+1. La consulta de avance debe decir `true` en `0027` y `0028`, y `false` en `0029`. No sigas si falta algún celular del paso 15.3.2.
+2. Aplica `supabase/migrations/0029_plantillas_alimento.sql`.
+3. Revisa que haya una sola versión vigente de cada rutina, y que sea la 2. Solo lee:
+
+   ```sql
+   select codigo, version from public.plantillas_rutina where vigente and codigo in ('R-01', 'R-02', 'R-08') order by codigo;
+   ```
+
+4. Abre la app con señal con la cuenta de un responsable. En una bitácora debe salir «¿Cómo sacaste la cantidad?».
+5. **A los dos días,** busca bitácoras con alimento y sin kilos: son de un celular con la app anterior. Debe decir `0`; si no, busca ese celular y actualiza su app. Esos kilos sí se descuentan de lo esperado en la bodega, pero no cuentan en los días de alimento ni en los indicadores hasta que se corrija la bitácora. Solo lee:
+
+   ```sql
+   select count(*) from public.v_capturas_rutina
+    where codigo in ('R-01', 'R-02') and datos ? 'alimento_cantidad' and datos ->> 'alimento_kg' is null;
+   ```
+
+Lo que alguien capturó sin señal con la versión 1 se acepta aunque llegue después, y se corrige con la 1.
+
+### 15.5 Para regresar
+
+Regresa solo la parte que falla, con el sí de Murlota.
+
+- **Las rutinas.** Pega completo `supabase/emergencia/regresar_plantillas_alimento.sql`. Quedan vigentes las versiones 1 de R-01, R-02 y R-08. Lo ya capturado no se toca y sigue contando. Se puede correr dos veces.
+
+  Para volver a las versiones nuevas no apliques otra vez `0029`. Pega esto:
+
+  ```sql
+  begin;
+  update public.plantillas_rutina set vigente = false where codigo in ('R-01', 'R-02', 'R-08') and version = 1;
+  update public.plantillas_rutina set vigente = true where codigo in ('R-01', 'R-02', 'R-08') and version = 2;
+  commit;
+  ```
+
+- **La app.** Primero regresa las rutinas, si ya aplicaste `0029`. Luego pide a los centros que envíen o terminen sus conteos a medias: la app anterior no los muestra. Después, en Vercel, vuelve al despliegue anterior: funciona con la base nueva. Si un producto tiene existencia en dos unidades, sale en dos renglones.
+- **Un nombre mal ligado.** Se desliga en Administración → Productos. Las capturas no cambian.
 - **La base.** No borres tablas, columnas, vistas ni funciones.
