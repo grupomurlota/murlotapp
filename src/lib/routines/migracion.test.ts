@@ -178,3 +178,62 @@ describe('regresar las rutinas de captura (supabase/emergencia)', () => {
     }
   })
 })
+
+describe('regresar las rutinas de alimento e inventario (supabase/emergencia)', () => {
+  const REGRESO = readFileSync(new URL('../../../supabase/emergencia/regresar_plantillas_alimento.sql', import.meta.url), 'utf8')
+  const CODIGOS = ['R-01', 'R-02', 'R-08']
+  let otra: BaseDePrueba
+
+  beforeAll(async () => {
+    otra = await crearBaseDePrueba()
+  })
+  afterAll(async () => {
+    await otra?.cerrar()
+  })
+  const vigentes = async () =>
+    (await otra.db.query<{ v: string }>(`select codigo || '@' || version as v from public.plantillas_rutina where vigente and codigo = any ($1) order by 1`, [CODIGOS])).rows.map((f) => f.v)
+  const demas = async () => (await otra.db.query('select codigo, version, vigente from public.plantillas_rutina where not codigo = any ($1) order by 1, 2', [CODIGOS])).rows
+
+  it('deja vigentes las versiones 1, se puede correr dos veces y un conteo hecho con la 2 se acepta y cuenta', async () => {
+    const campo = await otra.crearUsuarioDePrueba('campo.bodega@ejemplo.test', 'campo', 'VER')
+    const centro = await otra.idCentro('VER')
+    const nueva = (await otra.db.query<{ id: string }>(`select id from public.plantillas_rutina where codigo = 'R-08' and version = 2`)).rows[0]!.id
+    expect(await vigentes()).toEqual(['R-01@2', 'R-02@2', 'R-08@2'])
+    const antes = await demas()
+    for (let vez = 0; vez < 2; vez += 1) {
+      await otra.db.exec(REGRESO)
+      expect(await vigentes()).toEqual(['R-01@1', 'R-02@1', 'R-08@1'])
+    }
+    expect(await demas()).toEqual(antes)
+
+    const datos = { producto: 'Maíz', tipo_movimiento: 'conteo', cantidad: 3, unidad: 'bulto_40' }
+    const ahora = new Date().toISOString()
+    const existencia = await otra.comoUsuario(campo, async (tx) => {
+      await tx.query('select public.enviar_captura($1::jsonb)', [
+        JSON.stringify({
+          id: randomUUID(), tarea_id: null, centro_id: centro, plantilla_id: nueva, plantilla_version: 2, fecha: '2026-03-10', datos,
+          campos_actualizados_en: Object.fromEntries(Object.keys(datos).map((k) => [k, ahora])), capturado_en: ahora, dispositivo: 'prueba',
+        }),
+      ])
+      return (await tx.query(`select producto, existencia::float8 from public.v_existencias`)).rows
+    })
+    expect(existencia).toEqual([{ producto: 'Maíz', existencia: 120 }])
+  })
+
+  it('sin las versiones que espera, o con una más nueva, no cambia nada', async () => {
+    const antes = await vigentes()
+    await otra.db.exec(`insert into public.plantillas_rutina (codigo, version, vigente, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos, validaciones, foto, sop, indicador, fase)
+      select codigo, 3, false, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos, validaciones, foto, sop, indicador, fase
+        from public.plantillas_rutina where codigo = 'R-08' and version = 2`)
+    await expect(otra.db.exec(REGRESO)).rejects.toThrow(/versión más nueva/)
+    await otra.db.exec('rollback')
+    expect(await vigentes()).toEqual(antes)
+
+    const anterior = await crearBaseDePrueba({ migraciones: (archivo) => archivo < '0029' })
+    try {
+      await expect(anterior.db.exec(REGRESO)).rejects.toThrow(/Falta aplicar 0029/)
+    } finally {
+      await anterior.cerrar()
+    }
+  })
+})

@@ -208,10 +208,10 @@ const MANDO_DIRECCION: PasoRecorrido[] = [
   pasoDelMenu(
     ['menu-administracion'],
     'Administración',
-    'Centros, líneas genéticas, usuarios y umbrales de alerta. Puedes repetir este recorrido en Ayuda, en este menú.',
+    'Centros, líneas genéticas, productos, usuarios y umbrales de alerta. Puedes repetir este recorrido en Ayuda, en este menú.',
     {
       menuBoton:
-        'Toca «Menú» y elige Administración: centros, líneas genéticas, usuarios y umbrales. En el mismo menú está Ayuda, para repetir este recorrido.',
+        'Toca «Menú» y elige Administración: centros, líneas genéticas, productos, usuarios y umbrales. En el mismo menú está Ayuda, para repetir este recorrido.',
     },
   ),
 ]

@@ -89,12 +89,16 @@ describe('Qué trae', () => {
     expect(screen.queryByRole('button', { name: /atiendo una alerta/ })).toBeNull()
     // Entra a Administración, pero no ve cuentas.
     expect(screen.queryByRole('button', { name: '¿Quién puede crear cuentas?' })).toBeNull()
+    expect(duda('¿Qué es un nombre por ligar?')).toBeInTheDocument()
     unmount()
 
     abrir('campo', '/centros/ayuda')
     await enAyuda()
     // Nada de Mando.
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Hoy', 'Capturar', 'Por enviar', 'Tu cuenta'])
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Hoy', 'Capturar', 'Inventario', 'Por enviar', 'Tu cuenta'])
+    // Quien no cuenta la bodega no ve sus dudas; quien no ve Productos, tampoco.
+    expect(temasPara('centros', ['formacion']).map((t) => t.pantalla)).not.toContain('Inventario')
+    expect(temasPara('mando', ['mvz']).map((t) => t.id)).not.toContain('administracion-productos')
     expect(temasPara('centros', ['campo']).filter((t) => t.espacio !== 'centros')).toEqual([])
   })
 
