@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -123,7 +123,7 @@ describe('Toda la red: la semana', () => {
     expect(cifra(toda, 'Postura')).toHaveTextContent('Postura81 %Subió 1 punto; la semana anterior, 80 %')
     expect(cifra(toda, 'Huevo')).toHaveTextContent('Bitácoras hechas: 6 de 7')
     expect(cifra(toda, 'Informes firmados')).toHaveTextContent('1 de 1')
-    expect(screen.getByRole('option', { name: '12 dic a 18 dic, en curso, 3 de 7 días' })).toHaveValue(EN_CURSO)
+    expect(screen.getByRole('option', { name: '12 dic a 18 dic, en curso, día 3 de 7' })).toHaveValue(EN_CURSO)
   })
 
   it('la semana en curso lo dice y no se compara; el periodo pide más semanas', async () => {
@@ -131,7 +131,7 @@ describe('Toda la red: la semana', () => {
     await seccion('Toda la red')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Semana' }), EN_CURSO)
     const toda = await seccion('Toda la red')
-    expect(toda).toHaveTextContent('en curso, 3 de 7 días')
+    expect(toda).toHaveTextContent('en curso, día 3 de 7')
     expect(toda).not.toHaveTextContent(/Subió|menos que|Igual que/)
     expect(cifra(toda, 'Informes firmados')).toHaveTextContent('Todavía noSe firman el sábado 19 dic')
     await user.click(screen.getByRole('radio', { name: '26' }))
@@ -146,6 +146,44 @@ describe('Toda la red: los centros', () => {
     const centros = await seccion('Por centro')
     const beta = within(centros).getByRole('heading', { name: 'Beta' }).closest('li')!
     expect(beta).toHaveTextContent(/^BetaTodavía no usa la app$/)
+  })
+
+  it('la postura de toda la red dice qué centros no entran y por qué', async () => {
+    abrir({
+      responde: (c, n) => {
+        const r = red(c, n)
+        const [alfa] = r.centros
+        const otro = (id: string, nombre: string, produccion: object, crecimiento: object | null) =>
+          ({ ...alfa!, id, codigo: id, nombre, semanas: alfa!.semanas.map((s) => ({ ...s, produccion: { ...s.produccion!, huevo_reproductoras: null, postura_num: null, postura_den: null, ...produccion }, crecimiento })) }) as typeof r.centros[number]
+        r.centros.push(otro('c8', 'Gama', { huevo_ponedoras: 900 }, null))
+        r.centros.push(otro('c9', 'Delta', { hembras: 500, machos: 0 }, { aves: 500, mortalidad_acumulada_num: 1, mortalidad_acumulada_den: 501 }))
+        return { data: r, error: null }
+      },
+    })
+    const postura = cifra(await seccion('Toda la red'), 'Postura')
+    expect(postura).toHaveTextContent('No entra Gama, ahí no se mide')
+    expect(postura).toHaveTextContent('No entra Delta, no tiene gallinas en postura')
+    expect(postura).not.toHaveTextContent('Sin dato')
+  })
+
+  it('en celular los centros sin alerta crítica y las áreas empiezan plegados; las seis cifras y las alertas, a la vista', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    const alerta = { indicador: 'mortalidad_diaria', centro_id: 'c1', parvada_id: 'p', lugar: 'REP-DEMO-01', valor: 3, umbral: 1, estado: 'abierta', roles_aviso: [], clave: 'a', fecha: '2026-12-08' }
+    try {
+      const { user } = abrir({ alertas: [{ ...alerta, severidad: 'aviso' }] })
+      const alfa = within(await seccion('Por centro')).getByRole('heading', { name: 'Alfa' }).closest('li')!
+      expect(cifra(await seccion('Toda la red'), 'Postura')).toBeVisible()
+      expect(within(alfa).getByText('1 aviso')).toBeVisible()
+      expect(cifra(alfa, 'Huevo')).not.toBeVisible()
+      expect(within(screen.getByRole('region', { name: 'Bodega' })).getByRole('list')).not.toBeVisible()
+      await user.click(within(alfa).getByRole('heading', { name: 'Alfa' }))
+      expect(cifra(alfa, 'Huevo')).toBeVisible()
+      cleanup()
+      abrir({ alertas: [{ ...alerta, severidad: 'critica' }] })
+      expect(cifra(within(await seccion('Por centro')).getByRole('heading', { name: 'Alfa' }).closest('li')!, 'Huevo')).toBeVisible()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('uno que solo junta huevo por área no tiene postura que falte: se dice por qué', async () => {

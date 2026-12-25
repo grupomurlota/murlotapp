@@ -37,11 +37,12 @@ import { Cifra, Nota } from './CifraRed'
 import { DatosDeLas } from './DatosDeLas'
 import { cuentaAlertas } from './gruposAlertas'
 import { IndicadoresDeCentro } from './IndicadoresDeCentro'
+import { Plegable } from './Plegable'
 import { SinCentros } from './SinCentros'
 import { TendenciaRed } from './TendenciaRed'
 import type { Alerta, DatosEnPantalla, DatosMando } from './useDatosMando'
 import { useTablero } from './useTablero'
-import { PERIODOS, PERIODO_INICIAL, fraseDeCriticas, frasesSinPermiso, noAplica, noSeMide, opcionesDeSemana, rutinasQueVe, textoBitacoras, textoCorte, veIndicador } from './vistaTablero'
+import { PERIODOS, PERIODO_INICIAL, fraseDeCriticas, frasesSinPermiso, noAplica, noSeMide, opcionesDeSemana, quienesNoEntran, rutinasQueVe, textoBitacoras, textoCorte, veIndicador } from './vistaTablero'
 
 /** Los que leen toda la caja chica (política `movimientos_caja_ver`, 0002). */
 const ROLES_VEN_CAJA: readonly RolApp[] = ['direccion', 'administracion']
@@ -175,13 +176,13 @@ function Tablero({ datos, lectura, corte, controles, children }: PropsTablero) {
       {arrancados.length > 0 ? <TendenciaRed red={red} rutinas={rutinas} /> : null}
       <AreasRed red={red} semana={semana} alertas={datos.alertas} />
       {tieneAlgunRol(roles, ROLES_VEN_CAJA) ? <CajaChicaRed centros={[...nombres].map(([id, nombre]) => ({ id, nombre }))} hoy={datos.hoy} vuelta={lectura} /> : null}
-      <Seccion titulo="Todavía no se mide" className="gap-1">
+      <Plegable titulo="Todavía no se mide">
         <ListaFilas>
           {SIN_MEDIR.map(([que, falta]) => (
             <FilaLista key={que} titulo={que} detalle={falta} />
           ))}
         </ListaFilas>
-      </Seccion>
+      </Plegable>
       {arrancados.length > 0 ? (
         <div className="flex flex-col items-start gap-2">
           <Boton variante="secundario" onClick={() => descargar(csvDelTablero(red, rutinas), nombreDelCsv(red))}>
@@ -229,7 +230,7 @@ function CifrasDeLaRed({ red, semana, rutinas }: { red: IndicadoresRed; semana: 
   return (
     <Seccion
       titulo="Toda la red"
-      detalle={`Semana del ${textoCorte(corte)}${en_curso ? `, en curso, ${semana.dias} de 7 días. Se compara cuando termine.` : ', contra la semana anterior'}`}
+      detalle={`Semana del ${textoCorte(corte)}${en_curso ? `, en curso, día ${semana.dias} de 7. Se compara cuando termine.` : ', contra la semana anterior'}`}
     >
       <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-8 gap-y-5 pt-1">
         {cifras.map(({ clave, cifra }) => {
@@ -241,14 +242,15 @@ function CifrasDeLaRed({ red, semana, rutinas }: { red: IndicadoresRed; semana: 
             )
           }
           const { actual, texto } = compararRed(red, clave, corte, rutinas)
-          const faltan = cifra.sinDato.filter((nombre) => !red.centros.some((c) => c.nombre === nombre && (noSeMide(c, clave) || noAplica(c, clave, corte))))
           return (
             <Cifra key={clave} grande nombre={INDICADORES[clave].nombre} valor={textoDe(clave, cifra.medida)}>
               {en_curso || actual === null ? null : <Nota>{texto}</Nota>}
               {clave === 'huevo' && dias.posibles > 0 ? (
                 <Nota>{textoBitacoras(dias)}</Nota>
               ) : null}
-              {actual !== null && faltan.length > 0 ? <Nota>Sin dato de {enLista(faltan)}</Nota> : null}
+              {quienesNoEntran(red, clave, corte, cifra).map((t) => (
+                <Nota key={t}>{t}</Nota>
+              ))}
               {cifra.sinPermiso.length > 0 ? <Nota>No incluye {enLista(cifra.sinPermiso)}: tu rol no lo ve</Nota> : null}
             </Cifra>
           )
@@ -267,8 +269,8 @@ function PorCentro({ red, semana, rutinas, datos }: { red: IndicadoresRed; seman
     <Seccion titulo="Por centro" detalle="Las marcas son alertas abiertas de esa semana" className="gap-1">
       <ul role="list">
         {centros.map((c) => (
-          <li key={c.id} className="flex flex-col gap-2 border-t-2 border-linea py-4">
-            <Centro red={red} centro={c} semana={semana} rutinas={rutinas} alertas={deLaSemana.filter((a) => a.centro_id === c.id)} conDetalle={datos.centros.some((r) => r.centro.id === c.id)} />
+          <li key={c.id} className="border-t-2 border-linea py-2">
+            <Centro red={red} centro={c} semana={semana} rutinas={rutinas} alertas={deLaSemana.filter((a) => a.centro_id === c.id)} conDetalle={datos.centros.some((r) => r.centro.id === c.id && (r.veRutinas || !c.sin_permiso.includes('produccion')))} />
           </li>
         ))}
       </ul>
@@ -283,7 +285,7 @@ interface PropsCentro {
   rutinas: RutinasRed
   /** Abiertas, de este centro y de esa semana. */
   alertas: readonly Alerta[]
-  /** Se puede abrir su detalle de 14 días. */
+  /** Hay algo que la persona puede ver en su detalle de 14 días. */
   conDetalle: boolean
 }
 
@@ -293,68 +295,71 @@ function Centro({ red, centro, semana, rutinas, alertas, conDetalle }: PropsCent
   const suya = centro.semanas.find((s) => s.corte === corte)
   if (!centro.arrancado || !suya) {
     return (
-      <>
+      <div className="flex flex-col gap-2 py-2">
         <h3 className="text-xl">{centro.nombre}</h3>
         <p className="text-base text-tinta-2">{centro.arrancado ? 'Todavía no usaba la app esa semana' : 'Todavía no usa la app'}</p>
-      </>
+      </div>
     )
   }
   const criticas = alertas.filter((a) => a.severidad === 'critica').length
   const visibles = CIFRAS.filter(({ clave }) => veIndicador(centro, clave, rutinas))
   const detalle = new URLSearchParams(parametros)
   detalle.set('centro', centro.codigo)
+  const resumen = visibles.flatMap(({ clave }) => {
+    const { actual } = compararCentro(red, centro, clave, corte, rutinas)
+    return (clave === 'postura' || clave === 'mortalidad') && actual !== null ? [`${INDICADORES[clave].nombre} ${textoDe(clave, actual)}`] : []
+  })
   return (
-    <>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="text-xl">{centro.nombre}</h3>
-        {alertas.length > 0 ? (
-          <Insignia
-            estado={criticas > 0 ? 'alerta' : 'aviso'}
-            texto={cuentaAlertas(alertas)}
-          />
+    <Plegable
+      nivel={3}
+      titulo={centro.nombre}
+      abierto={criticas > 0}
+      insignia={alertas.length > 0 ? <Insignia estado={criticas > 0 ? 'alerta' : 'aviso'} texto={cuentaAlertas(alertas)} /> : null}
+      resumen={resumen.join(', ').replace(', M', ', m')}
+    >
+      <div className="flex flex-col gap-2 pb-2">
+        {visibles.length > 0 ? (
+          <dl className={REJILLA}>
+            {visibles.map(({ clave, alertas: indicadores }) => {
+              const suyas = alertas.filter((a) => indicadores.includes(a.indicador))
+              const critica = suyas.some((a) => a.severidad === 'critica')
+              const nombre = clave === 'informes' ? 'Informe' : INDICADORES[clave].nombre
+              const { actual, anterior } = compararCentro(red, centro, clave, corte, rutinas)
+              const sinMedir = noSeMide(centro, clave)
+              const valor = clave === 'informes' ? (en_curso ? 'Todavía no' : suya.informe?.firmado ? 'Firmado' : 'Sin firma') : noAplica(centro, clave, corte) ? 'No aplica' : sinMedir ? 'No se mide' : textoDe(clave, actual)
+              return (
+                <Cifra key={clave} nombre={nombre} valor={valor}>
+                  {suyas.length > 0 ? (
+                    <dd className={`flex items-center gap-1 text-base font-bold ${critica ? 'text-error' : 'text-tinta'}`}>
+                      <Icono nombre="alertas" className="size-4 shrink-0" />
+                      {critica ? 'Crítica' : 'Aviso'}
+                    </dd>
+                  ) : null}
+                  {sinMedir ? <Nota>Su recolección no pide cuántas aves hay</Nota> : null}
+                  {clave !== 'informes' && !en_curso && anterior !== null ? <Nota>Antes {textoDe(clave, anterior)}</Nota> : null}
+                  {clave === 'informes' && suya.informe?.firmado && suya.informe.a_tiempo === false ? <Nota>Después del sábado</Nota> : null}
+                </Cifra>
+              )
+            })}
+          </dl>
         ) : null}
-      </div>
-      {visibles.length > 0 ? (
-        <dl className={REJILLA}>
-          {visibles.map(({ clave, alertas: indicadores }) => {
-            const suyas = alertas.filter((a) => indicadores.includes(a.indicador))
-            const critica = suyas.some((a) => a.severidad === 'critica')
-            const nombre = clave === 'informes' ? 'Informe' : INDICADORES[clave].nombre
-            const { actual, anterior } = compararCentro(red, centro, clave, corte, rutinas)
-            const sinMedir = noSeMide(centro, clave)
-            const valor = clave === 'informes' ? (en_curso ? 'Todavía no' : suya.informe?.firmado ? 'Firmado' : 'Sin firma') : noAplica(centro, clave, corte) ? 'No aplica' : sinMedir ? 'No se mide' : textoDe(clave, actual)
-            return (
-              <Cifra key={clave} nombre={nombre} valor={valor}>
-                {suyas.length > 0 ? (
-                  <dd className={`flex items-center gap-1 text-base font-bold ${critica ? 'text-error' : 'text-tinta'}`}>
-                    <Icono nombre="alertas" className="size-4 shrink-0" />
-                    {critica ? 'Crítica' : 'Aviso'}
-                  </dd>
-                ) : null}
-                {sinMedir ? <Nota>Su recolección no pide cuántas aves hay</Nota> : null}
-                {clave !== 'informes' && !en_curso && anterior !== null ? <Nota>Antes {textoDe(clave, anterior)}</Nota> : null}
-                {clave === 'informes' && suya.informe?.firmado && suya.informe.a_tiempo === false ? <Nota>Después del sábado</Nota> : null}
-              </Cifra>
-            )
-          })}
-        </dl>
-      ) : null}
-      {conDetalle ? (
-        <div className="flex flex-wrap gap-x-6">
-          <EnlaceBoton variante="enlace" to={`/mando/indicadores?${detalle}`}>
-            <span>
-              Ver sus últimos 14 días <span className="sr-only">en {centro.nombre}</span>
-            </span>
-          </EnlaceBoton>
-          {alertas.length > 0 ? (
-            <EnlaceBoton variante="enlace" to={`/mando/alertas?${new URLSearchParams({ centro: centro.codigo })}`}>
+        {conDetalle ? (
+          <div className="flex flex-wrap gap-x-6">
+            <EnlaceBoton variante="enlace" to={`/mando/indicadores?${detalle}`}>
               <span>
-                Ver sus alertas <span className="sr-only">de {centro.nombre}</span>
+                Ver sus últimos 14 días <span className="sr-only">en {centro.nombre}</span>
               </span>
             </EnlaceBoton>
-          ) : null}
-        </div>
-      ) : null}
-    </>
+            {alertas.length > 0 ? (
+              <EnlaceBoton variante="enlace" to={`/mando/alertas?${new URLSearchParams({ centro: centro.codigo })}`}>
+                <span>
+                  Ver sus alertas <span className="sr-only">de {centro.nombre}</span>
+                </span>
+              </EnlaceBoton>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </Plegable>
   )
 }

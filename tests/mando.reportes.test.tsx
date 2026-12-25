@@ -86,7 +86,7 @@ function abrir(
       <RouterProvider router={router} />
     </SesionContexto>,
   )
-  return { router, pedidos, contesta, user: userEvent.setup() }
+  return { router, pedidos, contesta, cliente, user: userEvent.setup() }
 }
 const semana = (texto: string) => screen.findByRole('heading', { level: 2, name: texto })
 const DEL_12 = 'Sábado 12 a viernes 18 de diciembre de 2026'
@@ -186,10 +186,25 @@ describe('Reportes: qué semana y qué centro', () => {
     const { pedidos } = abrir()
     expect(await semana(DEL_12)).toBeVisible()
     expect(pedidos).toEqual(['c1 2026-12-19'])
-    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Reportes'])
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Informe de CIIDENNA Prueba'])
     const opciones = within(screen.getByRole('combobox', { name: /Semana/ })).getAllByRole('option')
     expect(opciones).toHaveLength(8)
     expect(opciones[7]).toHaveValue('2026-10-31')
+  })
+
+  it('para abrir el informe de un centro no lee las rutinas ni las alertas de toda la red', async () => {
+    const { cliente } = abrir()
+    await semana(DEL_12)
+    const tablas = cliente.from.mock.calls.map(([tabla]) => tabla)
+    expect(tablas).toContain('centros')
+    for (const pesada of ['tareas_rutina', 'v_tareas_tardias', 'v_alertas', 'alertas_atencion']) expect(tablas).not.toContain(pesada)
+  })
+
+  it('la semana dice el año solo si no es el de hoy', async () => {
+    vi.setSystemTime(new Date('2027-01-06T18:00:00Z'))
+    abrir()
+    const opciones = within(await screen.findByRole('combobox', { name: /Semana/ })).getAllByRole('option').map((o) => o.textContent)
+    expect(opciones.slice(0, 2)).toEqual(['26 dic a 1 ene', '19 dic a 25 dic de 2026'])
   })
 
   it('el viernes todavía no abre el informe de mañana', async () => {

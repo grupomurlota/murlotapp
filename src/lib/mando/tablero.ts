@@ -323,7 +323,7 @@ function comparar(red: IndicadoresRed, clave: ClaveIndicador, corte: string, med
   const anterior = medidaEn(previo)
   const sin = (texto: string): Comparacion => ({ actual, anterior, diferencia: null, sentido: null, texto })
   const semana = red.semanas.find((s) => s.corte === corte)
-  if (semana?.en_curso) return sin(`En curso, ${semana.dias} de 7 días`)
+  if (semana?.en_curso) return sin(`En curso, día ${semana.dias} de 7`)
   const ahora = valorDe(clave, actual)
   const antes = valorDe(clave, anterior)
   if (ahora === null) return sin('Sin dato esta semana')
@@ -469,7 +469,7 @@ export function fraseDeLaRed(red: IndicadoresRed, corte: string, alertas: readon
     const texto = textoDe(clave, c.actual)
     if (c.actual === null) continue
     const sujeto = { postura: 'La postura', mortalidad: 'La mortalidad', huevo: 'El huevo' }[clave]
-    if (semana.en_curso) return `${sujeto} va en ${texto}, con ${semana.dias} de 7 días.`
+    if (semana.en_curso) return `En el día ${semana.dias} de 7, ${sujeto.toLowerCase()} va en ${texto}.`
     if (c.sentido === 'igual') return `${sujeto} sigue igual que la semana anterior: ${texto}.`
     if (c.sentido === null) return `${sujeto} de la semana fue de ${texto}.`
     const puntos = INDICADORES[clave].tipo === 'porcentaje' ? (Math.abs(c.diferencia!) === 1 ? ' punto' : ' puntos') : ''
@@ -515,7 +515,7 @@ export function csvDelTablero(red: IndicadoresRed, rutinas?: RutinasRed, cortes:
     })
   const filas: (string | number | null)[][] = [['Desde', 'Hasta', 'Semana', 'Centro', ...columnas, 'Días con bitácora', 'Días que tocaban', 'Notas']]
   for (const s of red.semanas.filter((x) => cortes.includes(x.corte))) {
-    const estado = s.en_curso ? `En curso, ${s.dias} de 7 días` : 'Completa'
+    const estado = s.en_curso ? `En curso, día ${s.dias} de 7` : 'Completa'
     for (const c of red.centros) {
       const semana = c.semanas.find((x) => x.corte === s.corte)
       const notas = [

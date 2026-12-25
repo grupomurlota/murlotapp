@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { Insignia } from '../../components/Insignia'
-import { Seccion } from '../../components/Seccion'
 import { enLista, plural } from '../../components/trenteraConteo'
 import { fechaCorta } from '../../lib/dominio/fechas'
 import { cifraDeLaRed, compararCentro, compararRed, textoDe, type CentroRed, type ClaveIndicador, type IndicadoresRed, type SemanaCentro, type SemanaRed } from '../../lib/mando/tablero'
 import { diasDeAlimento } from '../centros/operacion/alimento'
+import { Plegable } from './Plegable'
 import type { Alerta } from './useDatosMando'
 
 interface Props {
@@ -24,6 +24,8 @@ interface Renglon {
   valor?: string
   lineas: (string | null)[]
   alerta?: Alerta
+  /** Hay algo pendiente aunque no sea una alerta: el área empieza abierta. */
+  urge?: boolean
 }
 
 function Area({ titulo, detalle, renglones, total }: { titulo: string; detalle?: string; renglones: Renglon[]; total?: { valor?: string; lineas: (string | null)[] } }) {
@@ -38,15 +40,18 @@ function Area({ titulo, detalle, renglones, total }: { titulo: string; detalle?:
       {alerta ? <Insignia estado={alerta.severidad === 'critica' ? 'alerta' : 'aviso'} texto={alerta.severidad === 'critica' ? 'Crítica' : 'Aviso'} /> : null}
     </>
   )
+  const unico = renglones.length === 1 ? renglones[0] : null
+  const [de, valor] = unico ? [unico.centro.nombre, unico.valor] : ['Toda la red', total?.valor]
   return (
-    <Seccion titulo={titulo} detalle={detalle} className="gap-1">
+    <Plegable titulo={titulo} resumen={valor ? `${de}: ${valor}` : null} abierto={renglones.some((r) => r.alerta || r.urge)}>
+      {detalle ? <p className="pb-2 text-base text-tinta-2">{detalle}</p> : null}
       <ListaFilas>
         {renglones.map((r) => (
           <FilaLista key={r.centro.id} titulo={r.centro.nombre} valor={r.valor} detalle={cuerpo(r.lineas, r.alerta)} />
         ))}
         {total && renglones.length > 1 ? <FilaLista titulo="Toda la red" valor={total.valor} detalle={cuerpo(total.lineas)} /> : null}
       </ListaFilas>
-    </Seccion>
+    </Plegable>
   )
 }
 
@@ -121,7 +126,7 @@ export function AreasRed({ red, semana, alertas }: Props) {
             s.por_aplicar > 0 ? `${s.por_aplicar} por aplicar` : '',
           ].filter(Boolean)
           const yaTocaban = s.tocaban - s.por_aplicar
-          return { valor: yaTocaban > 0 ? `${s.a_tiempo} de ${yaTocaban}` : undefined, lineas: [yaTocaban > 0 ? 'A tiempo' : null, resto.length > 0 ? `${yaTocaban > 0 ? 'Lo demás: ' : ''}${enLista(resto)}` : null] }
+          return { urge: s.atrasadas > 0, valor: yaTocaban > 0 ? `${s.a_tiempo} de ${yaTocaban}` : undefined, lineas: [yaTocaban > 0 ? 'A tiempo' : null, resto.length > 0 ? `${yaTocaban > 0 ? 'Lo demás: ' : ''}${enLista(resto)}` : null] }
         })}
         total={{ valor: deLaRed('vacunas'), lineas: ['A tiempo'] }}
       />

@@ -39,7 +39,8 @@ export function LayoutMando() {
           <div className="print:hidden">
             <AvisoContrasenaCambiada />
           </div>
-          {tituloPropio ? null : <h1 className="mb-5 text-3xl lg:text-4xl">{titulo}</h1>}
+          {/* Con la letra al doble, la palabra más larga del menú («Administración») todavía cabe en un celular. */}
+          {tituloPropio ? null : <h1 className="mb-5 text-[min(1.875rem,10.4vw)] leading-tight lg:text-4xl">{titulo}</h1>}
           <ContextoPantalla value={setPantalla}>
             <Outlet />
           </ContextoPantalla>

@@ -63,7 +63,7 @@ describe('Cifras de la semana', () => {
   it('la semana anterior va al lado, con palabras, y siempre se dice cuántos días tienen bitácora', () => {
     montar()
     expect(screen.getByRole('heading', { name: 'Sábado 12 a viernes 18 de diciembre de 2026' })).toBeVisible()
-    expect(cifra('Postura')).toBe('Postura 66.7 %, semana anterior 70.0 %')
+    expect(cifra('Postura')).toBe('Postura 66.7 %, semana anterior 70 %')
     expect(cifra('Huevo incubable')).toBe('Huevo incubable 72.5 %, semana anterior sin dato')
     expect(cifra('Aves al terminar la semana')).toBe('Aves al terminar la semana 381 hembras y 39 machos')
     expect(screen.getByText('Reproductora, 2 de 7 días con bitácora; la semana anterior, 1')).toBeVisible()
@@ -115,7 +115,7 @@ describe('Solo lo que el centro tiene y la persona puede ver', () => {
   it('la logística va en totales', () => {
     montar({ informe: informe(contenido({ logistica })) })
     expect(cifra('Piezas')).toBe('Piezas 2,400, semana anterior 1,800')
-    expect(cifra('Merma')).toBe('Merma 48 2.0 % de las piezas')
+    expect(cifra('Merma')).toBe('Merma 48 2 % de las piezas')
     expect(cifra('Con incidencia')).toBe('Con incidencia 1')
     expect(cifra('Recorrido')).toBe('Recorrido 320.5 km')
   })
@@ -191,10 +191,14 @@ describe('Firma, cambios y faltantes', () => {
     const hoy = contenido({ areas: [area({ parvadas: [parvada({ huevo: 490, postura: 70 })] })] })
     montar({ informe: informe(hoy, { firma: firma({ llegaron_despues: 2 }) }) })
     expect(screen.getByText('Firmado por Persona Prueba')).toBeVisible()
+    // La hora de la firma se dice una vez, y no la del cálculo, que es de minutos después.
+    expect(screen.getByText('Estas son las cifras que se firmaron.')).toBeVisible()
+    expect(screen.queryByText(/^Datos hasta/)).not.toBeInTheDocument()
+    expect(seccion('Comentario y firma').queryByText(/ a las /)).not.toBeInTheDocument()
     expect(screen.getByText('Después de revisarlo llegaron o cambiaron 2 capturas de la semana.')).toBeVisible()
     const cambios = seccion('Cambió después de la firma')
     expect(cambios.getByText('Huevo: antes 400, ahora 490')).toBeVisible()
-    expect(cambios.getByText(/Postura: antes 66\.7\s%, ahora 70\.0\s%/)).toBeVisible()
+    expect(cambios.getByText(/Postura: antes 66\.7\s%, ahora 70\s%/)).toBeVisible()
     expect(cifra('Huevo', seccion('Caseta Prueba 1'))).toBe('Huevo 400, semana anterior 280')
   })
 
@@ -204,6 +208,7 @@ describe('Firma, cambios y faltantes', () => {
     unmount()
     montar({ informe: informe(contenido(), { firma: firma({ contenido: null, motivo_faltantes: 'Se fue la luz', rutinas_faltantes: 1 }) }) })
     expect(screen.getByText('Se firmó sin copia guardada; estas cifras son las de hoy.')).toBeVisible()
+    expect(screen.getByText(/^Datos hasta/)).toBeVisible()
     expect(screen.getByText('Se fue la luz')).toBeVisible()
     expect(screen.getByText('Al firmar faltaba 1 rutina.')).toBeVisible()
   })
@@ -298,17 +303,18 @@ describe('Imprimir', () => {
     expect(screen.getByText('Las fotos solo salen si están a la vista.')).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: IMPRIMIR }))
     expect(imprimir).toHaveBeenCalledTimes(1)
-    const pedir = async () => {
-      await userEvent.click(screen.getByRole('button', { name: /Ver fotos/ }))
-      expect(screen.getByRole('button', { name: 'Preparando fotos…' })).toBeVisible()
-      await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(2))
-      screen.getAllByRole('img').forEach((i) => fireEvent.load(i))
-      expect(await screen.findByRole('button', { name: IMPRIMIR })).toBeVisible()
-    }
-    await pedir()
-    // Al ocultarlas se sueltan: la segunda vez también hay que esperarlas.
+    await userEvent.click(screen.getByRole('button', { name: /Ver fotos/ }))
+    expect(screen.getByRole('button', { name: 'Preparando fotos…' })).toBeVisible()
+    await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(2))
+    const fotos = screen.getAllByRole('img')
+    fotos.forEach((i) => fireEvent.load(i))
+    expect(await screen.findByRole('button', { name: IMPRIMIR })).toBeVisible()
+    // Ocultas no salen, pero no se sueltan: la segunda vez son las mismas, sin bajarlas ni esperarlas.
     await userEvent.click(screen.getByRole('button', { name: 'Ocultar fotos' }))
-    await pedir()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Ver fotos/ }))
+    expect(screen.getAllByRole('img')).toEqual(fotos)
+    expect(screen.getByRole('button', { name: IMPRIMIR })).toBeVisible()
   })
 
   it('el PDF lleva el centro y la semana en su nombre, y la página recupera el suyo', () => {

@@ -15,9 +15,9 @@ import { textoSemana } from '../informe/textos'
 import { useTituloAlImprimir } from '../informe/useTituloAlImprimir'
 import { Cifra, Nota } from './CifraRed'
 import { SinCentros } from './SinCentros'
-import type { DatosMando } from './useDatosMando'
+import type { DatosReportes } from './useDatosMando'
 import { useTablero, type LecturaTablero } from './useTablero'
-import { frasesSinPermiso, noAplica, noSeMide, rutinasQueVe, textoBitacoras, veIndicador } from './vistaTablero'
+import { frasesSinPermiso, noAplica, noSeMide, quienesNoEntran, rutinasQueVe, textoBitacoras, veIndicador } from './vistaTablero'
 
 /** Las que llevan la semana anterior, en este orden. Las firmas van aparte. */
 const CIFRAS: ClaveIndicador[] = ['aves', 'huevo', 'postura', 'mortalidad', 'rutinas']
@@ -29,7 +29,7 @@ const TAMBIEN: ClaveIndicador[] = ['nacimiento', 'crecimiento', 'vacunas', 'acop
 const REJILLA = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-x-5 gap-y-4 print:grid-cols-5 print:gap-x-4 print:gap-y-1'
 
 interface Props {
-  datos: DatosMando
+  datos: DatosReportes
   /** El sábado en que se entregan los informes. */
   corte: string
   /** Lo que se ve si la base todavía no trae las cifras de la red. */
@@ -67,7 +67,7 @@ export function HojaDeLaRed({ datos, corte, siNoExiste }: Props) {
   )
 }
 
-function Hoja({ datos, lectura, corte }: { datos: DatosMando; lectura: Extract<LecturaTablero, { estado: 'listo' }>; corte: string }) {
+function Hoja({ datos, lectura, corte }: { datos: DatosReportes; lectura: Extract<LecturaTablero, { estado: 'listo' }>; corte: string }) {
   const { red } = lectura
   const rutinas = useMemo(() => rutinasQueVe(lectura, datos), [lectura, datos])
   const semana = red.semanas.find((s) => s.corte === corte) ?? red.semanas.at(-1)!
@@ -132,17 +132,20 @@ const conBitacora = (dias: number, posibles: number) => (posibles > 0 ? textoBit
 function DeLaRed({ red, semana: { corte }, rutinas }: { red: IndicadoresRed; semana: SemanaRed; rutinas: RutinasRed }) {
   const cifras = CIFRAS.map((clave) => ({ clave, cifra: cifraDeLaRed(red, clave, corte, rutinas) }))
   const dias = diasDeBitacora(red, corte)
-  const resto = enFrases([conBitacora(dias.dias, dias.posibles), ...tambien((clave) => cifraDeLaRed(red, clave, corte).medida)])
+  // En su columna angosta serían siete renglones y la hoja no cabría en una página.
+  const dePostura = cifras.flatMap(({ clave, cifra }) => (clave === 'postura' ? quienesNoEntran(red, clave, corte, cifra) : []))
+  const resto = enFrases([dePostura.length > 0 ? `Postura: ${dePostura.join('; ').replace(/(^|; )[NS]/g, (inicio) => inicio.toLowerCase())}` : '', conBitacora(dias.dias, dias.posibles), ...tambien((clave) => cifraDeLaRed(red, clave, corte).medida)])
   return (
     <>
       <dl className={REJILLA}>
         {cifras.map(({ clave, cifra }) => {
           const { actual, texto } = compararRed(red, clave, corte, rutinas)
-          const faltan = cifra.sinDato.filter((nombre) => !red.centros.some((c) => c.nombre === nombre && (noSeMide(c, clave) || noAplica(c, clave, corte))))
           return (
             <Cifra key={clave} nombre={INDICADORES[clave].nombre} valor={textoDe(clave, cifra.medida)}>
               {actual === null ? null : <Nota>{texto}</Nota>}
-              {actual !== null && faltan.length > 0 ? <Nota>Sin dato de {enLista(faltan)}</Nota> : null}
+              {(clave === 'postura' ? [] : quienesNoEntran(red, clave, corte, cifra)).map((t) => (
+                <Nota key={t}>{t}</Nota>
+              ))}
               {cifra.sinPermiso.length > 0 ? <Nota>No incluye {enLista(cifra.sinPermiso)}: tu rol no lo ve</Nota> : null}
             </Cifra>
           )

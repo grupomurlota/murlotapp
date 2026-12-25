@@ -6,14 +6,16 @@ import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Icono } from '../../components/Icono'
 import { Selector } from '../../components/Selector'
-import { fechaCorta, sumarDiasFecha } from '../../lib/dominio/fechas'
-import { corteDelInforme, rangoDelInforme } from '../../lib/dominio/informe'
+import { sumarDiasFecha } from '../../lib/dominio/fechas'
+import { corteDelInforme } from '../../lib/dominio/informe'
+import { nombreCentro } from '../../lib/nombreCentro'
 import { CampoOpciones } from '../admin/Campos'
 import { corteDeRuta } from '../centros/firmaInforme'
 import { DatosDeLas } from './DatosDeLas'
 import { HojaDeLaRed } from './HojaDeLaRed'
 import { InformeDeCentro } from './InformeDeCentro'
-import { useDatosMando, type DatosMando } from './useDatosMando'
+import { useDatosReportes, type DatosReportes } from './useDatosMando'
+import { textoOpcion } from './vistaTablero'
 
 /** Cuántas semanas ofrece la lista. */
 const CORTES = 8
@@ -23,10 +25,12 @@ const CORTES = 8
  * `?corte=2026-12-19`. Van una a la vez porque el navegador imprime toda la página: así cada una sale sola.
  */
 export function PaginaReportes() {
-  const { carga, recargar, actualizando, fallo } = useDatosMando()
+  const { carga, recargar, actualizando, fallo } = useDatosReportes()
+  const [parametros] = useSearchParams()
+  const elegido = carga.estado === 'listo' ? centroElegido(carga.datos, parametros.get('centro')) : undefined
   return (
     <>
-      <h1 className="mb-5 text-3xl lg:text-4xl print:hidden">Reportes</h1>
+      <h1 className="mb-5 text-[min(1.875rem,10.4vw)] leading-tight lg:text-4xl print:hidden">{elegido ? `Informe de ${nombreCentro(elegido.centro.nombre)}` : 'Reportes'}</h1>
       {carga.estado === 'cargando' ? <Cargando texto="Cargando reportes…" /> : null}
       {carga.estado === 'error' ? (
         <Aviso
@@ -50,8 +54,12 @@ export function PaginaReportes() {
   )
 }
 
+/** Quien ve las rutinas de un centro es quien puede leer su informe: son los mismos roles. */
+const conInforme = (datos: DatosReportes) => datos.centros.filter((c) => c.veRutinas)
+const centroElegido = (datos: DatosReportes, codigo: string | null) => conInforme(datos).find((c) => c.centro.codigo === codigo)
+
 /** Arriba, lo que vale para toda la página (la hora y la semana); abajo, cada hoja. `children`: la hora de los datos. */
-function Reportes({ datos, children }: { datos: DatosMando; children: ReactNode }) {
+function Reportes({ datos, children }: { datos: DatosReportes; children: ReactNode }) {
   const [parametros, setParametros] = useSearchParams()
   const codigo = parametros.get('centro')
   const contenido = useRef<HTMLDivElement>(null)
@@ -62,8 +70,7 @@ function Reportes({ datos, children }: { datos: DatosMando; children: ReactNode 
     anterior.current = codigo
     if (document.activeElement === document.body) contenido.current?.focus({ preventScroll: true })
   }, [codigo])
-  // Quien ve las rutinas de un centro es quien puede leer su informe: son los mismos roles.
-  const centros = datos.centros.filter((c) => c.veRutinas)
+  const centros = conInforme(datos)
   if (centros.length === 0) return <EstadoVacio nota="No tienes informes a la vista" detalle="Pide a quien administra la app que revise tus roles." />
 
   // El viernes todavía no se abre el de mañana: la semana no ha terminado.
@@ -71,7 +78,7 @@ function Reportes({ datos, children }: { datos: DatosMando; children: ReactNode 
   const corte = corteDeRuta(parametros.get('corte'), datos.hoy, ultimo) ?? ultimo
   const cortes = Array.from({ length: CORTES }, (_, i) => sumarDiasFecha(ultimo, -7 * i))
   if (!cortes.includes(corte)) cortes.push(corte)
-  const elegido = centros.find((c) => c.centro.codigo === codigo)
+  const elegido = centroElegido(datos, codigo)
   const ir = (cambio: { centro?: string; corte?: string }) => setParametros({ ...(elegido ? { centro: elegido.centro.codigo } : {}), corte, ...cambio }, { replace: true, preventScrollReset: true })
   const { centro } = elegido ?? centros.find((c) => c.arranque !== null) ?? centros[0]!
   const deCentro = (
@@ -91,14 +98,11 @@ function Reportes({ datos, children }: { datos: DatosMando; children: ReactNode 
         {children}
         <div className="max-w-md">
           <CampoOpciones id="reportes-semana" etiqueta="Semana" obligatorio value={corte} onChange={(e) => ir({ corte: e.target.value })}>
-            {cortes.map((c) => {
-              const { desde, hasta } = rangoDelInforme(c)
-              return (
-                <option key={c} value={c}>
-                  {`${fechaCorta(desde)} a ${fechaCorta(hasta)} de ${hasta.slice(0, 4)}`}
-                </option>
-              )
-            })}
+            {cortes.map((c) => (
+              <option key={c} value={c}>
+                {textoOpcion(c, datos.hoy)}
+              </option>
+            ))}
           </CampoOpciones>
         </div>
         {elegido ? (

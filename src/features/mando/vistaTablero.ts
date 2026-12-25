@@ -8,13 +8,14 @@ import {
   rutinasPorCorte,
   type BloqueRed,
   type CentroRed,
+  type CifraRed,
   type ClaveIndicador,
   type IndicadoresRed,
   type PuntoTendencia,
   type RutinasRed,
   type SemanaRed,
 } from '../../lib/mando/tablero'
-import type { Alerta, DatosMando } from './useDatosMando'
+import type { Alerta, DatosReportes } from './useDatosMando'
 import type { DatosTablero } from './useTablero'
 
 /* Cómo se arma la pantalla de toda la red (lógica pura, sin React). */
@@ -28,14 +29,20 @@ export function textoCorte(corte: string): string {
   return `${fechaCorta(desde)} a ${fechaCorta(hasta)}`
 }
 
+/** «5 dic a 11 dic» en una lista para elegir. El año, solo si no es el de hoy: con letra grande no cabe. */
+export function textoOpcion(corte: string, hoy: string): string {
+  const anio = rangoDelInforme(corte).hasta.slice(0, 4)
+  return `${textoCorte(corte)}${anio === hoy.slice(0, 4) ? '' : ` de ${anio}`}`
+}
+
 /** Las semanas que se pueden abrir, de la más reciente a la más vieja. La primera va en curso. */
 export function opcionesDeSemana(hoy: string): { corte: string; texto: string }[] {
   const completa = corteDelInforme(hoy)
   const enCurso = sumarDiasFecha(completa, 7)
   const dias = [0, 1, 2, 3, 4, 5, 6].filter((n) => sumarDiasFecha(completa, n) <= hoy).length
   return [
-    { corte: enCurso, texto: `${textoCorte(enCurso)}, en curso, ${dias} de 7 días` },
-    ...Array.from({ length: 26 }, (_, i) => sumarDiasFecha(completa, -7 * i)).map((corte) => ({ corte, texto: `${textoCorte(corte)} de ${rangoDelInforme(corte).hasta.slice(0, 4)}` })),
+    { corte: enCurso, texto: `${textoCorte(enCurso)}, en curso, día ${dias} de 7` },
+    ...Array.from({ length: 26 }, (_, i) => sumarDiasFecha(completa, -7 * i)).map((corte) => ({ corte, texto: textoOpcion(corte, hoy) })),
   ]
 }
 
@@ -65,7 +72,7 @@ export function rutinasDeLaRed({ red, tareas, tardias }: DatosTablero, catalogo:
 }
 
 /** Las rutinas por semana, según lo que el Mando ya leyó de la persona. */
-export function rutinasQueVe(tablero: DatosTablero, datos: Pick<DatosMando, 'catalogo' | 'centros'>): RutinasRed {
+export function rutinasQueVe(tablero: DatosTablero, datos: Pick<DatosReportes, 'catalogo' | 'centros'>): RutinasRed {
   // Un centro inactivo no viene en `datos`: ahí deciden los permisos del informe, que son de los mismos roles.
   return rutinasDeLaRed(tablero, datos.catalogo, (c) => datos.centros.find((r) => r.centro.id === c.id)?.veRutinas ?? !c.sin_permiso.includes('informe'))
 }
@@ -98,6 +105,22 @@ export function noAplica(centro: CentroRed, clave: ClaveIndicador, corte: string
   if (clave !== 'huevo' && clave !== 'postura' && clave !== 'incubable') return false
   const aves = (p.hembras ?? 0) + (p.machos ?? 0)
   return p.huevo_reproductoras === null && p.huevo_ponedoras === null && aves > 0 && suya.crecimiento?.aves === aves
+}
+
+/** Por qué un centro no está en la cifra de toda la red. En la postura se dice siempre: es un promedio, y no se nota quién falta. */
+export function quienesNoEntran(red: IndicadoresRed, clave: ClaveIndicador, corte: string, { medida, sinDato }: Pick<CifraRed, 'medida' | 'sinDato'>): string[] {
+  if (medida === null) return []
+  const suyos = red.centros.filter((c) => sinDato.includes(c.nombre))
+  const nombres = (cuales: CentroRed[]) => enLista(cuales.map((c) => c.nombre))
+  const sinMedir = suyos.filter((c) => noSeMide(c, clave))
+  const sinAves = suyos.filter((c) => !sinMedir.includes(c) && noAplica(c, clave, corte))
+  const faltan = suyos.filter((c) => !sinMedir.includes(c) && !sinAves.includes(c))
+  const noEntran = (cuales: CentroRed[]) => `No ${cuales.length === 1 ? 'entra' : 'entran'} ${nombres(cuales)}`
+  return [
+    clave === 'postura' && sinMedir.length > 0 ? `${noEntran(sinMedir)}, ahí no se mide` : '',
+    clave === 'postura' && sinAves.length > 0 ? `${noEntran(sinAves)}, no ${sinAves.length === 1 ? 'tiene' : 'tienen'} gallinas en postura` : '',
+    faltan.length > 0 ? `Sin dato de ${nombres(faltan)}` : '',
+  ].filter(Boolean)
 }
 
 /** Lo que la persona no puede ver, en palabras: un hueco sin explicar parece una falta de captura. */

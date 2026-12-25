@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Aviso } from '../../components/Aviso'
 import { Boton, EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
+import { EstadoVacio } from '../../components/EstadoVacio'
 import { Icono } from '../../components/Icono'
 import { Seccion } from '../../components/Seccion'
 import { SinCortar } from '../../components/SinCortar'
@@ -101,12 +102,12 @@ export function IndicadoresDeCentro({ mando, codigo, regreso }: Props) {
         ) : null}
         <DatosDeLas leido={datos.leido} actualizando={actualizando} fallo={mando.fallo || dia.fallo} alActualizar={recargar} />
       </div>
-      <Indicadores datos={datos} filas={dia.filas} codigo={codigo} />
+      <Indicadores datos={datos} filas={dia.filas} codigo={codigo} regreso={regreso} />
     </div>
   )
 }
 
-function Indicadores({ datos, filas, codigo }: { datos: DatosMando; filas: FilaIndicador[]; codigo: string | null }) {
+function Indicadores({ datos, filas, codigo, regreso }: { datos: DatosMando; filas: FilaIndicador[]; codigo: string | null; regreso?: string }) {
   const [elegido, setElegido] = useState(() => datos.centros.find((c) => c.centro.codigo === codigo)?.centro.id ?? null)
   const resumen = datos.centros.find((c) => c.centro.id === elegido) ?? datos.centros[0]!
   const suyas = filas.filter((f) => f.centro_id === resumen.centro.id)
@@ -122,10 +123,22 @@ function Indicadores({ datos, filas, codigo }: { datos: DatosMando; filas: FilaI
           opciones={datos.centros.map((c) => ({ valor: c.centro.id, etiqueta: c.centro.nombre }))}
         />
       ) : null}
-      {resumen.veRutinas ? null : (
-        <Aviso tipo="info">Tu rol no incluye ver el cumplimiento de rutinas de {resumen.centro.nombre}.</Aviso>
+      {hayTabla && !resumen.veRutinas ? <Aviso tipo="info">Tu rol no incluye ver el cumplimiento de rutinas de {resumen.centro.nombre}.</Aviso> : null}
+      {hayTabla ? (
+        <TablaCentro resumen={resumen} filas={suyas} datos={datos} />
+      ) : (
+        <EstadoVacio
+          nota={`Tu rol no incluye el detalle diario de ${nombreCentro(resumen.centro.nombre)}`}
+          detalle="Si lo necesitas, pide a quien administra la app que revise tus roles."
+          accion={
+            regreso ? (
+              <EnlaceBoton variante="secundario" to={regreso}>
+                Ver toda la red
+              </EnlaceBoton>
+            ) : null
+          }
+        />
       )}
-      {hayTabla ? <TablaCentro resumen={resumen} filas={suyas} datos={datos} /> : null}
     </>
   )
 }
@@ -223,7 +236,7 @@ function TablaCentro({ resumen, filas, datos }: { resumen: ResumenCentro; filas:
 function textoRutinas(d: CumplimientoDia, arranque: string | null): string {
   if (arranque === null || d.fecha < arranque) return 'Antes del arranque'
   if (d.esperadas === 0) return 'Sin rutinas'
-  return `${d.hechas} de ${d.esperadas}${d.tardias > 0 ? `, ${d.tardias} después` : ''}`
+  return `${d.hechas} de ${d.esperadas}${d.tardias > 0 ? `, ${d.tardias} después de su día` : ''}`
 }
 
 const SinDato = () => <span className="text-tinta-2">Sin dato</span>

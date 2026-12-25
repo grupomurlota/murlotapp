@@ -6,6 +6,7 @@ import { Seccion } from '../../components/Seccion'
 import { fechaConAnio } from '../../lib/dominio/fechas'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { NOMBRE_CATEGORIA, pesos } from '../centros/operacion/categoriasCaja'
+import { Plegable } from './Plegable'
 
 interface Movimiento {
   id: string
@@ -96,10 +97,9 @@ export function CajaChicaRed({ centros, hoy, vuelta }: Props) {
       {movimientos === null && !fallo ? <p className="text-base text-tinta-2">Leyendo la caja chica…</p> : null}
       {movimientos !== null && conMovimientos.length === 0 ? <p className="text-base text-tinta-2">Sin movimientos este mes.</p> : null}
       {conMovimientos.length > 0 ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-x-10 gap-y-6">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-x-10 lg:gap-y-4">
           {conMovimientos.map((c) => (
-            <div key={c.id} className="flex min-w-0 flex-col gap-1">
-              <h3 className="text-xl">{c.nombre}</h3>
+            <Plegable key={c.id} nivel={3} titulo={c.nombre} resumen={`Gastos ${pesos.format(sumar(c.gastos))}`}>
               <dl>
                 {[...new Set(c.gastos.map((m) => m.categoria))]
                   .map((categoria) => ({ categoria, monto: sumar(c.gastos.filter((m) => m.categoria === categoria)) }))
@@ -110,7 +110,7 @@ export function CajaChicaRed({ centros, hoy, vuelta }: Props) {
                 <Monto nombre="Total de gastos" monto={sumar(c.gastos)} total />
                 {c.ingresos.length > 0 ? <Monto nombre="Entró a la caja" monto={sumar(c.ingresos)} /> : null}
               </dl>
-            </div>
+            </Plegable>
           ))}
         </div>
       ) : null}

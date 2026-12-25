@@ -76,17 +76,14 @@ export function VistaInforme({ informe, faltantes, fotos }: Props) {
   const sinDatos = areas.filter((a) => !tieneAlgo(a))
 
   const rutas = areas.flatMap((a) => (a.foto ? [a.foto.ruta] : []))
-  const [pedidas, setPedidas] = useState(false)
-  const verFotos = fotos === 'automaticas' || pedidas
+  const [fotosPedidas, setFotosPedidas] = useState<EstadoFotos>('no')
+  const verFotos = fotos === 'automaticas' || fotosPedidas === 'a_la_vista'
   const [terminadas, setTerminadas] = useState<ReadonlySet<string>>(new Set())
   /** Cada foto pedida ya se ve, o ya se supo que no se va a ver. */
   const fotosListas = !verFotos || rutas.every((r) => terminadas.has(r))
   const alTerminar = (ruta: string) => setTerminadas((antes) => (antes.has(ruta) ? antes : new Set(antes).add(ruta)))
-  const alternarFotos = () => {
-    setPedidas(!pedidas)
-    // Al ocultarlas se sueltan: si se vuelven a pedir, se bajan otra vez.
-    setTerminadas(new Set())
-  }
+  // Ocultarlas no las suelta: verlas otra vez no vuelve a gastar datos.
+  const estadoFotos: EstadoFotos = verFotos ? 'a_la_vista' : fotosPedidas
   const centro = nombreCentro(c.centro.nombre)
   useTituloAlImprimir(`Informe semanal, ${centro}, ${c.corte}`)
 
@@ -96,9 +93,10 @@ export function VistaInforme({ informe, faltantes, fotos }: Props) {
       <EncabezadoImpreso titulo={`Informe semanal, ${centro}`} />
       <Seccion titulo={textoSemana(c.desde, c.hasta)} detalle={`Semana ${c.semana_iso}. Se entrega el ${fechaConAnio(c.corte)}.`}>
         <EstadoFirma firma={firma} />
-        <p className="text-base text-tinta-2">{`Datos hasta el ${fechaYHora(c.calculado_en)}.`}</p>
+        {/* En la copia firmada, la hora del cálculo cae minutos después de la firma y solo confunde. */}
+        <p className="text-base text-tinta-2">{firma?.contenido ? 'Estas son las cifras que se firmaron.' : `Datos hasta el ${fechaYHora(c.calculado_en)}.`}</p>
         {firma && !firma.contenido ? <Aviso tipo="atencion" titulo="Se firmó sin copia guardada; estas cifras son las de hoy." /> : null}
-        {fotos === 'al_pedir' && rutas.length > 0 ? <PedirFotos cuantas={rutas.length} abiertas={pedidas} alTocar={alternarFotos} /> : null}
+        {fotos === 'al_pedir' && rutas.length > 0 ? <PedirFotos cuantas={rutas.length} abiertas={verFotos} alTocar={() => setFotosPedidas(verFotos ? 'ocultas' : 'a_la_vista')} /> : null}
         <Imprimir listas={fotosListas} sinFotos={rutas.length > 0 && !verFotos} />
       </Seccion>
 
@@ -117,7 +115,7 @@ export function VistaInforme({ informe, faltantes, fotos }: Props) {
       ) : null}
 
       {conDatos.map((a) => (
-        <Area key={a.area_id ?? 'sin-area'} area={a} verFotos={verFotos} alTerminar={alTerminar} />
+        <Area key={a.area_id ?? 'sin-area'} area={a} fotos={estadoFotos} alTerminar={alTerminar} />
       ))}
       {sinDatos.length > 0 ? (
         <Seccion titulo={conDatos.length > 0 ? 'Otras áreas' : 'Áreas'}>
@@ -203,7 +201,8 @@ function Renglon({ titulo, children }: { titulo: ReactNode; children: ReactNode 
 }
 
 function Datos({ children }: { children: ReactNode }) {
-  return <dl className="text-base">{children}</dl>
+  // En papel, el último renglón no pasa solo a la hoja siguiente.
+  return <dl className="text-base print:[&>:last-child]:break-before-avoid">{children}</dl>
 }
 
 interface PropsDato {
@@ -219,7 +218,8 @@ function Dato({ etiqueta, valor, anterior, nota }: PropsDato) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t-2 border-linea py-2">
       <dt className="min-w-0 flex-[1_1_8ch] text-tinta-2">{etiqueta}</dt>{' '}
-      <dd className="ml-auto min-w-0 text-right wrap-anywhere">
+      {/* En papel, todo en un renglón: caben más parvadas por hoja. */}
+      <dd className="ml-auto min-w-0 text-right wrap-anywhere print:flex print:flex-row-reverse print:items-baseline print:gap-3">
         <span className="font-titulo text-xl leading-tight font-extrabold tabular-nums text-noche">{valor}</span>
         {anterior === undefined ? null : (
           <>
@@ -281,8 +281,11 @@ function tieneAlgo(a: AreaInforme): boolean {
   return a.parvadas.length + a.labores.length + a.observaciones.length > 0 || a.foto !== null || conHuevo(a)
 }
 
-function Area({ area: a, verFotos, alTerminar }: { area: AreaInforme; verFotos: boolean; alTerminar: (ruta: string) => void }) {
+type EstadoFotos = 'no' | 'a_la_vista' | 'ocultas'
+
+function Area({ area: a, fotos, alTerminar }: { area: AreaInforme; fotos: EstadoFotos; alTerminar: (ruta: string) => void }) {
   const foto = a.foto
+  const verFotos = fotos === 'a_la_vista'
   return (
     <Seccion titulo={a.nombre}>
       {a.parvadas.map((p) => (
@@ -313,7 +316,9 @@ function Area({ area: a, verFotos, alTerminar }: { area: AreaInforme; verFotos: 
         )}
         {foto ? (
           <figure className="flex flex-col gap-1">
-            <FotoEvidencia key={foto.ruta} ruta={foto.ruta} alt={`Limpieza de ${a.nombre}, ${fechaCorta(foto.fecha)}`} cargar={verFotos} alTerminar={() => alTerminar(foto.ruta)} />
+            <div hidden={!verFotos}>
+              <FotoEvidencia key={foto.ruta} ruta={foto.ruta} alt={`Limpieza de ${a.nombre}, ${fechaCorta(foto.fecha)}`} cargar={fotos !== 'no'} alTerminar={() => alTerminar(foto.ruta)} />
+            </div>
             <figcaption className="text-base text-tinta-2">{verFotos ? `Después de la limpieza, ${fechaCorta(foto.fecha)}` : `Con foto del ${fechaCorta(foto.fecha)}`}</figcaption>
           </figure>
         ) : null}
@@ -333,11 +338,11 @@ function Parvada({ parvada: p, modulo }: { parvada: ParvadaInforme; modulo: stri
   const pone = modulo === 'reproductora' || p.huevo !== null || p.huevo_anterior !== null
   const conBitacora = modulo !== 'ponedora' || p.dias_bitacora + p.dias_bitacora_anterior > 0
   return (
-    <div className="flex flex-col gap-1 break-inside-avoid">
+    <div className="flex flex-col gap-1">
       <h3 className="text-xl">
         <SinCortar>{p.codigo}</SinCortar>
       </h3>
-      <p className="text-base">{unir(etiquetaEtapa(p.etapa), conBitacora ? textoDias(p.dias_bitacora, p.dias_bitacora_anterior, 'bitácora') : null)}</p>
+      <p className="text-base print:break-after-avoid">{unir(etiquetaEtapa(p.etapa), conBitacora ? textoDias(p.dias_bitacora, p.dias_bitacora_anterior, 'bitácora') : null)}</p>
       <Datos>
         <Dato etiqueta="Aves al terminar la semana" valor={textoAves(p.hembras, p.machos)} />
         {conBitacora ? <Dato etiqueta="Mortalidad" valor={numero(p.mortalidad)} anterior={numero(p.mortalidad_anterior)} /> : null}
@@ -373,15 +378,15 @@ function Observaciones({ de }: { de: readonly ObservacionInforme[] }) {
 
 function Lote({ lote: l }: { lote: LoteInforme }) {
   return (
-    <div className="flex flex-col gap-1 break-inside-avoid">
+    <div className="flex flex-col gap-1">
       <h3 className="text-lg">{l.linea ?? 'Lote sin línea'}</h3>
-      <p className="text-base">{ESTADO_LOTE[l.estado]}</p>
+      <p className="text-base print:break-after-avoid">{ESTADO_LOTE[l.estado]}</p>
       <Datos>
         <Dato etiqueta="Huevos cargados" valor={numero(l.huevos_ingresados)} nota={l.fecha_ingreso ? fechaCorta(l.fecha_ingreso) : null} />
         {l.fecha_nacedora ? <Dato etiqueta="Pasó a nacedora" valor={fechaCorta(l.fecha_nacedora)} /> : null}
         {l.estado === 'eclosionado' ? (
           <>
-            <Dato etiqueta="Nacidos vivos" valor={numero(l.nacidos_vivos)} nota={l.fecha_eclosion ? fechaCorta(l.fecha_eclosion) : null} />
+            <Dato etiqueta="Nacidos vivos" valor={numero(l.nacidos_vivos)} nota={l.fecha_eclosion ? fechaCorta(l.fecha_eclosion) : 'sin fecha de nacimiento'} />
             <Dato etiqueta="Nacimiento" valor={porcentaje(l.porcentaje_nacimiento)} nota={l.porcentaje_nacimiento !== null && l.base_nacimiento ? BASE_NACIMIENTO[l.base_nacimiento] : null} />
           </>
         ) : null}
@@ -563,7 +568,7 @@ function Firma({ firma }: { firma: FirmaInforme | null }) {
             </Renglon>
           ) : null}
           <Renglon titulo="Firma">
-            <p>{unir(firma.nombre ?? 'Sin nombre', fechaYHora(firma.firmado_en))}</p>
+            <p>{firma.nombre ?? 'Sin nombre'}</p>
           </Renglon>
         </ListaFilas>
       ) : (

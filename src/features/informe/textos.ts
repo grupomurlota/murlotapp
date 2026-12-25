@@ -7,11 +7,9 @@ import { fechaCorta, unir } from '../centros/operacion/textos'
 
 /* Cómo se lee el informe semanal, en Centros y en Mando: por eso no le habla de «tú» a nadie. */
 
-const unDecimal = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-
-/** «70.0 %», siempre con un decimal: así se compara con la semana anterior de un vistazo. */
+/** «70 %», «70.4 %»: igual que en los indicadores de la red. */
 export function porcentaje(n: number | null | undefined): string {
-  return n === null || n === undefined ? 'Sin dato' : `${unDecimal.format(n)}\u00a0%`
+  return n === null || n === undefined ? 'Sin dato' : `${numero1(n)}\u00a0%`
 }
 
 /** «Sábado 12 a viernes 18 de diciembre de 2026». El informe siempre escribe sus fechas: Red cuenta otra semana. */

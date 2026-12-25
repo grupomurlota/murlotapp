@@ -92,7 +92,7 @@ describe('contra la semana anterior', () => {
 
   it('la semana en curso no se compara', () => {
     const r = red(centro('A', 'Alfa', [semana(COMPLETA, { huevo_reproductoras: 4000 }), semana(EN_CURSO, { huevo_reproductoras: 900 })]))
-    expect(compararRed(r, 'huevo', EN_CURSO)).toMatchObject({ diferencia: null, sentido: null, texto: 'En curso, 3 de 7 días' })
+    expect(compararRed(r, 'huevo', EN_CURSO)).toMatchObject({ diferencia: null, sentido: null, texto: 'En curso, día 3 de 7' })
     expect(ultimaCompleta(r)?.corte).toBe(COMPLETA)
   })
 
@@ -129,7 +129,7 @@ describe('la frase', () => {
   })
 
   it('en curso dice cuántos días van, y sin datos no inventa', () => {
-    expect(fraseDeLaRed(r, EN_CURSO)).toBe('La postura va en 75 %, con 3 de 7 días.')
+    expect(fraseDeLaRed(r, EN_CURSO)).toBe('En el día 3 de 7, la postura va en 75 %.')
     expect(fraseDeLaRed(red(centro('A', 'Alfa', [])), COMPLETA)).toBe('No hay datos de esa semana.')
   })
 })

@@ -8,11 +8,11 @@ import { faltantesDeLaSemana, type InformeSemanal } from '../../lib/mando/inform
 import { nombreCentro } from '../../lib/nombreCentro'
 import type { CentroResumen } from '../../lib/supabase/tipos'
 import { VistaInforme } from '../informe/VistaInforme'
-import type { DatosMando } from './useDatosMando'
+import type { DatosReportes } from './useDatosMando'
 import { useInformeCentro } from './useInformeCentro'
 
 interface Props {
-  datos: DatosMando
+  datos: DatosReportes
   centro: CentroResumen
   /** El sábado en que se entrega. */
   corte: string
