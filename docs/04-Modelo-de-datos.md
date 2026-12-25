@@ -116,7 +116,7 @@ Están en la migración 0025, aplicada el 24 de diciembre de 2026.
 
 ### 3.3 La bodega
 
-Está en las migraciones 0027 y 0028: construidas, sin publicar. Los pasos están en [supabase/APLICAR.md, sección 15](../supabase/APLICAR.md#15-bodega-y-alimento-0027-a-0029). No hay una tabla de existencias: salen cada vez de las capturas.
+Está en las migraciones 0027 y 0028, aplicadas el 24 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 15](../supabase/APLICAR.md#15-bodega-y-alimento-0027-a-0029). No hay una tabla de existencias: salen cada vez de las capturas.
 
 - **Reconocer un producto:** por su nombre y luego por otro nombre activo, sin importar mayúsculas, acentos ni espacios (la ñ sí es otra letra). Si dos dan lo mismo, gana el activo y luego el más antiguo. Uno inactivo sigue reconociendo su historial. Ligar un nombre no cambia las capturas: junta lo que ya había, y desligarlo lo separa. Al cambiar el nombre de un producto, el anterior queda como otro nombre.
 - **Un nombre es de un solo producto.** La base rechaza un producto nuevo o con otro nombre si ese nombre ya es de otro producto (también inactivo) o está ligado a otro, y no deja ligar a un producto el nombre propio de otro. El mensaje dice de cuál es. Un producto sí puede volver a llamarse como antes. Los cambios de nombre van de uno en uno, para que dos altas a la vez no se repitan. Los repetidos que ya estuvieran en el catálogo se quedan como están: solo se rechaza uno nuevo.

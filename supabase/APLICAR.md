@@ -962,7 +962,7 @@ Regresa solo la parte que falla, con el sí de Murlota.
 
 ## 15. Bodega y alimento: 0027 a 0029
 
-> **Estado de `murlotapp-piloto`:** construido, sin publicar. Ninguna de las tres está aplicada.
+> **Estado de `murlotapp-piloto`:** las tres migraciones se aplicaron el 24 de diciembre de 2026. Fueron juntas, sin esperar los días del paso 3, porque todavía no había capturas ni personal con la app.
 
 Con esto, el producto se elige de una lista y se reconoce aunque se escriba distinto, hay costales de 40 y 50 kg, la bodega se cuenta en una sola pantalla y cada conteo dice cuánto faltó o sobró. Va en este orden, y **la última parte espera días**:
 

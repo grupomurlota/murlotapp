@@ -34,7 +34,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): publicadas el 24 de diciembre de 2026 (PR 13; ver «Centros · Mejoras de captura» al final).
 - Parvadas que cuadran (separar, juntar, contar, cerrar y anular): publicadas el 24 de diciembre de 2026, con sus migraciones 0020 a 0022 aplicadas (PR 14; ver «Parvadas · Que las aves cuadren» al final).
 - Captura y alertas (apertura y cierre, días anteriores, vacunas aplazadas, base del nacimiento y caída de postura): publicadas el 24 de diciembre de 2026, con sus migraciones 0023 a 0026 aplicadas (PR 15; ver «Centros y Mando · Captura y alertas» al final).
-- Bodega y alimento (productos de una lista, costales de 40 y 50 kg, conteo en una pantalla y nombres por ligar): **construido, sin publicar**, con las migraciones 0027 a 0029 sin aplicar (ver «Centros · Bodega y alimento» al final).
+- Bodega y alimento (productos de una lista, costales de 40 y 50 kg, conteo en una pantalla y nombres por ligar): **publicado** el 24 de diciembre de 2026, con las migraciones 0027 a 0029 aplicadas (ver «Centros · Bodega y alimento» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -657,7 +657,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Centros · Bodega y alimento (25 de diciembre de 2026)
 
-**Construido, sin publicar.** Cubre RF-CEN-10 y parte de RF-ADM-01. Cambia la base (0027 y 0028) y las rutinas: R-01, R-02 y R-08 pasan a la versión 2 (0029). Las reglas están en docs/04, sección 3.3.
+**Publicado el 24 de diciembre de 2026.** Cubre RF-CEN-10 y parte de RF-ADM-01. Cambia la base (0027 y 0028) y las rutinas: R-01, R-02 y R-08 pasan a la versión 2 (0029). Las reglas están en docs/04, sección 3.3.
 
 ### Qué quedó
 
@@ -702,8 +702,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- Aplicar las migraciones y publicar, en el orden de `supabase/APLICAR.md`, sección 15. `0029` va días después de la app, de noche y con «Por enviar» vacío en todos los celulares.
+- Antes de ligar nombres, apagar la alerta de días de alimento en los centros que mezclan el suyo.
 - Probar en un celular de gama de entrada: el conteo y la lista de productos con el teclado abierto, letra grande y lector de pantalla. No se ha revisado en un celular real; en Chromium a 360 px se comprobó que un solo toque envía el conteo.
 - Contar un solo producto ya quita el aviso del día.
 - Un conteo de otro día que se sigue vuelve a preguntar si se cierra y se abre otra vez.
-- Copiar al Brain los cambios de docs/02, docs/04 y docs/05, y las rutinas R-01, R-02 y R-08.
