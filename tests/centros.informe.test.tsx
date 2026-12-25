@@ -116,9 +116,9 @@ const verInforme = () => screen.findByRole('heading', { name: 'Sábado 12 a vier
 const enDia = (dia: string) => vi.setSystemTime(new Date(`${dia}T18:00:00Z`))
 
 async function firmarConSi(user: Usuario) {
-  await user.click(await screen.findByRole('radio', { name: 'Sí' }))
+  await user.click(within(await screen.findByRole('group', { name: /Reviso y firmo/ })).getByRole('radio', { name: 'Sí' }))
   await siguiente(user)
-  await user.click(screen.getByRole('button', { name: 'Enviar reporte' }))
+  await user.click(screen.getByRole('button', { name: 'Enviar informe' }))
 }
 
 beforeEach(async () => {
@@ -144,7 +144,7 @@ afterEach(() => {
 describe('Del sábado al informe', () => {
   it('Hoy abre el informe, no el formulario', async () => {
     const { user, donde } = montar('/centros/hoy', { responde: informe() })
-    await user.click(await screen.findByRole('link', { name: /Reporte semanal/ }))
+    await user.click(await screen.findByRole('link', { name: /Informe semanal/ }))
     expect(await verInforme()).toBeVisible()
     expect(donde()).toBe(`/centros/informe/${CORTE}`)
     expect(await irAFirmar()).toHaveAttribute('href', `/centros/informe/${CORTE}/firmar`)
@@ -184,7 +184,6 @@ describe('Firmar', () => {
     expect(screen.getByText('Faltaron 2 rutinas.')).toBeVisible()
     await user.click(await irAFirmar())
     await user.type(await screen.findByLabelText(/Motivo de las rutinas faltantes/), 'Se fue la luz')
-    await siguiente(user)
     await firmarConSi(user)
     const volver = await screen.findByRole('link', { name: 'Volver al informe' })
     expect(await db.capturas.toArray()).toMatchObject([
@@ -249,19 +248,30 @@ describe('Firmar', () => {
     await waitFor(async () => expect(await db.capturas.toArray()).toMatchObject([{ id: FIRMA, fecha: CORTE, estado: 'pendiente', datos: { comentario: 'Semana tranquila', firma: true } }]))
   }, 20_000)
 
-  it('un «No» de otro celular también se puede firmar', async () => {
+  it.each([
+    ['con la misma versión', 2, ['datos_hasta', 'faltaron_rutinas', 'firma']],
+    ['con la versión anterior', 1, ['firma']],
+  ])('un «No» de otro celular, %s, se firma sin mandar vacío lo que aquí no se escribió', async (_caso, version, campos) => {
+    const v1 = { ...fila('R-21'), id: 't-R-21-v1', version: 1, vigente: false }
+    await db.plantillas.put({ ...v1, campos: v1.campos.filter((c) => ['comentario', 'firma'].includes(c.id)) })
     await enCatalogo()
+    if (version === 1) await db.tareas.update(FIRMA, { plantilla_id: v1.id, plantilla_version: 1 })
     const { user, donde } = montar(`/centros/informe/${CORTE}`, { responde: informe({ tareas: DIAS.map(hecha) }) })
     await user.click(await irAFirmar())
     expect(await screen.findByLabelText(/Comentario de la semana/)).toBeInTheDocument()
     expect(donde()).toBe(`/centros/informe/${CORTE}/firmar`)
-  })
+    await firmarConSi(user)
+    await waitFor(async () => expect(await db.capturas.get(FIRMA)).toMatchObject({ estado: 'pendiente', plantillaVersion: version }))
+    const { datos, camposActualizadosEn } = (await db.capturas.get(FIRMA))!
+    // La base solo toca los campos que vienen: el comentario del otro celular se queda.
+    expect([Object.keys(datos).sort(), Object.keys(camposActualizadosEn).sort()]).toEqual([campos, campos])
+  }, 20_000)
 
   it('enviado desde otro celular y sin señal: no se ofrece firmar otra vez', async () => {
     await conCopia()
     await enCatalogo()
     montar(`/centros/informe/${CORTE}`)
-    expect(await screen.findByText('El reporte de esta semana ya se envió desde otro celular.')).toBeVisible()
+    expect(await screen.findByText('El informe de esta semana ya se envió desde otro celular.')).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Revisar y firmar' })).not.toBeInTheDocument()
   })
 
@@ -278,8 +288,7 @@ describe('Firmar', () => {
     const { user, donde } = montar(`/centros/informe/${CORTE}`, { responde: RESPUESTA_SIN_FUNCION })
     expect(await screen.findByLabelText(/Comentario de la semana/)).toBeInTheDocument()
     expect(donde()).toBe(`/centros/informe/${CORTE}/firmar`)
-    await user.click(screen.getByRole('radio', { name: 'No' }))
-    await siguiente(user)
+    await user.click(within(screen.getByRole('group', { name: /¿Faltaron rutinas/ })).getByRole('radio', { name: 'No' }))
     await firmarConSi(user)
     expect(await screen.findByRole('link', { name: 'Volver a Hoy' })).toBeInTheDocument()
     expect((await db.capturas.get(FIRMA))?.datos).toMatchObject({ faltaron_rutinas: 'no', firma: true })
@@ -301,13 +310,13 @@ describe('El recordatorio en Hoy', () => {
     montar('/centros/dias-anteriores')
     const titulo = await screen.findByRole('heading', { name: 'sábado 19 de diciembre' })
     expect(within(titulo.closest('section')!).getAllByRole('article')).toHaveLength(1)
-    expect(screen.queryByRole('link', { name: /Reporte semanal/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Informe semanal/ })).not.toBeInTheDocument()
   })
 
   it('el sábado no: ya está en la lista', async () => {
     montar('/centros/hoy')
     await listo()
-    expect(screen.getByRole('link', { name: /Reporte semanal/ })).toHaveAttribute('href', `/centros/informe/${CORTE}`)
+    expect(screen.getByRole('link', { name: /Informe semanal/ })).toHaveAttribute('href', `/centros/informe/${CORTE}`)
     expect(aviso()).not.toBeInTheDocument()
   })
 

@@ -247,6 +247,62 @@ describe('la copia al firmar', () => {
   })
 })
 
+describe('firmar encima de un «No» de otro celular', () => {
+  /** Solo los campos que la app manda, cada uno con su hora. */
+  const mandar = (version: number, corte: string, hora: string, dispositivo: string, datos: Record<string, unknown>) =>
+    base.comoUsuario(u.responsable_centro!, async (tx) => {
+      const id = idTarea(VER, 'R-21', corte)
+      const en = `${corte}T${hora}:00-06:00`
+      const cuerpo = {
+        id, tarea_id: id, centro_id: VER, plantilla_version: version, fecha: corte, datos, fotos: [], capturado_en: en, dispositivo,
+        plantilla_id: (await tx.query<{ id: string }>(`select id from public.plantillas_rutina where codigo = 'R-21' and version = $1`, [version])).rows[0]!.id,
+        campos_actualizados_en: Object.fromEntries(Object.keys(datos).map((k) => [k, en])),
+      }
+      return (await tx.query<{ r: { resultado: string } }>('select public.enviar_captura($1::jsonb) as r', [JSON.stringify(cuerpo)])).rows[0]!.r.resultado
+    })
+  const guardado = async (corte: string) => (await base.db.query<Json>('select datos from public.capturas where id = $1', [idTarea(VER, 'R-21', corte)])).rows[0]!.datos
+  const NO = { comentario: 'Lo que ya estaba escrito', faltaron_rutinas: 'si', rutinas_faltantes: 3, motivo_faltantes: 'Se fue la luz', firma: false }
+
+  it.each([
+    ['2026-09-05', { faltaron_rutinas: 'si', rutinas_faltantes: 1, motivo_faltantes: 'Faltó el encargado' }, { rutinas_faltantes: 1, motivo_faltantes: 'Faltó el encargado' }],
+    // Ya no falta ninguna: el número del otro celular no se enseña.
+    ['2026-08-29', { faltaron_rutinas: 'no' }, { rutinas_faltantes: null, motivo_faltantes: 'Se fue la luz' }],
+  ])('%s: el comentario se queda, y lo que se contesta de nuevo gana', async (corte, nuevo, firma) => {
+    expect(await mandar(2, corte, '09:00', 'celular-a', NO)).toBe('creada')
+    expect(await copias(corte)).toEqual([])
+    expect((await informe('direccion', corte)).firma).toBeNull()
+
+    expect(await mandar(2, corte, '10:00', 'celular-b', { ...nuevo, datos_hasta: `${corte}T15:30:00+00:00`, firma: true })).toBe('fusionada')
+    expect(await guardado(corte)).toEqual({ ...NO, ...nuevo, datos_hasta: `${corte}T15:30:00+00:00`, firma: true })
+    const i = await informe('direccion', corte)
+    expect(i.firma).toMatchObject({ nombre: 'Persona Prueba', comentario: NO.comentario, ...firma, contenido: { corte } })
+    expect(await copias(corte)).toHaveLength(1)
+
+    // El «No» que llega repetido o tarde no deshace la firma.
+    await mandar(2, corte, '09:00', 'celular-a', NO)
+    expect((await informe('direccion', corte)).firma).toEqual(i.firma)
+  })
+
+  it('un comentario nuevo gana, y el que había queda en la constancia', async () => {
+    const corte = '2026-08-22'
+    await mandar(2, corte, '09:00', 'celular-a', NO)
+    await mandar(2, corte, '10:00', 'celular-b', { comentario: 'Otro comentario', faltaron_rutinas: 'no', firma: true })
+    expect((await informe('direccion', corte)).firma.comentario).toBe('Otro comentario')
+    const constancia = await base.db.query<Json>(`select * from public.conflictos_sincronizacion where captura_id = $1`, [idTarea(VER, 'R-21', corte)])
+    expect(JSON.stringify(constancia.rows)).toContain(NO.comentario)
+  })
+
+  it('un «No» de la versión 1 se firma con la 1; con la 2 se rechaza sin tocar lo guardado', async () => {
+    const corte = '2026-08-15'
+    const no = { comentario: 'Lo que ya estaba escrito', firma: false }
+    await mandar(1, corte, '09:00', 'celular-a', no)
+    await expect(mandar(2, corte, '10:00', 'celular-b', { faltaron_rutinas: 'no', firma: true })).rejects.toMatchObject({ code: '22023' })
+    expect(await guardado(corte)).toEqual(no)
+    expect(await mandar(1, corte, '10:00', 'celular-b', { firma: true })).toBe('fusionada')
+    expect((await informe('direccion', corte)).firma).toMatchObject({ comentario: no.comentario, contenido: { corte } })
+  })
+})
+
 describe('quién lee el informe y qué se le quita', () => {
   it.each(['comercial', 'administracion', 'logistica', 'formacion', 'responsable_centro_cdmx', 'campo_cdmx'])('%s no lee el de VER', async (quien) => {
     await expect(informe(quien)).rejects.toMatchObject({ code: '42501' })

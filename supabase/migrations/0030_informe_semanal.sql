@@ -736,7 +736,8 @@ begin
            'firmado_en', coalesce(r.firmado_en, c.capturado_en),
            'comentario', nullif(trim(c.datos ->> 'comentario'), ''),
            'motivo_faltantes', nullif(trim(c.datos ->> 'motivo_faltantes'), ''),
-           'rutinas_faltantes', public.numero_captura(c.datos -> 'rutinas_faltantes'),
+           -- Quien firmó pudo ver que ya no faltaba ninguna, y el número de otro celular se queda.
+           'rutinas_faltantes', case when c.datos ->> 'faltaron_rutinas' is distinct from 'no' then public.numero_captura(c.datos -> 'rutinas_faltantes') end,
            'llegaron_despues', coalesce(r.llegaron_despues, 0))
     into v_copia, v_firma
     from public.capturas c

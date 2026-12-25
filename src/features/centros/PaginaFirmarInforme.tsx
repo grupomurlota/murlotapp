@@ -3,6 +3,7 @@ import { Navigate, useParams } from 'react-router'
 import { EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
+import { plantillaPorId } from '../../lib/offline/cache'
 import { useInforme } from '../../lib/offline/informe'
 import type { ValoresCaptura } from '../../lib/routines/tipos'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
@@ -47,7 +48,10 @@ function FirmarCorte({ corte }: { corte: string }) {
   const [alAbrir, setAlAbrir] = useState<AlAbrir | null>(null)
   if (aviso || !catalogo || !centro) return <>{aviso}</>
 
-  const fila = buscarPlantilla(catalogo, centro, RUTINA_INFORME)
+  const id = idFirma(centro.id, corte)
+  // Si otro celular ya la envió, se firma con su misma versión: la base no junta dos versiones en una captura.
+  const enviada = firmaEnServidor(catalogo, centro.id, corte) ? catalogo.tareas.find((t) => t.id === id) : undefined
+  const fila = (enviada && plantillaPorId(catalogo, enviada.plantilla_id)) ?? buscarPlantilla(catalogo, centro, RUTINA_INFORME)
   if (!fila) {
     return (
       <EstadoVacio
@@ -61,7 +65,6 @@ function FirmarCorte({ corte }: { corte: string }) {
     )
   }
 
-  const id = idFirma(centro.id, corte)
   if (alAbrir?.centroId !== centro.id) {
     if (!enCelular || cargando) return <Cargando texto="Abriendo la firma…" />
     const local = enCelular.firma
