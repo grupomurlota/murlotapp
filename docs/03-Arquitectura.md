@@ -95,9 +95,17 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 
 ### 5.4 Reporte semanal
 
-1. El sábado a las 8:00, la tarea programada calcula los indicadores de la semana por centro.
-2. Arma el borrador con alertas y rutinas faltantes; en la fase 3 un agente agrega un comentario en lenguaje sencillo.
-3. El responsable revisa, comenta y firma; la dirección recibe el resumen de la red.
+En la app se llama «Informe semanal». No hay tarea programada: la base lo calcula cada vez que alguien lo abre.
+
+1. La semana va de sábado a viernes y se entrega el sábado siguiente, el «corte». `contenido_informe(centro, corte)` arma las cifras con las capturas, solo en la base; la app las muestra.
+2. `informe_semanal(centro, corte)` es la única puerta para leerlo: revisa el rol, quita el acopio, las entregas y los vehículos a quien no los puede ver y agrega la firma.
+3. Las rutinas que faltaron las cuenta la app, porque las esperadas no viven en la base (`faltantesDeLaSemana`, el mismo motor que Hoy y Red).
+4. El responsable revisa, comenta y firma con la rutina R-21, que sale por la cola como cualquier captura. También funciona sin señal, con la copia que el celular bajó antes.
+5. Al llegar la firma, un disparador guarda en `reportes_semanales` lo que decía el informe. La primera firma manda. Si el cálculo falla, la firma se guarda sin copia: nunca se pierde.
+6. Lo que cambie después no toca la copia; el informe lo muestra aparte.
+7. Mando lee toda la red con `indicadores_red(corte, semanas)`, que usa la misma semana y las mismas reglas. Una prueba exige que las dos den lo mismo. La base da numeradores y denominadores, y la app suma y divide en un solo lugar (`src/lib/mando/tablero.ts`).
+
+Más adelante (fase 3), un agente puede proponer el comentario en lenguaje sencillo.
 
 ### 5.5 Alerta sanitaria
 

@@ -35,6 +35,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Parvadas que cuadran (separar, juntar, contar, cerrar y anular): publicadas el 24 de diciembre de 2026, con sus migraciones 0020 a 0022 aplicadas (PR 14; ver «Parvadas · Que las aves cuadren» al final).
 - Captura y alertas (apertura y cierre, días anteriores, vacunas aplazadas, base del nacimiento y caída de postura): publicadas el 24 de diciembre de 2026, con sus migraciones 0023 a 0026 aplicadas (PR 15; ver «Centros y Mando · Captura y alertas» al final).
 - Bodega y alimento (productos de una lista, costales de 40 y 50 kg, conteo en una pantalla y nombres por ligar): **publicado** el 24 de diciembre de 2026, con las migraciones 0027 a 0029 aplicadas (ver «Centros · Bodega y alimento» al final).
+- Informe semanal y tableros de toda la red: **construidos, sin publicar**. Faltan las migraciones 0030 a 0032 y la app (ver «Centros y Mando · Informe semanal y tableros» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -706,3 +707,61 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - Probar en un celular de gama de entrada: el conteo y la lista de productos con el teclado abierto, letra grande y lector de pantalla. No se ha revisado en un celular real; en Chromium a 360 px se comprobó que un solo toque envía el conteo.
 - Contar un solo producto ya quita el aviso del día.
 - Un conteo de otro día que se sigue vuelve a preguntar si se cierra y se abre otra vez.
+
+---
+
+## Centros y Mando · Informe semanal y tableros (25 de diciembre de 2026)
+
+**Construido, sin publicar.** Cubre RF-CEN-15, RF-MAN-03, RF-MAN-09 y RF-MAN-10 en los cinco centros. Cambia la base (0030 y 0032) y la firma del informe: R-21 pasa a la versión 2 (0031). Nada de esto está aplicado en Supabase. Los pasos están en `supabase/APLICAR.md`, sección 16, y las reglas en docs/04, sección 5.2.
+
+### Qué quedó
+
+- **Informe semanal de cada centro,** de sábado a viernes, armado con lo que el centro capturó: aves, huevo, mortalidad, labores, incubación, bodega, vacunas, movimientos y totales de acopio, entregas y vehículos. Solo salen los apartados que ese centro tiene.
+- **Firma del responsable** desde el sábado, también sin señal o después. Dice qué rutinas faltaron y pide el motivo. La base guarda una copia de lo firmado, y lo que cambia después se muestra aparte.
+- **Indicadores abre con toda la red:** cifras de la semana contra la anterior, un renglón por centro, tendencia de 4, 12 o 26 semanas, apartados por área y «Todavía no se mide». Se descarga en CSV. El detalle de 14 días por centro sigue ahí.
+- **Caja chica del mes** por centro y categoría, solo para Dirección y Administración. No entra en la descarga ni se guarda en el celular.
+- **Reportes abre con la red en una hoja:** quién firmó, quién falta y las cifras de cada centro. Desde ahí se abre el informe de un centro. Cada cosa se imprime sola y con su nombre de archivo; la hoja de la red cabe en una carta.
+- **Las cifras coinciden:** una prueba compara el tablero con el informe en los cinco centros de la demostración.
+- **Permisos:** cada bloque se revisa en cada centro. MVZ y campo no reciben acopio, entregas ni vehículos, tampoco en la copia firmada.
+- **Demostración:** 12 semanas de datos inventados en los cinco centros.
+- **Ayuda:** de qué semana son las cifras, por qué coinciden con el informe y qué significan «Sin dato» y «Tu rol no incluye».
+- **Regreso de la firma:** `supabase/emergencia/regresar_plantilla_informe.sql`.
+
+### Cómo probarlo
+
+- `npm run dev` sin variables de Supabase y «Entrar como…» con Lucía (Dirección): Mando → Reportes, «Ver su informe» en un centro e «Imprimir o guardar PDF» en los dos. Luego Indicadores.
+- Con Ramiro (MVZ), Reportes dice que su rol no incluye acopio, entregas ni vehículos. Con Graciela (responsable de Veranda), Más → Informe semanal.
+- Automáticas: `npx vitest run tests/mando.reportes.test.tsx tests/mando.tablero.test.tsx tests/demo.tableros.test.ts supabase/tests/permisos.informe.test.ts supabase/tests/permisos.tableros.test.ts`.
+
+### Supuestos
+
+- La semana va de sábado a viernes y el informe se entrega el sábado siguiente. A tiempo es firmado ese sábado.
+- Postura: huevo entre hembras presentes, en los días que traen los dos datos.
+- Mortalidad de la semana: aves muertas entre el promedio de aves presentes en los días con bitácora.
+- Una vacuna se aplicó a tiempo si fue a más tardar 7 días después de su fecha.
+- Una entrega tuvo incidencia si se escribió algo distinto de «no» o «ninguna».
+- En crecimiento están las parvadas que no son de postura ni reproductoras.
+- Quien administra la app también lee los informes.
+- La hoja de la red usa las cifras de hoy; el informe de un centro firmado, las que se firmaron.
+
+### Lo que todavía no hace
+
+- No se mide, por falta de datos: aves comprometidas, consumo contra el estándar, entregas completas y a tiempo, costos, y sobrevivencia en granjas de clientes.
+- En un centro que solo junta huevo por área no hay postura: esa rutina no pide cuántas aves hay.
+- No manda aviso ni correo cuando un informe está listo o falta su firma en Mando.
+
+### Preguntas para Murlota
+
+1. Para Dirección: ¿la semana de sábado a viernes es la que usan todos los centros?
+2. Para Dirección: ¿qué cifras faltan o sobran en la hoja de la red?
+3. Para el MVZ: ¿una vacuna es a tiempo hasta 7 días después de su fecha? ¿Así se calcula la mortalidad de la semana?
+4. Para CDMX: ¿pueden registrar cuántas gallinas hay, para tener su postura?
+
+### Pendiente
+
+- Publicar, con el sí de Murlota y en el orden de `supabase/APLICAR.md`, sección 16.
+- Medir el periodo de 26 semanas con la base real (16.2, paso 7).
+- Probar en un celular de gama de entrada y en un iPhone, también la impresión. Se revisó en Chromium, a 360 px y con letra al 200 %.
+- El recorrido de Mando todavía describe Indicadores como el detalle de los últimos 14 días.
+- docs/01, 06 y `docs/backlog.csv` todavía dicen «reporte semanal».
+- Pasar estos cambios de documentos al Brain, que es la fuente de verdad.

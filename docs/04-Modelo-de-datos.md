@@ -156,7 +156,7 @@ Está en las migraciones 0027 y 0028, aplicadas el 24 de diciembre de 2026. Los 
 | `plantillas_rutina` | Definición de cada rutina del Catálogo | código (R-01…), nombre, módulo, frecuencia, campos (JSON con tipo, unidad, rango y obligatoriedad), validaciones, foto obligatoria, SOP, versión, vigente, `esperada_desde` (primer día en que se espera; vacía = siempre) |
 | `tareas_rutina` | La rutina que toca hoy en un centro | centro, plantilla, fecha, área o parvada, asignada a, `estado` (pendiente, borrador, enviada, revisada, omitida con motivo) |
 | `capturas` | Envío de una rutina cuando no hay tabla específica | tarea, datos (JSON), fotos, capturado en (hora del celular), capturado por primera vez en (no cambia al corregir), recibido en (hora del servidor), dispositivo, versión de plantilla |
-| `reportes_semanales` | Reporte del sábado | centro, semana, indicadores (JSON), alertas, comentario, firmado por, fecha de firma |
+| `reportes_semanales` | Copia del informe semanal al firmarse. Nadie la lee directo (sección 5.2) | `centro_id`, `corte` (sábado de entrega; uno por centro), `captura_id` (la R-21 con que se firmó; ahí está el comentario), `contenido` (JSON; nulo si no se pudo calcular), `llegaron_despues` (capturas que entraron o cambiaron después de lo que vio quien firmó), `firmado_por`, `firmado_en`, `calculado_en` |
 | `umbrales_alerta` | Límites que fija el MVZ | indicador, etapa, centro (o toda la red), valor, severidad, por definir, activo, `apagado` (no avisa y no usa el de la red), `minimo_aves` (mortalidad: aves muertas en 3 días desde las que avisa; 0 = desde la primera) |
 | `alertas` | Alertas generadas | centro, parvada, indicador, valor, umbral, `estado` (abierta, atendida, cerrada), acción tomada |
 | `capturas_hora_temprana` | Hora más temprana de una captura cuyo primer envío traía una posterior. La escribe la base; la ve quien ve la captura | captura, capturado en |
@@ -177,6 +177,21 @@ Están en las migraciones 0024 y 0026, aplicadas el 24 de diciembre de 2026.
 | `es_captura_tardia(fecha, hora)` | La regla de las 4:00 | La vista; `src/lib/dominio/capturaTardia.ts` la repite en el celular |
 | `v_tendencia_parvada` | Muertes de 3 días, promedio de postura de 7 y caída, de los últimos 22 días | `v_alertas` |
 | `v_alertas` | Las alertas de los últimos 14 días. `referencia` es el promedio contra el que se compara una caída | Mando |
+
+### 5.2 El informe semanal y los tableros
+
+Están en las migraciones 0030 a 0032, **todavía sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 16](../supabase/APLICAR.md#16-informe-semanal-y-tableros-0030-a-0032).
+
+- **La semana** va de sábado a viernes. Se nombra por su corte, el sábado siguiente (`corte_informe(fecha)`).
+- **`contenido_informe`** calcula el informe de un centro. Es interna: no revisa permisos y la app no la puede llamar.
+- **`informe_semanal`** es lo que lee la app: `actual` (el cálculo de hoy), `firma` (quién, cuándo y la copia), `tareas`, `arranque` y `oculto` (lo que el rol no ve, quitado también de la copia). Lo leen Dirección, MVZ, Compras y quien administra la app, y en su centro el responsable y campo.
+- **`reportes_semanales`** tiene RLS sin ninguna política: con sesión no se lee ni se escribe. Guarda acopio, entregas y vehículos, que no todos los roles ven.
+- **`indicadores_red`** da, por centro y corte, `produccion`, `incubacion`, `crecimiento`, `sanidad`, `logistica` (acopio, entregas y vehículos) e `informe` (si se firmó, cuándo y si fue el sábado). `al_dia` trae los días de alimento y las aves que cumplen 12 semanas: son de hoy, no de la semana elegida.
+- **Permisos por bloque:** cada uno se revisa en cada centro. Sin permiso va nulo y se nombra en `sin_permiso`, nunca una cifra a medias.
+- **Sin dato es nulo, no 0.** Un centro no tiene semanas antes de empezar a usar la app.
+- **Los porcentajes van en dos partes** (`_num` y `_den`): el de la red es la suma de unas entre la suma de las otras.
+- **Las reglas de las cifras están dos veces:** en `contenido_informe` y en `cifras_de_la_red`, que lee todas las semanas de una vez. Si cambia una, cambia la otra; una prueba compara los cinco centros de la demostración.
+- **Sin montos.** La caja chica del tablero se lee aparte, del esquema `finanzas`.
 
 ## 6. Clientes, programas y portal
 
@@ -226,4 +241,5 @@ Solo Dirección y Administración leen este esquema; quien captura caja chica ve
 | `v_dias_alimento` | Días de alimento restantes por centro (por etapa, más adelante) | Mando, compras, agentes |
 | `v_incidencias_tiempos` | Primera respuesta y cierre por categoría | Mando |
 | `v_sobrevivencia_granjas` | Granjas activas a 6 y 12 meses | Mando, portal de programas |
+| `indicadores_red(corte, semanas)` | Función. Las cifras de cada centro por semana, de 1 a 26 semanas (sección 5.2) | Mando: Indicadores y Reportes |
 | `v_agente_*` | Versiones sin datos personales ni finanzas para los agentes | Rol de solo lectura de los agentes |
