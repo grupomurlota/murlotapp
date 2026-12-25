@@ -309,7 +309,7 @@ describe('Capturar un día anterior sin señal', () => {
     const otros = { ...DATOS, hembras_presentes: 98, mortalidad: 0, alimento_cantidad: 7, agua_litros: 44 }
     await db.capturas.bulkPut([captura('2026-03-10', 'enviada'), captura('2026-03-11', 'borrador'), captura('2026-03-12', 'enviada', { datos: otros })])
     const { unmount } = montar(`/centros/capturar/${r02('2026-03-11')}`)
-    expect(await screen.findByText(/iguales a los de ayer/)).toBeInTheDocument()
+    expect(await screen.findByText(/iguales a los del día anterior/)).toBeInTheDocument()
     unmount()
 
     // Si el día anterior tuvo otros números, no avisa aunque el siguiente sea igual.

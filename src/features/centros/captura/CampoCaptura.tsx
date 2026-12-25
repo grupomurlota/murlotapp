@@ -15,6 +15,8 @@ export interface PropsCampoCaptura {
   valores: ValoresCaptura
   calculados: Record<string, number | null>
   ayer: ValoresCaptura | null
+  /** La captura no es de hoy: «ayer» se dice «el día anterior». */
+  deOtroDia?: boolean
   errores: string[]
   avisos: string[]
   onCambio: (campoId: string, valor: ValorCampo) => void
@@ -34,7 +36,7 @@ export interface PropsCampoCaptura {
 }
 
 /** Un campo de la plantilla según su tipo (docs/TECNICO-PILOTO.md §6). */
-export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, errores, avisos, onCambio, parvadas, areas, centros = [], atajo, fijo, datosFoto, productos, onProducto }: PropsCampoCaptura) {
+export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, deOtroDia, errores, avisos, onCambio, parvadas, areas, centros = [], atajo, fijo, datosFoto, productos, onProducto }: PropsCampoCaptura) {
   const id = idControl(campo.id)
   const valor = valores[campo.id]
   const cambiar = (v: ValorCampo) => onCambio(campo.id, v)
@@ -68,6 +70,7 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
           min={campo.min}
           max={campo.max}
           sugerido={sugerenciaDe(ayer, campo.id)}
+          deOtroDia={deOtroDia}
           ofrecerIgual={ofreceIgualQueAyer(campo.id)}
           atajo={atajo}
         />
@@ -129,16 +132,20 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, erro
     }
     case 'texto':
     case 'fecha':
-    case 'hora':
+    case 'hora': {
+      // Un código es una palabra: con varios renglones parecía pedir una explicación.
+      const esCodigo = campo.id === 'codigo_nuevo'
       return (
         <CampoTexto
           {...comunes}
-          tipo={campo.tipo === 'texto' ? 'multilinea' : campo.tipo}
+          tipo={campo.tipo !== 'texto' ? campo.tipo : esCodigo ? 'texto' : 'multilinea'}
+          {...(esCodigo ? { autoCapitalize: 'characters', autoComplete: 'off' } : {})}
           renglones={obligatorio ? 2 : 3}
           valor={typeof valor === 'string' ? valor : ''}
           onCambio={cambiar}
         />
       )
+    }
     case 'calculado':
       return (
         <div className="flex flex-col gap-1 border-t-2 border-linea pt-3">

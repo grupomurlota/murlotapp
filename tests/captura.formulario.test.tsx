@@ -1319,6 +1319,53 @@ describe('Movimientos de parvada', () => {
     expect(screen.queryByText(AYUDA)).not.toBeInTheDocument()
   })
 
+  it('antes de enviar dice parvada, tipo y destino, y el aviso distingue hembras de machos', async () => {
+    await guardarMovimientos()
+    const user = userEvent.setup()
+    montar(`${R07}?v.parvada=${PARVADA}&v.tipo=juntar&v.de_corral=${AREA_REPRO}&v.parvada_destino=${DESTINO}`)
+    await screen.findByRole('radio', { name: 'Juntar con otra parvada' })
+    await siguiente(user)
+    await screen.findByRole('button', { name: /^Todas: 498/ })
+    await escribir(user, 'Hembras', '499')
+    await escribir(user, 'Machos', '51')
+    expect(screen.getByText('La app calcula 498 hembras. Si contaste bien, sigue; después registra un conteo.')).toBeInTheDocument()
+    await siguiente(user)
+    expect(await screen.findByRole('heading', { name: /Revisa y envía/ })).toBeInTheDocument()
+    const dato = (etiqueta: string) => screen.getByText(etiqueta, { selector: 'dt' }).nextElementSibling
+    expect(dato('Parvada')).toHaveTextContent('REP-DEMO-01')
+    expect(dato('Tipo de movimiento')).toHaveTextContent('Juntar con otra parvada')
+    expect(dato('Parvada que las recibe')).toHaveTextContent('REP-DEMO-02')
+    expect(screen.getByText(/La app calcula 498 hembras/)).toBeInTheDocument()
+    expect(screen.getByText(/La app calcula 50 machos/)).toBeInTheDocument()
+  })
+
+  it('el código de la parvada nueva es de un renglón, y el conteo no pregunta «¿Por qué?»', async () => {
+    await guardarMovimientos()
+    const user = userEvent.setup()
+    montar(`${R07}?v.parvada=${PARVADA}&v.tipo=separar`)
+    expect((await screen.findByLabelText(/Código de la parvada nueva/)).tagName).toBe('INPUT')
+    await elegir(user, 'Conteo de aves')
+    await siguiente(user)
+    await escribir(user, 'Hembras', '490')
+    await escribir(user, 'Machos', '50')
+    await siguiente(user)
+    expect(await screen.findByRole('heading', { name: /¿Algo que anotar\?/ })).toBeInTheDocument()
+  })
+
+  it('la salida de un vehículo guardada a medias se retoma en el regreso', async () => {
+    await guardarCatalogo()
+    await db.plantillas.put(aFila(plantilla('R-14'), { centros: [CENTRO.codigo] }))
+    const ID = 'e0000000-0000-4000-8000-000000000014'
+    const datos = { vehiculo: 'Camioneta prueba', chofer: 'Persona Prueba', km_inicial: 100, combustible: '4', destino: 'Centro Ejemplo', foto_odometro: 'f1' }
+    cola.guardadas.set(ID, {
+      id: ID, tareaId: null, centroId: CENTRO.id, plantillaId: 't-R-14', plantillaVersion: 1, plantillaCodigo: 'R-14', fecha: HOY,
+      areaId: null, parvadaId: null, datos, camposActualizadosEn: {}, fotoIds: ['f1'], capturadoEn: '2026-12-18T15:00:00.000Z', estado: 'borrador', intentos: 0,
+    })
+    montar(`/centros/capturas/${ID}`)
+    expect(await screen.findByRole('heading', { name: /Regreso/ })).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Kilometraje final/)).toHaveValue('')
+  })
+
   describe('corregir una separación que el servidor rechazó', () => {
     const SEPARACION = 'e0000000-0000-4000-8000-000000000001'
 

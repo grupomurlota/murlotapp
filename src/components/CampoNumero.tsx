@@ -19,6 +19,8 @@ interface Props {
   max?: number
   /** Valor de ayer. Se lee junto a la etiqueta y los botones +/− parten de él. */
   sugerido?: number | null
+  /** La captura no es de hoy: el sugerido es «del día anterior», no «de ayer». */
+  deOtroDia?: boolean
   /**
    * Mientras el cuadro está vacío, ofrece «Usar 388, como ayer». Solo para lo que casi no cambia
    * (aves presentes); nunca para mortalidad, huevo ni alimento.
@@ -69,6 +71,7 @@ export function CampoNumero({
   min,
   max,
   sugerido,
+  deOtroDia = false,
   ofrecerIgual = false,
   atajo = null,
   ayuda,
@@ -99,7 +102,7 @@ export function CampoNumero({
 
   const ayer = sugerido ?? null
   const ofrece = ofrecerIgual && ayer !== null && valor.trim() === ''
-  const toque = ofrece && ayer !== null ? { texto: `Usar ${formato.format(ayer)}, como ayer`, valor: ayer } : valor.trim() === '' ? atajo : null
+  const toque = ofrece && ayer !== null ? { texto: `Usar ${formato.format(ayer)}, como ${deOtroDia ? 'el día anterior' : 'ayer'}`, valor: ayer } : valor.trim() === '' ? atajo : null
   const unidadCorta = unidad !== undefined && unidad.length <= UNIDAD_CORTA
   const conError = errores.length > 0
   // Lugar que el cuadro guarda para el número: sus cifras, y al menos tres mientras está vacío.
@@ -127,7 +130,7 @@ export function CampoNumero({
         ayer !== null ? (
           // Mientras se ofrece «Usar 388, como ayer», aquí sobraría: solo lo dice el lector de pantalla.
           <p id={`${id}-ayer`} className={ofrece ? 'sr-only' : 'text-base text-tinta-2'}>
-            {`Ayer ${formato.format(ayer)}`}
+            {`${deOtroDia ? 'Día anterior:' : 'Ayer'} ${formato.format(ayer)}`}
           </p>
         ) : undefined
       }

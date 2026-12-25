@@ -250,6 +250,8 @@ export type ValoresCaptura = Record<string, ValorCampo>
 export interface ContextoCaptura {
   /** Captura de ayer de la misma tarea (misma plantilla y misma área o parvada), si existe. */
   ayer?: ValoresCaptura
+  /** La captura no es de hoy: «ayer» se dice «el día anterior». */
+  deOtroDia?: boolean
   /** Día de la captura, `AAAA-MM-DD` (se usa como `contexto.fecha`). */
   fecha?: string
   /** Datos que da la app: `aves_presentes`, `km_anterior`, ... (se usan como `contexto.aves_presentes`). */

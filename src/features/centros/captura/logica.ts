@@ -5,7 +5,7 @@
 import { aNumero, calcularCampos } from '../../../lib/routines/calcular'
 import type { PasoPedido } from '../../../lib/dominio/incubacion'
 import { buscarInsumo, unidadesDe, type Insumo, type InsumoNombre } from '../../../lib/dominio/insumos'
-import type { Campo, OpcionCampo, Plantilla, ValorCampo, ValoresCaptura, Validacion } from '../../../lib/routines/tipos'
+import type { Campo, OpcionCampo, Plantilla, Problema, ValorCampo, ValoresCaptura, Validacion } from '../../../lib/routines/tipos'
 import { campoVisible } from '../../../lib/routines/validar'
 import type { CodigoCentro } from '../../../lib/routines/tipos'
 import type { CapturaLocal } from '../../../lib/offline/db'
@@ -140,7 +140,9 @@ export function calcularPasos(plantilla: Plantilla, valores: ValoresCaptura, fij
     if (fijos.has(campo.id) || !campoVisible(plantilla, campo, todos)) continue
     pasos.get(nombre)?.push(campo)
   }
-  return [...pasos.entries()].filter(([, campos]) => campos.length > 0).map(([nombre, campos]) => ({ nombre, campos }))
+  // La firma va primero: debajo de los comentarios quedaba tapada por «Siguiente» en un celular chico.
+  const firmaPrimero = (campos: Campo[]) => [...campos.filter((c) => c.debeSerSi), ...campos.filter((c) => !c.debeSerSi)]
+  return [...pasos.entries()].filter(([, campos]) => campos.length > 0).map(([nombre, campos]) => ({ nombre, campos: firmaPrimero(campos) }))
 }
 
 /**
@@ -178,7 +180,9 @@ const PREGUNTA_PASO: Record<string, string> = {
   Pedido: '¿Qué hace falta?',
 }
 
-export function preguntaPaso(nombre: string): string {
+export function preguntaPaso(nombre: string, codigo?: string, valores: ValoresCaptura = {}): string {
+  // En un conteo el motivo es opcional y todavía no se sabe si hubo diferencia: «¿Por qué?» no se entiende.
+  if (codigo === 'R-07' && nombre === 'Motivo' && valores.tipo === 'conteo') return '¿Algo que anotar?'
   return PREGUNTA_PASO[nombre] ?? nombre
 }
 
@@ -210,6 +214,26 @@ export function atajoTodas(codigo: string, campoId: string, valores: ValoresCapt
   if (campoId !== 'hembras' && campoId !== 'machos') return null
   const valor = referencias[`${campoId}_actuales`]
   return valor ? { texto: `${campoId === 'hembras' ? 'Todas' : 'Todos'}: ${textoNumero(valor)}`, valor } : null
+}
+
+/** «La app calcula menos aves» dice cuántas y de cuáles: hembras y machos avisan por separado. */
+export function conAvesCalculadas(codigo: string, avisos: Problema[], referencias: Record<string, number>): Problema[] {
+  if (codigo !== 'R-07') return avisos
+  return avisos.map((a) => {
+    const n = referencias[`${a.campo}_actuales`]
+    if ((a.campo !== 'hembras' && a.campo !== 'machos') || n === undefined) return a
+    const cuantas = n === 1 ? (a.campo === 'hembras' ? '1 hembra' : '1 macho') : `${textoNumero(n)} ${a.campo}`
+    return { ...a, mensaje: a.mensaje.replace('La app calcula menos aves.', `La app calcula ${cuantas}.`) }
+  })
+}
+
+/** Lo que identifica un movimiento de parvada antes de enviarlo: de quién es, cuál es y a dónde van las aves. */
+const IDENTIFICAN_MOVIMIENTO = ['parvada', 'tipo', 'parvada_destino', 'a_corral', 'codigo_nuevo', 'cliente_granja', 'centro_destino']
+
+/** Los campos de «Revisa y envía» que dicen qué se manda; solo los que se ven y tienen valor. */
+export function camposQueIdentifican(plantilla: Pick<Plantilla, 'codigo' | 'campos'>, valores: ValoresCaptura): Campo[] {
+  if (plantilla.codigo !== 'R-07') return []
+  return plantilla.campos.filter((c) => IDENTIFICAN_MOVIMIENTO.includes(c.id) && !vacio(valores[c.id]) && campoVisible(plantilla, c, valores))
 }
 
 /** Lo que hay que saber antes de escribir los números de un paso. */
@@ -360,6 +384,15 @@ export function cambiosSinEnviar(captura: Pick<CapturaLocal, 'camposActualizados
 /** El primer paso donde falta algo de lo pedido; -1 si ya está todo o si la versión de la rutina no lo tiene. */
 export function pasoPorTerminar(pasos: readonly PasoFormulario[], pedido: PasoPedido | null, valores: ValoresCaptura): number {
   return pasos.findIndex((p) => p.campos.some((c) => pedido?.campos.includes(c.id) && vacio(valores[c.id])))
+}
+
+/** Lo opcional que se llena en otro momento del mismo registro: el vehículo que ya salió y falta que regrese. */
+const SE_LLENA_DESPUES: Record<string, string> = { 'R-14': 'km_final' }
+
+/** El paso que quedó esperando en un borrador («Regreso» del vehículo); -1 si no hay o ya se llenó. */
+export function pasoEnEspera(codigo: string, pasos: readonly PasoFormulario[], valores: ValoresCaptura): number {
+  const campo = SE_LLENA_DESPUES[codigo]
+  return vacio(valores[campo]) ? pasos.findIndex((p) => p.campos.some((c) => c.id === campo)) : -1
 }
 
 /**

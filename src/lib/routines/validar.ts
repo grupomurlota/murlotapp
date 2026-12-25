@@ -520,7 +520,7 @@ export function validarCaptura(plantilla: Plantilla, valores: ValoresCaptura, co
         const comparables = v.campos.filter((id) => visibles.has(id) && !estaVacio(todos[id]))
         if (comparables.length === 0) break
         if (comparables.every((id) => !estaVacio(ayer[id]) && mismoValor(todos[id], ayer[id]))) {
-          avisos.push({ campo: comparables[0], mensaje: v.mensaje ?? 'Estos números son iguales a los de ayer. ¿Los revisaste?' })
+          avisos.push({ campo: comparables[0], mensaje: v.mensaje ?? `Estos números son iguales a los ${contexto.deOtroDia ? 'del día anterior' : 'de ayer'}. ¿Los revisaste?` })
         }
         break
       }

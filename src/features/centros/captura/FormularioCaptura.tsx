@@ -43,10 +43,12 @@ import {
   atajoTodas,
   avisoAlCerrar,
   calcularPasos,
+  camposQueIdentifican,
   cambiosDeProducto,
   cambiosSinEnviar,
   campoParvada,
   capturaPorTerminar,
+  conAvesCalculadas,
   conPasoLugar,
   conPasoPedido,
   conUnidadesDelProducto,
@@ -58,6 +60,7 @@ import {
   mensajeFaltaFoto,
   nuevoId,
   opcionesRecordadas,
+  pasoEnEspera,
   pasoPorTerminar,
   preguntaPaso,
   sinMedir,
@@ -370,10 +373,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     () => referenciasDeCaptura(operacion, fila.codigo, valores, lugar.parvadaId, { conAves }),
     [operacion, fila.codigo, valores, lugar.parvadaId, conAves],
   )
-  const resultado = useMemo(
-    () => validarCaptura(plantilla, valores, { ayer: ayer ?? undefined, referencias, fecha }),
-    [plantilla, valores, ayer, referencias, fecha],
-  )
+  const resultado = useMemo(() => {
+    const r = validarCaptura(plantilla, valores, { ayer: ayer ?? undefined, deOtroDia: !conAves, referencias, fecha })
+    return { ...r, avisos: conAvesCalculadas(plantilla.codigo, r.avisos, referencias) }
+  }, [plantilla, valores, ayer, conAves, referencias, fecha])
   const pasos = useMemo(() => calcularPasos(plantilla, valores, idsFijos), [plantilla, valores, idsFijos])
   const porId = useMemo(() => new Map(plantilla.campos.map((c) => [c.id, c])), [plantilla])
 
@@ -392,14 +395,14 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     [plantilla],
   )
   const avisos = useMemo(
-    () => agrupar(validarCaptura(plantillaSinAyer, valores, { ayer: ayer ?? undefined, referencias, fecha }).avisos),
+    () => agrupar(conAvesCalculadas(plantillaSinAyer.codigo, validarCaptura(plantillaSinAyer, valores, { ayer: ayer ?? undefined, referencias, fecha }).avisos, referencias)),
     [plantillaSinAyer, valores, ayer, referencias, fecha],
   )
 
   const pasoDeCampo = (campoId: string): number => pasos.findIndex((p) => p.campos.some((c) => c.id === campoId))
 
   // Al retomar un borrador se abre en el primer paso con algo por corregir; si no hay, en el paso del lote que
-  // falta registrar y, si tampoco, en el resumen. Lo que rechazó el servidor se abre en el resumen, con el motivo,
+  // falta registrar o en el que quedó esperando y, si tampoco, en el resumen. Lo que rechazó el servidor se abre en el resumen, con el motivo,
   // aunque le falte el paso del lote: eso se dice al enviar.
   const [paso, setPaso] = useState(() => {
     if (!retomado) return 0
@@ -409,7 +412,9 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     if (primero !== -1) return primero
     if (rechazada) return pasos.length
     const porTerminar = pasoPorTerminar(pasos, pedido, valores)
-    return porTerminar === -1 ? pasos.length : porTerminar
+    if (porTerminar !== -1) return porTerminar
+    const enEspera = pasoEnEspera(fila.codigo, pasos, valores)
+    return enEspera === -1 ? pasos.length : enEspera
   })
   const total = pasos.length + 1
   const pasoActual = Math.min(paso, pasos.length)
@@ -620,11 +625,18 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
    */
   const quitarPaso = (campos: readonly Campo[]) => {
     if (cerrado.current) return
-    // Lo que el servidor ya tiene se queda: quitarlo solo de la pantalla no lo borraría de allá.
+    // Lo que el servidor ya tiene se queda: quitarlo solo de la pantalla no lo borraría de allá. Lo que se cambió
+    // encima, como una foto repetida, regresa a lo que él tiene.
     const sinEnviar = cambiosSinEnviar({ camposActualizadosEn: ultimo.current.campos, enviadaEn: previa?.enviadaEn })
     const ids = new Set(campos.filter((c) => c.tipo === 'calculado' || sinEnviar.includes(c.id)).map((c) => c.id))
     const sinPaso = <T,>(x: Record<string, T>) => Object.fromEntries(Object.entries(x).filter(([id]) => !ids.has(id)))
-    aplicar(sinPaso(ultimo.current.valores), sinPaso(ultimo.current.campos))
+    const deAntes = previa ? cambiosSinEnviar(previa) : []
+    const enServidor = valoresDesdeDatos({ ...operacion?.lotes.find((l) => l.id === capturaId)?.datos, ...previa?.datos })
+    const regresan = previa ? [...ids].filter((id) => !deAntes.includes(id) && enServidor[id] !== undefined) : []
+    aplicar(
+      { ...sinPaso(ultimo.current.valores), ...Object.fromEntries(regresan.map((id) => [id, enServidor[id]])) },
+      { ...sinPaso(ultimo.current.campos), ...Object.fromEntries(regresan.flatMap((id) => (previa?.camposActualizadosEn[id] ? [[id, previa.camposActualizadosEn[id]]] : []))) },
+    )
     setCambiosDesde(previa?.enviadaEn)
     setIntentados((prev) => new Set([...prev].filter((n) => n !== pasoActual)))
     refTitulo.current?.focus()
@@ -766,8 +778,10 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     const p = pasos[pasoActual]
     const mostrarErrores = intentados.has(pasoActual)
     const indicacion = indicacionPaso(fila.codigo, p, valores)
+    // Solo si hay algo que quitar: lo que ya tiene el servidor se queda.
+    const porQuitar = cambiosSinEnviar({ camposActualizadosEn: actualizados, enviadaEn: previa?.enviadaEn })
     const sePuedeQuitar =
-      pedido !== null && !pedido.toca && p.campos.some((c) => pedido.campos.includes(c.id)) && p.campos.some((c) => c.id in actualizados && !vacio(valores[c.id]))
+      pedido !== null && !pedido.toca && p.campos.some((c) => pedido.campos.includes(c.id)) && p.campos.some((c) => porQuitar.includes(c.id) && !vacio(valores[c.id]))
     return (
       // Sin margen arriba: la franja de huevos va pegada a la barra.
       <form noValidate onSubmit={siguiente} className="-mt-4">
@@ -775,7 +789,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
         <PasoCaptura
           numero={pasoActual + 1}
           total={total}
-          titulo={preguntaPaso(p.nombre)}
+          titulo={preguntaPaso(p.nombre, fila.codigo, valores)}
           refTitulo={refTitulo}
           avisos={avisosDelPaso}
           onAtras={pasoActual > 0 ? atras : undefined}
@@ -796,6 +810,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
               calculados={resultado.calculados}
               // En la bodega, el movimiento anterior suele ser de otro producto: su cantidad no se sugiere.
               ayer={fila.codigo === 'R-08' ? null : ayer}
+              deOtroDia={!conAves}
               errores={mostrarErrores ? (errores.get(campo.id) ?? []) : []}
               avisos={avisos.get(campo.id) ?? []}
               onCambio={cambiar}
@@ -827,6 +842,14 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     (a, i, todos) => todos.findIndex((b) => b.mensaje === a.mensaje) === i,
   )
   const listaErrores = [...errores.entries()]
+  const identifican = camposQueIdentifican(plantilla, valores)
+  const enPalabras = (c: Campo): string => {
+    const valor = valores[c.id]
+    if (c.tipo === 'parvada') return catalogo.parvadas.find((p) => p.id === valor)?.codigo ?? 'Sin dato'
+    if (c.tipo === 'area') return catalogo.areas.find((a) => a.id === valor)?.nombre ?? 'Sin dato'
+    if (c.tipo === 'centro') return centros.find((x) => x.valor === valor)?.etiqueta ?? 'Sin dato'
+    return c.opciones?.find((o) => o.valor === valor)?.etiqueta ?? String(valor)
+  }
   const fotos = fotosDe(plantilla, valores).length
 
   return (
@@ -881,6 +904,17 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
           </section>
         ) : null}
 
+        {identifican.length > 0 ? (
+          <dl className="border-t-4 border-noche">
+            {identifican.map((c) => (
+              <div key={c.id} className="flex flex-wrap items-baseline justify-between gap-x-4 border-t-2 border-linea py-2 text-lg leading-snug first:border-t-0">
+                <dt className="text-tinta-2">{c.etiqueta}</dt>
+                <dd className="grow basis-[min-content] text-right font-bold break-words">{enPalabras(c)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+
         {listaAvisos.length > 0 ? (
           <Aviso tipo="atencion" tamano="captura" titulo="Revisa antes de enviar">
             {listaAvisos.map((a) => (
@@ -902,9 +936,9 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
             </h3>
             <dl className="border-t-4 border-noche">
               {calculados.map((c) => (
-                <div key={c.id} className="flex min-h-14 items-center justify-between gap-3 border-t-2 border-linea py-2 first:border-t-0">
-                  <dt className="min-w-0 text-lg leading-snug">{c.etiqueta}</dt>
-                  <dd className="shrink-0 font-titulo text-2xl font-extrabold tabular-nums text-noche">
+                <div key={c.id} className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 border-t-2 border-linea py-2 first:border-t-0">
+                  <dt className="min-w-0 grow basis-[min-content] text-lg leading-snug">{c.etiqueta}</dt>
+                  <dd className="ml-auto max-w-full font-titulo text-2xl font-extrabold tabular-nums text-noche">
                     {textoNumero(resultado.calculados[c.id], c.unidad)}
                   </dd>
                 </div>
