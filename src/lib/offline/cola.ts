@@ -181,6 +181,15 @@ export async function listarCapturasDelDia(centroId: string, fecha: string): Pro
     .toArray()
 }
 
+/** Capturas del celular de varios días seguidos, los dos incluidos (cualquier estado). */
+export async function listarCapturasEntre(centroId: string, desde: string, hasta: string): Promise<CapturaLocal[]> {
+  return db.capturas
+    .where('fecha')
+    .between(desde, hasta, true, true)
+    .filter((c) => c.centroId === centroId)
+    .toArray()
+}
+
 /** Botón «Reintentar»: intenta ya todo lo pendiente, incluidas las capturas con error. */
 export function reintentarAhora(): Promise<void> {
   return reintentarMotor()

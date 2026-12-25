@@ -1,5 +1,5 @@
 import { ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
-import { ROLES_INVENTARIO } from '../centros/permisosCentros'
+import { ROLES_FIRMAN_INFORME, ROLES_INVENTARIO, ROLES_VEN_INFORME } from '../centros/permisosCentros'
 import { ROLES_ATIENDEN } from '../mando/atencion'
 
 /**
@@ -80,6 +80,30 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_INVENTARIO,
     pregunta: 'Mi producto no está en la lista',
     respuesta: 'Elige «Otro» y escribe su nombre. Se guarda igual. Avisa a Compras para que lo ligue a un producto de la lista.',
+  },
+  {
+    id: 'informe-dias',
+    espacio: 'centros',
+    pantalla: 'Informe semanal',
+    roles: ROLES_VEN_INFORME,
+    pregunta: '¿Qué días abarca el informe?',
+    respuesta: 'De sábado a viernes. Lo arma la app con lo que capturó tu centro. Está en Más, en Informe semanal.',
+  },
+  {
+    id: 'informe-firmar-tarde',
+    espacio: 'centros',
+    pantalla: 'Informe semanal',
+    roles: ROLES_FIRMAN_INFORME,
+    pregunta: '¿Cuándo lo firmo?',
+    respuesta: 'Desde el sábado. Si se te pasó, Hoy te lo recuerda y lo puedes firmar después. Si faltaron rutinas, escribe por qué.',
+  },
+  {
+    id: 'informe-llego-tarde',
+    espacio: 'centros',
+    pantalla: 'Informe semanal',
+    roles: ROLES_VEN_INFORME,
+    pregunta: '¿Y si algo llega después de la firma?',
+    respuesta: 'Lo firmado no cambia y no hay que firmar otra vez. El informe muestra aparte qué cambió después.',
   },
   {
     id: 'enviar-sin-senal',

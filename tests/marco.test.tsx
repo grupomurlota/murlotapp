@@ -97,6 +97,7 @@ describe('Rutas', () => {
       'capturar/:tareaId',
       'capturas/:capturaId',
       'inventario/conteo',
+      'informe/:corte/firmar',
     ])
   })
 })

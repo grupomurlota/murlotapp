@@ -14,6 +14,7 @@ import { FormularioCaptura } from './captura/FormularioCaptura'
 import { aPlantillaMotor, capturaPorTerminar, eligeLugar, vaAFinanzas, valoresDeBusqueda, type Lugar } from './captura/logica'
 import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
 import { DIAS_ATRAS, buscarRutinaReciente } from './diasAnteriores'
+import { RUTINA_INFORME, esFirmaDeCorte, rutaFirmar, rutaInforme } from './firmaInforme'
 import { buscarPlantilla, rutinasDeHoy, tareaDondeSeElige } from './rutinasCentro'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
@@ -120,6 +121,8 @@ function CapturaDeTarea({ tareaId }: { tareaId: string | undefined }) {
     )
   }
   if (vaAFinanzas(rutina.plantilla)) return <Navigate to="/centros/caja" replace />
+  // El informe se revisa antes de firmarlo.
+  if (rutina.codigo === RUTINA_INFORME) return <Navigate to={rutaInforme(fecha)} replace />
   const otra = numeroDeOtra(busqueda, rutina.plantilla, lugar)
   // Otra área de un día anterior sigue siendo de ese día.
   if (otra > 0 && fecha === hoy && diaDeCaptura !== hoy) {
@@ -173,6 +176,7 @@ export function PaginaCapturaNueva() {
     )
   }
   if (vaAFinanzas(plantilla)) return <Navigate to="/centros/caja" replace />
+  if (plantilla.codigo === RUTINA_INFORME) return <Navigate to="/centros/informe" replace />
   const otra = numeroDeOtra(busqueda, plantilla, SIN_LUGAR)
   if (otra > 0 && diaDeCaptura !== alAbrir) {
     // La página se quedó abierta y ya es otro día: si ese día toca, la nueva cuenta para su tarea.
@@ -271,6 +275,8 @@ export function PaginaCapturaGuardada() {
       />
     )
   }
+  // Con error se abre la firma, que dice qué pasó; lo que quedó a medias empieza por revisar el informe.
+  if (esFirmaDeCorte(captura)) return <Navigate to={captura.estado === 'error' ? rutaFirmar(captura.fecha) : rutaInforme(captura.fecha)} replace />
   if (esAnulacion(captura) && captura.estado === 'error') {
     // El formulario la guardaría sin la marca de anulada, como si fuera el movimiento.
     const reintentar = () => {

@@ -14,12 +14,14 @@ import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from '.
 import { PaginaConflictos } from './features/centros/PaginaConflictos'
 import { PaginaDetalleParvada } from './features/centros/PaginaDetalleParvada'
 import { PaginaDiasAnteriores } from './features/centros/PaginaDiasAnteriores'
+import { PaginaFirmarInforme } from './features/centros/PaginaFirmarInforme'
 import { PaginaHoy } from './features/centros/PaginaHoy'
+import { PaginaInforme } from './features/centros/PaginaInforme'
 import { PaginaInventario } from './features/centros/PaginaInventario'
 import { PaginaMas } from './features/centros/PaginaMas'
 import { PaginaParvadas } from './features/centros/PaginaParvadas'
 import { PaginaPendientes } from './features/centros/PaginaPendientes'
-import { ROLES_CONFLICTOS, ROLES_INVENTARIO } from './features/centros/permisosCentros'
+import { ROLES_CONFLICTOS, ROLES_INVENTARIO, ROLES_VEN_INFORME } from './features/centros/permisosCentros'
 import { PaginaCajaChica } from './features/centros/operacion/PaginaCajaChica'
 import { PaginaConteo } from './features/centros/operacion/PaginaConteo'
 import { PaginaFormularioParvada } from './features/centros/operacion/PaginaFormularioParvada'
@@ -93,6 +95,24 @@ export const rutas: RouteObject[] = [
                   </RequiereRol>
                 ),
                 handle: titulo('Conteo de la bodega', { volver: { a: '/centros/inventario', nombre: 'Inventario' }, sinBarra: true }),
+              },
+              {
+                path: 'informe/:corte?',
+                element: (
+                  <RequiereRol roles={ROLES_VEN_INFORME} otraRuta="/centros/mas">
+                    <PaginaInforme />
+                  </RequiereRol>
+                ),
+                handle: titulo('Informe semanal', A_MAS),
+              },
+              {
+                path: 'informe/:corte/firmar',
+                element: (
+                  <RequiereRol roles={ROLES_VEN_INFORME} otraRuta="/centros/mas">
+                    <PaginaFirmarInforme />
+                  </RequiereRol>
+                ),
+                handle: titulo('Firmar el informe', { volver: { a: '/centros/informe/:corte', nombre: 'Informe semanal' }, sinBarra: true }),
               },
               { path: 'mas', element: <PaginaMas />, handle: titulo('Más') },
               { path: 'pendientes', element: <PaginaPendientes />, handle: titulo('Por enviar', A_MAS) },

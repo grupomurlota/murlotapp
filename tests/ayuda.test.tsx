@@ -95,9 +95,11 @@ describe('Qué trae', () => {
     abrir('campo', '/centros/ayuda')
     await enAyuda()
     // Nada de Mando.
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Hoy', 'Capturar', 'Inventario', 'Por enviar', 'Tu cuenta'])
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Hoy', 'Capturar', 'Inventario', 'Informe semanal', 'Por enviar', 'Tu cuenta'])
     // Quien no cuenta la bodega no ve sus dudas; quien no ve Productos, tampoco.
     expect(temasPara('centros', ['formacion']).map((t) => t.pantalla)).not.toContain('Inventario')
+    // Quien no firma el informe no ve cuándo se firma.
+    expect(temasPara('centros', ['campo']).map((t) => t.id)).not.toContain('informe-firmar-tarde')
     expect(temasPara('mando', ['mvz']).map((t) => t.id)).not.toContain('administracion-productos')
     expect(temasPara('centros', ['campo']).filter((t) => t.espacio !== 'centros')).toEqual([])
   })

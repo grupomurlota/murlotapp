@@ -108,6 +108,8 @@ export interface EstadoInforme {
   actualizando: boolean
   /** La última descarga falló: si hay copia, sigue a la vista. */
   error: boolean
+  /** Lo que se ve se acaba de descargar: no es una copia de antes. */
+  fresco: boolean
   /** Falso si la base todavía no tiene el informe. */
   disponible: boolean
   reintentar: () => void
@@ -165,6 +167,7 @@ export function useInforme(centroId: string | null, corte: string): EstadoInform
     cargando: centroId !== null && !copia && (!leida || actualizando),
     actualizando,
     error: resultado === 'error',
+    fresco: resultado === 'ok',
     disponible: resultado !== 'no_existe',
     reintentar: () => setIntento((n) => n + 1),
   }
