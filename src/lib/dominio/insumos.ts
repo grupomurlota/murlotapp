@@ -83,3 +83,20 @@ export function enUnidadBase(
   const milesimas = Number((cantidad * (KG_POR_UNIDAD[unidad] ?? 1) * 1000).toPrecision(14))
   return { cantidad: Math.round(milesimas) / 1000, base }
 }
+
+const PESO = Object.keys(KG_POR_UNIDAD)
+const UNIDADES_DE_BASE: Record<string, readonly string[]> = {
+  kg: PESO,
+  litros: ['litros', 'kg'],
+  frascos: ['frascos'],
+  piezas: ['piezas'],
+}
+
+/**
+ * De las unidades que ofrece la rutina, las que van con el producto. Sin reconocerlo, o si no queda ninguna (una
+ * versión de la rutina que todavía no tiene «frascos»), todas.
+ */
+export function unidadesDe(insumo: Pick<Insumo, 'unidad_base'> | null, opciones: readonly string[]): string[] {
+  const suyas = insumo ? opciones.filter((u) => UNIDADES_DE_BASE[insumo.unidad_base]?.includes(u)) : []
+  return suyas.length > 0 ? suyas : [...opciones]
+}

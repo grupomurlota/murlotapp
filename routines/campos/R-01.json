@@ -1,6 +1,6 @@
 {
   "codigo": "R-01",
-  "version": 1,
+  "version": 2,
   "por": "parvada",
   "frecuencia": { "tipo": "diaria", "momento": "Cierre del día" },
   "rolesCaptura": ["campo", "responsable_centro"],
@@ -21,10 +21,16 @@
     { "id": "alimento_unidad", "etiqueta": "Unidad del alimento", "tipo": "opcion", "obligatorio": true, "paso": "Alimento", "opciones": [
       { "valor": "kg", "etiqueta": "Kilos" },
       { "valor": "costal_20", "etiqueta": "Costales de 20 kg" },
-      { "valor": "costal_25", "etiqueta": "Costales de 25 kg" }
+      { "valor": "costal_25", "etiqueta": "Costales de 25 kg" },
+      { "valor": "costal_40", "etiqueta": "Costales de 40 kg" },
+      { "valor": "costal_50", "etiqueta": "Costales de 50 kg" }
     ] },
     { "id": "alimento_kg", "etiqueta": "Alimento en kilos", "tipo": "calculado", "unidad": "kg", "formula": "convertir_a_kg(alimento_cantidad, alimento_unidad)", "paso": "Alimento" },
-    { "id": "agua_litros", "etiqueta": "Agua", "tipo": "decimal", "unidad": "L", "min": 0, "max": 20000, "obligatorio": true, "paso": "Agua" },
+    { "id": "alimento_como", "etiqueta": "¿Cómo sacaste la cantidad?", "tipo": "opcion", "obligatorio": true, "recordar": true, "paso": "Alimento", "opciones": [
+      { "valor": "pesado", "etiqueta": "Lo pesé o conté costales" },
+      { "valor": "calculado", "etiqueta": "Lo calculé por número de aves" }
+    ] },
+    { "id": "agua_litros", "etiqueta": "Agua", "tipo": "decimal", "unidad": "L", "min": 0, "max": 20000, "paso": "Agua", "ayuda": "Solo si la mediste. Si no, déjala vacía." },
     { "id": "huevo_primera_incubable", "etiqueta": "Primera incubable", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
     { "id": "huevo_primera_no_incubable", "etiqueta": "Primera no incubable", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
     { "id": "huevo_jumbo", "etiqueta": "Jumbo", "tipo": "entero", "unidad": "piezas", "min": 0, "obligatorio": true, "paso": "Huevo" },
@@ -54,6 +60,8 @@
     "Los umbrales (caída de postura frente al promedio de 7 días y mortalidad) los evalúa el bloque 4."
   ],
   "supuestos": [
+    "El agua es opcional: no todos los centros pueden medirla. Vacía quiere decir «sin medir», no cero.",
+    "Cada bitácora dice si el alimento se pesó o se calculó; se propone lo de la captura anterior.",
     "Máximos duros (20 000 hembras, 5 000 machos, 5 000 de alimento, 20 000 L de agua) inventados para detectar dedazos; ajustar con el MVZ.",
     "Opciones de tipo de alimento (reproductora, prepostura, postura, macho, otro) por confirmar.",
     "% de huevo incubable = primera incubable entre total de huevo."

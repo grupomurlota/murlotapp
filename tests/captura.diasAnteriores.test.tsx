@@ -66,7 +66,7 @@ const enServidor = (id: string, codigo: string, fecha: string, estado: EstadoTar
   db.tareas.put({ id, centro_id: CENTRO.id, plantilla_id: `t-${codigo}`, plantilla_version: 1, fecha, area_id: null, parvada_id: null, estado, motivo_omision: null })
 
 const DATOS = {
-  parvada: PARVADA, hembras_presentes: 100, mortalidad: 1, alimento_etapa: 'crecimiento', alimento_cantidad: 3, alimento_unidad: 'kg', agua_litros: 20, comportamiento: 'normal',
+  parvada: PARVADA, hembras_presentes: 100, mortalidad: 1, alimento_etapa: 'crecimiento', alimento_cantidad: 3, alimento_unidad: 'kg', alimento_como: 'pesado', agua_litros: 20, comportamiento: 'normal',
 }
 
 function captura(fecha: string, estado: CapturaLocal['estado'], cambios: Partial<CapturaLocal> = {}): CapturaLocal {
@@ -124,8 +124,9 @@ async function llenarR02(user: Usuario) {
   await user.click(await screen.findByRole('radio', { name: 'Crecimiento' }))
   await escribir(user, 'Cantidad de alimento', '3')
   await user.click(screen.getByRole('radio', { name: /^Kilos/ }))
+  await user.click(screen.getByRole('radio', { name: /^Lo pesé/ }))
   await siguiente(user)
-  await escribir(user, 'Agua', '20')
+  await escribir(user, 'Agua (opcional)', '20')
   await siguiente(user)
   await user.click(await screen.findByRole('radio', { name: 'Normal' }))
   await siguiente(user)

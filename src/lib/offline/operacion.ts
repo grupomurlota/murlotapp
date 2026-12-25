@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EtapaAlimento, Insumo, InsumoNombre, UnidadBase } from '../dominio/insumos'
+import { buscarInsumo, claveInsumo, enUnidadBase } from '../dominio/insumos'
+import { KG_POR_UNIDAD } from '../routines/calcular'
 import { descargarParaCelular } from '../supabase/estadoAcceso'
 import { useSesion } from '../supabase/sesionContexto'
 import { leerCatalogo, type CatalogoCentro } from './cache'
@@ -513,6 +515,23 @@ export function useOperacionCentro(centroId: string | null, hoy: string, { sinCa
  * ---------------------------------------------------------------------------------------- */
 
 /**
+ * La existencia del producto, comparable con los kilos de la captura. Se busca por producto reconocido y por la unidad
+ * en que se lleva (el aceite, en litros: 1 a 1). Nulo si no hay o si la unidad no es de peso.
+ */
+function existenciaEnKilos(operacion: Operacion, producto: string, unidad: string): number | null {
+  if (KG_POR_UNIDAD[unidad] === undefined) return null
+  const { insumos, insumosNombres } = operacion
+  const insumo = buscarInsumo(producto, insumos, insumosNombres)
+  const base = enUnidadBase(0, unidad, insumo)?.base
+  const clave = claveInsumo(producto)
+  const suya = operacion.existencias.find((e) => {
+    if (e.unidad_base !== base) return false
+    return insumo ? buscarInsumo(e.producto, insumos, insumosNombres)?.id === insumo.id : claveInsumo(e.producto) === clave
+  })
+  return suya?.existencia ?? null
+}
+
+/**
  * Números que da la app para revisar la captura: aves presentes de la parvada elegida, último
  * kilometraje del vehículo y existencia del producto antes de una salida o consumo. Lo que no se
  * sabe no se manda (y no se revisa). `conAves: false` en una captura de otro día: las aves guardadas son las de hoy.
@@ -541,8 +560,8 @@ export function referenciasDeCaptura(
     if (k) refs.km_anterior = k.km
   }
   if (codigo === 'R-08' && typeof valores.producto === 'string' && (valores.tipo_movimiento === 'salida' || valores.tipo_movimiento === 'consumo')) {
-    const e = operacion.existencias.find((x) => x.producto_clave === (valores.producto as string).trim().toLowerCase())
-    if (e && e.unidad_base === 'kg') refs.existencia_kg = e.existencia
+    const existencia = existenciaEnKilos(operacion, valores.producto, typeof valores.unidad === 'string' && valores.unidad ? valores.unidad : 'kg')
+    if (existencia !== null) refs.existencia_kg = existencia
   }
   return refs
 }
