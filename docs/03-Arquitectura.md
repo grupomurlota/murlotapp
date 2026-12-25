@@ -21,7 +21,7 @@
                   │  HTTPS                                    │
           ┌───────▼───────────────────────────────────────────▼──────┐
           │ App web (Next.js) en Vercel: páginas, API del servidor,   │
-          │ tareas programadas (exportes, reporte semanal, alertas)    │
+          │ tareas programadas (exportes, informe semanal, alertas)    │
           └───────┬───────────────────────┬──────────────────┬────────┘
                   │                       │                  │
       ┌───────────▼──────────┐   ┌────────▼────────┐   ┌─────▼──────────────────┐
@@ -64,7 +64,7 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 | API del servidor | Operaciones que necesitan la llave de servicio: exportes, avisos, procesar fotos, generar reportes | Rutas de servidor de Next.js y funciones de Supabase |
 | Base de datos | Tablas, permisos por fila, vistas para indicadores y agentes, auditoría | Supabase PostgreSQL, migraciones SQL en el repositorio |
 | Archivos | Fotos de bitácoras, comprobantes, documentos de la biblioteca | Supabase Storage con políticas por carpeta |
-| Tareas programadas | Reporte semanal (sábado), exportes al Brain (cada noche), alertas (cada hora), recordatorios | Cron de Vercel o de Supabase |
+| Tareas programadas | Informe semanal (sábado), exportes al Brain (cada noche), alertas (cada hora), recordatorios | Cron de Vercel o de Supabase |
 | Avisos | Envío y registro de mensajes por WhatsApp y correo | WhatsApp Cloud API, Resend |
 | Integración Google | Leer la biblioteca publicada y escribir los exportes | API de Google Drive y Sheets con cuenta de servicio |
 | Observabilidad | Errores, rendimiento, registros | Registro de errores de Vercel y Supabase; Sentry opcional |
@@ -93,9 +93,9 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 3. Logística registra la entrega con evidencia; el cliente la ve.
 4. Si el insumo no lo vende Murlota, la app muestra el proveedor recomendado y no hay cotización.
 
-### 5.4 Reporte semanal
+### 5.4 Informe semanal
 
-En la app se llama «Informe semanal». No hay tarea programada: la base lo calcula cada vez que alguien lo abre.
+No hay tarea programada: la base lo calcula cada vez que alguien lo abre.
 
 1. La semana va de sábado a viernes y se entrega el sábado siguiente, el «corte». `contenido_informe(centro, corte)` arma las cifras con las capturas, solo en la base; la app las muestra.
 2. `informe_semanal(centro, corte)` es la única puerta para leerlo: revisa el rol, quita el acopio, las entregas y los vehículos a quien no los puede ver y agrega la firma.

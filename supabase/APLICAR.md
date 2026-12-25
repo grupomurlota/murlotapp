@@ -1174,7 +1174,8 @@ order by revision;
    ```sql
    select f as nombre, debe_app, has_function_privilege('authenticated', f, 'execute') as app, has_function_privilege('anon', f, 'execute') as visitante
      from (values ('public.informe_semanal(uuid, date)', true), ('public.puedo_ver_informe(uuid)', true), ('public.corte_informe(date)', true),
-                  ('public.contenido_informe(uuid, date)', false), ('public.congelar_informe()', false)) v (f, debe_app);
+                  ('public.contenido_informe(uuid, date)', false), ('public.congelar_informe()', false),
+                  ('public.hubo_incidencia(text)', false)) v (f, debe_app);
    ```
 
 3. Revisa que nadie lea directo las copias firmadas. Solo lee; debe decir `true`, `false`, `false` y `0`:
@@ -1192,11 +1193,12 @@ order by revision;
    ```
 
 5. Aplica `0032_tableros_red.sql`. Si falla, la app nueva funciona con `0030` sola: Indicadores queda como antes y Reportes muestra el informe por centro.
-6. Revisa quién puede usar sus funciones. Solo lee; `app` debe decir `true` solo en `indicadores_red`, y `visitante`, `false` en las tres:
+6. Revisa quién puede usar sus funciones. Solo lee; `app` debe decir `true` solo en `indicadores_red`, y `visitante`, `false` en las cuatro:
 
    ```sql
    select f as nombre, has_function_privilege('authenticated', f, 'execute') as app, has_function_privilege('anon', f, 'execute') as visitante
-     from unnest(array['public.indicadores_red(date, integer)', 'public.cifras_de_la_red(uuid[], date, integer)', 'public.inicio_en_la_app(uuid)']) f;
+     from unnest(array['public.indicadores_red(date, integer)', 'public.cifras_de_la_red(uuid[], date, integer)', 'public.inicio_en_la_app(uuid)',
+                       'public.vacunas_de_parvadas_cerradas(uuid[])']) f;
    ```
 
 7. Mide cuánto tarda el periodo más largo. Solo lee; busca `Execution Time` en el último renglón. Si pasa de 3,000 ms, detente y pide ayuda antes de publicar la app:
@@ -1252,7 +1254,9 @@ Regresa solo la parte que falla, con el sí de Murlota, y en este orden si son v
 
 > **Estado de `murlotapp-piloto`:** sin aplicar.
 
-Hoy, si alguien anula una separación y después llega una captura que otro celular tenía guardada para la parvada nueva, esas aves cuentan dos veces o la parvada queda oculta. Con esta migración la separación vuelve a valer, la captura cuenta y el responsable lo ve en «Datos distintos», con el aviso de juntarla con la de origen si no se separó. Funciona con la app publicada y se puede aplicar antes o después de publicar la nueva.
+Hoy, si alguien anula una separación y después llega una captura que otro celular tenía guardada para la parvada nueva, esas aves cuentan dos veces o la parvada queda oculta. Con esta migración la separación vuelve a valer, la captura cuenta y el responsable lo ve en «Datos distintos», con el aviso de juntarla con la de origen si no se separó. Ese movimiento lleva la **fecha de la separación**, no la de hoy: si la de origen se contó después, con otra fecha las aves contarían dos veces. Funciona con la app publicada y se puede aplicar antes o después de publicar la nueva.
+
+Si vas a aplicar también las de la sección 16, el orden es `0030`, `0032`, `0033`, la app nueva y, al final, `0031`.
 
 1. Busca capturas que ya hayan quedado así. Solo lee; debe decir `0`. Si no, detente y pide ayuda: la migración no corrige lo ya guardado.
 
@@ -1282,4 +1286,9 @@ Hoy, si alguien anula una separación y después llega una captura que otro celu
           has_function_privilege('anon', 'public.recuperar_separacion()', 'execute') as visitante;
    ```
 
-**Para regresar,** con el sí de Murlota: `drop trigger capturas_recuperar_separacion on public.capturas;`. Las separaciones que ya volvieron a valer se quedan así, y otra vez hace falta la consulta semanal de la sección 13.3.
+**Para regresar,** con el sí de Murlota: `drop trigger capturas_recuperar_separacion on public.capturas;`. Las separaciones que ya volvieron a valer se quedan así, y otra vez hace falta la consulta semanal de la sección 13.3. El cálculo de la mortalidad se queda como está: no cambia las aves. Para volver a ponerla no apliques otra vez el archivo; pega esto:
+
+```sql
+create trigger capturas_recuperar_separacion after insert or update on public.capturas
+  for each row execute function public.recuperar_separacion();
+```

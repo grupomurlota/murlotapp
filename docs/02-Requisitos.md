@@ -86,7 +86,7 @@
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
 | RF-AVI-01 | Bandeja de avisos dentro de la app para todos. | Debe | 1 |
-| RF-AVI-02 | Avisos por correo: alertas al equipo, reporte semanal listo, invitaciones. | Debe | 1 |
+| RF-AVI-02 | Avisos por correo: alertas al equipo, informe semanal listo, invitaciones. | Debe | 1 |
 | RF-AVI-03 | Avisos por WhatsApp con plantillas de utilidad aprobadas por Meta: incidencia respondida, solicitud cotizada, entrega programada, vacuna próxima, alerta sanitaria. | Debe | 2 |
 | RF-AVI-04 | Cada persona elige por qué canal recibe cada tipo de aviso; las alertas sanitarias críticas siempre llegan por los dos. | Debería | 2 |
 | RF-AVI-05 | Los avisos no repetitivos se agrupan (por ejemplo, un resumen diario) para controlar el costo de WhatsApp. | Debería | 2 |
@@ -141,7 +141,7 @@ V = ver, C = crear, E = editar, A = aprobar o firmar, — = sin acceso. "Propio"
 | Vehículos y entregas | V | — | V (propio) | — | V C E | — | V | V | — | V (sus entregas) | — | — | V |
 | Acopio | V | — | V (propio) | — | V C E | V | V | V | V (sus entregas) | — | — | — | V |
 | Caja chica y montos | V A | — | V C (propio) | C (sin ver totales) | C | — | — | V C E A | — | — | — | Según acuerdo | — |
-| Reporte semanal | V | V | V A (propio) | V (propio) | — | V | — | — | — | — | — | V (propio) | V (borrador) |
+| Informe semanal | V | V | V A (propio) | V (propio) | — | V | — | — | — | — | — | V (propio) | V (borrador) |
 | Incidencias de clientes | V | V E (sanitarias) | V (su centro) | — | V E (pedidos) | — | V C E | V E (administrativas) | V C (propias) | V C (propias) | V C (propias) | V C (propias) | V |
 | Solicitudes de clientes | V A | — | V (su centro) | — | V E | V E | V C E A | V | V C (propias) | V C (propias) | V C (propias) | V C (propias) | V |
 | Biblioteca | V C E | V C E | V | V | V | V | V C E | V | V (su tipo) | V (su tipo) | V (su tipo) | V (su tipo) | V |

@@ -36,6 +36,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Captura y alertas (apertura y cierre, días anteriores, vacunas aplazadas, base del nacimiento y caída de postura): publicadas el 24 de diciembre de 2026, con sus migraciones 0023 a 0026 aplicadas (PR 15; ver «Centros y Mando · Captura y alertas» al final).
 - Bodega y alimento (productos de una lista, costales de 40 y 50 kg, conteo en una pantalla y nombres por ligar): **publicado** el 24 de diciembre de 2026, con las migraciones 0027 a 0029 aplicadas (ver «Centros · Bodega y alimento» al final).
 - Informe semanal y tableros de toda la red: **construidos, sin publicar**. Faltan las migraciones 0030 a 0032 y la app (ver «Centros y Mando · Informe semanal y tableros» al final).
+- Arreglos menores de Centros, Mando y Administración, y separaciones que se anulan antes de que llegue una captura: **construidos, sin publicar**. Falta la migración 0033 y la app (ver «Arreglos antes de publicar» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -348,12 +349,12 @@ Revisado así en el navegador el 20 de diciembre: Red, Alertas (atender), Indica
 2. ¿Quién recibe cada alerta? Hoy: mortalidad y postura → responsable, MVZ y Dirección; alimento → responsable, Compras y Dirección; rutinas sin capturar → responsable y Dirección.
 3. ¿Administración (el rol) debe ver la lista de usuarios?
 4. ¿Qué hoja del Brain recibe el exporte y quién crea la cuenta de servicio de Google?
-5. ¿Hace falta el reporte semanal del centro (RF-CEN-15) en pantalla para el piloto, o basta con el Mando?
+5. ¿Hace falta el informe semanal del centro (RF-CEN-15) en pantalla para el piloto, o basta con el Mando?
 
 ### Pendiente
 
 - Avisos por WhatsApp o correo cuando se abre una alerta crítica (después del piloto).
-- Reporte semanal del centro en Centros (RF-CEN-15) y una vista de caja chica para Dirección y Administración en el Mando.
+- Informe semanal del centro en Centros (RF-CEN-15) y una vista de caja chica para Dirección y Administración en el Mando.
 - Que el responsable vea sus alertas desde Centros (hoy solo las ve quien entra al Mando; el responsable ve los avisos de vacunas y alimento en Hoy).
 - Probar en un celular de gama de entrada.
 
@@ -646,10 +647,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 ### Pendiente
 
 - Aplicar las migraciones y publicar, en el orden de `supabase/APLICAR.md`, sección 14.
-- Aplazar una vacuna a más de 180 días no se avisa en el formulario: se envía, pero la base no la toma y la dosis sigue avisando en su fecha.
-- En Hoy y en Parvadas, una vacuna que se acaba de aplazar sin señal sigue contando como vencida hasta que se envía y se descarga. En Vacunas sí se ve.
 - Probar en un celular de gama de entrada, sin señal.
-- Al capturar otro día, el aviso de números repetidos dice «ayer», aunque compara con el día anterior al capturado.
 - Una captura hecha a tiempo que el servidor rechaza y se corrige otro día cuenta como capturada después.
 - Copiar al Brain los cambios de docs/02, docs/04 y docs/05, y las rutinas R-04, R-10, R-19, R-26 y R-27.
 
@@ -762,5 +760,47 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - Medir el periodo de 26 semanas con la base real (16.2, paso 7).
 - Probar en un celular de gama de entrada y en un iPhone, también la impresión. Se revisó en Chromium, a 360 px y con letra al 200 %.
 - El recorrido de Mando todavía describe Indicadores como el detalle de los últimos 14 días.
-- docs/01, 06 y `docs/backlog.csv` todavía dicen «reporte semanal».
 - Pasar estos cambios de documentos al Brain, que es la fuente de verdad.
+
+---
+
+## Arreglos antes de publicar (25 de diciembre de 2026)
+
+**Construido, sin publicar.** Va junto con el informe semanal y los tableros. Cambia la base con la migración 0033, que tampoco está aplicada. El orden es 0030, 0032, 0033, la app y, al final, 0031 (`supabase/APLICAR.md`, secciones 16 y 17).
+
+### Qué quedó
+
+- **Separación anulada y captura tardía.** Si otro celular manda algo de la parvada nueva después de que se anuló su separación, la separación vuelve a valer y el responsable lo ve en «Datos distintos». Da lo mismo en qué orden llegue cada cosa. Antes esas aves contaban dos veces o la parvada quedaba oculta.
+- **Mortalidad acumulada:** ya no sale de más cuando a la parvada que regresa le habían entrado aves de fuera.
+- **Sin señal:** las bitácoras de varios días ya no se restan dos veces a media descarga, y una vacuna aplazada deja de salir vencida en Hoy y Parvadas. Una vacuna no se aplaza a más de 180 días: el formulario lo dice.
+- **Captura:** «Revisa y envía» dice parvada, tipo y destino; el aviso de menos aves dice cuántas hembras o machos calcula la app; una salida de vehículo a medias se abre en el regreso. Al dejar una parvada en 0 siempre se ofrece cerrarla.
+- **Informe y tableros:** las vacunas de una parvada cerrada siguen en sus semanas; un lote que nació sin fecha cuenta igual en los dos; un producto o corral con otro nombre no sale como cambio después de la firma. En celular, Indicadores empieza plegado, salvo lo que tiene una alerta crítica.
+- **Bodega:** si falla el envío de un conteo no se pierde lo último que se escribió. Se descarta en Por enviar y se abre desde Capturar.
+- **Administración:** el límite propio de un centro se puede quitar, y ligar un nombre que otra persona ya ligó pregunta antes.
+- **Letra grande:** el detalle de parvada, la barra de arriba y las pestañas de Administración ya no se cortan ni tapan lo que se captura.
+
+### Cómo se comprobó
+
+- 850 historias al azar en la base local, con separaciones anidadas, juntas, cierres, anulaciones y reenvíos en cualquier orden: solo se rechazaron las anulaciones que no procedían, ningún ave de más o de menos, y las mismas aves en la vista y en el informe. La misma prueba sin la migración 0033 sí falla.
+- Las pruebas de la app publicada, con 0030, 0032 y 0033 puestas: pasan 577 de 578. La que no pasa espera el cálculo anterior de la mortalidad, con una separación que no tiene su captura.
+
+### Supuestos
+
+- No regresan a una parvada más aves de las que habían salido de ella; las de más son nuevas.
+- Un lote que nació sin fecha anotada cuenta en la de nacedora o, si no hay, en la de carga.
+- De una parvada cerrada cuentan las vacunas que tocaban antes del día del cierre.
+
+### Preguntas para Murlota
+
+1. Si se anula un cierre hecho por error, ¿los días en que la parvada estuvo cerrada deben contar como faltantes? Hoy cuentan.
+2. Una bitácora sin mortalidad anotada cuenta como 0 muertes. ¿Está bien, o debe decir «Sin dato»?
+3. ¿La bodega queda contada con la mitad de sus productos?
+4. ¿Compras necesita una pantalla con las existencias de cada centro?
+
+### Pendiente
+
+- Aplicar 0033, con el sí de Murlota. Antes, la consulta de la sección 17 debe decir 0.
+- Si después de anular la separación ya se contó la parvada de origen, hay que juntar la nueva con la fecha de la separación. El aviso lo dice; la app no lo hace sola.
+- Al firmar encima de un «No» de otro celular no se puede enseñar el comentario anterior; solo se avisa que existe.
+- Probar en un celular de gama de entrada, en Safari y con lector de pantalla.
+- Copiar al Brain los cambios de docs/01 a docs/06.
