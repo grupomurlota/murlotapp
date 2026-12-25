@@ -12,6 +12,7 @@ import { esDobleToque } from '../../../lib/dobleToque'
 import { aplicarEventos, eventosDeCaptura } from '../../../lib/dominio/aves'
 import { esCapturaTardia } from '../../../lib/dominio/capturaTardia'
 import { fechaLarga } from '../../../lib/dominio/fechas'
+import { buscarInsumo } from '../../../lib/dominio/insumos'
 import { incubadoraFija, PASO_DE_CARGA_NUEVA, pasoPedido, type PasoPedido } from '../../../lib/dominio/incubacion'
 import { plantillaPorId, type CatalogoCentro } from '../../../lib/offline/cache'
 import {
@@ -42,11 +43,13 @@ import {
   atajoTodas,
   avisoAlCerrar,
   calcularPasos,
+  cambiosDeProducto,
   cambiosSinEnviar,
   campoParvada,
   capturaPorTerminar,
   conPasoLugar,
   conPasoPedido,
+  conUnidadesDelProducto,
   datosParaGuardar,
   eligeLugar,
   fotosDe,
@@ -62,6 +65,7 @@ import {
   valoresFijos,
   verboEnviar,
   type Lugar,
+  type ProductosBodega,
 } from './logica'
 
 export interface PropsFormularioCaptura {
@@ -461,6 +465,12 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     [operacion?.centrosRed, centro.id],
   )
 
+  const productos = useMemo((): ProductosBodega => {
+    const { insumos = [], insumosNombres: nombres = [], existencias = [] } = operacion ?? {}
+    const recientes = existencias.flatMap((e) => buscarInsumo(e.producto, insumos, nombres)?.id ?? [])
+    return { insumos, nombres, recientes }
+  }, [operacion])
+
   /** Las parvadas activas y la que ya estaba elegida en ese campo, aunque se haya cerrado mientras tanto. */
   const parvadasPara = (campo: Campo): OpcionEleccion[] => {
     const elegida = campo.tipo === 'parvada' ? catalogo.parvadas.find((p) => p.id === valores[campo.id]) : undefined
@@ -537,15 +547,24 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
 
   const cambiar = (campoId: string, valor: ValorCampo) => {
     if (cerrado.current) return
-    const { valores: v, campos } = ultimo.current
-    const cambios: ValoresCaptura = { [campoId]: valor }
+    const v = ultimo.current.valores
+    const cambios: Record<string, ValorCampo> = { [campoId]: valor }
     // Si la parvada de la captura pasa a ser la que estaba de destino, el destino se vuelve a preguntar.
     if (campoId === campoParvada(plantilla)?.id) {
       for (const c of plantilla.campos) if (c.tipo === 'parvada' && c.id !== campoId && v[c.id] === valor) cambios[c.id] = null
     }
+    cambiarVarios(cambios)
+  }
+
+  /** Varios campos en un solo cambio, con la misma hora. */
+  const cambiarVarios = (cambios: Record<string, ValorCampo>) => {
+    if (cerrado.current) return
+    const { valores: v, campos } = ultimo.current
     const ahora = new Date().toISOString()
     aplicar({ ...v, ...cambios }, { ...campos, ...Object.fromEntries(Object.keys(cambios).map((id) => [id, ahora])) })
   }
+
+  const ponerProducto = (campoId: string, nombre: string) => cambiarVarios(cambiosDeProducto(plantilla, campoId, nombre, ultimo.current.valores, productos))
 
   const aplicar = (nuevos: ValoresCaptura, campos: Record<string, string>) => {
     ultimo.current = { valores: nuevos, campos }
@@ -753,7 +772,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
             <CampoCaptura
               key={campo.id}
               plantilla={plantilla}
-              campo={campo}
+              campo={conUnidadesDelProducto(plantilla, campo, valores, productos)}
               valores={valores}
               calculados={resultado.calculados}
               ayer={ayer}
@@ -766,6 +785,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
               atajo={atajoTodas(fila.codigo, campo.id, valores, referencias)}
               fijo={fijoDe(campo)}
               datosFoto={{ centroId: centro.id, tomadaPor: autorId }}
+              productos={productos}
+              onProducto={ponerProducto}
             />
           ))}
           {sePuedeQuitar ? (

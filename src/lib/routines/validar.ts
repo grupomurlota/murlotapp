@@ -159,6 +159,7 @@ export function validarPlantilla(p: unknown): ResultadoPlantilla {
       } else if (c.opciones !== undefined) {
         error(`${pc}solo los campos de opción llevan opciones.`)
       }
+      if (c.catalogo !== undefined && (c.tipo !== 'texto' || c.catalogo !== 'insumos')) error(`${pc}«catalogo» solo puede ser «insumos» y en un texto.`)
       if (c.tipo === 'calculado') {
         if (c.obligatorio) error(`${pc}un calculado no puede ser obligatorio (no lo escribe la persona).`)
       } else if (c.formula !== undefined) {

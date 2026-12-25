@@ -161,6 +161,12 @@ describe('validarPlantilla rechaza estructuras malas', () => {
     expect(texto).toMatch(/validación 3: «si» solo aplica a no_mayor_que y rango/)
   })
 
+  it('«catalogo» solo en un texto y solo «insumos»', () => {
+    const con = (campo: object) => validarPlantilla({ ...base, campos: [...base.campos, { id: 'extra', etiqueta: 'Extra', ...campo }] }).errores
+    expect(con({ tipo: 'texto', catalogo: 'insumos' })).toEqual([])
+    for (const malo of [{ tipo: 'texto', catalogo: 'clientes' }, { tipo: 'entero', catalogo: 'insumos' }]) expect(con(malo).join()).toMatch(/«catalogo» solo puede ser/)
+  })
+
   it('no acepta algo que no es plantilla', () => {
     expect(validarPlantilla(null).valida).toBe(false)
     expect(validarPlantilla('R-01').valida).toBe(false)

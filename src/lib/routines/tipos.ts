@@ -90,6 +90,11 @@ export interface Campo {
    * Ver `FUNCIONES_CALCULO` en `calcular.ts`.
    */
   formula?: string
+  /**
+   * Solo para `texto`: el nombre se elige de un catálogo o se escribe si no está (`insumos`, los productos de la
+   * bodega). Lo que se guarda sigue siendo el nombre. Una app anterior lo ignora y dibuja un cuadro de texto.
+   */
+  catalogo?: 'insumos'
   /** Bloque de captura (un paso por pantalla: `Aves`, `Mortalidad`, `Alimento`, ...). */
   paso?: string
   /** Texto corto de ayuda debajo del campo. */

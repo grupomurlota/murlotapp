@@ -13,6 +13,7 @@ import { capturaAnterior as buscarAnterior } from '../src/lib/offline/anterior'
 import { leerCatalogo } from '../src/lib/offline/cache'
 import { capturaAnterior } from '../src/lib/offline/cola'
 import type { CapturaLocal } from '../src/lib/offline/db'
+import type { Insumo, InsumoNombre } from '../src/lib/dominio/insumos'
 import { dobleToque } from '../src/lib/dobleToque'
 import { db } from '../src/lib/offline/db'
 import { operacionVacia } from '../src/lib/offline/operacion'
@@ -1409,5 +1410,126 @@ describe('Movimientos de parvada', () => {
     expect(screen.getByLabelText('Motivo')).toBeInTheDocument()
     await siguiente(user)
     expect(screen.getByRole('alert')).toHaveTextContent('Escribe «Motivo».')
+  })
+})
+
+describe('Producto de la bodega', () => {
+  const R08 = '/centros/capturar/nueva/R-08?v.tipo_movimiento=consumo'
+  // Productos y cantidades INVENTADOS.
+  const insumo = (id: string, nombre: string, extra: Partial<Insumo> = {}): Insumo => ({ id, nombre, categoria: 'ingrediente', unidad_base: 'kg', unidad_habitual: null, activo: true, ...extra })
+  const INSUMOS = [
+    insumo('i-cajas', 'Cajas', { categoria: 'empaque', unidad_base: 'piezas' }),
+    insumo('i-maiz', 'Maíz', { unidad_habitual: 'bulto_50' }),
+    insumo('i-paja', 'Paja', { categoria: 'otro', unidad_habitual: 'bulto_40' }),
+    insumo('i-viejo', 'Producto Retirado', { activo: false }),
+  ]
+  const NOMBRES: InsumoNombre[] = [{ id: 'n1', nombre: 'Grano Prueba', clave: 'grano prueba', insumo_id: 'i-maiz', activo: true }]
+
+  async function guardarBodega({ insumos = INSUMOS, version = 2 } = {}) {
+    await guardarCatalogo()
+    const r08 = plantilla('R-08')
+    expect(r08.version).toBe(2)
+    await db.plantillas.put(aFila(r08))
+    if (version === 1) {
+      // Como la versión 1: el producto es texto libre y no hay costales de 40 y 50.
+      const campos = r08.campos.map((c) => (c.id === 'producto' ? { ...c, catalogo: undefined } : c.id === 'unidad' ? { ...c, opciones: c.opciones!.filter((o) => ['bulto_20', 'bulto_25', 'kg', 'piezas'].includes(o.valor)) } : c))
+      await db.plantillas.put(aFila(r08, { version: 1, campos: campos as unknown as PlantillaRutinaFila['campos'] }))
+    }
+    await db.operacion.put({
+      ...operacionVacia(CENTRO.id),
+      sincronizadoEn: '2026-12-18T12:00:00.000Z',
+      insumos,
+      insumosNombres: NOMBRES,
+      existencias: [{ producto_clave: 'paja', producto: 'Paja', unidad_base: 'kg', categoria: 'otro', existencia: 100, ultimo_conteo_fecha: null, ultimo_movimiento_fecha: null }],
+    })
+  }
+  const producto = () => within(screen.getByRole('group', { name: 'Producto' }))
+  const radio = (nombre: string | RegExp) => screen.getByRole('radio', { name: nombre })
+  const guardado = () => cola.guardarBorrador.mock.calls.at(-1)?.[0].datos
+  const unidades = () => within(screen.getByRole('group', { name: 'Unidad' })).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)
+
+  it('al elegirlo se pone su unidad habitual, y las dos cosas se guardan; la que elige la persona no se le cambia', async () => {
+    await guardarBodega()
+    const user = userEvent.setup()
+    montar(R08)
+    await screen.findByRole('group', { name: 'Producto' })
+    // Primero los que ya se mueven en el centro; los retirados no salen.
+    expect(producto().getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['i-paja', 'i-cajas', 'i-maiz', 'otro'])
+    await user.click(radio('Paja'))
+    await waitFor(() => expect(guardado()).toMatchObject({ producto: 'Paja', unidad: 'bulto_40', tipo_movimiento: 'consumo' }))
+    expect(cola.guardarBorrador.mock.calls.at(-1)?.[0].camposActualizadosEn).toMatchObject({ producto: expect.any(String), unidad: expect.any(String) })
+    await siguiente(user)
+    expect(unidades()).toEqual(['bulto_20', 'bulto_25', 'bulto_40', 'bulto_50', 'kg'])
+    await escribir(user, 'Cantidad', '3')
+    expect(screen.getByText('120 kg')).toBeInTheDocument()
+    // Se compara con la existencia del producto reconocido.
+    expect(screen.getByText(/la existencia queda negativa/)).toBeInTheDocument()
+
+    await user.click(radio('Kilos'))
+    await user.click(screen.getByRole('button', { name: /Atrás/ }))
+    await user.click(radio('Paja'))
+    await waitFor(() => expect(guardado()).toMatchObject({ producto: 'Paja', unidad: 'kg' }))
+    await user.click(radio('Maíz'))
+    await waitFor(() => expect(guardado()).toMatchObject({ producto: 'Maíz', unidad: 'kg' }))
+    // En piezas no hay kilos: esa unidad ya no va.
+    await user.click(radio('Cajas'))
+    await waitFor(() => expect(guardado()).toMatchObject({ producto: 'Cajas' }))
+    expect(guardado()).not.toHaveProperty('unidad')
+    // La que puso la app sí cambia con el producto.
+    await user.click(radio('Paja'))
+    await user.click(radio('Maíz'))
+    await waitFor(() => expect(guardado()).toMatchObject({ producto: 'Maíz', unidad: 'bulto_50' }))
+  })
+
+  it('se encuentra buscando, también por otro de sus nombres, y con el teclado', async () => {
+    await guardarBodega()
+    const user = userEvent.setup()
+    montar(R08)
+    await user.type(await screen.findByRole('searchbox', { name: /Buscar en la lista/ }), 'grano{Enter}')
+    expect(pasoActual()).toHaveTextContent('¿Qué movimiento fue?')
+    expect(producto().getAllByRole('radio')).toHaveLength(2)
+    await user.tab()
+    await user.keyboard(' ')
+    expect(radio('Maíz')).toBeChecked()
+    expect(radio('Maíz')).toHaveFocus()
+  })
+
+  it('«Otro»: lo escrito que es de la lista se guarda con su nombre; lo demás se guarda y avisa', async () => {
+    await guardarBodega()
+    const user = userEvent.setup()
+    montar(R08)
+    await screen.findByRole('group', { name: 'Producto' })
+    await user.click(radio(/^Otro/))
+    await siguiente(user)
+    // Vacío no avanza y el foco va al cuadro.
+    const nombre = screen.getByLabelText('Nombre del producto')
+    expect(nombre).toHaveFocus()
+    await user.type(nombre, 'MAIZ')
+    expect(nombre).toHaveValue('MAIZ')
+    expect(screen.getByRole('status')).toHaveTextContent('Sí está en la lista: se guarda como «Maíz».')
+    await waitFor(() => expect(guardado()).toMatchObject({ producto: 'Maíz', unidad: 'bulto_50' }))
+    await escribir(user, 'Nombre del producto', 'Producto Prueba')
+    expect(screen.getByText('No está en la lista: no contará para los días de alimento hasta que Compras lo ligue.')).toBeInTheDocument()
+    await waitFor(() => expect(guardado()).toMatchObject({ producto: 'Producto Prueba' }))
+    expect(guardado()).not.toHaveProperty('unidad')
+    await siguiente(user)
+    expect(unidades()).toHaveLength(8)
+    await user.click(screen.getByRole('button', { name: /Atrás/ }))
+    expect(radio(/^Otro/)).toBeChecked()
+    expect(screen.getByLabelText('Nombre del producto')).toHaveValue('Producto Prueba')
+  })
+
+  it.each([
+    ['con la versión 1 de la rutina', { version: 1 }],
+    ['sin el catálogo en el celular', { insumos: [] }],
+  ])('%s, el producto se escribe', async (_caso, opciones) => {
+    await guardarBodega(opciones)
+    const user = userEvent.setup()
+    montar(R08)
+    await user.type(await screen.findByRole('textbox', { name: /^Producto/ }), 'MAIZ')
+    expect(screen.queryByRole('radio', { name: 'Maíz' })).not.toBeInTheDocument()
+    await waitFor(() => expect(guardado()).toEqual({ producto: 'MAIZ', tipo_movimiento: 'consumo' }))
+    await siguiente(user)
+    expect(unidades()).toContain('piezas')
   })
 })

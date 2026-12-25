@@ -4,7 +4,8 @@
  * hacen la misma cuenta. Productos inventados.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { buscarInsumo, claveInsumo, enUnidadBase, type Insumo, type InsumoNombre } from '../src/lib/dominio/insumos'
+import { buscarInsumo, claveInsumo, enUnidadBase, unidadesDe, type Insumo, type InsumoNombre, type UnidadBase } from '../src/lib/dominio/insumos'
+import { operacionVacia, referenciasDeCaptura } from '../src/lib/offline/operacion'
 import { FUNCIONES_CALCULO, KG_POR_UNIDAD } from '../src/lib/routines/calcular'
 import { crearBaseDePrueba, type BaseDePrueba } from '../supabase/tests/harness'
 
@@ -65,6 +66,41 @@ describe('el celular y el servidor convierten igual', () => {
     }
     expect(FUNCIONES_CALCULO.convertir_a_kg!([4, 'costal_50'])).toBe(200)
     expect(FUNCIONES_CALCULO.convertir_a_kg!([7, 'litros'])).toBeNull()
+  })
+})
+
+describe('unidades que se ofrecen para un producto', () => {
+  const todas = ['bulto_20', 'bulto_50', 'kg', 'litros', 'frascos', 'piezas']
+
+  it('solo las suyas; todas si no se reconoce o si la rutina no tiene ninguna', () => {
+    expect(unidadesDe({ unidad_base: 'kg' }, todas)).toEqual(['bulto_20', 'bulto_50', 'kg'])
+    expect(unidadesDe({ unidad_base: 'litros' }, todas)).toEqual(['kg', 'litros'])
+    expect(unidadesDe({ unidad_base: 'frascos' }, todas)).toEqual(['frascos'])
+    expect(unidadesDe({ unidad_base: 'piezas' }, todas)).toEqual(['piezas'])
+    expect(unidadesDe(null, todas)).toEqual(todas)
+    expect(unidadesDe({ unidad_base: 'frascos' }, ['kg', 'piezas'])).toEqual(['kg', 'piezas'])
+  })
+})
+
+describe('la existencia con que se compara una salida', () => {
+  const insumo = (id: string, nombre: string, unidad_base: string): Insumo => ({ id, nombre, categoria: 'ingrediente', unidad_base })
+  const fila = (producto: string, unidad_base: UnidadBase, existencia: number) => ({ producto_clave: producto.toLowerCase(), producto, unidad_base, categoria: null, existencia, ultimo_conteo_fecha: null, ultimo_movimiento_fecha: null })
+  const operacion = {
+    ...operacionVacia('centro'),
+    insumos: [insumo('m', 'Maíz', 'kg'), insumo('a', 'Aceite', 'litros')],
+    insumosNombres: [{ id: 'n', nombre: 'Grano Prueba', clave: 'grano prueba', insumo_id: 'm', activo: true }],
+    existencias: [fila('Maíz', 'piezas', 3), fila('Maíz', 'kg', 80), fila('Aceite', 'litros', 12), fila('Producto Prueba', 'litros', 5), fila('Producto Prueba', 'kg', 40)],
+  }
+
+  it.each([
+    ['MAIZ', 'bulto_50', 80],
+    ['grano prueba', 'kg', 80],
+    ['Aceite', 'kg', 12],
+    ['producto  prueba', 'kg', 40],
+    ['Producto Prueba', 'litros', undefined],
+    ['No Existe', 'kg', undefined],
+  ])('%s en %s: %s', (producto, unidad, esperada) => {
+    expect(referenciasDeCaptura(operacion, 'R-08', { producto, unidad, tipo_movimiento: 'salida' }, null).existencia_kg).toBe(esperada)
   })
 })
 

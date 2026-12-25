@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { EtapaAlimento, Insumo, InsumoNombre, UnidadBase } from '../dominio/insumos'
+import { buscarInsumo, claveInsumo, enUnidadBase } from '../dominio/insumos'
+import { KG_POR_UNIDAD } from '../routines/calcular'
 import { descargarParaCelular } from '../supabase/estadoAcceso'
 import { useSesion } from '../supabase/sesionContexto'
 import { leerCatalogo, type CatalogoCentro } from './cache'
@@ -123,14 +126,21 @@ export interface LoteIncubacion {
   datos: Record<string, unknown>
 }
 
+/** Una por producto y unidad: lo contado en litros no se suma con lo contado en kilos. */
 export interface Existencia {
   producto_clave: string
   producto: string
-  unidad_base: 'kg' | 'piezas'
+  unidad_base: UnidadBase
   categoria: string | null
   existencia: number
   ultimo_conteo_fecha: string | null
   ultimo_movimiento_fecha: string | null
+  // Ausentes si la base todavía no las manda o si la copia del celular es de antes.
+  /** Producto del catálogo; nulo si lo escrito no se reconoce. */
+  insumo_id?: string | null
+  etapa_alimento?: EtapaAlimento | null
+  /** Lo que debería dar un conteo hecho hoy. Nulo si no se puede saber completo. */
+  esperado_hoy?: number | null
 }
 
 export interface DiasAlimento {
@@ -193,13 +203,6 @@ export interface RecepcionAcopio {
   porcentaje_merma: number | null
 }
 
-export interface Insumo {
-  id: string
-  nombre: string
-  categoria: string
-  unidad_base: string
-}
-
 /** Un centro de la red, para una salida a otro centro. */
 export interface CentroRed {
   id: string
@@ -225,7 +228,9 @@ export interface Operacion {
   salidas: SalidaVehiculo[]
   entregas: Entrega[]
   acopio: RecepcionAcopio[]
+  /** Todos, también los inactivos: su historial se sigue reconociendo. */
   insumos: Insumo[]
+  insumosNombres: InsumoNombre[]
   centrosRed: CentroRed[]
 }
 
@@ -246,6 +251,7 @@ export function operacionVacia(centroId: string): Operacion {
     entregas: [],
     acopio: [],
     insumos: [],
+    insumosNombres: [],
     centrosRed: [],
   }
 }
@@ -307,7 +313,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
   const enviadas = await marcasDeEnvio(centroId)
   const desde = haceDias(hoy, DIAS_HISTORIAL_OPERACION)
   const { centrosRed: centrosPrevios } = await leerOperacion(centroId)
-  const [aves, movimientos, calendario, lotes, existencias, dias, inventario, vehiculos, ultimoKm, salidas, entregas, acopio, insumos, centrosRed] =
+  const [aves, movimientos, calendario, lotes, existencias, dias, inventario, vehiculos, ultimoKm, salidas, entregas, acopio, insumos, insumosNombres, centrosRed] =
     await descargarParaCelular(cliente, () => Promise.all([
       filas(cliente.from('v_aves_parvada').select('*').eq('centro_id', centroId)),
       filas(cliente.from('v_movimientos_parvada').select('*').eq('centro_id', centroId).order('capturado_en', { ascending: false }).limit(200)),
@@ -321,7 +327,8 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
       filas(cliente.from('v_salidas_vehiculo').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).limit(200)),
       filas(cliente.from('v_entregas').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).limit(200)),
       filas(cliente.from('v_recepciones_acopio').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).limit(300)),
-      filas(cliente.from('insumos').select('id, nombre, categoria, unidad_base').eq('activo', true).order('nombre')),
+      filas(cliente.from('insumos').select('*').order('nombre')),
+      siExiste(filas(cliente.from('insumos_nombres').select('*')), []),
       siExiste(filas(cliente.rpc('centros_de_la_red')) as Promise<CentroRed[]>, centrosPrevios),
     ]))
   const operacion: Operacion = {
@@ -340,7 +347,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
       ['huevos_ingresados', 'descartados', 'nacidos_vivos', 'porcentaje_nacimiento'],
       ['huevos_a_nacedora', 'porcentaje_sobre_ingresados', 'plantilla_version'],
     ),
-    existencias: conNumeros(existencias, ['existencia']),
+    existencias: conNumeros(existencias, ['existencia', 'esperado_hoy']),
     diasAlimento: conNumeros<DiasAlimento>(dias, ['existencia_kg', 'consumo_diario_kg'])[0] ?? null,
     inventario: conNumeros(inventario, ['cantidad', 'cantidad_base']),
     vehiculos: vehiculos as Vehiculo[],
@@ -349,6 +356,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
     entregas: entregas as Entrega[],
     acopio: conNumeros(acopio, ['total_piezas', 'merma', 'porcentaje_merma']),
     insumos: insumos as Insumo[],
+    insumosNombres: insumosNombres as InsumoNombre[],
     centrosRed,
   }
   await db.operacion.put({ ...operacion, sincronizadoEn })
@@ -507,6 +515,23 @@ export function useOperacionCentro(centroId: string | null, hoy: string, { sinCa
  * ---------------------------------------------------------------------------------------- */
 
 /**
+ * La existencia del producto, comparable con los kilos de la captura. Se busca por producto reconocido y por la unidad
+ * en que se lleva (el aceite, en litros: 1 a 1). Nulo si no hay o si la unidad no es de peso.
+ */
+function existenciaEnKilos(operacion: Operacion, producto: string, unidad: string): number | null {
+  if (KG_POR_UNIDAD[unidad] === undefined) return null
+  const { insumos, insumosNombres } = operacion
+  const insumo = buscarInsumo(producto, insumos, insumosNombres)
+  const base = enUnidadBase(0, unidad, insumo)?.base
+  const clave = claveInsumo(producto)
+  const suya = operacion.existencias.find((e) => {
+    if (e.unidad_base !== base) return false
+    return insumo ? buscarInsumo(e.producto, insumos, insumosNombres)?.id === insumo.id : claveInsumo(e.producto) === clave
+  })
+  return suya?.existencia ?? null
+}
+
+/**
  * Números que da la app para revisar la captura: aves presentes de la parvada elegida, último
  * kilometraje del vehículo y existencia del producto antes de una salida o consumo. Lo que no se
  * sabe no se manda (y no se revisa). `conAves: false` en una captura de otro día: las aves guardadas son las de hoy.
@@ -535,8 +560,8 @@ export function referenciasDeCaptura(
     if (k) refs.km_anterior = k.km
   }
   if (codigo === 'R-08' && typeof valores.producto === 'string' && (valores.tipo_movimiento === 'salida' || valores.tipo_movimiento === 'consumo')) {
-    const e = operacion.existencias.find((x) => x.producto_clave === (valores.producto as string).trim().toLowerCase())
-    if (e && e.unidad_base === 'kg') refs.existencia_kg = e.existencia
+    const existencia = existenciaEnKilos(operacion, valores.producto, typeof valores.unidad === 'string' && valores.unidad ? valores.unidad : 'kg')
+    if (existencia !== null) refs.existencia_kg = existencia
   }
   return refs
 }

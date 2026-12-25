@@ -1,11 +1,11 @@
 {
   "codigo": "R-08",
-  "version": 1,
+  "version": 2,
   "por": "centro",
-  "frecuencia": { "tipo": "por_evento", "momento": "Entradas y salidas al momento; conteo físico el lunes", "nota": "El conteo físico semanal (lunes) se captura con tipo de movimiento «conteo». SUPUESTO: no genera tarea en Hoy; el bloque 3 puede agregar un recordatorio del conteo." },
+  "frecuencia": { "tipo": "por_evento", "momento": "Entradas y salidas al momento; conteo físico el día de conteo del centro", "nota": "El conteo físico semanal se captura con tipo de movimiento «conteo». SUPUESTO: no genera tarea en Hoy; el bloque 3 puede agregar un recordatorio del conteo." },
   "rolesCaptura": ["responsable_centro", "campo", "logistica"],
   "campos": [
-    { "id": "producto", "etiqueta": "Producto", "tipo": "texto", "obligatorio": true, "paso": "Movimiento", "ayuda": "Por ejemplo: alimento de crecimiento, maíz, cajas." },
+    { "id": "producto", "etiqueta": "Producto", "tipo": "texto", "catalogo": "insumos", "obligatorio": true, "paso": "Movimiento", "ayuda": "Por ejemplo: alimento de crecimiento, maíz, cajas." },
     { "id": "tipo_movimiento", "etiqueta": "Tipo de movimiento", "tipo": "opcion", "obligatorio": true, "paso": "Movimiento", "opciones": [
       { "valor": "entrada", "etiqueta": "Entrada" },
       { "valor": "salida", "etiqueta": "Salida" },
@@ -16,22 +16,27 @@
     { "id": "unidad", "etiqueta": "Unidad", "tipo": "opcion", "obligatorio": true, "paso": "Cantidad", "opciones": [
       { "valor": "bulto_20", "etiqueta": "Bultos de 20 kg" },
       { "valor": "bulto_25", "etiqueta": "Bultos de 25 kg" },
+      { "valor": "bulto_40", "etiqueta": "Bultos de 40 kg" },
+      { "valor": "bulto_50", "etiqueta": "Bultos de 50 kg" },
       { "valor": "kg", "etiqueta": "Kilos" },
+      { "valor": "litros", "etiqueta": "Litros" },
+      { "valor": "frascos", "etiqueta": "Frascos" },
       { "valor": "piezas", "etiqueta": "Piezas" }
     ] },
     { "id": "cantidad_kg", "etiqueta": "Cantidad en kilos", "tipo": "calculado", "unidad": "kg", "formula": "convertir_a_kg(cantidad, unidad)", "paso": "Cantidad" },
     { "id": "origen_destino", "etiqueta": "Origen o destino", "tipo": "texto", "paso": "Cantidad" },
-    { "id": "comprobante", "etiqueta": "Foto del comprobante", "tipo": "foto", "obligatorio": true, "paso": "Comprobante", "visibleSi": { "campo": "tipo_movimiento", "igual": "entrada" } }
+    { "id": "comprobante", "etiqueta": "Foto del comprobante", "tipo": "foto", "obligatorio": true, "paso": "Comprobante", "ayuda": "Si lo preparaste aquí, toma los costales.", "visibleSi": { "campo": "tipo_movimiento", "igual": "entrada" } }
   ],
   "validaciones": [
     { "tipo": "no_mayor_que", "campo": "cantidad_kg", "otro": "contexto.existencia_kg", "severidad": "aviso", "mensaje": "Con esta salida la existencia queda negativa. Revisa la cantidad o registra la entrada que falta." }
   ],
   "notas": [
     "contexto.existencia_kg (existencia antes del movimiento) y los días de alimento restantes los calcula el bloque 3 (RF-CEN-10). En entradas y conteos la app no debe mandar existencia_kg.",
-    "La foto del comprobante solo se pide en entradas."
+    "La foto del comprobante solo se pide en entradas.",
+    "El producto se elige del catálogo de insumos y se guarda su nombre; si no está, se escribe. Cada producto ofrece solo sus unidades."
   ],
   "supuestos": [
-    "Bultos de 20 y 25 kg según el catálogo; las piezas no se convierten a kilos.",
+    "Bultos de 20, 25, 40 y 50 kg; los litros, los frascos y las piezas no se convierten a kilos.",
     "Máximo duro de 100 000 por movimiento, inventado para detectar dedazos."
   ]
 }
