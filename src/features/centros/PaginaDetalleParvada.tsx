@@ -81,7 +81,8 @@ export function PaginaDetalleParvada() {
   const sinCrear = (operacion?.movimientos ?? []).some((m) => m.id === parvada.id && m.sinEnviar && !m.anulado)
   const cierresSinEnviar = movimientos.filter((m) => m.tipo === 'cierre' && m.sinEnviar)
   // El plan de vacunas llega con la descarga: el de una recién separada o reabierta puede faltar todavía.
-  const planPorLlegar = !operacion?.sincronizadoEn || sinCrear || cierresSinEnviar.some((m) => m.anulado)
+  // Una recién dada de alta llega primero en el catálogo: mientras no traiga sus aves, tampoco se sabe de su plan.
+  const planPorLlegar = !operacion?.sincronizadoEn || aves === null || sinCrear || cierresSinEnviar.some((m) => m.anulado)
   const registraVacuna = tieneAlgunRol(roles, ROLES_VACUNA)
   const acciones: AccionesVacuna = { registra: registraVacuna, aclara: puedeAclararVacunas(catalogo, centro), decisiones }
   const vacunas = (operacion?.calendario ?? []).filter((v) => v.parvada_id === parvada.id && seMuestra(v, registraVacuna)).sort(porFechaQueToca)
@@ -123,7 +124,7 @@ export function PaginaDetalleParvada() {
         <CifrasAves parvada={parvada} aves={aves} conConteo={conConteo} />
         {mueve && !cerrada ? (
           <div className="flex flex-col gap-2">
-            <EnlaceBoton to={urlCaptura('R-07', { parvada: parvada.id, de_corral: parvada.area_id })} variante="secundario" tamano="captura" ancho>
+            <EnlaceBoton to={urlCaptura('R-07', { parvada: parvada.id, de_corral: parvada.area_id })} variante="secundario" tamano="captura" ancho className="px-1!">
               <Icono nombre="cambiar" className="size-6" />
               Registrar movimiento
             </EnlaceBoton>
@@ -199,7 +200,7 @@ export function PaginaDetalleParvada() {
                   {anula && !recibidas && (!m.sinEnviar || m.anulado) && (!cerrada || m.tipo === 'cierre') ? (
                     <AnularMovimiento
                       movimiento={m}
-                      nombre={`${nombre} del ${fechaCorta(m.fecha)}`}
+                      nombre={nombre}
                       centroId={centro.id}
                       autorId={sesion?.user?.id ?? persona?.id ?? null}
                       conError={locales.anulacionConError.has(m.id)}
@@ -219,9 +220,10 @@ export function PaginaDetalleParvada() {
       <Seccion titulo="Datos">
         <dl>
           {datos.map(([etiqueta, valor]) => (
-            <div key={etiqueta} className="flex justify-between gap-x-4 border-t-2 border-linea py-2.5 text-base">
-              <dt className="shrink-0 text-tinta-2">{etiqueta}</dt>
-              <dd className="min-w-0 text-right font-bold wrap-anywhere text-balance">
+            <div key={etiqueta} className="flex flex-wrap justify-between gap-x-4 border-t-2 border-linea py-2.5 text-base">
+              <dt className="text-tinta-2">{etiqueta}</dt>
+              {/* Con letra grande el dato baja de renglón en lugar de partirse letra por letra. */}
+              <dd className="max-w-full grow basis-[min-content] text-right font-bold break-words text-balance">
                 <SinCortar>{valor}</SinCortar>
               </dd>
             </div>
@@ -297,9 +299,10 @@ function CifrasAves({ parvada: p, aves, conConteo }: { parvada: Parvada; aves: A
       ]
   return (
     <div className="flex flex-col gap-2">
-      <dl aria-label="Aves" className="grid grid-cols-2 gap-x-4 gap-y-3">
+      <dl aria-label="Aves" className="flex flex-wrap gap-x-4 gap-y-3">
+        {/* Dos por renglón; con letra grande, una. */}
         {cifras.map((c) => (
-          <div key={c.clave} className={`flex flex-col-reverse justify-end ${c.grande && !conMachos ? 'col-span-2' : ''}`}>
+          <div key={c.clave} className={`flex min-w-[min(100%,7rem)] flex-col-reverse justify-end ${c.grande && !conMachos ? 'basis-full' : 'flex-[1_1_40%]'}`}>
             <dt className="text-base leading-snug text-tinta-2">{c.de}</dt>
             <dd className={`font-titulo font-extrabold leading-tight text-noche ${c.grande ? 'text-4xl' : 'text-2xl'}`}>{numero(c.cifra)}</dd>
           </div>

@@ -14,6 +14,7 @@ import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../..
 import { listarConteos } from '../../lib/offline/conteos'
 import { db, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal } from '../../lib/offline/db'
 import { esperaParvada, parvadasSinCrear } from '../../lib/offline/dependencias'
+import type { MovimientoParvada } from '../../lib/offline/operacion'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { nombreCentro } from '../../lib/nombreCentro'
 import { useSesion } from '../../lib/supabase/sesionContexto'
@@ -24,6 +25,7 @@ import { listarCajaSinEnviar } from '../../lib/offline/cajaChica'
 import { MovimientoSinEnviar } from './MovimientoSinEnviar'
 import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
 import { NOMBRE_MOVIMIENTO } from './operacion/formato'
+import { fechaCorta } from './operacion/textos'
 
 interface Listas {
   pendientes: CapturaLocal[]
@@ -76,7 +78,7 @@ interface Descripcion {
 }
 
 /** Qué captura es, en palabras, con lo guardado en el celular. Nunca muestra la clave de la rutina. */
-function describir(c: CapturaLocal, catalogo: CatalogoCentro | null): Descripcion {
+function describir(c: CapturaLocal, catalogo: CatalogoCentro | null, movimientos: readonly MovimientoParvada[] = []): Descripcion {
   const plantilla = catalogo
     ? (plantillaPorId(catalogo, c.plantillaId) ?? catalogo.plantillas.find((p) => p.codigo === c.plantillaCodigo))
     : undefined
@@ -84,19 +86,31 @@ function describir(c: CapturaLocal, catalogo: CatalogoCentro | null): Descripcio
   const idArea = c.areaId ?? parvada?.area_id ?? null
   const area = idArea ? catalogo?.areas.find((a) => a.id === idArea) : undefined
   const lugar = [parvada?.codigo, area?.nombre].filter(Boolean).join(', ')
-  const movimiento = c.plantillaCodigo === 'R-07' ? NOMBRE_MOVIMIENTO[String(c.datos.tipo)] : undefined
+  // La anulación de algo que se capturó en otro celular solo trae su motivo: lo demás está en los movimientos descargados.
+  const anulado = esAnulacion(c) ? movimientos.find((m) => m.id === c.id) : undefined
+  const movimiento = c.plantillaCodigo === 'R-07' ? NOMBRE_MOVIMIENTO[String(c.datos.tipo ?? anulado?.tipo)] : undefined
+  const aves = c.datos.aves ?? anulado?.aves
   const rutina = esAnulacion(c)
     ? movimiento ? `Anulación: ${movimiento.toLowerCase()}` : 'Anulación de un movimiento'
     : (movimiento ?? plantilla?.nombre ?? 'Rutina guardada')
-  const conAves = movimiento && typeof c.datos.aves === 'number' ? `${rutina}, ${plural(c.datos.aves, 'ave', 'aves')}` : rutina
+  const conAves = movimiento && typeof aves === 'number' ? `${rutina}, ${plural(aves, 'ave', 'aves')}` : rutina
+  const delDia = esAnulacion(c) ? `del ${fechaCorta(anulado?.fecha ?? c.fecha)}` : null
+  const detalle = [conAves, delDia].filter(Boolean).join(', ')
+  const nombre = [rutina, delDia].filter(Boolean).join(' ')
   // Un conteo son varias capturas de la misma rutina: se distinguen por su producto.
   const producto = c.plantillaCodigo === 'R-08' && typeof c.datos.producto === 'string' ? c.datos.producto : ''
   if (producto) {
     const que = NOMBRE_MOVIMIENTO[String(c.datos.tipo_movimiento)] ?? rutina
     return { titulo: producto, detalle: que, completo: `${que} de ${producto}` }
   }
-  if (!lugar) return { titulo: conAves, detalle: null, completo: rutina }
-  return { titulo: lugar, detalle: conAves, completo: `${rutina} de ${parvada?.codigo ?? lugar}` }
+  if (!lugar) return { titulo: detalle, detalle: null, completo: nombre }
+  return { titulo: lugar, detalle, completo: `${nombre} de ${parvada?.codigo ?? lugar}` }
+}
+
+/** Distingue dos anulaciones del mismo día. */
+function MotivoAnulacion({ captura: c }: { captura: CapturaLocal }) {
+  const motivo = esAnulacion(c) && typeof c.datos.motivo_anulacion === 'string' ? c.datos.motivo_anulacion.trim() : ''
+  return motivo ? <span className="block wrap-anywhere">{`Motivo: ${motivo}`}</span> : null
 }
 
 /** Alinea lo que va debajo de un renglón con su texto (huevo de 40 px y 12 de separación). */
@@ -116,7 +130,7 @@ function rutaDe(c: CapturaLocal): string {
  */
 export function PaginaPendientes() {
   const { centroActivo, centros: centrosDeSesion, sesion } = useSesion()
-  const { catalogo } = useCatalogoCentro(centroActivo?.id ?? null)
+  const { catalogo, operacion } = useCatalogoCentro(centroActivo?.id ?? null)
   const listas = useSinEnviar(sesion?.user?.id ?? null)
   const enLinea = useEnLinea()
   const [reintentando, setReintentando] = useState(false)
@@ -187,7 +201,7 @@ export function PaginaPendientes() {
         <Seccion titulo={plural(conError.length, 'captura con error', 'capturas con error')} detalle={porAbrir.length === 0 ? undefined : porAbrir.length === 1 ? 'Ábrela para ver qué falta.' : 'Ábrelas para ver qué falta.'}>
           <ListaFilas>
             {conError.map((c) => {
-              const d = describir(c, catalogo)
+              const d = describir(c, catalogo, operacion?.movimientos)
               return (
                 <li key={c.id}>
                   <FilaLista
@@ -200,6 +214,7 @@ export function PaginaPendientes() {
                       <>
                         <Insignia estado="alerta" icono="error" texto="Con error" />
                         <span className="block">Capturada {cuandoFue(c.capturadoEn)}</span>
+                        <MotivoAnulacion captura={c} />
                         {c.ultimoIntento ? <span className="block">Último intento: {cuandoFue(c.ultimoIntento)}</span> : null}
                       </>
                     }
@@ -228,7 +243,7 @@ export function PaginaPendientes() {
         <Seccion titulo={plural(enEspera.length, 'captura por enviar', 'capturas por enviar')}>
           <ListaFilas>
             {enEspera.map((c) => {
-              const d = describir(c, catalogo)
+              const d = describir(c, catalogo, operacion?.movimientos)
               return (
                 <li key={c.id}>
                   <FilaLista
@@ -241,6 +256,7 @@ export function PaginaPendientes() {
                       <>
                         <span className="text-tinta">{c.estado === 'enviando' ? 'Enviando…' : 'Por enviar'}</span>
                         <span className="block">Capturada {cuandoFue(c.capturadoEn)}</span>
+                        <MotivoAnulacion captura={c} />
                         <span className="block">
                           {esperaParvada(c, sinCrear)
                             ? 'Espera a que se envíe la separación que creó la parvada nueva.'
@@ -299,7 +315,7 @@ export function PaginaPendientes() {
               )
             })}
             {borradores.map((c) => {
-              const d = describir(c, catalogo)
+              const d = describir(c, catalogo, operacion?.movimientos)
               return (
                 <li key={c.id}>
                   <FilaLista
@@ -331,7 +347,7 @@ export function PaginaPendientes() {
           </p>
           <ListaFilas>
             {deOtraPersona.map((c) => {
-              const d = describir(c, catalogo)
+              const d = describir(c, catalogo, operacion?.movimientos)
               return (
                 <FilaLista
                   key={c.id}

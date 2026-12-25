@@ -4,11 +4,12 @@ import { CampoTexto } from '../../../components/CampoTexto'
 import { Confirmar } from '../../../components/Confirmar'
 import { Insignia } from '../../../components/Insignia'
 import type { MovimientoParvada } from '../../../lib/offline/operacion'
+import { fechaCorta } from './textos'
 import { encolarAnulacion, sePuedeEnviarAnulacion } from './anulacion'
 
 interface Props {
   movimiento: MovimientoParvada
-  /** «Descarte del 12 may»: va en la pregunta. */
+  /** «Descarte»: con su fecha, va en la pregunta. */
   nombre: string
   centroId: string
   autorId: string | null
@@ -19,6 +20,9 @@ interface Props {
   /** La parvada nueva ya se cerró: no hay nada que juntar. */
   nuevaCerrada: boolean
 }
+
+/** Movimientos que llevan «la»: la separación, la salida… */
+const FEMENINOS: readonly (string | null)[] = ['separar', 'juntar', 'entrada', 'salida', 'salida_cliente', 'salida_centro']
 
 function consecuencia(m: MovimientoParvada): string {
   switch (m.tipo) {
@@ -38,6 +42,7 @@ function consecuencia(m: MovimientoParvada): string {
 /** «Anular» un movimiento ya enviado, con su motivo y una confirmación. Corregirlo es anular y registrar de nuevo. */
 export function AnularMovimiento({ movimiento: m, nombre, centroId, autorId, conError, nuevaConCapturas, nuevaCerrada }: Props) {
   const id = useId()
+  const cual = `${FEMENINOS.includes(m.tipo) ? 'la' : 'el'} ${nombre.charAt(0).toLowerCase()}${nombre.slice(1)} del ${fechaCorta(m.fecha)}`
   const boton = useRef<HTMLButtonElement>(null)
   const listo = useRef<HTMLParagraphElement>(null)
   const [abierto, setAbierto] = useState(false)
@@ -75,7 +80,7 @@ export function AnularMovimiento({ movimiento: m, nombre, centroId, autorId, con
     return (
       <Boton ref={boton} variante="enlace" onClick={() => setAbierto(true)}>
         Anular
-        <span className="sr-only">{` ${nombre}`}</span>
+        <span className="sr-only">{` ${cual}`}</span>
       </Boton>
     )
   }
@@ -101,7 +106,7 @@ export function AnularMovimiento({ movimiento: m, nombre, centroId, autorId, con
 
   return (
     <Confirmar
-      pregunta={`¿Anular ${nombre}?`}
+      pregunta={`¿Anular ${cual}?`}
       textoConfirmar="Sí, anular"
       textoCancelar="No, dejarlo"
       tamano="captura"

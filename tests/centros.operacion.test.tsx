@@ -585,6 +585,13 @@ describe('Vacunas sin registro', () => {
     expect(vacunas.getByRole('link', { name: 'Registrar vacuna' })).toBeVisible()
   })
 
+  it('una parvada recién dada de alta no dice que no tiene plan mientras llega el suyo', async () => {
+    await guardar({}, parvadas)
+    montar(<PaginaDetalleParvada />, ['mvz'], `/parvadas/${P1}`)
+    expect(await screen.findByText('Con señal verás aquí sus vacunas.')).toBeVisible()
+    expect(screen.queryByText(/Sin vacunas en el plan/)).not.toBeInTheDocument()
+  })
+
   it('el detalle no dice que no hay plan si solo hay de esas; a campo no se las muestra', async () => {
     await guardar({ calendario: [gumboro()] }, parvadas)
     montar(<PaginaDetalleParvada />, ['mvz'], `/parvadas/${P1}`)

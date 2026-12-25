@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { LayoutCentros } from '../src/features/centros/LayoutCentros'
 import { PaginaPendientes } from '../src/features/centros/PaginaPendientes'
+import { operacionVacia } from '../src/lib/offline/operacion'
 import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EnvioCola } from '../src/lib/offline/db'
 import type { EstadoCola } from '../src/lib/offline/useEstadoCola'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
@@ -458,6 +459,20 @@ describe('Pendientes: descartar y celular compartido', () => {
     expect(descarte).toHaveTextContent('Descarte, 60 aves')
     expect(cierre).toHaveTextContent('Cierre de la parvada')
     expect(anulada).toHaveTextContent('Anulación: junta con otra parvada, 5 aves')
+  })
+
+  it('las anulaciones de algo hecho en otro celular dicen qué movimiento es, de qué día y por qué', async () => {
+    const m = (id: string, tipo: string, aves: number, fecha: string) => ({ id, parvada_id: PARVADA, fecha, tipo, de_area_id: null, a_area_id: null, aves, cliente_granja: null })
+    await db.operacion.put({ ...operacionVacia(CENTRO.id), sincronizadoEn: '2026-12-18T12:00:00.000Z', movimientos: [m('m1', 'descarte', 12, '2026-12-10'), m('m2', 'salida_cliente', 40, '2026-12-11')] })
+    const anula = (id: string, motivo: string) => captura({ id, plantillaCodigo: 'R-07', datos: { anulado: true, motivo_anulacion: motivo } })
+    cola.pendientes = [anula('m1', 'Se anotó dos veces'), anula('m2', 'Era otra parvada'), anula('m3', 'No se encontró')]
+    montar()
+    await screen.findByText('Anulación: descarte, 12 aves, del 10\u00a0dic', { normalizer: (t) => t })
+    const [descarte, salida, otra] = screen.getAllByRole('article') as HTMLElement[]
+    expect(descarte).toHaveTextContent('Motivo: Se anotó dos veces')
+    expect(salida).toHaveTextContent('Anulación: salida a cliente, 40 aves, del 11 dic')
+    expect(otra).toHaveTextContent('Anulación de un movimiento, del 18 dic')
+    expect(otra).toHaveTextContent('Motivo: No se encontró')
   })
 
   it('un borrador también se puede descartar; una pendiente no', async () => {
