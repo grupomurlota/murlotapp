@@ -96,7 +96,7 @@ export function FilaLista({
       {huevo ? <Huevo estado={huevo} /> : null}
       {icono ? <Icono nombre={icono} className={`size-6 shrink-0 ${tono === 'error' ? 'text-error' : 'text-noche'}`} /> : null}
       {/* Si al texto le quedarían menos de unas 8 letras de ancho, la cifra o la acción bajan de renglón. */}
-      <span className="flex min-w-0 flex-[1_1_8ch] flex-col gap-0.5 wrap-anywhere">
+      <span className="flex min-w-0 flex-[1_1_8ch] flex-col gap-0.5 wrap-anywhere @max-3xs:hyphens-auto @max-3xs:[hyphenate-limit-chars:9_4_3]">
         <Titulo className={`font-sans text-lg font-bold leading-tight text-pretty ${subrayado} ${color}`}>
           {/* El espacio va fuera del texto oculto: adentro se pierde y se oiría «AtenderMortalidad». */}
           {verbo ? <span className="sr-only">{verbo}</span> : null}
@@ -123,7 +123,7 @@ export function FilaLista({
       ) : null}
       {accion ? <span className="ml-auto max-w-full shrink-0">{accion}</span> : null}
       {tocable && !textoAccion ? (
-        <Icono nombre="flecha" className={`size-5 shrink-0 text-noche transition-transform ${abierta ? 'rotate-90' : ''}`} />
+        <Icono nombre="flecha" className={`ml-auto size-5 shrink-0 text-noche transition-transform ${abierta ? 'rotate-90' : ''}`} />
       ) : null}
     </>
   )
@@ -137,7 +137,7 @@ export function FilaLista({
     }`
 
   return (
-    <Marco className={`${sinLinea ? '' : 'border-t-2 border-linea'} ${className}`.trim()}>
+    <Marco className={`@container ${sinLinea ? '' : 'border-t-2 border-linea'} ${className}`.trim()}>
       {a !== undefined ? (
         <Link to={a} state={estadoEnlace} className={`${base} ${toque}`}>
           {contenido}

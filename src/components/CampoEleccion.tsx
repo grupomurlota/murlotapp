@@ -56,10 +56,10 @@ export function CampoEleccion({
   const conError = errores.length > 0
   const masLarga = Math.max(0, ...opciones.map((o) => (o.detalle ? Infinity : o.etiqueta.length)))
   const dosColumnas = enLinea && masLarga <= LETRAS_EN_MEDIA_COLUMNA
-  // A 320 px las de 8 o 9 letras tampoco caben en media columna: la cuadrícula baja sola a una.
+  // A 320 px las de 8 o 9 letras tampoco caben en media columna, ni las cortas con letra muy grande: la cuadrícula baja sola a una.
   const columnas =
     masLarga <= 7
-      ? 'grid-cols-2'
+      ? 'grid-cols-[repeat(auto-fit,minmax(max(50%_-_0.25rem,7.25rem),1fr))]'
       : 'grid-cols-[repeat(auto-fit,minmax(max(50%_-_0.25rem,9.5rem),1fr))]'
 
   const cambiar = (opcion: string, marcada: boolean) => {

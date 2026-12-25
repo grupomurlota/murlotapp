@@ -63,6 +63,18 @@ describe('CampoNumero con letra grande', () => {
 })
 
 describe('Pie de la captura con letra grande', () => {
+  it('un pie que taparía casi media pantalla se suelta y va al final del paso', () => {
+    const alto = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(window.innerHeight * 0.45)
+    const { container } = render(
+      <PasoCaptura numero={3} total={3} titulo="Revisa y envía" onAtras={() => undefined} accion={<Boton type="submit">Enviar registro</Boton>}>
+        <p>Campos</p>
+      </PasoCaptura>,
+    )
+    alto.mockRestore()
+    expect(container.querySelector('[data-pie-captura]')).not.toHaveClass('fixed')
+    expect(container.querySelector('section')).toHaveStyle({ paddingBottom: '0px' })
+  })
+
   it('Atrás y el botón principal se apilan cuando no caben; el texto no se sale de su botón', () => {
     const { container } = render(
       <PasoCaptura numero={2} total={7} titulo="Mortalidad" onAtras={() => undefined} accion={<Boton type="submit">Siguiente</Boton>}>

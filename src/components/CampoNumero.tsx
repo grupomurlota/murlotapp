@@ -19,6 +19,8 @@ interface Props {
   max?: number
   /** Valor de ayer. Se lee junto a la etiqueta y los botones +/− parten de él. */
   sugerido?: number | null
+  /** En qué se midió el sugerido, si no siempre es lo mismo («Ayer 2 costales de 25 kg»). */
+  unidadSugerido?: string
   /** La captura no es de hoy: el sugerido es «del día anterior», no «de ayer». */
   deOtroDia?: boolean
   /**
@@ -71,6 +73,7 @@ export function CampoNumero({
   min,
   max,
   sugerido,
+  unidadSugerido,
   deOtroDia = false,
   ofrecerIgual = false,
   atajo = null,
@@ -130,7 +133,7 @@ export function CampoNumero({
         ayer !== null ? (
           // Mientras se ofrece «Usar 388, como ayer», aquí sobraría: solo lo dice el lector de pantalla.
           <p id={`${id}-ayer`} className={ofrece ? 'sr-only' : 'text-base text-tinta-2'}>
-            {`${deOtroDia ? 'Día anterior:' : 'Ayer'} ${formato.format(ayer)}`}
+            {`${deOtroDia ? 'Día anterior:' : 'Ayer'} ${formato.format(ayer)}${unidadSugerido ? ` ${unidadSugerido}` : ''}`}
           </p>
         ) : undefined
       }

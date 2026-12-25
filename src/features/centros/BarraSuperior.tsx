@@ -42,7 +42,7 @@ export function BarraSuperior({ titulo, regreso, cola, estado, tono = 'neutro' }
         )}
         <div className="min-w-0 flex-[1_1_7ch]">
           <SelectorCentro
-            titulo={regreso ? <h1 className="line-clamp-2 text-[1.1875rem] leading-[1.1] break-words">{titulo}</h1> : undefined}
+            titulo={regreso ? <h1 className="line-clamp-2 text-[min(1.1875rem,8vw)] leading-[1.1] break-words">{titulo}</h1> : undefined}
           />
         </div>
         {regreso ? (

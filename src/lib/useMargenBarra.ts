@@ -1,7 +1,7 @@
 import { useLayoutEffect, type RefObject } from 'react'
 
 /** Una barra más alta que esta parte de la pantalla (letra muy grande, «Sin señal») taparía lo que se captura. */
-const PARTE_MAXIMA = 0.4
+export const PARTE_MAXIMA = 0.4
 /** Aire entre la barra y lo que recibe el foco. */
 const AIRE = 8
 const MARGEN = { arriba: 'scrollPaddingTop', abajo: 'scrollPaddingBottom' } as const

@@ -471,6 +471,21 @@ describe('Captura de la bitácora R-01 por pasos', () => {
     expect(screen.queryByRole('button', { name: /como ayer/ })).not.toBeInTheDocument()
   })
 
+  it('el alimento de ayer dice en qué se midió: 2 costales no son 2 kilos', async () => {
+    cola.ayer = { ...AYER, alimento_unidad: 'costal_25' }
+    await guardarCatalogo()
+    const user = userEvent.setup()
+    montar(`/centros/capturar/${ID_TAREA_R01}`)
+    await user.click(await screen.findByRole('button', { name: /^Usar 400, como ayer/ }))
+    await user.click(screen.getByRole('button', { name: /^Usar 40, como ayer/ }))
+    await siguiente(user)
+    await user.type(screen.getByLabelText('Hembras muertas'), '0')
+    await user.type(screen.getByLabelText('Machos muertos'), '0')
+    await siguiente(user)
+    expect(pasoActual()).toHaveTextContent('¿Cuánto alimento serviste?')
+    expect(screen.getByText('Ayer 2 costales de 25 kg')).toBeInTheDocument()
+  })
+
   it('guarda el borrador en cada cambio y lo retoma al volver a abrir la rutina', async () => {
     await guardarCatalogo()
     const user = userEvent.setup()
