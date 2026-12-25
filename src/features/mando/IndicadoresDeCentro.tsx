@@ -154,74 +154,77 @@ function TablaCentro({ resumen, filas, datos }: { resumen: ResumenCentro; filas:
   const cabeza = 'py-2 pl-3 text-right align-bottom font-bold'
   return (
     <Seccion titulo={titulo} detalle={filas.length > 0 ? lectura(dias.map((d) => d.fecha), fueraDe, conPostura) : 'En estos días no hay datos de aves.'}>
-      <table className="w-full border-collapse text-base tabular-nums">
-        <caption className="sr-only">{titulo}</caption>
-        <thead>
-          <tr className="border-b-2 border-noche">
-            <th scope="col" className="py-2 text-left align-bottom font-bold md:w-[14%]">
-              Día
-            </th>
-            <th scope="col" className={`${cabeza} md:w-[22%]`}>
-              Mortalidad
-            </th>
-            {conPostura ? (
+      {/* Con letra muy grande en celular la tabla se desliza sola, no toda la página. */}
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-base tabular-nums">
+          <caption className="sr-only">{titulo}</caption>
+          <thead>
+            <tr className="border-b-2 border-noche">
+              <th scope="col" className="py-2 text-left align-bottom font-bold md:w-[14%]">
+                Día
+              </th>
               <th scope="col" className={`${cabeza} md:w-[22%]`}>
-                Postura
+                Mortalidad
               </th>
-            ) : null}
-            <th scope="col" className={`${cabeza} hidden md:table-cell`}>
-              Aves
-            </th>
-            <th scope="col" className={`${cabeza} hidden md:table-cell`}>
-              Alimento
-            </th>
-            {resumen.veRutinas ? (
-              <th scope="col" className={`${cabeza} hidden md:table-cell`}>
-                Rutinas
-              </th>
-            ) : null}
-          </tr>
-        </thead>
-        {dias.map((d) => {
-          const r = resumirDia(filas.filter((f) => f.fecha === d.fecha))
-          const rutinas = resumen.veRutinas ? textoRutinas(d, resumen.arranque) : null
-          const celda = 'pt-2.5 pb-1 pl-3 text-right align-top md:pb-2.5'
-          return (
-            // En celular cada día ocupa dos renglones: arriba mortalidad y postura; abajo lo demás.
-            <tbody key={d.fecha} className="border-b-2 border-linea">
-              <tr>
-                <th scope="row" className="pt-2.5 pb-1 text-left align-top font-bold whitespace-nowrap md:pb-2.5">
-                  {fechaCorta(d.fecha)}
-                  {d.fecha === datos.hoy ? <span className="font-normal text-tinta-2"> (hoy)</span> : null}
+              {conPostura ? (
+                <th scope="col" className={`${cabeza} md:w-[22%]`}>
+                  Postura
                 </th>
-                <td className={celda}>
-                  <Medida valor={r.mortalidad} alertas={fueraDe('mortalidad_diaria', d.fecha)} />
-                </td>
-                {conPostura ? (
+              ) : null}
+              <th scope="col" className={`${cabeza} hidden md:table-cell`}>
+                Aves
+              </th>
+              <th scope="col" className={`${cabeza} hidden md:table-cell`}>
+                Alimento
+              </th>
+              {resumen.veRutinas ? (
+                <th scope="col" className={`${cabeza} hidden md:table-cell`}>
+                  Rutinas
+                </th>
+              ) : null}
+            </tr>
+          </thead>
+          {dias.map((d) => {
+            const r = resumirDia(filas.filter((f) => f.fecha === d.fecha))
+            const rutinas = resumen.veRutinas ? textoRutinas(d, resumen.arranque) : null
+            const celda = 'pt-2.5 pb-1 pl-3 text-right align-top md:pb-2.5'
+            return (
+              // En celular cada día ocupa dos renglones: arriba mortalidad y postura; abajo lo demás.
+              <tbody key={d.fecha} className="border-b-2 border-linea">
+                <tr>
+                  <th scope="row" className="pt-2.5 pb-1 text-left align-top font-bold md:pb-2.5">
+                    <span className="whitespace-nowrap">{fechaCorta(d.fecha)}</span>
+                    {d.fecha === datos.hoy ? <span className="font-normal text-tinta-2"> (hoy)</span> : null}
+                  </th>
                   <td className={celda}>
-                    <Medida valor={r.postura} alertas={[...fueraDe('postura_minima', d.fecha), ...fueraDe('caida_postura', d.fecha)]} />
+                    <Medida valor={r.mortalidad} alertas={fueraDe('mortalidad_diaria', d.fecha)} />
                   </td>
-                ) : null}
-                <td className={`${celda} hidden md:table-cell`}>{r.aves ? n.format(r.aves) : <SinDato />}</td>
-                <td className={`${celda} hidden md:table-cell`}>{r.alimento === null ? <SinDato /> : `${n.format(r.alimento)} kg`}</td>
-                {rutinas ? <td className={`${celda} hidden md:table-cell`}>{rutinas}</td> : null}
-              </tr>
-              <tr className="md:hidden">
-                <td colSpan={columnas} className="pb-2.5 text-tinta-2">
-                  {[
-                    r.aves ? plural(r.aves, 'ave', 'aves').replace(String(r.aves), n.format(r.aves)) : null,
-                    r.alimento === null ? null : `${n.format(r.alimento)} kg de alimento`,
-                    rutinas ? (/^\d/.test(rutinas) ? rutinas.replace(/^\d+ de \d+/, '$& rutinas') : rutinas.toLowerCase()) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')
-                    .replace(/^\p{Ll}/u, (letra) => letra.toUpperCase())}
-                </td>
-              </tr>
-            </tbody>
-          )
-        })}
-      </table>
+                  {conPostura ? (
+                    <td className={celda}>
+                      <Medida valor={r.postura} alertas={[...fueraDe('postura_minima', d.fecha), ...fueraDe('caida_postura', d.fecha)]} />
+                    </td>
+                  ) : null}
+                  <td className={`${celda} hidden md:table-cell`}>{r.aves ? n.format(r.aves) : <SinDato />}</td>
+                  <td className={`${celda} hidden md:table-cell`}>{r.alimento === null ? <SinDato /> : `${n.format(r.alimento)} kg`}</td>
+                  {rutinas ? <td className={`${celda} hidden md:table-cell`}>{rutinas}</td> : null}
+                </tr>
+                <tr className="md:hidden">
+                  <td colSpan={columnas} className="pb-2.5 text-tinta-2">
+                    {[
+                      r.aves ? plural(r.aves, 'ave', 'aves').replace(String(r.aves), n.format(r.aves)) : null,
+                      r.alimento === null ? null : `${n.format(r.alimento)} kg de alimento`,
+                      rutinas ? (/^\d/.test(rutinas) ? rutinas.replace(/^\d+ de \d+/, '$& rutinas') : rutinas.toLowerCase()) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')
+                      .replace(/^\p{Ll}/u, (letra) => letra.toUpperCase())}
+                  </td>
+                </tr>
+              </tbody>
+            )
+          })}
+        </table>
+      </div>
       <p className="max-w-prose text-base text-tinta-2">
         {conPostura || filas.length === 0 ? '' : 'En estos días no hay datos de postura. '}
         Datos de las bitácoras de reproductoras y de crecimiento. La mortalidad es sobre todas las aves presentes del centro ese día

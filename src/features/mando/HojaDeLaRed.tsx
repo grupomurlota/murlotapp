@@ -126,7 +126,7 @@ const tambien = (medida: (clave: ClaveIndicador) => Medida | null) =>
     return m ? [`${INDICADORES[clave].nombre}: ${textoDe(clave, m)}`] : []
   })
 /** «Bitácoras hechas: 6 de 7. Nacimiento: 78 %.» */
-const enFrases = (partes: string[]) => numerosPegados(partes.filter(Boolean).map((p) => `${p}.`).join(' ')).replace(/(\d) %/g, '$1\u00a0%')
+const enFrases = (partes: string[]) => numerosPegados(partes.filter(Boolean).map((p) => `${p}.`).join(' '))
 const conBitacora = (dias: number, posibles: number) => (posibles > 0 ? textoBitacoras({ dias, posibles }) : '')
 
 function DeLaRed({ red, semana: { corte }, rutinas }: { red: IndicadoresRed; semana: SemanaRed; rutinas: RutinasRed }) {

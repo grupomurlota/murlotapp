@@ -5,6 +5,7 @@ import { enLista, plural } from '../../components/trenteraConteo'
 import { fechaCorta } from '../../lib/dominio/fechas'
 import { cifraDeLaRed, compararCentro, compararRed, textoDe, type CentroRed, type ClaveIndicador, type IndicadoresRed, type SemanaCentro, type SemanaRed } from '../../lib/mando/tablero'
 import { diasDeAlimento } from '../centros/operacion/alimento'
+import { numerosPegados } from '../centros/operacion/textos'
 import { Plegable } from './Plegable'
 import type { Alerta } from './useDatosMando'
 
@@ -34,7 +35,7 @@ function Area({ titulo, detalle, renglones, total }: { titulo: string; detalle?:
     <>
       {lineas.filter(Boolean).map((l) => (
         <span key={l} className="block">
-          {l}
+          {numerosPegados(l!)}
         </span>
       ))}
       {alerta ? <Insignia estado={alerta.severidad === 'critica' ? 'alerta' : 'aviso'} texto={alerta.severidad === 'critica' ? 'Crítica' : 'Aviso'} /> : null}

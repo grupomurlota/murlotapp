@@ -9,9 +9,9 @@ export function fechaCorta(fecha: string | null | undefined): string {
   return corta(fecha).replace(' ', '\u00a0')
 }
 
-/** Pega cada número a su palabra: «57 semanas y 2 días» baja de renglón en la «y», no entre «2» y «días». */
+/** Pega cada número a su palabra: «57 semanas y 2 días» baja de renglón en la «y», no entre «2» y «días»; ni «78» de su «%». */
 export function numerosPegados(texto: string): string {
-  return texto.replace(/(\d) (?=\p{L}{2})/gu, '$1\u00a0')
+  return texto.replace(/(\d) (?=\p{L}{2}|%)/gu, '$1\u00a0')
 }
 
 /** Junta lo que haya con comas y empieza con mayúscula: «Semana 8, punción en el ala». */

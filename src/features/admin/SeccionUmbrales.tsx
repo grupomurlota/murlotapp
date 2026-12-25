@@ -351,7 +351,7 @@ function FilaIndicador({ id, grupo: g, centro, puedeEditar, ediciones, errores, 
   const alcance = partes.length > 0 ? `Solo ${partes.join(' en ')}` : undefined
   const mensajes = g.limites.flatMap((u) => [u.id, claveMinimo(u)]).filter((clave) => errores.has(clave))
   return (
-    <li className="grid gap-x-10 gap-y-2 border-t-2 border-linea py-4 lg:grid-cols-[minmax(0,1fr)_25rem]">
+    <li className="@container grid gap-x-10 gap-y-2 border-t-2 border-linea py-4 lg:grid-cols-[minmax(0,1fr)_25rem]">
       <div>
         <h3 id={`${id}-${g.clave}`} tabIndex={-1} className="font-sans text-lg font-bold leading-tight text-tinta focus:outline-none">
           {NOMBRE_INDICADOR[g.indicador]}
@@ -364,7 +364,8 @@ function FilaIndicador({ id, grupo: g, centro, puedeEditar, ediciones, errores, 
         {paraPropio.length > 0 ? <LimitePropio id={`${id}-propio-${g.clave}`} grupo={g} alcance={alcance} centros={paraPropio} crear={crearPropio} /> : null}
         {puedeEditar && g.centro_id !== null ? <QuitarPropio grupo={g} alcance={alcance} centro={centro ? nombreCentro(centro) : 'ese centro'} quitar={quitarPropio} /> : null}
       </div>
-      <div className="grid grid-cols-2 gap-x-4 sm:max-w-100">
+      {/* Con letra muy grande en celular, Aviso y Crítica van uno debajo del otro. */}
+      <div className="grid grid-cols-2 gap-x-4 @max-3xs:grid-cols-1 @max-3xs:gap-y-5 sm:max-w-100">
         {(['aviso', 'critica'] as const).map((severidad) => {
           const u = g[severidad]
           if (!u) {
@@ -463,7 +464,7 @@ function FilaIndicador({ id, grupo: g, centro, puedeEditar, ediciones, errores, 
           )
         })}
         {mensajes.map((clave) => (
-          <div key={clave} className="col-span-2">
+          <div key={clave} className="col-span-full">
             <MensajeCampo id={`${id}-${clave}-error`} tipo="error" tamano="normal" mensajes={[errores.get(clave)!]} />
           </div>
         ))}

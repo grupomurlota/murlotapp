@@ -315,7 +315,7 @@ function Centro({ red, centro, semana, rutinas, alertas, conDetalle }: PropsCent
       titulo={centro.nombre}
       abierto={criticas > 0}
       insignia={alertas.length > 0 ? <Insignia estado={criticas > 0 ? 'alerta' : 'aviso'} texto={cuentaAlertas(alertas)} /> : null}
-      resumen={resumen.join(', ').replace(', M', ', m')}
+      resumen={numerosPegados(resumen.join(', ').replace(', M', ', m'))}
     >
       <div className="flex flex-col gap-2 pb-2">
         {visibles.length > 0 ? (
