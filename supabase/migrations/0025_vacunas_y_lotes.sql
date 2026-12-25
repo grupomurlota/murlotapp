@@ -57,6 +57,10 @@ $$;
 -- Como en 0021, lo registrado en la parvada de la que se separó, antes o el mismo día
 -- de la separación, vale también para la nueva: las aplicaciones y las decisiones.
 -- SUPUESTO: al juntar rige el calendario de la parvada que recibe.
+--
+-- Solo cuenta lo capturado en el centro de la parvada, y una fecha imposible (un año mal
+-- escrito) no vale como decisión: la dosis sigue en su fecha y avisando.
+-- SUPUESTO: se aplaza a lo más 180 días.
 create or replace view public.v_calendario_vacunas with (security_invoker = true) as
 with recursive prog as (
   select pv.id as parvada_id, pv.centro_id, pv.codigo as parvada_codigo, pl.id as plan_id,
@@ -67,39 +71,43 @@ with recursive prog as (
       on pl.activo and (pl.linea_id is null or pl.linea_id = pv.linea_id)
    where pv.activa and pv.archivado_en is null
 ),
-linaje (parvada_id, registrada_id, hasta) as (
+linaje (parvada_id, centro_id, fecha_nacimiento, registrada_id, hasta) as (
   -- hasta: último día en que lo registrado en «registrada_id» le tocó a estas aves.
-  select pv.id, pv.id, 'infinity'::date
+  select pv.id, pv.centro_id, pv.fecha_nacimiento, pv.id, 'infinity'::date
     from public.parvadas pv
    where pv.activa and pv.archivado_en is null
   union
-  select l.parvada_id, hija.origen_parvada_id, least(l.hasta, hija.fecha_alta)
+  select l.parvada_id, l.centro_id, l.fecha_nacimiento, hija.origen_parvada_id, least(l.hasta, hija.fecha_alta)
     from linaje l
     join public.parvadas hija on hija.id = l.registrada_id
    where hija.origen_parvada_id is not null and hija.fecha_alta is not null
 ),
 registro as (
-  select l.parvada_id, r.codigo, r.id, r.fecha, r.capturado_en, r.datos, r.datos ->> 'vacuna' as vacuna
+  select l.parvada_id, r.codigo, r.id, r.fecha, r.capturado_en, r.datos, r.datos ->> 'vacuna' as vacuna, l.fecha_nacimiento,
+         -- El patrón evita que un número imposible deje sin leer todo el calendario.
+         case when r.datos ->> 'semana_plan' ~ '^\d{1,3}$' then (r.datos ->> 'semana_plan')::integer end as semana_plan
     from public.v_capturas_rutina r
-    join linaje l on l.registrada_id = r.parvada_id and r.fecha <= l.hasta
+    join linaje l on l.registrada_id = r.parvada_id and l.centro_id = r.centro_id and r.fecha <= l.hasta
    where r.codigo in ('R-05', 'R-27')
 ),
 decision as (
   -- La que vale es la más reciente, aunque otra más vieja llegue después. Lleva la
   -- semana del plan: si el plan cambia de semana, deja de aplicar.
-  select distinct on (r.parvada_id, r.vacuna, public.numero_captura(r.datos -> 'semana_plan'))
-         r.parvada_id, r.vacuna, public.numero_captura(r.datos -> 'semana_plan') as semana_edad,
-         case when r.datos ->> 'decision' = 'aplazada' then public.fecha_o_nula(r.datos ->> 'nueva_fecha') end as nueva_fecha,
+  select distinct on (r.parvada_id, r.vacuna, r.semana_plan)
+         r.parvada_id, r.vacuna, r.semana_plan as semana_edad,
+         case when r.datos ->> 'decision' = 'aplazada'
+               and public.fecha_o_nula(r.datos ->> 'nueva_fecha') between r.fecha and r.fecha + 180
+              then public.fecha_o_nula(r.datos ->> 'nueva_fecha') end as nueva_fecha,
          -- Nadie sabe hoy que algo «ya se aplicó» mañana: una fecha posterior al día en
-         -- que se capturó no da la dosis por hecha.
+         -- que se capturó no da la dosis por hecha. Una anterior al nacimiento, tampoco.
          case when r.datos ->> 'decision' = 'ya_aplicada'
-               and public.fecha_o_nula(r.datos ->> 'fecha_aplicacion')
-                   <= greatest(r.fecha, (r.capturado_en at time zone 'America/Mexico_City')::date)
+               and public.fecha_o_nula(r.datos ->> 'fecha_aplicacion') between r.fecha_nacimiento
+                   and greatest(r.fecha, (r.capturado_en at time zone 'America/Mexico_City')::date)
               then public.fecha_o_nula(r.datos ->> 'fecha_aplicacion') end as fecha_declarada,
          r.datos ->> 'motivo' as motivo, nullif(trim(r.datos ->> 'nota'), '') as nota
     from registro r
    where r.codigo = 'R-27'
-   order by r.parvada_id, r.vacuna, public.numero_captura(r.datos -> 'semana_plan'), r.capturado_en desc, r.id desc
+   order by r.parvada_id, r.vacuna, r.semana_plan, r.capturado_en desc, r.id desc
 ),
 dosis as (
   -- Dos renglones del plan con la misma vacuna y semana (uno de la red y otro de la

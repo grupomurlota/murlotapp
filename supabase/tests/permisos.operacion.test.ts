@@ -375,8 +375,8 @@ describe('a qué dosis corresponde cada aplicación (RF-CEN-09)', () => {
   })
 
   it('una aplazada cuya nueva fecha ya pasó vuelve a salir vencida; al aplicarla cuenta', async () => {
-    const id = await nacidaHace(100) // Viruela tocó hace 44 días.
-    await enviar(u.respVer, aplazar(id, 'viruela', 8, -2))
+    const id = await nacidaHace(100) // Viruela tocó hace 44 días; hace 10 se aplazó a hace 2.
+    await enviar(u.respVer, aplazar(id, 'viruela', 8, -2, { fecha: fechaMx(-10) }))
     expect(await estados(id, 'viruela')).toEqual([[8, 'vencida', null]])
     const real = await aplicar(id, 'viruela', 0)
     expect(await estados(id, 'viruela')).toEqual([[8, 'aplicada', real]])
@@ -409,6 +409,47 @@ describe('a qué dosis corresponde cada aplicación (RF-CEN-09)', () => {
     expect(await estados(id, 'nc_bronquitis')).toEqual([[4, 'aplicada', null], [16, 'vencida', null]])
     await enviar(u.respVer, yaSeAplico(id, 'nc_bronquitis', 16, -3))
     expect((await dosis(id, 'nc_bronquitis'))[1]).toMatchObject({ estado: 'vencida', fecha_aplicada: null, declarada: false })
+  })
+
+  it('un año mal escrito no calla la dosis ni le quita la aplicación a la siguiente', async () => {
+    const id = await nacidaHace(115) // NC + Bronquitis: la de la semana 4 tocó hace 87 días; la de la 16, hace 3.
+    const antes = await dosis(id, 'nc_bronquitis')
+    expect(antes.map((d) => d.estado)).toEqual(['sin_registro', 'vencida'])
+    for (const dias of [3650, 181, -1, -3650]) {
+      expect((await enviar(u.respVer, aplazar(id, 'nc_bronquitis', 4, dias)))?.resultado).toBe('creada')
+      expect(await dosis(id, 'nc_bronquitis'), `aplazada a ${dias} días`).toEqual(antes)
+    }
+    // Antes de nacer no se pudo aplicar.
+    expect((await enviar(u.respVer, yaSeAplico(id, 'nc_bronquitis', 4, 116)))?.resultado).toBe('creada')
+    expect(await dosis(id, 'nc_bronquitis')).toEqual(antes)
+    const real = await aplicar(id, 'nc_bronquitis', 0)
+    expect(await estados(id, 'nc_bronquitis')).toEqual([[4, 'sin_registro', null], [16, 'aplicada', real]])
+    // Los bordes sí valen: el mismo día, 180 días después y el día en que nació.
+    await enviar(u.respVer, aplazar(id, 'nc_bronquitis', 4, 0))
+    expect((await dosis(id, 'nc_bronquitis'))[0]).toMatchObject({ fecha_efectiva: fechaMx(0), aplazada_motivo: 'falta_biologico' })
+    await enviar(u.respVer, aplazar(id, 'viruela', 8, 180))
+    expect((await dosis(id, 'viruela'))[0]).toMatchObject({ estado: 'futura', fecha_efectiva: fechaMx(180) })
+    await enviar(u.respVer, yaSeAplico(id, 'marek', 0, 115))
+    expect((await dosis(id, 'marek'))[0]).toMatchObject({ estado: 'aplicada', fecha_aplicada: fechaMx(-115), declarada: true })
+  })
+
+  it('una semana del plan imposible no deja sin leer el calendario', async () => {
+    const id = await nacidaHace(63)
+    const c = aplazar(id, 'viruela', 8, 5)
+    await enviar(u.respVer, { ...c, datos: { ...c.datos, semana_plan: '9'.repeat(140_000) } })
+    expect(await estados(id, 'viruela')).toEqual([[8, 'vencida', null]])
+  })
+
+  it('una decisión enviada desde otro centro no cambia el calendario de la parvada', async () => {
+    const id = await nacidaHace(63)
+    const antes = await dosis(id, 'viruela')
+    expect(antes[0]?.estado).toBe('vencida')
+    for (const c of [aplazar(id, 'viruela', 8, 5, { centro_id: CDMX }), { ...yaSeAplico(id, 'viruela', 8, 1), centro_id: CDMX }]) {
+      expect((await enviar(u.respCdmx, c))?.resultado).toBe('creada')
+    }
+    for (const uid of [u.direccion, u.mvz, u.respVer]) {
+      expect(await ver(uid, `select ${COLUMNAS} from public.v_calendario_vacunas where parvada_id = $1 and vacuna = 'viruela'`, [id])).toEqual(antes)
+    }
   })
 
   it('si el plan cambia de semana, la decisión deja de aplicar y la dosis vuelve a su fecha', async () => {

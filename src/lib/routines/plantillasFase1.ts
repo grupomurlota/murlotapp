@@ -2712,7 +2712,22 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "paso": "Decisión"
       }
     ],
-    "validaciones": [],
+    "validaciones": [
+      {
+        "tipo": "no_mayor_que",
+        "campo": "contexto.fecha",
+        "otro": "nueva_fecha",
+        "severidad": "error",
+        "mensaje": "La nueva fecha ya pasó. Revisa el día, el mes y el año."
+      },
+      {
+        "tipo": "no_mayor_que",
+        "campo": "fecha_aplicacion",
+        "otro": "contexto.fecha",
+        "severidad": "error",
+        "mensaje": "La vacuna no pudo aplicarse después del día de esta captura. Revisa el día, el mes y el año."
+      }
+    ],
     "foto": "no",
     "sop": "SOP-PRO-04",
     "indicador": "Vacunación al día",
