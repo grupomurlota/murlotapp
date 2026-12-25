@@ -844,7 +844,7 @@ Una parvada que nació de una separación no se deshace al regresar.
 
 ## 14. Captura y alertas: 0023 a 0026
 
-> **Estado de `murlotapp-piloto`:** construido, sin publicar. Ninguna de las cuatro está aplicada.
+> **Estado de `murlotapp-piloto`:** aplicadas las cuatro el 24 de diciembre de 2026, con las revisiones de 14.2 en orden. No las vuelvas a aplicar en ese proyecto.
 
 Con esto, la apertura y el cierre del centro son dos rutinas, se puede capturar lo que faltó en los últimos 7 días, una vacuna se puede aplazar o declarar ya aplicada, y Mando avisa cuando la postura cae. Va en este orden, **la misma noche**:
 

@@ -105,7 +105,7 @@ Están en las migraciones 0020 y 0021; los pasos para aplicarlas están en [supa
 
 ### 3.2 Vacunas y lotes
 
-Están en la migración 0025: construida, sin publicar.
+Están en la migración 0025, aplicada el 24 de diciembre de 2026.
 
 - **Dosis:** una vacuna del plan en una semana de edad de una parvada. `v_calendario_vacunas` da una fila por dosis, con la fecha del plan (`fecha_programada`) y la que vale hoy (`fecha_efectiva`: la nueva si se aplazó).
 - **Qué aplicación cuenta para cada dosis.** Las dosis de una misma vacuna se reparten el tiempo en periodos seguidos que no se enciman, así que una aplicación nunca cubre dos. El de la primera empieza 21 días antes de su fecha y el de la última no termina. Entre dos dosis, el corte es 21 días antes de la siguiente, o a la mitad si están a menos de 42 días. Si en un periodo caen varias, vale la más cercana. Los 21 días están por confirmar con el MVZ.
@@ -162,7 +162,7 @@ Está en las migraciones 0027 y 0028: construidas, sin publicar. Los pasos está
 
 ### 5.1 Lo capturado después y las alertas
 
-Están en las migraciones 0024 y 0026: construidas, sin publicar.
+Están en las migraciones 0024 y 0026, aplicadas el 24 de diciembre de 2026.
 
 - **Capturado después:** desde las 4:00 del día siguiente, hora de México (por confirmar). Se mide con la hora más temprana en que se capturó, así que corregirla no la vuelve tardía, y lo hecho a tiempo sin señal es a tiempo aunque llegue días después, también si otro celular la capturó tarde y envió primero. Esa hora es `capturado_inicial_en` o, si después llegó un envío con una anterior, la de `capturas_hora_temprana`. Lo anterior a `capturado_inicial_en` cuenta como a tiempo. Si una tarea tiene varias capturas, basta una a tiempo.
 - **Caída de postura:** promedio de los 7 días de calendario anteriores menos la postura del día, en puntos, con al menos 3 días de bitácora. El promedio vuelve a empezar si las hembras suben más de 5 % y al menos 10 aves. Avisa si baja **más** que el límite.
