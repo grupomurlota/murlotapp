@@ -263,6 +263,21 @@ describe('Pendientes: conteo de la bodega', () => {
     expect(screen.queryByText('¡Todo enviado!')).not.toBeInTheDocument()
   })
 
+  it('se descarta después de confirmar, y solo ese', async () => {
+    personaSesion = 'persona-b'
+    await db.conteos.bulkPut([conteo, { ...conteo, autorId: 'persona-a' }])
+    montar()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Descartar el conteo de la bodega' }))
+    expect(screen.getByRole('alertdialog', { name: '¿Descartar el conteo de la bodega?' })).toHaveTextContent('Se borra de tu celular lo que contaste de 2 productos y no se envía.')
+    await user.click(screen.getByRole('button', { name: 'No, conservarlo' }))
+    expect(await db.conteos.count()).toBe(2)
+    await user.click(screen.getByRole('button', { name: 'Descartar el conteo de la bodega' }))
+    await user.click(screen.getByRole('button', { name: 'Sí, descartar' }))
+    await waitFor(() => expect(screen.queryByRole('article')).not.toBeInTheDocument())
+    expect((await db.conteos.toArray()).map((c) => c.autorId)).toEqual(['persona-a'])
+  })
+
   it('las capturas del conteo se distinguen por su producto', async () => {
     cola.pendientes = ['Maíz', 'Cajas'].map((producto, i) =>
       captura({ id: `k${i}`, plantillaCodigo: 'R-08', plantillaId: 't-R-08', parvadaId: null, datos: { producto, tipo_movimiento: 'conteo', cantidad: 5 } }),

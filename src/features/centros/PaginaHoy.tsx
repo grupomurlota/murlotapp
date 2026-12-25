@@ -142,8 +142,9 @@ export function PaginaHoy() {
   const faltaContar =
     inventario !== null &&
     puedeCapturar(inventario, roles) &&
-    Boolean(operacion?.sincronizadoEn) &&
-    tocaContar(catalogo.centro ?? centro, hoy, operacion?.inventario ?? [], locales.map((l) => l.captura))
+    operacion !== null &&
+    operacion.sincronizadoEn !== null &&
+    tocaContar(catalogo.centro ?? centro, hoy, operacion, locales.map((l) => l.captura))
   // El sábado, la firma ya está en la lista. SUPUESTO: después se recuerda hasta el viernes; más tarde se firma desde Más.
   const desde = desdeCuando(catalogo, centro)
   const plantillaInforme = buscarPlantilla(catalogo, centro, RUTINA_INFORME)

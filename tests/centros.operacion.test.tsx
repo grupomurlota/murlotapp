@@ -501,7 +501,9 @@ it('Caja chica: al guardar, la confirmación toma el lugar del formulario y «Re
   await screen.findByText('Foto guardada en tu celular')
   await user.click(screen.getByRole('button', { name: 'Guardar movimiento' }))
 
-  expect(await screen.findByRole('heading', { name: 'Guardado en tu celular' })).toHaveFocus()
+  // El título se dibuja y el foco le llega un momento después: con la máquina cargada se alcanza a ver sin él.
+  const guardado = await screen.findByRole('heading', { name: 'Guardado en tu celular' })
+  await waitFor(() => expect(guardado).toHaveFocus())
   expect(screen.queryByLabelText('Concepto')).not.toBeInTheDocument()
   // La confirmación no repite el monto.
   expect(screen.getByRole('region', { name: 'Guardado en tu celular' })).not.toHaveTextContent('85.50')

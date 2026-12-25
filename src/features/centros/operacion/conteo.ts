@@ -42,11 +42,10 @@ export function unidadesDeFila(fila: Pick<FilaConteo, 'producto' | 'unidad'>, pl
   return opciones.filter((o) => suyas.includes(o.valor) || o.valor === fila.unidad)
 }
 
-/** ¿Los dos nombres son el mismo producto? Por el catálogo o, si no está en él, por lo escrito. */
-function mismoProducto(a: string, b: string, { insumos, insumosNombres }: Productos): boolean {
-  const id = (texto: string) => buscarInsumo(texto, insumos, insumosNombres)?.id ?? claveInsumo(texto)
-  return id(a) === id(b)
-}
+/** De qué producto es un nombre: por el catálogo o, si no está en él, por lo escrito. */
+const idDeProducto = (texto: string, { insumos, insumosNombres }: Productos): string => buscarInsumo(texto, insumos, insumosNombres)?.id ?? claveInsumo(texto)
+
+const mismoProducto = (a: string, b: string, productos: Productos): boolean => idDeProducto(a, productos) === idDeProducto(b, productos)
 
 /** El renglón que ya tiene ese producto, aunque se escriba de otra forma. */
 export function filaDeProducto(filas: readonly FilaConteo[], producto: string, productos: Productos): FilaConteo | undefined {
@@ -211,16 +210,25 @@ export function capturasDeConteo(borrador: ConteoBorrador, plantilla: PlantillaR
   return { capturas, errores }
 }
 
-/** ¿Hoy es el día de contar la bodega y nadie la ha contado? Un conteo que sigue en este celular ya cuenta. */
+/**
+ * ¿Hoy es el día de contar la bodega y falta contarla? Lo contado que sigue en este celular ya cuenta.
+ * SUPUESTO: queda contada con al menos la mitad de sus productos. Uno suelto no basta, y dejar alguno sin contar se vale.
+ */
 export function tocaContar(
   centro: Pick<CentroResumen, 'id' | 'dia_conteo'>,
   hoy: string,
-  inventario: readonly Pick<MovimientoInventario, 'tipo' | 'fecha'>[],
+  operacion: { inventario: readonly Pick<MovimientoInventario, 'tipo' | 'fecha' | 'producto'>[]; existencias: readonly Pick<Existencia, 'producto'>[] } & Productos,
   locales: readonly CapturaLocal[],
 ): boolean {
   if (diaDeLaSemana(hoy) !== (centro.dia_conteo ?? DIA_CONTEO)) return false
-  return (
-    !inventario.some((m) => m.tipo === 'conteo' && m.fecha === hoy) &&
-    !locales.some((c) => c.centroId === centro.id && c.plantillaCodigo === 'R-08' && c.estado !== 'borrador' && c.fecha === hoy && c.datos.tipo_movimiento === 'conteo')
+  const contados = new Set(
+    [
+      ...operacion.inventario.filter((m) => m.tipo === 'conteo' && m.fecha === hoy).map((m) => m.producto),
+      ...locales
+        .filter((c) => c.centroId === centro.id && c.plantillaCodigo === 'R-08' && c.estado !== 'borrador' && c.fecha === hoy && c.datos.tipo_movimiento === 'conteo')
+        .map((c) => String(c.datos.producto ?? '')),
+    ].map((producto) => idDeProducto(producto, operacion)),
   )
+  const enBodega = new Set(operacion.existencias.map((e) => idDeProducto(e.producto, operacion)))
+  return contados.size === 0 || contados.size * 2 < enBodega.size
 }

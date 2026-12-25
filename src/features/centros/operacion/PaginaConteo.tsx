@@ -12,7 +12,7 @@ import { retenerActualizacion } from '../../../lib/actualizacion'
 import { buscarInsumo } from '../../../lib/dominio/insumos'
 import type { CatalogoCentro } from '../../../lib/offline/cache'
 import { encolarConteo } from '../../../lib/offline/cola'
-import { conteoEmpezado, descartarConteo, guardarConteo, leerConteo } from '../../../lib/offline/conteos'
+import { conteoContados, conteoEmpezado, descartarConteo, guardarConteo, leerConteo } from '../../../lib/offline/conteos'
 import { db, type CapturaLocal, type ConteoBorrador, type FilaConteo } from '../../../lib/offline/db'
 import type { Operacion } from '../../../lib/offline/operacion'
 import type { Campo } from '../../../lib/routines/tipos'
@@ -38,8 +38,6 @@ const idDeUnidad = (f: Pick<FilaConteo, 'capturaId'>) => `${idDeFila(f)}-unidad`
 function enfocar(...ids: string[]) {
   requestAnimationFrame(() => ids.map((id) => document.getElementById(id)).find(Boolean)?.focus())
 }
-
-const contadas = (filas: readonly FilaConteo[]) => filas.filter((f) => f.cantidad.trim() !== '').length
 
 /**
  * Conteo de la bodega (RF-CEN-10): todos los productos en una pantalla. Se guarda solo en el celular, se puede dejar a
@@ -82,7 +80,6 @@ function AbrirConteo(props: PropsConteo) {
   const { centro, autorId, hoy } = props
   const centroId = centro.id
   const [previo, setPrevio] = useState<ConteoBorrador | 'error' | null | undefined>(undefined)
-  const [seguir, setSeguir] = useState(false)
   const [fallo, setFallo] = useState(false)
   useEffect(() => {
     let activo = true
@@ -108,8 +105,14 @@ function AbrirConteo(props: PropsConteo) {
       </Aviso>
     )
   }
-  if (!previo || previo.fecha === hoy || seguir) return <Conteo {...props} previo={previo} />
+  if (!previo || previo.fecha === hoy || previo.seguidoEl === hoy) return <Conteo {...props} previo={previo} />
 
+  const seguir = async () => {
+    const seguido = { ...previo, seguidoEl: hoy }
+    // Si no se puede guardar, solo se vuelve a preguntar: lo contado sigue ahí.
+    await guardarConteo(seguido).catch(() => undefined)
+    setPrevio(seguido)
+  }
   const deNuevo = async () => {
     setFallo(false)
     try {
@@ -126,10 +129,10 @@ function AbrirConteo(props: PropsConteo) {
         Tienes un conteo a medias del {dia}
       </h2>
       <p>
-        Lleva {plural(contadas(previo.filas), 'producto contado', 'productos contados')}. Si lo sigues, cada uno conserva el día en que lo contaste. Si empiezas de nuevo, se
+        Lleva {plural(conteoContados(previo), 'producto contado', 'productos contados')}. Si lo sigues, cada uno conserva el día en que lo contaste. Si empiezas de nuevo, se
         borra.
       </p>
-      <Boton tamano="captura" ancho onClick={() => setSeguir(true)}>
+      <Boton tamano="captura" ancho onClick={seguir}>
         Seguir con el del {dia}
       </Boton>
       <Boton variante="secundario" tamano="captura" ancho onClick={deNuevo}>
@@ -176,9 +179,9 @@ function Conteo({ centro, catalogo, autorId, operacion, plantilla, hoy, previo }
   const [enviado, setEnviado] = useState<{ ids: string[]; sinContar: number } | null>(null)
   usePantalla(enviado ? {} : guardado === 'error' ? { estado: 'Sin guardar', tono: 'error' } : guardado ? { estado: 'Guardado', tono: 'exito' } : {})
 
-  const borrador: ConteoBorrador = { centroId, autorId, fecha: previo?.fecha ?? fechaHoyMexico(new Date(creadoEn)), creadoEn, filas }
+  const borrador: ConteoBorrador = { centroId, autorId, fecha: previo?.fecha ?? fechaHoyMexico(new Date(creadoEn)), creadoEn, seguidoEl: previo?.seguidoEl, filas }
   const { capturas, errores } = capturasDeConteo(borrador, plantilla, operacion)
-  const contados = contadas(filas)
+  const contados = conteoContados({ filas })
   const productos = useMemo((): ProductosBodega => {
     const { insumos, insumosNombres: nombres, existencias } = operacion
     return { insumos, nombres, recientes: existencias.flatMap((e) => buscarInsumo(e.producto, insumos, nombres)?.id ?? []) }
@@ -201,7 +204,6 @@ function Conteo({ centro, catalogo, autorId, operacion, plantilla, hoy, previo }
     sinGuardar.current = { filas: nuevas, soltar: sinGuardar.current?.soltar ?? retenerActualizacion() }
     guardando.current = guardando.current
       .then(async () => {
-        if (cerrado.current) return
         await guardarConteo({ ...borrador, filas: nuevas })
         if (sinGuardar.current?.filas === nuevas) soltar()
         setGuardado('si')
@@ -238,7 +240,7 @@ function Conteo({ centro, catalogo, autorId, operacion, plantilla, hoy, previo }
       return
     }
     if (capturas.length === 0) return
-    // Que ningún guardado pendiente reviva el conteo ya enviado.
+    // Desde aquí no se guarda nada más; lo que ya iba en camino termina antes de enviar, por si el envío falla.
     cerrado.current = true
     setEnviando(true)
     try {

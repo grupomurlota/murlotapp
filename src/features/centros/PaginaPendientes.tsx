@@ -11,7 +11,7 @@ import { Seccion } from '../../components/Seccion'
 import { plural } from '../../components/trenteraConteo'
 import { plantillaPorId, type CatalogoCentro } from '../../lib/offline/cache'
 import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../../lib/offline/cola'
-import { listarConteos } from '../../lib/offline/conteos'
+import { conteoContados, listarConteos } from '../../lib/offline/conteos'
 import { db, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal } from '../../lib/offline/db'
 import { esperaParvada, parvadasSinCrear } from '../../lib/offline/dependencias'
 import type { MovimientoParvada } from '../../lib/offline/operacion'
@@ -24,6 +24,7 @@ import { DescartarCaptura } from './captura/DescartarCaptura'
 import { listarCajaSinEnviar } from '../../lib/offline/cajaChica'
 import { MovimientoSinEnviar } from './MovimientoSinEnviar'
 import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
+import { DescartarConteo } from './operacion/DescartarConteo'
 import { NOMBRE_MOVIMIENTO } from './operacion/formato'
 import { fechaCorta } from './operacion/textos'
 
@@ -296,7 +297,6 @@ export function PaginaPendientes() {
         <Seccion titulo="A medias" detalle="Están guardadas en tu celular, pero no se envían hasta que las termines.">
           <ListaFilas>
             {conteos.map((c) => {
-              const contados = c.filas.filter((f) => f.cantidad.trim() !== '').length
               const aqui = c.centroId === centroActivo?.id
               return (
                 <li key={`${c.centroId}|${c.autorId}`}>
@@ -308,9 +308,13 @@ export function PaginaPendientes() {
                     huevo="a_medias"
                     titulo="Conteo de la bodega"
                     nivel={3}
-                    detalle={[plural(contados, 'producto contado', 'productos contados'), aqui ? null : centroEnPalabras(c.centroId)].filter(Boolean).join(', ')}
+                    detalle={[plural(conteoContados(c), 'producto contado', 'productos contados'), aqui ? null : centroEnPalabras(c.centroId)].filter(Boolean).join(', ')}
                     masDetalle={`Empezado ${cuandoFue(c.creadoEn)}${aqui ? '' : '. Elige ese centro para seguirlo.'}`}
-                  />
+                  >
+                    <div className={BAJO_EL_TEXTO}>
+                      <DescartarConteo conteo={c} />
+                    </div>
+                  </FilaLista>
                 </li>
               )
             })}

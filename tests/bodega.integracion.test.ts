@@ -17,7 +17,7 @@ import { sincronizarCatalogo } from '../src/lib/offline/cache'
 import { encolarConteo, listarPendientes } from '../src/lib/offline/cola'
 import { guardarConteo, leerConteo } from '../src/lib/offline/conteos'
 import { db, type ConteoBorrador } from '../src/lib/offline/db'
-import { sincronizarOperacion } from '../src/lib/offline/operacion'
+import { operacionVacia, sincronizarOperacion } from '../src/lib/offline/operacion'
 import { configurarSincronizacion, crearTransporteSupabase, detenerSincronizacion } from '../src/lib/offline/sincronizar'
 import { idTarea } from '../src/lib/routines/tareas'
 import { fechaHoyMexico, type CentroResumen } from '../src/lib/supabase/tipos'
@@ -167,7 +167,7 @@ describe('el conteo de la bodega', () => {
 
   it('el día que pone Dirección en los datos del centro es el que avisa en el celular', async () => {
     const dia = diaDeLaSemana(hoy)
-    const enCelular = async () => tocaContar((await sincronizarCatalogo(centro.id, responsable, hoy)).centro!, hoy, [], [])
+    const enCelular = async () => tocaContar((await sincronizarCatalogo(centro.id, responsable, hoy)).centro!, hoy, operacionVacia(centro.id), [])
     const datos = { nombre: centro.nombre, estado: null, municipio: null, activo: true, fecha_arranque: null }
     await actualizarCentro(direccion, centro.id, { ...datos, dia_conteo: (dia + 1) % 7 })
     expect(await enCelular()).toBe(false)

@@ -649,7 +649,6 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - Aplazar una vacuna a más de 180 días no se avisa en el formulario: se envía, pero la base no la toma y la dosis sigue avisando en su fecha.
 - En Hoy y en Parvadas, una vacuna que se acaba de aplazar sin señal sigue contando como vencida hasta que se envía y se descarga. En Vacunas sí se ve.
 - Probar en un celular de gama de entrada, sin señal.
-- Un límite propio de un centro se apaga o se cambia desde la app, pero no se puede quitar para volver al de la red.
 - Al capturar otro día, el aviso de números repetidos dice «ayer», aunque compara con el día anterior al capturado.
 - Una captura hecha a tiempo que el servidor rechaza y se corrige otro día cuenta como capturada después.
 - Copiar al Brain los cambios de docs/02, docs/04 y docs/05, y las rutinas R-04, R-10, R-19, R-26 y R-27.
@@ -705,8 +704,8 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 - Antes de ligar nombres, apagar la alerta de días de alimento en los centros que mezclan el suyo.
 - Probar en un celular de gama de entrada: el conteo y la lista de productos con el teclado abierto, letra grande y lector de pantalla. No se ha revisado en un celular real; en Chromium a 360 px se comprobó que un solo toque envía el conteo.
-- Contar un solo producto ya quita el aviso del día.
-- Un conteo de otro día que se sigue vuelve a preguntar si se cierra y se abre otra vez.
+- Compras todavía no tiene una pantalla con las existencias de cada centro: ve cuánto alimento queda en Indicadores, las alertas y los productos.
+- `SUPUESTO:` la bodega cuenta como contada, y se quita el aviso del día, con al menos la mitad de sus productos.
 
 ---
 

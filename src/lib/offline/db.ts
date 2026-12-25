@@ -218,6 +218,8 @@ export interface ConteoBorrador {
   /** `AAAA-MM-DD` en que se empezó. */
   fecha: string
   creadoEn: string
+  /** `AAAA-MM-DD` en que se decidió seguirlo, si es de otro día: ese día ya no se vuelve a preguntar. */
+  seguidoEl?: string
   filas: FilaConteo[]
 }
 

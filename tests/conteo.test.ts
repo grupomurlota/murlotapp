@@ -263,14 +263,30 @@ describe('tocaContar', () => {
   const MIERCOLES = '2026-12-23'
   const local = (mas: Partial<CapturaLocal> = {}) => ({ centroId: CENTRO, plantillaCodigo: 'R-08', fecha: MIERCOLES, estado: 'pendiente', datos: { tipo_movimiento: 'conteo' }, ...mas }) as CapturaLocal
 
+  const bodega = (inventario: { producto: string; tipo: string; fecha: string }[] = [], productos: string[] = []) => ({
+    inventario, existencias: productos.map((producto) => ({ producto })), insumos: [{ id: 'i-maiz', nombre: 'Maíz', categoria: 'ingrediente', unidad_base: 'kg' }], insumosNombres: [],
+  })
+
+  it('contar uno solo no la da por contada; la mitad de sus productos, sí, aunque se escriban distinto o sigan en el celular', () => {
+    const contado = (producto: string) => ({ producto, tipo: 'conteo', fecha: MIERCOLES })
+    const enElCelular = (producto: string) => local({ datos: { tipo_movimiento: 'conteo', producto } })
+    const toca = (inventario: ReturnType<typeof contado>[], locales: CapturaLocal[] = []) =>
+      tocaContar({ ...centro, dia_conteo: 3 }, MIERCOLES, bodega(inventario, ['Maíz', 'Sal', 'Cajas', 'Paja']), locales)
+    expect(toca([contado('Maíz')])).toBe(true)
+    // El mismo, dos veces, sigue siendo uno.
+    expect(toca([contado('Maíz')], [enElCelular('MAIZ')])).toBe(true)
+    expect(toca([contado('Maíz')], [enElCelular('Sal')])).toBe(false)
+  })
+
   it('el día del centro; lunes si no lo tiene', () => {
-    expect([HOY, MIERCOLES].map((hoy) => tocaContar(centro, hoy, [], []))).toEqual([true, false])
-    expect([HOY, MIERCOLES].map((hoy) => tocaContar({ ...centro, dia_conteo: 3 }, hoy, [], []))).toEqual([false, true])
-    expect(tocaContar({ ...centro, dia_conteo: 0 }, '2026-12-20', [], [])).toBe(true)
+    expect([HOY, MIERCOLES].map((hoy) => tocaContar(centro, hoy, bodega(), []))).toEqual([true, false])
+    expect([HOY, MIERCOLES].map((hoy) => tocaContar({ ...centro, dia_conteo: 3 }, hoy, bodega(), []))).toEqual([false, true])
+    expect(tocaContar({ ...centro, dia_conteo: 0 }, '2026-12-20', bodega(), [])).toBe(true)
   })
 
   it('se quita con un conteo de hoy, descargado o guardado sin señal', () => {
-    const toca = (inventario: { tipo: string; fecha: string }[], locales: CapturaLocal[]) => tocaContar({ ...centro, dia_conteo: 3 }, MIERCOLES, inventario, locales)
+    const toca = (movimientos: { tipo: string; fecha: string }[], locales: CapturaLocal[]) =>
+      tocaContar({ ...centro, dia_conteo: 3 }, MIERCOLES, bodega(movimientos.map((m) => ({ producto: 'Maíz', ...m }))), locales)
     expect(toca([{ tipo: 'conteo', fecha: MIERCOLES }], [])).toBe(false)
     expect(toca([], [local()])).toBe(false)
     expect(toca([{ tipo: 'conteo', fecha: HOY }, { tipo: 'entrada', fecha: MIERCOLES }], [])).toBe(true)
