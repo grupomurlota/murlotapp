@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router'
 import { FranjaConexion } from '../../components/BarraConexion'
 import { SaltarAlContenido } from '../../components/SaltarAlContenido'
+import { useInformeAdelantado } from '../../lib/offline/informe'
 import { detenerSincronizacion, iniciarSincronizacion, reanudarEnvios } from '../../lib/offline/sincronizar'
 import { useEstadoCola } from '../../lib/offline/useEstadoCola'
+import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useFocoAlNavegar } from '../../lib/useFocoAlNavegar'
 import { useMargenBarra } from '../../lib/useMargenBarra'
@@ -18,6 +20,7 @@ import { useModoDemo } from '../demo/contextoDemo'
 import { Recorrido } from '../recorrido/Recorrido'
 import { BarraInferior } from './BarraInferior'
 import { BarraSuperior } from './BarraSuperior'
+import { ROLES_VEN_INFORME } from './permisosCentros'
 
 /**
  * Espacio Centros (celular): una sola barra arriba (sello, centro y conexión, o flecha y título) y las
@@ -34,7 +37,7 @@ export function LayoutCentros() {
   useMargenBarra(barra)
   const modoDemo = useModoDemo()
   const explicacionDemo = useExplicacionDemo()
-  const { sesion, estadoAcceso } = useSesion()
+  const { sesion, estadoAcceso, roles, centroActivo } = useSesion()
   const personaId = sesion?.user?.id ?? null
   const cola = useEstadoCola(personaId)
   // Envío automático de lo guardado sin señal: se arranca al entrar al espacio Centros y se detiene
@@ -52,6 +55,7 @@ export function LayoutCentros() {
   useEffect(() => {
     if (cuentaActiva) void reanudarEnvios()
   }, [cuentaActiva])
+  useInformeAdelantado(tieneAlgunRol(roles, ROLES_VEN_INFORME) ? (centroActivo?.id ?? null) : null)
   return (
     <div className="flex min-h-dvh flex-col bg-costal pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-tinta">
       <title>{`${titulo} · MurlotApp`}</title>
