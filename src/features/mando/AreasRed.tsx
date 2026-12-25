@@ -116,12 +116,12 @@ export function AreasRed({ red, semana, alertas }: Props) {
           if (s.tocaban === 0) return { lineas: ['No tocaba ninguna vacuna'] }
           const resto = [
             s.tarde > 0 ? `${s.tarde} tarde` : '',
-            s.atrasadas > 0 ? plural(s.atrasadas, 'atrasada', 'atrasadas') : '',
+            s.atrasadas > 0 ? plural(s.atrasadas, 'vencida', 'vencidas') : '',
             s.sin_registro > 0 ? `${s.sin_registro} sin registro` : '',
             s.por_aplicar > 0 ? `${s.por_aplicar} por aplicar` : '',
           ].filter(Boolean)
-          const vencidas = s.tocaban - s.por_aplicar
-          return { valor: vencidas > 0 ? `${s.a_tiempo} de ${vencidas}` : undefined, lineas: [vencidas > 0 ? 'A tiempo' : null, resto.length > 0 ? `${vencidas > 0 ? 'Lo demás: ' : ''}${enLista(resto)}` : null] }
+          const yaTocaban = s.tocaban - s.por_aplicar
+          return { valor: yaTocaban > 0 ? `${s.a_tiempo} de ${yaTocaban}` : undefined, lineas: [yaTocaban > 0 ? 'A tiempo' : null, resto.length > 0 ? `${yaTocaban > 0 ? 'Lo demás: ' : ''}${enLista(resto)}` : null] }
         })}
         total={{ valor: deLaRed('vacunas'), lineas: ['A tiempo'] }}
       />

@@ -205,6 +205,32 @@ describe('las cifras', () => {
     expect(semanaDe(red, 'CDMX').sanidad).toMatchObject({ tocaban: 3, a_tiempo: 0, tarde: 0, por_aplicar: 0, atrasadas: 3 })
   })
 
+  it('al separar una parvada, la vacuna que ya debía se cuenta en las dos y la ya puesta solo en la de origen', async () => {
+    const antes = await pedir('direccion')
+    const alta = async (codigo: string, origen: string | null, nacimiento: string, fechaAlta: string) => {
+      const id = randomUUID()
+      await base.db.query(
+        `insert into public.parvadas (id, centro_id, codigo, fecha_nacimiento, hembras_iniciales, machos_iniciales, etapa, fecha_alta, origen_parvada_id)
+         values ($1, $2, $3, $4::date, 10, 0, 'crecimiento', $5::date, (select id from public.parvadas where codigo = $6))`,
+        [id, centros.CDMX, codigo, nacimiento, fechaAlta, origen],
+      )
+      return id
+    }
+    // CRE-3 debía Gumboro desde el 8; a CRE-1 ya se la pusieron el 4 y debía Bronquitis desde el 8.
+    const nuevas = [await alta('CRE-3-B', 'CRE-3', '2026-11-24', '2026-12-09'), await alta('CRE-1-B', 'CRE-1', '2026-11-17', '2026-12-09')]
+    nuevas.push(await alta('CRE-3-C', 'CRE-3-B', '2026-11-24', '2026-12-10'))
+    // La que llegó de fuera el 9 no debía nada aquí el 8.
+    nuevas.push(await alta('CRE-4', null, '2026-11-24', '2026-12-09'))
+    try {
+      const red = await pedir('direccion')
+      const era = semanaDe(antes, 'CDMX').sanidad!
+      expect(semanaDe(red, 'CDMX').sanidad).toMatchObject({ tocaban: era.tocaban + 3, atrasadas: era.atrasadas + 3 })
+      expect(semanaDe(red, 'CDMX', '2026-12-05').sanidad).toEqual(semanaDe(antes, 'CDMX', '2026-12-05').sanidad)
+    } finally {
+      for (const id of nuevas.reverse()) await base.db.query('delete from public.parvadas where id = $1', [id])
+    }
+  })
+
   it('al separar una parvada, la mortalidad acumulada no cuenta dos veces a las mismas aves', async () => {
     const madre = await nuevaParvada('SEP-1', 'COL', 200, 'crecimiento', '2026-10-05')
     await base.db.query(`update public.centros set fecha_arranque = '2026-11-28' where codigo = 'COL'`)

@@ -200,9 +200,9 @@ const MANDO_DIRECCION: PasoRecorrido[] = [
   pasoDelMenu(
     ['menu-indicadores'],
     'Indicadores',
-    'Mortalidad y postura de cada centro, día por día, en los últimos 14 días.',
+    'Cómo va toda la red cada semana y su tendencia. Desde ahí abres los últimos 14 días de cada centro.',
     {
-      menuBoton: 'Toca «Menú» y elige Indicadores. Ahí ves mortalidad y postura de cada centro, día por día.',
+      menuBoton: 'Toca «Menú» y elige Indicadores. Ahí ves cómo va toda la red cada semana y su tendencia.',
     },
   ),
   pasoDelMenu(
@@ -234,8 +234,8 @@ const MANDO_MVZ: PasoRecorrido[] = [
   pasoDelMenu(
     ['menu-indicadores'],
     'Mortalidad y postura',
-    'En Indicadores ves cada centro día por día.',
-    { menuBoton: 'Toca «Menú» y elige Indicadores: ves cada centro día por día.' },
+    'En Indicadores comparas los centros por semana y abres los últimos 14 días de cada uno.',
+    { menuBoton: 'Toca «Menú» y elige Indicadores: comparas los centros por semana y abres sus últimos 14 días.' },
   ),
   pasoDelMenu(
     ['menu-administracion'],

@@ -240,14 +240,28 @@ as $$
      where l.estado = 'eclosionado'
      group by l.centro_id, k.corte
   ),
+  raiz as (
+    -- Una parvada separada ya vivía en el centro: llegó cuando llegó la primera de su linaje.
+    with recursive linaje as (
+      select p.id, p.fecha_alta as llegada from public.parvadas p
+       where p.centro_id = any (p_centros) and p.origen_parvada_id is null
+      union all
+      select h.id, l.llegada from public.parvadas h join linaje l on h.origen_parvada_id = l.id
+    )
+    select id, llegada from linaje
+  ),
   dosis as (
     select distinct on (v.parvada_id, v.vacuna, v.semana_edad)
            v.centro_id, v.fecha_efectiva, v.fecha_aplicada
       from public.v_calendario_vacunas v
       join public.parvadas pv on pv.id = v.parvada_id
+      join raiz r on r.id = v.parvada_id
      where v.centro_id = any (p_centros)
        -- Lo que le tocaba antes de llegar no es de este centro.
-       and (pv.fecha_alta is null or v.fecha_efectiva >= pv.fecha_alta)
+       and (r.llegada is null or v.fecha_efectiva >= r.llegada)
+       -- Lo que ya traía puesto al separarse cuenta solo en la parvada de origen.
+       and (pv.origen_parvada_id is null or pv.fecha_alta is null or v.fecha_efectiva >= pv.fecha_alta
+            or v.fecha_aplicada is null or v.fecha_aplicada >= pv.fecha_alta)
      order by v.parvada_id, v.vacuna, v.semana_edad, v.nombre
   ),
   sanidad as (
