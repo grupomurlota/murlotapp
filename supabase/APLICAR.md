@@ -1017,7 +1017,9 @@ order by revision;
    - Un ingrediente que se lleva en litros (el aceite) y se capturó en kilos ahora sale en litros, con el mismo número.
    - Los nombres que solo cambian en acentos o espacios ahora son un solo renglón, estén o no en el catálogo: sus cantidades se juntan y vale el conteo más reciente.
    - Un producto del catálogo ahora sale con su nombre del catálogo, aunque se haya escrito distinto (`maiz` ahora es `maíz`). Lo que no está en el catálogo sale como se escribió la última vez.
-   - Un conteo que se corrigió después ya no borra lo que entró o salió entre tanto.
+   - Un conteo o un movimiento que se corrigió después ya no cambia de lugar: ni borra lo que entró o salió entre tanto, ni se suma otra vez encima de un conteo posterior.
+   - Una vacuna del catálogo que se capturó en piezas ahora sale en frascos, con el mismo número.
+   - Los números de existencia se ven con tres decimales (`300` ahora es `300.000`).
 
    Si algo más cambió, detente y pide ayuda antes de publicar la app.
 3. Revisa la conversión y que las rutinas sigan en la versión 1. Solo lee; las dos columnas deben decir `true`:

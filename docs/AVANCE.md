@@ -671,7 +671,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - **Lo que todavía no está en el catálogo** es una sola existencia aunque se escriba con otro acento o espacio, igual en la base y en el celular.
 - **Ayuda:** cuatro dudas nuevas, de Inventario y de Productos.
 - **Regreso de las rutinas:** `supabase/emergencia/regresar_plantillas_alimento.sql`.
-- **Pruebas:** 2261 en verde, y las 427 de la base también sin los permisos automáticos de Supabase. Una captura la misma bodega en la base de antes y en la nueva, y comprueba que la app publicada lee lo mismo.
+- **Pruebas:** 2262 en verde, y las 427 de la base también sin los permisos automáticos de Supabase. Una captura la misma bodega en la base de antes y en la nueva, y comprueba que la app publicada lee lo mismo.
 
 ### Cómo probarlo
 

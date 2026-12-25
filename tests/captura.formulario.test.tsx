@@ -1544,6 +1544,18 @@ describe('Producto de la bodega', () => {
     await waitFor(() => expect(guardado()).toMatchObject({ producto: 'Maíz', unidad: 'bulto_50' }))
   })
 
+  it('no sugiere la cantidad de ayer: era de otro producto', async () => {
+    cola.ayer = { tipo_movimiento: 'consumo', producto: 'Maíz', unidad: 'kg', cantidad: 800 }
+    await guardarBodega()
+    const user = userEvent.setup()
+    montar(R08)
+    await screen.findByRole('group', { name: 'Producto' })
+    await user.click(radio('Paja'))
+    await siguiente(user)
+    expect(screen.getByLabelText('Cantidad')).toBeInTheDocument()
+    expect(screen.queryByText(/^Ayer/)).not.toBeInTheDocument()
+  })
+
   it('se encuentra buscando, también por otro de sus nombres, y con el teclado', async () => {
     await guardarBodega()
     const user = userEvent.setup()

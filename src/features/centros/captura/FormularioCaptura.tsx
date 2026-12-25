@@ -778,7 +778,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
               campo={conUnidadesDelProducto(plantilla, campo, valores, productos)}
               valores={valores}
               calculados={resultado.calculados}
-              ayer={ayer}
+              // En la bodega, el movimiento anterior suele ser de otro producto: su cantidad no se sugiere.
+              ayer={fila.codigo === 'R-08' ? null : ayer}
               errores={mostrarErrores ? (errores.get(campo.id) ?? []) : []}
               avisos={avisos.get(campo.id) ?? []}
               onCambio={cambiar}
