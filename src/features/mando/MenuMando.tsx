@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { Icono, type NombreIcono } from '../../components/Icono'
-import { ROLES_ADMINISTRACION, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_ADMINISTRACION, ROLES_REPORTES, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useMargenBarra } from '../../lib/useMargenBarra'
 import { BotonReiniciarDemo } from '../demo/BotonReiniciarDemo'
@@ -22,7 +22,7 @@ const SECCIONES: Seccion[] = [
   { a: '/mando/indicadores', etiqueta: 'Indicadores', icono: 'indicadores' },
   { a: '/mando/alertas', etiqueta: 'Alertas', icono: 'alertas' },
   { a: '/mando/abasto', etiqueta: 'Abasto', icono: 'abasto', enPreparacion: true },
-  { a: '/mando/reportes', etiqueta: 'Reportes', icono: 'reportes', enPreparacion: true },
+  { a: '/mando/reportes', etiqueta: 'Reportes', icono: 'reportes', soloRoles: ROLES_REPORTES },
   { a: '/mando/administracion', etiqueta: 'Administración', icono: 'administracion', soloRoles: ROLES_ADMINISTRACION },
 ]
 
@@ -118,7 +118,7 @@ export function MenuMando() {
   return (
     <>
       {/* Celular y tableta vertical */}
-      <div ref={barra} className="sticky top-0 z-20 bg-noche text-white lg:hidden">
+      <div ref={barra} className="sticky top-0 z-20 bg-noche text-white lg:hidden print:hidden">
         {/* Con letra grande el nombre se recorta; el botón del menú nunca se encoge ni se sale. */}
         <div className="flex min-h-14 items-center gap-[10px] pr-1 pl-[min(1rem,16px)]">
           <Marca className="size-[min(2.25rem,48px)] p-0.5" />
@@ -143,7 +143,7 @@ export function MenuMando() {
       </div>
 
       {/* Pantallas anchas */}
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 overflow-y-auto bg-noche py-5 text-white lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 overflow-y-auto bg-noche py-5 text-white lg:flex print:hidden">
         <div className="flex items-center gap-3 px-4">
           <Marca className="size-12 p-[3px]" />
           <p className="font-titulo text-[1.375rem] leading-tight font-extrabold">MurlotApp</p>

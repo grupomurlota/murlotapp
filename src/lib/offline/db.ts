@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { InformeSemanal } from '../mando/informe'
 import type {
   Area,
   CentroResumen,
@@ -24,6 +25,7 @@ import type {
  * - `candados` (versión 2): marca «una sola pestaña envía a la vez» cuando no existe navigator.locks.
  * - `anteriores` (versión 2): última captura conocida por (rutina, área o parvada), para comparar con «ayer».
  * - `conteos` (versión 4): el conteo de la bodega que cada persona lleva a medias en cada centro.
+ * - `informes` (versión 5): los últimos informes semanales de cada centro, uno por persona (ver `informe.ts`).
  *
  * Nunca guarda contraseñas. SUPUESTO: un movimiento de caja chica capturado sin señal guarda su
  * monto en la `cola` solo hasta que el servidor lo confirma; al enviarse se borra el monto del
@@ -219,6 +221,21 @@ export interface ConteoBorrador {
   filas: FilaConteo[]
 }
 
+/** Copia de un informe semanal, para revisarlo y firmarlo sin señal. */
+export interface InformeGuardado {
+  centroId: string
+  /**
+   * `auth.uid()` de quien lo descargó; vacío si no se sabe. Es parte de la llave: no todos los roles ven lo mismo, y
+   * en un celular compartido nadie debe leer la copia de otra persona.
+   */
+  personaId: string
+  /** Sábado en que se entrega, `AAAA-MM-DD`. */
+  corte: string
+  informe: InformeSemanal
+  /** Marca de tiempo ISO de cuando se pidió. */
+  descargadoEn: string
+}
+
 /** Cuándo se descargó por última vez el catálogo de un centro. */
 export interface SincronizacionCentro {
   centroId: string
@@ -249,6 +266,7 @@ export class BaseMurlotApp extends Dexie {
   // Bloque 3: lo de operación diaria de cada centro (vistas de 0007), para verlo sin señal.
   operacion!: EntityTable<OperacionCentro, 'centroId'>
   conteos!: Dexie.Table<ConteoBorrador, [string, string]>
+  informes!: Dexie.Table<InformeGuardado, [string, string, string]>
 
   constructor(nombre = 'murlotapp') {
     super(nombre)
@@ -277,6 +295,10 @@ export class BaseMurlotApp extends Dexie {
     // Versión 4: solo agrega una tabla; las capturas y los borradores que ya estaban se conservan.
     this.version(4).stores({
       conteos: '[centroId+autorId]',
+    })
+    // Versión 5: solo agrega una tabla.
+    this.version(5).stores({
+      informes: '[centroId+personaId+corte], [centroId+personaId]',
     })
   }
 }

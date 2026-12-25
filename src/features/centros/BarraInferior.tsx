@@ -35,7 +35,7 @@ export function BarraInferior() {
     <nav
       ref={barra}
       aria-label="Secciones de Centros"
-      className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-noche bg-costal pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+      className="fixed inset-x-0 bottom-0 z-20 print:hidden border-t-2 border-noche bg-costal pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
     >
       {/* Una columna por sección (son cinco): de 48 px al ancho de su etiqueta, y el sobrante se reparte. */}
       <ul className="mx-auto grid max-w-xl grid-cols-[repeat(5,minmax(48px,auto))]">

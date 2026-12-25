@@ -22,3 +22,7 @@ export const ROLES_MOVIMIENTO: readonly RolApp[] = ['responsable_centro', 'mvz']
 export const ROLES_VEN_MOVIMIENTOS: readonly RolApp[] = ['admin_app', 'direccion', 'mvz', 'compras', 'responsable_centro']
 /** Manejan caja chica (política movimientos_caja_crear de 0002, sin dirección: lo ve en Mando). */
 export const ROLES_CAJA: readonly RolApp[] = ['responsable_centro', 'campo', 'logistica', 'administracion']
+/** Leen el informe semanal de su centro (puedo_ver_informe de 0030). */
+export const ROLES_VEN_INFORME: readonly RolApp[] = ['responsable_centro', 'campo']
+/** Lo firman (roles_captura de R-21). */
+export const ROLES_FIRMAN_INFORME: readonly RolApp[] = ['responsable_centro']

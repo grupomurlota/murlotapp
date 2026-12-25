@@ -79,6 +79,8 @@ export interface DatosMando {
   semanaPasada: boolean
   /** Centros inactivos que todavía no capturan: «sin usar la app todavía». */
   sinUsar: CentroResumen[]
+  /** Con lo que se sabe qué rutinas tocaban cada día. */
+  catalogo: CatalogoRed
   /** Cuándo se leyeron los datos (marca ISO). */
   leido: string
 }
@@ -216,7 +218,7 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
     const inicio = arranques.find((a) => a.centro_id === c.id)
     return inicio?.ve_rutinas === true && (!inicio.arranque || String(inicio.arranque).slice(0, 10) > hoy)
   })
-  return { hoy, centros: resumenes, alertas, umbrales: listaUmbrales, semanaPasada, sinUsar, leido: new Date().toISOString() }
+  return { hoy, centros: resumenes, alertas, umbrales: listaUmbrales, semanaPasada, sinUsar, catalogo, leido: new Date().toISOString() }
 }
 
 /** Quién atendió. Es un dato de apoyo: si no se puede leer, la alerta se muestra sin el nombre. */

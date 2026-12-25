@@ -101,6 +101,11 @@ export interface PropsFormularioCaptura {
    */
   valoresApp?: ValoresCaptura
   /**
+   * Abre lo que ya se envió (o está por enviarse) para corregirlo, y vuelve a preguntar estos campos: lo que decían no
+   * vale, como un «No» en la firma. Se guarda con el mismo id.
+   */
+  volverAPedir?: readonly string[]
+  /**
    * Otra área de la misma rutina: retoma lo que quedó a medias y, si no hay nada, empieza una captura nueva.
    * Lo que tiene error no se abre aquí (se convertiría en la otra área): se revisa desde Hoy o Por enviar.
    * Nunca muestra «Ya se envió». Para la siguiente área, la página cambia la `key`.
@@ -154,7 +159,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
 
   useEffect(() => {
     let activo = true
-    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales, otraArea, soloDeHoy } = entrada.current
+    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales, otraArea, soloDeHoy, volverAPedir } = entrada.current
     const cargar = async (): Promise<Carga> => {
       let previa: CapturaLocal | null = null
       const operacion = f.codigo === 'R-04' ? await leerOperacion(c.id).catch(() => null) : null
@@ -193,7 +198,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
       const pedido = operacion && previa && previa.estado !== 'enviada' ? pasoPedido(operacion, previa, fechaHoyMexico()) : null
       // Un borrador se retoma; una captura que el servidor rechazó (error) también se abre para corregirla. Un lote
       // con una corrección por enviar se abre para agregarle su paso: se vuelve borrador hasta que algo cambia.
-      if (previa && previa.estado !== 'borrador' && previa.estado !== 'error' && !pedido) return { estado: 'guardada', fila: suFila, captura: previa }
+      if (previa && previa.estado !== 'borrador' && previa.estado !== 'error' && !pedido && !volverAPedir) return { estado: 'guardada', fila: suFila, captura: previa }
       // SUPUESTO: una rutina que el servidor ya tiene enviada o revisada no se vuelve a capturar aquí.
       if (!previa && !otraArea && (estadoServidor === 'enviada' || estadoServidor === 'revisada')) return { estado: 'yaEnviada' }
       let ayer: ValoresCaptura | null = null
@@ -282,7 +287,7 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, valoresApp, otraArea, otra, empezarDeHoy }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, valoresApp, volverAPedir, otraArea, otra, empezarDeHoy }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
   const fechaInicial = previa?.fecha ?? fechaNueva
@@ -317,6 +322,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     if (previa?.areaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_AREA)) inicial[CAMPO_LUGAR_AREA] = previa.areaId
     if (previa?.parvadaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_PARVADA)) inicial[CAMPO_LUGAR_PARVADA] = previa.parvadaId
     if (incubadora) inicial[CAMPO_INCUBADORA] = incubadora
+    for (const campo of volverAPedir ?? []) delete inicial[campo]
     return inicial
   })
   // Lo que fija las aves dice cuántas hay al terminarlo: con el día en que se empezó, las muertas de en medio se

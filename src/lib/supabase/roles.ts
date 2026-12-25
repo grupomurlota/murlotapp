@@ -63,6 +63,9 @@ export const ROLES_INSUMOS: readonly RolApp[] = ['compras', 'admin_app']
 /** Ven los productos; Dirección, sin cambiarlos. */
 export const ROLES_VEN_INSUMOS: readonly RolApp[] = ['direccion', 'admin_app', 'compras']
 
+/** Leen el informe semanal en Reportes (`puedo_ver_informe`, 0030). En Centros lo leen responsable y campo. */
+export const ROLES_REPORTES: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'admin_app']
+
 export const ETIQUETAS_ROL: Record<RolApp, string> = {
   direccion: 'Dirección',
   mvz: 'MVZ',

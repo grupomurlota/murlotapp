@@ -56,6 +56,12 @@ describe('Marco de Centros', () => {
     expect(screen.getByRole('link', { name: 'Más', current: true })).toBeInTheDocument()
   })
 
+  it('las barras no salen en papel', async () => {
+    abrir('/centros/mas')
+    await screen.findByRole('heading', { level: 1, name: 'Más' })
+    for (const barra of [screen.getByRole('banner'), screen.getByRole('navigation', { name: 'Secciones de Centros' })]) expect(barra.closest('.print\\:hidden')).not.toBeNull()
+  })
+
   it('durante una captura no hay barra de abajo', async () => {
     abrir('/centros/capturar/nueva/R-07')
     expect(await screen.findByRole('link', { name: 'Volver a Capturar' })).toBeInTheDocument()
@@ -97,6 +103,7 @@ describe('Rutas', () => {
       'capturar/:tareaId',
       'capturas/:capturaId',
       'inventario/conteo',
+      'informe/:corte/firmar',
     ])
   })
 })
@@ -258,8 +265,15 @@ describe('Marco del Mando', () => {
     const menu = screen.getByRole('navigation', { name: 'Secciones del Mando' })
     expect(within(menu).getByRole('link', { name: 'Alertas', current: 'page' })).toBeInTheDocument()
     expect(within(menu).getByRole('link', { name: /^Abasto\s*En preparación$/ })).toBeInTheDocument()
-    expect(within(menu).getByRole('link', { name: /^Reportes\s*En preparación$/ })).toBeInTheDocument()
+    expect(within(menu).getByRole('link', { name: 'Reportes' })).toBeInTheDocument()
     expect(within(menu).getByRole('link', { name: 'Salir' })).toBeInTheDocument()
+  })
+
+  it.each(['comercial', 'administracion'] as const)('Reportes no existe para %s: ni en el menú ni por la dirección', async (rol) => {
+    abrir('/mando/reportes', [membresia(rol, null)])
+    const menu = await screen.findByRole('navigation', { name: 'Secciones del Mando' })
+    expect(await within(menu).findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('link', { name: 'Reportes' })).not.toBeInTheDocument()
   })
 })
 

@@ -48,6 +48,9 @@ function esIphone(): boolean {
   return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1
 }
 
+/** App instalada en un iPhone o iPad. */
+export const iphoneInstalado = () => estaInstalada() && esIphone()
+
 function leerModo(): ModoInstalar {
   if (estaInstalada()) return 'instalada'
   if (aviso) return 'boton'

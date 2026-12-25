@@ -14,12 +14,14 @@ import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from '.
 import { PaginaConflictos } from './features/centros/PaginaConflictos'
 import { PaginaDetalleParvada } from './features/centros/PaginaDetalleParvada'
 import { PaginaDiasAnteriores } from './features/centros/PaginaDiasAnteriores'
+import { PaginaFirmarInforme } from './features/centros/PaginaFirmarInforme'
 import { PaginaHoy } from './features/centros/PaginaHoy'
+import { PaginaInforme } from './features/centros/PaginaInforme'
 import { PaginaInventario } from './features/centros/PaginaInventario'
 import { PaginaMas } from './features/centros/PaginaMas'
 import { PaginaParvadas } from './features/centros/PaginaParvadas'
 import { PaginaPendientes } from './features/centros/PaginaPendientes'
-import { ROLES_CONFLICTOS, ROLES_INVENTARIO } from './features/centros/permisosCentros'
+import { ROLES_CONFLICTOS, ROLES_INVENTARIO, ROLES_VEN_INFORME } from './features/centros/permisosCentros'
 import { PaginaCajaChica } from './features/centros/operacion/PaginaCajaChica'
 import { PaginaConteo } from './features/centros/operacion/PaginaConteo'
 import { PaginaFormularioParvada } from './features/centros/operacion/PaginaFormularioParvada'
@@ -33,7 +35,7 @@ import { PaginaAlertas } from './features/mando/PaginaAlertas'
 import { PaginaIndicadores } from './features/mando/PaginaIndicadores'
 import { PaginaRed } from './features/mando/PaginaRed'
 import { PaginaReportes } from './features/mando/PaginaReportes'
-import { ROLES_ADMINISTRACION } from './lib/supabase/roles'
+import { ROLES_ADMINISTRACION, ROLES_REPORTES } from './lib/supabase/roles'
 import type { ManejoRuta } from './lib/useTituloRuta'
 import { Raiz } from './Raiz'
 
@@ -94,6 +96,24 @@ export const rutas: RouteObject[] = [
                 ),
                 handle: titulo('Conteo de la bodega', { volver: { a: '/centros/inventario', nombre: 'Inventario' }, sinBarra: true }),
               },
+              {
+                path: 'informe/:corte?',
+                element: (
+                  <RequiereRol roles={ROLES_VEN_INFORME} otraRuta="/centros/mas">
+                    <PaginaInforme />
+                  </RequiereRol>
+                ),
+                handle: titulo('Informe semanal', A_MAS),
+              },
+              {
+                path: 'informe/:corte/firmar',
+                element: (
+                  <RequiereRol roles={ROLES_VEN_INFORME} otraRuta="/centros/mas">
+                    <PaginaFirmarInforme />
+                  </RequiereRol>
+                ),
+                handle: titulo('Firmar el informe', { volver: { a: '/centros/informe/:corte', nombre: 'Informe semanal' }, sinBarra: true }),
+              },
               { path: 'mas', element: <PaginaMas />, handle: titulo('Más') },
               { path: 'pendientes', element: <PaginaPendientes />, handle: titulo('Por enviar', A_MAS) },
               {
@@ -122,7 +142,15 @@ export const rutas: RouteObject[] = [
               { path: 'indicadores', element: <PaginaIndicadores />, handle: titulo('Indicadores') },
               { path: 'alertas', element: <PaginaAlertas />, handle: titulo('Alertas') },
               { path: 'abasto', element: <PaginaAbasto />, handle: titulo('Abasto') },
-              { path: 'reportes', element: <PaginaReportes />, handle: titulo('Reportes') },
+              {
+                path: 'reportes',
+                element: (
+                  <RequiereRol roles={ROLES_REPORTES} otraRuta="/mando/red">
+                    <PaginaReportes />
+                  </RequiereRol>
+                ),
+                handle: titulo('Reportes', { tituloPropio: true }),
+              },
               {
                 path: 'administracion/:seccion?',
                 element: (
