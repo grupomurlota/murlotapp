@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { semaforoCentro } from '../src/features/mando/semaforo'
 import { alertasFaltaCaptura, cargarDatosMando, type DatosMando, type Umbral } from '../src/features/mando/useDatosMando'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
-import { porcentajeCumplimiento } from '../src/lib/mando/cumplimiento'
+import { cumplimientoDelDia, porcentajeCumplimiento, type CatalogoRed } from '../src/lib/mando/cumplimiento'
 import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
 import { PERSONAS_DEMO } from '../src/lib/demo/personas'
 import { idTarea } from '../src/lib/routines/tareas'
@@ -158,6 +158,25 @@ describe('lo capturado después de su día', () => {
       expect(ver).toMatchObject({ porcentajeSemana: 100, tardiasSemana: 0 })
     }
     await expect(conTardias(() => ({ data: null, error: { code: '42501' } }))).rejects.toMatchObject({ code: '42501' })
+  })
+})
+
+describe('una parvada que cambió de módulo', () => {
+  it('sus días anteriores cuentan con la bitácora que sí se hizo, y a tiempo o después según esa', async () => {
+    const { rows } = await base.db.query<CatalogoRed['plantillas'][number]>(`select * from public.plantillas_rutina where vigente and codigo in ('R-01', 'R-02')`)
+    const ver = centro(await cargarDatosMando(cliente, HOY), 'VER').centro
+    const catalogo = {
+      centros: [ver], planSemanal: [], plantillas: rows,
+      modulos: [{ id: 'm1', centro_id: ver.id, tipo: 'reproductora', activo: true }],
+      areas: [{ id: 'a1', centro_id: ver.id, modulo_id: 'm1', nombre: 'Caseta Ejemplo', tipo_area: 'caseta', capacidad: 200, activa: true }],
+      parvadas: [{ id: 'p1', centro_id: ver.id, area_id: 'a1', codigo: 'REP-DEMO-01', activa: true, etapa: 'reproductora' }],
+    } as unknown as CatalogoRed
+    const dia = '2026-12-15'
+    const anterior = idTarea(ver.id, 'R-02', dia, 'p1')
+    const cuenta = (estado: string, tardias: string[] = []) => cumplimientoDelDia(catalogo, ver, dia, new Map([[anterior, estado]]), new Set(tardias))
+    expect(cuenta('enviada')).toMatchObject({ esperadas: 1, hechas: 1, tardias: 0, faltantes: 0, estado: 'completo' })
+    expect(cuenta('enviada', [anterior])).toMatchObject({ hechas: 1, tardias: 1, faltantes: 0 })
+    expect(cuenta('pendiente')).toMatchObject({ esperadas: 1, hechas: 0, faltantes: 1 })
   })
 })
 

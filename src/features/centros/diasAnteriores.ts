@@ -7,8 +7,9 @@
 import { fechaLarga, sumarDiasFecha } from '../../lib/dominio/fechas'
 import { DIAS_ATRAS, type CatalogoCentro } from '../../lib/offline/cache'
 import type { CapturaLocal } from '../../lib/offline/db'
+import { idOtraBitacora } from '../../lib/routines/tareas'
 import type { CentroResumen } from '../../lib/supabase/tipos'
-import { combinarEstado, compararCapturas } from './estadoHoy'
+import { combinarEstado, compararCapturas, type EstadoTarjeta } from './estadoHoy'
 import { buscarRutinaDeHoy, rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
 
 export { DIAS_ATRAS }
@@ -45,6 +46,17 @@ function rutinasDelDia(catalogo: CatalogoCentro, centro: CentroResumen, fecha: s
   )
 }
 
+const falta = (estado: EstadoTarjeta) => estado === 'pendiente' || estado === 'borrador'
+
+/**
+ * ¿Ese día la parvada ya tiene su otra bitácora diaria? Pasa cuando se movió de crecedora a reproductora: pedir
+ * también la de hoy restaría dos veces las mismas muertes.
+ */
+export function cubiertaPorLaOtra(centro: Pick<CentroResumen, 'id'>, fecha: string, r: Pick<RutinaDeHoy, 'codigo' | 'parvadaId'>, estadoDe: (tareaId: string) => EstadoTarjeta): boolean {
+  const otra = idOtraBitacora(centro.id, r.codigo, fecha, r.parvadaId)
+  return otra !== null && !falta(estadoDe(otra))
+}
+
 /**
  * Días anteriores con rutinas sin capturar, solo las que le tocan a los roles de la persona. Lo que ya está en el
  * servidor, en la cola o con error no falta: lo que tiene error se corrige desde Por enviar. Una omitida con
@@ -61,13 +73,15 @@ export function diasConFaltantes(
   if (!desde) return []
   const porTarea = new Map<string, CapturaLocal>()
   for (const c of [...locales].sort(compararCapturas)) if (c.tareaId && !porTarea.has(c.tareaId)) porTarea.set(c.tareaId, c)
+  const enServidor = new Map(catalogo.tareas.map((t) => [t.id, t.estado]))
+  const estadoDe = (id: string) => combinarEstado(enServidor.get(id) ?? 'pendiente', porTarea.get(id)?.estado)
   return diasAtras(hoy)
     .filter((fecha) => fecha >= desde)
     .map((fecha) => ({
       fecha,
       rutinas: rutinasDelDia(catalogo, centro, fecha, roles).flatMap((r) => {
-        const estado = combinarEstado(r.estado, porTarea.get(r.id)?.estado)
-        return estado === 'pendiente' || estado === 'borrador' ? [{ ...r, estado }] : []
+        const estado = estadoDe(r.id)
+        return (estado === 'pendiente' || estado === 'borrador') && !cubiertaPorLaOtra(centro, fecha, r, estadoDe) ? [{ ...r, estado }] : []
       }),
     }))
     .filter((d) => d.rutinas.length > 0)
@@ -81,14 +95,17 @@ export function buscarRutinaReciente(
   tareaId: string,
   roles?: readonly string[],
 ): { rutina: RutinaDeHoy; fecha: string } | null {
+  const enServidor = (id: string) => catalogo.tareas.find((t) => t.id === id)?.estado ?? 'pendiente'
+  const siFalta = (rutina: RutinaDeHoy, fecha: string) =>
+    falta(rutina.estado) && cubiertaPorLaOtra(centro, fecha, rutina, enServidor) ? null : { rutina, fecha }
   const deHoy = buscarRutinaDeHoy(catalogo, centro, hoy, tareaId, roles)
-  if (deHoy) return { rutina: deHoy, fecha: hoy }
+  if (deHoy) return siFalta(deHoy, hoy)
   const desde = desdeCuando(catalogo, centro)
   if (!desde) return null
   for (const fecha of diasAtras(hoy)) {
     if (fecha < desde) break
     const rutina = rutinasDelDia(catalogo, centro, fecha, roles).find((r) => r.id === tareaId)
-    if (rutina) return { rutina, fecha }
+    if (rutina) return siFalta(rutina, fecha)
   }
   return null
 }

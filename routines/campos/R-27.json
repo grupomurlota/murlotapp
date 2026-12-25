@@ -32,7 +32,10 @@
     { "id": "fecha_aplicacion", "etiqueta": "Fecha en que se aplicó", "tipo": "fecha", "obligatorio": true, "paso": "Decisión", "visibleSi": { "campo": "decision", "igual": "ya_aplicada" } },
     { "id": "nota", "etiqueta": "Nota", "tipo": "texto", "paso": "Decisión" }
   ],
-  "validaciones": [],
+  "validaciones": [
+    { "tipo": "no_mayor_que", "campo": "contexto.fecha", "otro": "nueva_fecha", "severidad": "error", "mensaje": "La nueva fecha ya pasó. Revisa el día, el mes y el año." },
+    { "tipo": "no_mayor_que", "campo": "fecha_aplicacion", "otro": "contexto.fecha", "severidad": "error", "mensaje": "La vacuna no pudo aplicarse después del día de esta captura. Revisa el día, el mes y el año." }
+  ],
   "supuestos": [
     "La pueden registrar el responsable del centro y el MVZ, igual que la vacunación; «ya se aplicó» no pide foto.",
     "Motivos por confirmar con el MVZ."

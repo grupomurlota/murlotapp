@@ -17,7 +17,7 @@ import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { AvisosHoy, type AvisoHoy } from './AvisosHoy'
 import { aPlantillaMotor, valoresDesdeDatos } from './captura/logica'
-import { diasConFaltantes } from './diasAnteriores'
+import { cubiertaPorLaOtra, diasConFaltantes } from './diasAnteriores'
 import { combinarEstado, elegirCapturaDeTarea, faltaCapturar, huevoDe, momentoCorto, ordenarRutinas, type EstadoTarjeta } from './estadoHoy'
 import { horaDe } from './formatoHora'
 import { buscarPlantilla, puedeCapturar, rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
@@ -88,6 +88,8 @@ export function PaginaHoy() {
     const id = l.captura.tareaId
     if (id) porTarea.set(id, [...(porTarea.get(id) ?? []), l])
   }
+  const estadoDe = (id: string) =>
+    combinarEstado(catalogo.tareas.find((t) => t.id === id)?.estado ?? 'pendiente', elegirCapturaDeTarea(porTarea.get(id) ?? [])?.captura.estado)
   // Solo las rutinas que tu rol captura (roles_captura), igual que revisa la base al guardar.
   const rutinas = ordenarRutinas(
     rutinasDeHoy(catalogo, centro, hoy, roles).map((r): RutinaVista => {
@@ -108,7 +110,9 @@ export function PaginaHoy() {
         // Solo se sabe la hora si se envió desde este celular.
         horaEnvio: horaDe(local?.captura.enviadaEn) || null,
       }
-    }),
+    })
+      // El día en que una parvada cambia de módulo, la bitácora ya hecha cubre el día: con las dos, las muertes se restan dos veces.
+      .filter((r) => !(faltaCapturar(r.estadoTarjeta) && cubiertaPorLaOtra(centro, hoy, r, estadoDe))),
   )
   const huevos = rutinas.map((r) => huevoDe(r.estadoTarjeta, r.conAviso)).sort((a, b) => ORDEN_HUEVO[a] - ORDEN_HUEVO[b])
   const faltan = rutinas.filter((r) => faltaCapturar(r.estadoTarjeta)).length

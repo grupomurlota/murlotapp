@@ -1,6 +1,6 @@
 import type { EstadoDiaMes } from '../../components/trenteraConteo'
 import { diaDeLaSemana, sumarDiasFecha } from '../dominio/fechas'
-import { generarTareasDelDia, type PlantillaParaTareas } from '../routines/tareas'
+import { generarTareasDelDia, idOtraBitacora, type PlantillaParaTareas } from '../routines/tareas'
 import type { Area, CentroResumen, ModuloCentro, Parvada, PlanSemanal, PlantillaRutinaFila } from '../supabase/tipos'
 
 /**
@@ -87,11 +87,14 @@ export function cumplimientoDelDia(
   let hechas = 0
   let despues = 0
   let enBorrador = 0
+  const hecha = (id: string | null) => id !== null && HECHAS.has(estados.get(id) ?? '')
   for (const t of tareas) {
-    const estado = estados.get(t.id)
+    const otra = idOtraBitacora(centro.id, t.plantilla.codigo, fecha, t.parvadaId)
+    const id = !hecha(t.id) && hecha(otra) ? otra! : t.id
+    const estado = estados.get(id)
     if (estado && HECHAS.has(estado)) {
       hechas += 1
-      if (tardias.has(t.id)) despues += 1
+      if (tardias.has(id)) despues += 1
     } else if (estado === 'borrador') enBorrador += 1
   }
   return {

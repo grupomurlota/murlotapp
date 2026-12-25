@@ -102,6 +102,46 @@ describe('tareas capturadas después de su día', () => {
     expect((await base.db.query(SQL_TARDIAS, [c.tarea_id])).rows).toEqual([{ tarea_id: c.tarea_id, fecha: hace(3) }])
   })
 
+  it.each([
+    ['con más datos', { observaciones: 'Todo bien', hora: '16:15' }, 'fusionada'],
+    ['con los mismos datos', { observaciones: 'Todo bien' }, 'sin_cambios'],
+  ])('si otro celular la capturó tarde y llegó antes, la hecha a tiempo sin señal cuenta: %s', async (_, datos, resultado) => {
+    const fecha = resultado === 'fusionada' ? hace(7) : hace(8)
+    const deB = { ...captura('R-19', fecha, ahora()), dispositivo: 'celular B' }
+    expect(await enviar(u.respVer!, deB)).toBe('creada')
+    expect(await esTardia(deB.tarea_id)).toBe(true)
+    const inicial = async () => (await base.db.query('select capturado_inicial_en from public.capturas where id = $1', [deB.id])).rows
+    const antes = await inicial()
+
+    // El otro celular tiene la misma captura (su id sale de la tarea), hecha ese día.
+    const deA = { ...captura('R-19', fecha, tarde(fecha), datos), id: deB.id, dispositivo: 'celular A' }
+    expect(await enviar(u.respVer!, deA)).toBe(resultado)
+    for (const uid of [u.direccion!, u.respVer!]) {
+      expect(await base.comoUsuario(uid, async (tx) => (await tx.query(SQL_TARDIAS, [deB.tarea_id])).rows)).toEqual([])
+    }
+    // El libro de aves ordena con la hora del primer envío: esa no se mueve.
+    expect(await inicial()).toEqual(antes)
+    // Corregirla o reenviarla hoy no la vuelve tardía.
+    await enviar(u.respVer!, { ...deB, datos: { observaciones: 'Otra' }, campos_actualizados_en: { observaciones: ahora() }, capturado_en: ahora() })
+    expect(await esTardia(deB.tarea_id)).toBe(false)
+
+    // Esa hora solo la lee quien ve la captura, y nadie la escribe directo.
+    const horas = (uid: string) => base.comoUsuario(uid, async (tx) => (await tx.query('select 1 from public.capturas_hora_temprana where captura_id = $1', [deB.id])).rows.length)
+    expect(await Promise.all([u.direccion!, u.respVer!, u.respCdmx!, u.logCdmx!].map(horas))).toEqual([1, 1, 0, 0])
+    for (const sql of ['insert into public.capturas_hora_temprana values (gen_random_uuid(), now())', 'update public.capturas_hora_temprana set capturado_en = now()', 'delete from public.capturas_hora_temprana']) {
+      await expect(base.comoUsuario(u.respVer!, (tx) => tx.query(sql))).rejects.toThrow(/permission denied/)
+    }
+    await expect(base.comoAnon((tx) => tx.query('select 1 from public.capturas_hora_temprana'))).rejects.toThrow(/permission denied/)
+  })
+
+  it('un envío rechazado no deja su hora', async () => {
+    const c = captura('R-19', hace(9), ahora())
+    await enviar(u.respVer!, c)
+    const deOtraRutina = { ...captura('R-26', hace(9), tarde(hace(9))), id: c.id }
+    await expect(enviar(u.respVer!, deOtraRutina)).rejects.toMatchObject({ code: '22023' })
+    expect(await esTardia(c.tarea_id)).toBe(true)
+  })
+
   it('con una captura a tiempo, de varias áreas, la tarea es a tiempo', async () => {
     const otraArea = captura('R-10', hace(4), ahora())
     await enviar(u.campoVer!, otraArea)
