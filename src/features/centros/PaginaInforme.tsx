@@ -146,7 +146,7 @@ function InformeDeCorte({ corte, hoy }: { corte: string; hoy: string }) {
       {firma && (estado === 'falta' || estado === 'con_error') ? (
         sePuedeFirmar ? (
           <Seccion titulo="Falta firmar" className="print:hidden">
-            {estado === 'falta' && (dijoNo(local) || enServidor) ? <p className="text-lg leading-snug">El reporte se envió con «No» en la firma. Ábrelo y elige «Sí» para firmarlo.</p> : null}
+            {estado === 'falta' && (dijoNo(local) || enServidor) ? <p className="text-lg leading-snug">El informe se envió con «No» en la firma. Ábrelo y elige «Sí» para firmarlo.</p> : null}
             <EnlaceBoton to={rutaFirmar(corte)} tamano="captura" ancho>
               Revisar y firmar
             </EnlaceBoton>
@@ -195,7 +195,7 @@ function AvisoFirma({ estado, local, actualizando }: { estado: EstadoFirma; loca
   }
   if (estado === 'sin_confirmar' && !actualizando) {
     return (
-      <Aviso tipo="info" tamano="captura" className="print:hidden" titulo="El reporte de esta semana ya se envió desde otro celular.">
+      <Aviso tipo="info" tamano="captura" className="print:hidden" titulo="El informe de esta semana ya se envió desde otro celular.">
         Con señal verás si quedó firmado.
       </Aviso>
     )

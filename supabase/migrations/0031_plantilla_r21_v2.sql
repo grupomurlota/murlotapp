@@ -14,14 +14,14 @@
 -- Plantillas: R-21
 -- =============================================================================
 
--- R-21 · Reporte semanal del centro (versión 2)
+-- R-21 · Informe semanal (versión 2)
 update public.plantillas_rutina set vigente = false where codigo = 'R-21' and version <> 2 and vigente;
 insert into public.plantillas_rutina (codigo, version, vigente, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos, validaciones, foto, sop, indicador, fase)
 values (
   'R-21',
   2,
   true,
-  'Reporte semanal del centro',
+  'Informe semanal',
   'centro',
   array['CDMX', 'VER', 'VCZ', 'TET', 'COL']::text[],
   '{
@@ -40,7 +40,7 @@ values (
     "id": "comentario",
     "etiqueta": "Comentario de la semana",
     "tipo": "texto",
-    "paso": "Revisión",
+    "paso": "Comentario y firma",
     "ayuda": "Las cifras ya las arma la app. No escribas precios ni pagos."
   },
   {
@@ -49,7 +49,7 @@ values (
     "tipo": "opcion",
     "obligatorio": true,
     "llenaLaApp": true,
-    "paso": "Revisión",
+    "paso": "Comentario y firma",
     "opciones": [
       {
         "valor": "si",
@@ -67,7 +67,7 @@ values (
     "tipo": "entero",
     "min": 1,
     "llenaLaApp": true,
-    "paso": "Revisión",
+    "paso": "Comentario y firma",
     "visibleSi": {
       "campo": "faltaron_rutinas",
       "igual": "si"
@@ -78,7 +78,7 @@ values (
     "etiqueta": "Motivo de las rutinas faltantes",
     "tipo": "texto",
     "obligatorio": true,
-    "paso": "Revisión",
+    "paso": "Comentario y firma",
     "ayuda": "Escribe por qué faltaron.",
     "visibleSi": {
       "campo": "faltaron_rutinas",
@@ -90,16 +90,16 @@ values (
     "etiqueta": "Datos hasta",
     "tipo": "texto",
     "llenaLaApp": true,
-    "paso": "Revisión",
+    "paso": "Comentario y firma",
     "ayuda": "Lo llena la app; déjalo vacío."
   },
   {
     "id": "firma",
-    "etiqueta": "Reviso y firmo el reporte",
+    "etiqueta": "Reviso y firmo el informe",
     "tipo": "booleano",
     "obligatorio": true,
     "debeSerSi": true,
-    "paso": "Firma"
+    "paso": "Comentario y firma"
   }
 ]'::jsonb,
   '[]'::jsonb,

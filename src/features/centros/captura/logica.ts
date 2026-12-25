@@ -279,7 +279,8 @@ interface Sustantivo {
 function sustantivo(nombre: string): Sustantivo {
   const n = nombre.toLowerCase()
   if (n.includes('bitácora')) return { palabra: 'bitácora', femenino: true }
-  if (n.includes('reporte')) return { palabra: 'reporte', femenino: false }
+  // «Reporte semanal del centro» es como se llamaba en la versión 1.
+  if (n.includes('informe') || n.includes('reporte')) return { palabra: 'informe', femenino: false }
   if (n.includes('inventario') || n.includes('conteo')) return { palabra: 'inventario', femenino: false }
   if (n.includes('pedido')) return { palabra: 'pedido', femenino: false }
   // «Aplazar o aclarar una vacuna» no registra una vacunación: decir que se envió una confundiría.

@@ -1640,11 +1640,12 @@ describe('Lo que la app ya sabe al firmar el informe', () => {
     await screen.findByRole('button', { name: /Siguiente/ })
   }
 
+  const opcion = (pregunta: RegExp, cual: string) => within(screen.getByRole('group', { name: pregunta })).getByRole('radio', { name: cual })
+
   async function firmarYEnviar(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(opcion(/Reviso y firmo/, 'Sí'))
     await siguiente(user)
-    await user.click(screen.getByRole('radio', { name: 'Sí' }))
-    await siguiente(user)
-    await user.click(screen.getByRole('button', { name: 'Enviar reporte' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar informe' }))
     await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
   }
 
@@ -1687,7 +1688,7 @@ describe('Lo que la app ya sabe al firmar el informe', () => {
     await montarFirma({ faltaron_rutinas: 'no', datos_hasta: HASTA })
     await user.click(await screen.findByRole('radio', { name: 'Sí' }))
     await siguiente(user)
-    await user.click(screen.getByRole('button', { name: 'Enviar reporte' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar informe' }))
     await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
     expect(guardada()?.datos).toEqual({ comentario: 'Semana tranquila', faltaron_rutinas: 'no', datos_hasta: HASTA, firma: true })
   })
@@ -1695,9 +1696,9 @@ describe('Lo que la app ya sabe al firmar el informe', () => {
   it('si la app no lo sabe, lo pregunta y no se esconde al contestar', async () => {
     const user = userEvent.setup()
     await montarFirma()
-    await user.click(screen.getByRole('radio', { name: 'Sí' }))
+    await user.click(opcion(/¿Faltaron rutinas/, 'Sí'))
     await user.type(screen.getByRole('textbox', { name: /¿Cuántas rutinas faltaron/ }), '12')
-    expect(screen.getByRole('radio', { name: 'Sí' })).toBeChecked()
+    expect(opcion(/¿Faltaron rutinas/, 'Sí')).toBeChecked()
     expect(screen.getByRole('textbox', { name: /¿Cuántas rutinas faltaron/ })).toHaveValue('12')
     expect(screen.getByLabelText(/Motivo de las rutinas faltantes/)).toBeInTheDocument()
   })
@@ -1713,10 +1714,10 @@ describe('Lo que la app ya sabe al firmar el informe', () => {
   it('con «No» no se envía', async () => {
     const user = userEvent.setup()
     await montarFirma({ faltaron_rutinas: 'no', datos_hasta: HASTA })
-    await siguiente(user)
+    expect(screen.getByRole('heading', { name: /Comentario y firma/ })).toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: 'No' }))
     await siguiente(user)
     expect(screen.getByText(/Para firmar, elige Sí/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Enviar reporte' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar informe' })).not.toBeInTheDocument()
   })
 })

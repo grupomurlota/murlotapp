@@ -2396,7 +2396,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
     "codigo": "R-21",
     "version": 2,
     "vigente": true,
-    "nombre": "Reporte semanal del centro",
+    "nombre": "Informe semanal",
     "modulo": "centro",
     "centros": [
       "CDMX",
@@ -2423,7 +2423,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "id": "comentario",
         "etiqueta": "Comentario de la semana",
         "tipo": "texto",
-        "paso": "Revisión",
+        "paso": "Comentario y firma",
         "ayuda": "Las cifras ya las arma la app. No escribas precios ni pagos."
       },
       {
@@ -2432,7 +2432,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "tipo": "opcion",
         "obligatorio": true,
         "llenaLaApp": true,
-        "paso": "Revisión",
+        "paso": "Comentario y firma",
         "opciones": [
           {
             "valor": "si",
@@ -2450,7 +2450,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "tipo": "entero",
         "min": 1,
         "llenaLaApp": true,
-        "paso": "Revisión",
+        "paso": "Comentario y firma",
         "visibleSi": {
           "campo": "faltaron_rutinas",
           "igual": "si"
@@ -2461,7 +2461,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "etiqueta": "Motivo de las rutinas faltantes",
         "tipo": "texto",
         "obligatorio": true,
-        "paso": "Revisión",
+        "paso": "Comentario y firma",
         "ayuda": "Escribe por qué faltaron.",
         "visibleSi": {
           "campo": "faltaron_rutinas",
@@ -2473,16 +2473,16 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "etiqueta": "Datos hasta",
         "tipo": "texto",
         "llenaLaApp": true,
-        "paso": "Revisión",
+        "paso": "Comentario y firma",
         "ayuda": "Lo llena la app; déjalo vacío."
       },
       {
         "id": "firma",
-        "etiqueta": "Reviso y firmo el reporte",
+        "etiqueta": "Reviso y firmo el informe",
         "tipo": "booleano",
         "obligatorio": true,
         "debeSerSi": true,
-        "paso": "Firma"
+        "paso": "Comentario y firma"
       }
     ],
     "validaciones": [],

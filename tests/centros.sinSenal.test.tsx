@@ -76,9 +76,9 @@ const PLANTILLAS: PlantillaRutinaFila[] = [
     frecuencia: { tipo: 'diaria', momento: 'Cierre del día' },
   }),
   plantilla({ codigo: 'R-19', nombre: 'Apertura y cierre del centro', frecuencia: { tipo: 'diaria', momento: '6:45 y 16:15' } }),
-  // El viernes 18 de diciembre de 2026 (día 5) toca limpieza; el sábado, el reporte semanal.
+  // El viernes 18 de diciembre de 2026 (día 5) toca limpieza; el sábado, el informe semanal.
   plantilla({ codigo: 'R-10', nombre: 'Limpieza y desinfección', modulo: 'centro', por: 'area', frecuencia: { tipo: 'semanal', dias: [1, 5] } }),
-  plantilla({ codigo: 'R-21', nombre: 'Reporte semanal del centro', frecuencia: { tipo: 'semanal', dias: [6] } }),
+  plantilla({ codigo: 'R-21', nombre: 'Informe semanal', frecuencia: { tipo: 'semanal', dias: [6] } }),
   // Por evento: van a Capturar, no a Hoy.
   plantilla({ codigo: 'R-04', nombre: 'Lote de incubación', modulo: 'incubacion', frecuencia: { tipo: 'por_evento' } }),
   plantilla({ codigo: 'R-07', nombre: 'Movimiento de parvada', modulo: 'crecedora,reproductora', frecuencia: { tipo: 'por_evento' } }),
@@ -260,7 +260,7 @@ describe('Hoy sin señal', () => {
     const lista = screen.getByRole('heading', { name: 'Tus rutinas de hoy' }).nextElementSibling as HTMLElement
     const tarjetas = within(lista).getAllByRole('article')
     expect(tarjetas).toHaveLength(5)
-    expect(within(lista).queryByText('Reporte semanal del centro')).not.toBeInTheDocument()
+    expect(within(lista).queryByText('Informe semanal')).not.toBeInTheDocument()
     expect(within(lista).queryByText('Lote de incubación')).not.toBeInTheDocument()
 
     const repro = tarjetas.find((t) => within(t).queryByText('Bitácora diaria de reproductoras'))!

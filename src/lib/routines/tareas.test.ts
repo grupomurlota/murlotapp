@@ -144,7 +144,7 @@ function tareas(centro: { id: string; codigo: string }, fecha: string, extra: { 
 const codigos = (ts: ReturnType<typeof tareas>) => ts.map((t) => t.plantilla.codigo)
 
 describe('generarTareasDelDia', () => {
-  it('el sábado incluye el reporte semanal (R-21) y el lunes no', () => {
+  it('el sábado incluye el informe semanal (R-21) y el lunes no', () => {
     expect(codigos(tareas(VER, SABADO))).toContain('R-21')
     expect(codigos(tareas(VER, LUNES))).not.toContain('R-21')
   })
@@ -156,7 +156,7 @@ describe('generarTareasDelDia', () => {
     for (const f of [SABADO, LUNES, VIERNES]) expect(codigos(tareas(VER, f))).not.toContain('R-20')
   })
 
-  it('Veranda el sábado: R-01 por cada reproductora activa, R-02 por la crecedora, cierre, reporte y apertura', () => {
+  it('Veranda el sábado: R-01 por cada reproductora activa, R-02 por la crecedora, cierre, informe y apertura', () => {
     const ts = tareas(VER, SABADO)
     expect(codigos(ts)).toEqual(['R-01', 'R-01', 'R-01', 'R-02', 'R-19', 'R-21', 'R-26'])
     expect(ts.filter((t) => t.plantilla.codigo === 'R-01').map((t) => t.parvadaId)).toEqual(['p-rep-domi', 'p-rep-tetra', 'p-rep-coral'])
