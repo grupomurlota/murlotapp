@@ -28,7 +28,7 @@ import type { CapturaLocal } from '../../../lib/offline/db'
 import type { Campo, Plantilla, Problema, ValorCampo, ValoresCaptura } from '../../../lib/routines/tipos'
 import { modulosDePlantilla } from '../../../lib/routines/catalogo'
 import { validarCaptura } from '../../../lib/routines/validar'
-import { leerOperacion, referenciasDeCaptura, useOperacionCentro } from '../../../lib/offline/operacion'
+import { leerConCapas, leerOperacion, referenciasDeCaptura, useOperacionCentro, type Operacion } from '../../../lib/offline/operacion'
 import { useSesion } from '../../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen, type EstadoTareaRutina, type PlantillaRutinaFila } from '../../../lib/supabase/tipos'
 import { usePantalla, type DatosPantalla } from '../../../lib/usePantalla'
@@ -544,9 +544,11 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   }
 
   /** La parvada, si este movimiento la deja en 0 aves. Se calcula al enviar: después la descarga ya lo trae contado. */
-  const parvadaSinAves = (c: CapturaLocal): string | null => {
+  const parvadaSinAves = async (c: CapturaLocal): Promise<string | null> => {
     if (c.plantillaCodigo !== 'R-07' || c.datos.tipo === 'cierre' || !puedeContarYCerrar(catalogo, centro)) return null
-    const aves = operacion?.aves.find((a) => a.parvada_id === c.parvadaId)
+    // Quien envía muy rápido puede ganarle a la lectura de las aves guardadas. Si no se pueden leer, solo no se ofrece.
+    const leida: Operacion | null = operacion ?? (await leerConCapas(centro.id, autorId, { sinCaptura: capturaId, hoy: hoyAlAbrir }).then((l) => l.operacion, () => null))
+    const aves = leida?.aves.find((a) => a.parvada_id === c.parvadaId)
     if (!aves || !catalogo.parvadas.some((p) => p.id === c.parvadaId && p.activa)) return null
     const queda = aplicarEventos(aves, eventosDeCaptura({ id: c.id, codigo: 'R-07', fecha: c.fecha, capturadoEn: c.capturadoEn, parvadaId: c.parvadaId, datos: c.datos }))
     return !queda.aproximado && queda.hembras_actuales + queda.machos_actuales === 0 ? c.parvadaId : null
@@ -690,7 +692,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
       cerrado.current = true
       await guardando.current
       const captura = armarCaptura(valores, actualizados, 'pendiente')
-      setPorCerrar(parvadaSinAves(captura))
+      setPorCerrar(await parvadaSinAves(captura))
       await encolarCaptura(captura)
       soltarSinGuardar()
       setFase('enviada')
