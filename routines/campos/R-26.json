@@ -1,0 +1,23 @@
+{
+  "codigo": "R-26",
+  "version": 1,
+  "por": "centro",
+  "frecuencia": { "tipo": "diaria", "momento": "06:45", "nota": "Apertura de Veranda. El cierre es otra rutina (R-19)." },
+  "rolesCaptura": ["responsable_centro"],
+  "campos": [
+    { "id": "hora", "etiqueta": "Hora", "tipo": "hora", "obligatorio": true, "paso": "Revisión" },
+    { "id": "revision", "etiqueta": "Lista de revisión", "tipo": "opciones", "paso": "Revisión", "ayuda": "Marca lo que revisaste y está bien.", "opciones": [
+      { "valor": "agua", "etiqueta": "Agua" },
+      { "valor": "luz", "etiqueta": "Luz" },
+      { "valor": "calentadores", "etiqueta": "Calentadores" },
+      { "valor": "puertas", "etiqueta": "Puertas" }
+    ] },
+    { "id": "observaciones", "etiqueta": "Observaciones", "tipo": "texto", "paso": "Revisión" },
+    { "id": "foto", "etiqueta": "Foto", "tipo": "foto", "paso": "Revisión" }
+  ],
+  "validaciones": [],
+  "supuestos": [
+    "Hora sugerida 6:45 (apertura de Veranda) para todos los centros.",
+    "La registra solo el responsable del centro, igual que el cierre."
+  ]
+}

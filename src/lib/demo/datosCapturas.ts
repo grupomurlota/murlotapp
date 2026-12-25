@@ -8,7 +8,7 @@
  *   ~70-85 % de postura.
  * - R-02 crecimiento: mortalidad 0-1, alimento por etapa (iniciador, crecimiento, desarrollo).
  * - R-03 recolección: huevo por clase según las gallinas del área.
- * - R-10, R-19, R-21 y cualquier otra: valores genéricos dentro de los rangos de la plantilla.
+ * - R-10, R-19, R-21, R-26 y cualquier otra: valores genéricos dentro de los rangos de la plantilla.
  *
  * Algunos días traen mortalidad alta o postura baja (para que el Mando tenga alertas que mostrar)
  * y quedan un par de conflictos de sincronización de ejemplo (RF-CEN-05).
@@ -135,6 +135,19 @@ function alertaDelDia(lugar: string, fecha: string, fijas: ReadonlyMap<string, A
   return null
 }
 
+/**
+ * Tareas que se capturaron a la mañana siguiente, después de las 6: una por centro cada tercer día del calendario, así
+ * en cualquier semana hay dos o tres y no cambian al ponerse al día. Las de hoy todavía no pueden ser tardías.
+ */
+function tareasTardias(tareas: readonly TareaParaCaptura[], hoy: string): ReadonlySet<string> {
+  const primeras = new Map<string, string>()
+  for (const t of tareas) {
+    const lugar = `${t.centro_id}|${t.fecha}`
+    if (t.fecha < hoy && (msDeFecha(t.fecha) / 86_400_000) % 3 === 0 && !primeras.has(lugar)) primeras.set(lugar, t.id)
+  }
+  return new Set(primeras.values())
+}
+
 /* ------------------------------------------------------------------------------------------
  * Valores por plantilla
  * ---------------------------------------------------------------------------------------- */
@@ -168,6 +181,8 @@ const OBSERVACIONES_ALERTA = [
 ] as const
 
 const PRODUCTOS_LIMPIEZA = ['Cloro al 5 %', 'Cal hidratada', 'Agua y jabón', 'Desinfectante de amonio cuaternario'] as const
+
+const REVISION_DEL_CENTRO = ['agua', 'luz', 'calentadores', 'puertas'] as const
 
 const COMENTARIOS_SEMANA = [
   'Semana sin novedades.',
@@ -283,24 +298,25 @@ function valoresR03(azar: Azar, e: Entorno): ValoresCaptura {
 
 function valoresR10(azar: Azar, e: Entorno): ValoresCaptura {
   const lunes = diaDeLaSemana(e.tarea.fecha) === 1
-  const tipo = lunes ? azar.elegir(['equipo', 'nidos'] as const) : 'gallinaza'
-  const areas = e.areasDelCentro.filter((a) => (tipo === 'gallinaza' ? ['caseta', 'corral'].includes(a.tipo_area) : true))
+  const tipo = lunes ? azar.elegir(['equipo', 'nidos', 'paja_nidos', 'otro'] as const) : azar.elegir(['gallinaza', 'encalado', 'control_plagas'] as const)
+  const areas = e.areasDelCentro.filter((a) => (!lunes ? ['caseta', 'corral'].includes(a.tipo_area) : true))
   const area = areas.length > 0 ? azar.elegir(areas).id : e.areasDelCentro[0]?.id
   return {
     area,
     tipo,
-    producto: azar.elegir(PRODUCTOS_LIMPIEZA),
+    ...(tipo === 'otro' ? { tipo_otro: 'Lavado de cortinas' } : {}),
+    // El cambio de paja no lleva producto.
+    ...(tipo === 'paja_nidos' ? {} : { producto: tipo === 'encalado' ? 'Cal hidratada' : azar.elegir(PRODUCTOS_LIMPIEZA) }),
+    ...(azar.probabilidad(0.2) ? { observaciones: 'Se terminó antes de mediodía.' } : {}),
     foto_antes: e.foto('foto_antes'),
     foto_despues: e.foto('foto_despues'),
   }
 }
 
-function valoresR19(azar: Azar, e: Entorno): ValoresCaptura {
-  const revision = ['agua', 'luz', 'calentadores', 'puertas', 'bitacoras_completas'].filter(
-    (r) => r !== 'calentadores' || azar.probabilidad(0.85),
-  )
+/** Cierre (R-19) y apertura (R-26): la misma lista, y el cierre revisa además las bitácoras. */
+function valoresRevision(azar: Azar, e: Entorno, puntos: readonly string[]): ValoresCaptura {
+  const revision = puntos.filter((r) => r !== 'calentadores' || azar.probabilidad(0.85))
   return {
-    momento: 'cierre',
     hora: horaMexico(e.capturadoMs),
     revision,
     ...(azar.probabilidad(0.2) ? { observaciones: azar.elegir(OBSERVACIONES) } : {}),
@@ -382,7 +398,9 @@ function valoresDe(azar: Azar, e: Entorno): ValoresCaptura {
     case 'R-10':
       return valoresR10(azar, e)
     case 'R-19':
-      return valoresR19(azar, e)
+      return valoresRevision(azar, e, [...REVISION_DEL_CENTRO, 'bitacoras_completas'])
+    case 'R-26':
+      return valoresRevision(azar, e, REVISION_DEL_CENTRO)
     case 'R-21':
       return valoresR21(azar)
     default:
@@ -412,6 +430,7 @@ interface FilaCaptura {
   campos_actualizados_en: string
   fotos: string[]
   capturado_en: string
+  capturado_inicial_en: string
   recibido_en: string
   dispositivo: string
   creado_por: string | null
@@ -433,6 +452,8 @@ const COLUMNAS_CAPTURA = [
   ['campos_actualizados_en', 'jsonb'],
   ['fotos', 'text[]'],
   ['capturado_en', 'timestamptz'],
+  // Los disparadores van apagados: la primera hora se pone aquí.
+  ['capturado_inicial_en', 'timestamptz'],
   ['recibido_en', 'timestamptz'],
   ['dispositivo', 'text'],
   ['creado_en', 'timestamptz'],
@@ -619,6 +640,7 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
   const ponedoraCdmx = parvadas.find((p) => p.centro_id === cdmx?.id && p.etapa === 'postura')
   if (ponedoraCdmx?.area_id) fijas.set(`${ponedoraCdmx.area_id}|${haceDias(1)}`, 'postura_baja')
 
+  const tardias = tareasTardias(tareas, ctx.hoy)
   const capturas: FilaCaptura[] = []
   const fotos: { ruta: string; dueno: string | null; ms: number }[] = []
 
@@ -649,8 +671,10 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
       },
     }
     const datos = limpiar(conCalculados(plantilla, valoresDe(azar, entorno)))
-    const marca = new Date(capturadoMs).toISOString()
-    for (const ruta of rutas) fotos.push({ ruta, dueno: tarea.creado_por, ms: capturadoMs })
+    const tardia = tardias.has(tarea.id)
+    const guardadoMs = tardia ? msDeFecha(tarea.fecha) + 36 * 3_600_000 + azar.entero(5, 45) * 60_000 : capturadoMs
+    const marca = new Date(guardadoMs).toISOString()
+    for (const ruta of rutas) fotos.push({ ruta, dueno: tarea.creado_por, ms: guardadoMs })
 
     capturas.push({
       id: idCaptura,
@@ -665,7 +689,8 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
       campos_actualizados_en: JSON.stringify(Object.fromEntries(Object.keys(datos).map((k) => [k, marca]))),
       fotos: rutas,
       capturado_en: marca,
-      recibido_en: new Date(tarea.creado_ms).toISOString(),
+      capturado_inicial_en: marca,
+      recibido_en: new Date(tardia ? guardadoMs + 3 * 60_000 : tarea.creado_ms).toISOString(),
       dispositivo: `celular-${(tarea.creado_por ?? 'sin-persona').slice(0, 8)}`,
       creado_por: tarea.creado_por,
       codigo: plantilla.codigo,

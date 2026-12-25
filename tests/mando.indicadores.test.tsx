@@ -8,6 +8,8 @@ import { fechaHoyMexico } from '../src/lib/supabase/tipos'
 const HOY = fechaHoyMexico()
 const estado = vi.hoisted(() => ({
   veRutinas: true,
+  arranque: null as string | null,
+  dia: {} as Record<string, unknown>,
   filas: [] as unknown[],
   alertas: [] as unknown[],
   falla: false,
@@ -44,8 +46,8 @@ vi.mock('../src/features/mando/useDatosMando', () => ({
               {
                 centro: { id: 'c1', codigo: 'VER', nombre: 'Centro Prueba' },
                 veRutinas: estado.veRutinas,
-                arranque: null,
-                dias: [{ fecha: HOY, esperadas: 0, hechas: 0, enBorrador: 0, faltantes: 0, estado: 'sin_dato' }],
+                arranque: estado.arranque,
+                dias: [{ fecha: HOY, esperadas: 0, hechas: 0, tardias: 0, enBorrador: 0, faltantes: 0, estado: 'sin_dato', ...estado.dia }],
               },
             ],
           },
@@ -65,6 +67,8 @@ const AVISO = 'Tu rol no incluye ver el cumplimiento de rutinas de Centro Prueba
 
 beforeEach(() => {
   estado.veRutinas = true
+  estado.arranque = null
+  estado.dia = {}
   estado.filas = [FILA]
   estado.alertas = []
   estado.falla = false
@@ -100,6 +104,22 @@ describe('Indicadores según lo que la persona puede ver', () => {
   })
 })
 
+describe('Indicadores: rutinas capturadas después de su día', () => {
+  it('dice cuántas fueron; si no hay, no dice nada', async () => {
+    estado.arranque = HOY
+    estado.dia = { esperadas: 4, hechas: 4, tardias: 1 }
+    const { unmount } = abrir()
+    expect(await screen.findByRole('cell', { name: '4 de 4, 1 después' })).toBeInTheDocument()
+    // En celular va en el segundo renglón del día.
+    expect(screen.getByText('500 aves, 40 kg de alimento, 4 de 4 rutinas, 1 después')).toBeInTheDocument()
+    unmount()
+    estado.dia = { esperadas: 4, hechas: 4, tardias: 0 }
+    abrir()
+    expect(await screen.findByRole('cell', { name: '4 de 4' })).toBeInTheDocument()
+    expect(screen.queryByText(/después/)).not.toBeInTheDocument()
+  })
+})
+
 describe('Indicadores: lo que se sale de su límite y la hora de los datos', () => {
   const alerta = { clave: 'a', centro_id: 'c1', indicador: 'mortalidad_diaria', fecha: HOY, severidad: 'critica', valor: 2.59, lugar: 'REP-DEMO-01' }
 
@@ -128,6 +148,31 @@ describe('Indicadores: lo que se sale de su límite y la hora de los datos', () 
     abrir()
     await screen.findByRole('table')
     expect(screen.queryByRole('columnheader', { name: 'Postura' })).not.toBeInTheDocument()
+  })
+
+  it('la postura del centro cuenta cada parvada según sus gallinas; si no se sabe cuántas son, promedio simple', async () => {
+    const parvadas = [{ ...FILA, porcentaje_postura: 80 }, { ...FILA, porcentaje_postura: 60 }]
+    estado.filas = [{ ...parvadas[0], hembras: 100 }, { ...parvadas[1], hembras: 300 }]
+    const { unmount } = abrir()
+    expect(await screen.findByRole('cell', { name: '65 %' })).toBeInTheDocument()
+    expect(screen.getByText(/cada parvada cuenta según sus gallinas presentes\. «Crítica»/)).toBeInTheDocument()
+    unmount()
+    for (const filas of [parvadas, [{ ...parvadas[0], hembras: 100 }, { ...parvadas[1], hembras: null }]]) {
+      estado.filas = filas
+      const { unmount: cerrar } = abrir()
+      expect(await screen.findByRole('cell', { name: '70 %' })).toBeInTheDocument()
+      expect(screen.getByText(/la postura es el promedio de sus parvadas\./)).toBeInTheDocument()
+      cerrar()
+    }
+  })
+
+  it('la celda de postura marca también la parvada que bajó contra su promedio', async () => {
+    estado.filas = [{ ...FILA, porcentaje_postura: 60, hembras: 200 }]
+    estado.alertas = [{ ...alerta, clave: 'c', indicador: 'caida_postura', severidad: 'aviso', valor: 15 }]
+    abrir()
+    const celda = (await screen.findByText('Aviso')).closest('td')!
+    expect(celda).toHaveTextContent(/^60 %Aviso\s?REP-DEMO-01 bajó 15 puntos$/)
+    expect(screen.getByText(/^Postura fuera de límite el /)).toBeInTheDocument()
   })
 
   it('«Actualizar» vuelve a leer las rutinas y también las aves', async () => {

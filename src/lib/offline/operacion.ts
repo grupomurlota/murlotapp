@@ -89,6 +89,13 @@ export interface VacunaCalendario {
   fecha_programada: string
   fecha_aplicada: string | null
   estado: EstadoVacuna
+  // Ausentes si la base todavía no las manda o si la copia del celular es de antes.
+  /** Cuándo toca de verdad: la nueva fecha si se aplazó; si no, la programada. */
+  fecha_efectiva?: string
+  aplazada_motivo?: string | null
+  aplazada_nota?: string | null
+  /** El centro dijo que ya se aplicó, sin registro ni foto. */
+  declarada?: boolean
 }
 
 export type EstadoLote = 'cargado' | 'en_nacedora' | 'eclosionado'
@@ -106,6 +113,9 @@ export interface LoteIncubacion {
   fecha_eclosion: string | null
   nacidos_vivos: number | null
   porcentaje_nacimiento: number | null
+  // Ausentes si la base todavía no las manda o si la copia del celular es de antes.
+  huevos_a_nacedora?: number | null
+  porcentaje_sobre_ingresados?: number | null
   estado: EstadoLote
   /** Versión de R-04 con la que se creó el lote; ausente si el servidor todavía no la manda. */
   plantilla_id?: string | null
@@ -325,7 +335,11 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
     ),
     movimientos: conNumeros(movimientos, ['aves'], ['hembras', 'machos', 'diferencia']),
     calendario: conNumeros(calendario, ['semana_edad']),
-    lotes: conNumeros(lotes, ['huevos_ingresados', 'descartados', 'nacidos_vivos', 'porcentaje_nacimiento']),
+    lotes: conNumeros(
+      lotes,
+      ['huevos_ingresados', 'descartados', 'nacidos_vivos', 'porcentaje_nacimiento'],
+      ['huevos_a_nacedora', 'porcentaje_sobre_ingresados', 'plantilla_version'],
+    ),
     existencias: conNumeros(existencias, ['existencia']),
     diasAlimento: conNumeros<DiasAlimento>(dias, ['existencia_kg', 'consumo_diario_kg'])[0] ?? null,
     inventario: conNumeros(inventario, ['cantidad', 'cantidad_base']),
@@ -495,18 +509,19 @@ export function useOperacionCentro(centroId: string | null, hoy: string, { sinCa
 /**
  * Números que da la app para revisar la captura: aves presentes de la parvada elegida, último
  * kilometraje del vehículo y existencia del producto antes de una salida o consumo. Lo que no se
- * sabe no se manda (y no se revisa).
+ * sabe no se manda (y no se revisa). `conAves: false` en una captura de otro día: las aves guardadas son las de hoy.
  */
 export function referenciasDeCaptura(
   operacion: Operacion | null,
   codigo: string,
   valores: Record<string, unknown>,
   parvadaFija: string | null,
+  { conAves = true }: { conAves?: boolean } = {},
 ): Record<string, number> {
   const refs: Record<string, number> = {}
   if (!operacion) return refs
   const parvada = parvadaFija ?? (typeof valores.parvada === 'string' ? valores.parvada : typeof valores._parvada === 'string' ? valores._parvada : null)
-  if (parvada) {
+  if (parvada && conAves) {
     const a = operacion.aves.find((x) => x.parvada_id === parvada)
     if (a) {
       refs.aves_presentes = a.hembras_actuales + a.machos_actuales

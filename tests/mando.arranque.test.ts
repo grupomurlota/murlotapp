@@ -5,10 +5,12 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { semaforoCentro } from '../src/features/mando/semaforo'
-import { cargarDatosMando, type DatosMando } from '../src/features/mando/useDatosMando'
+import { alertasFaltaCaptura, cargarDatosMando, type DatosMando, type Umbral } from '../src/features/mando/useDatosMando'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
+import { cumplimientoDelDia, porcentajeCumplimiento, type CatalogoRed } from '../src/lib/mando/cumplimiento'
 import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
 import { PERSONAS_DEMO } from '../src/lib/demo/personas'
+import { idTarea } from '../src/lib/routines/tareas'
 
 const HOY = '2026-12-18'
 let base: BaseDemo
@@ -98,6 +100,86 @@ describe('lo que la base agregue después', () => {
   })
 })
 
+describe('límite apagado en un centro', () => {
+  const limite = (centro_id: string | null, severidad: Umbral['severidad'], valor: number, cambios: Partial<Umbral> = {}): Umbral => ({
+    id: `${centro_id}-${severidad}`, indicador: 'falta_captura', etapa: null, centro_id, severidad, valor, por_definir: true, activo: true, notas: null, ...cambios,
+  })
+  const dias = [{ fecha: '2026-12-17', esperadas: 6, hechas: 1, tardias: 0, enBorrador: 0, faltantes: 5, estado: 'parcial' as const }]
+  const severidades = (id: string, umbrales: Umbral[]) =>
+    alertasFaltaCaptura({ id, codigo: id, nombre: id, activo: true }, dias, HOY, umbrales, new Map()).map((a) => a.severidad)
+  const red = [limite(null, 'aviso', 1), limite(null, 'critica', 4)]
+
+  it('no abre alertas ahí ni baja al límite de la red; en los demás, sí', () => {
+    const apagados = [...red, limite('c1', 'aviso', 1, { apagado: true }), limite('c1', 'critica', 4, { apagado: true })]
+    expect(severidades('c1', apagados)).toEqual([])
+    expect(severidades('c2', apagados)).toEqual(['critica'])
+  })
+
+  it('se apaga por severidad, y un renglón inactivo regresa al de la red', () => {
+    expect(severidades('c1', [...red, limite('c1', 'critica', 4, { apagado: true })])).toEqual(['aviso'])
+    expect(severidades('c1', [...red, limite('c1', 'critica', 4, { apagado: true, activo: false })])).toEqual(['critica'])
+  })
+})
+
+describe('lo capturado después de su día', () => {
+  const AYER = '2026-12-17'
+  afterEach(() => arrancar('VER', null))
+
+  /** Veranda arrancó ayer con cuatro rutinas y todas están enviadas. `v_tareas_tardias` contesta lo que se pida. */
+  async function conTardias(respuesta: (ids: string[]) => { data: Fila[] | null; error: unknown }) {
+    await arrancar('VER', AYER)
+    const ver = (await base.db.query<{ id: string }>(`select id from public.centros where codigo = 'VER'`)).rows[0]!.id
+    const areas = ['a1', 'a2', 'a3', 'a4']
+    const ids = areas.map((a) => idTarea(ver, 'R-19', AYER, a))
+    const conDatos = conFilas(cliente, {
+      plantillas_rutina: (filas) => filas.filter((p) => p.codigo === 'R-19').map((p) => ({ ...p, por: 'area', modulo: 'centro' })),
+      areas: (filas) => areas.map((id) => ({ ...filas[0], id, centro_id: ver, modulo_id: null, activa: true })),
+      tareas_rutina: () => ids.map((id) => ({ id, centro_id: ver, fecha: AYER, estado: 'enviada' })),
+    })
+    const vista = { select: () => vista, gte: () => vista, order: () => vista, range: async () => respuesta(ids) }
+    const conVista = { rpc: conDatos.rpc, from: (tabla: string) => (tabla === 'v_tareas_tardias' ? vista : conDatos.from(tabla)) } as unknown as SupabaseClient
+    return cargarDatosMando(conVista, HOY)
+  }
+
+  it('cuenta como hecho pero no a tiempo, y no abre alerta', async () => {
+    const datos = await conTardias((ids) => ({ data: [{ tarea_id: ids[0] }], error: null }))
+    const ver = centro(datos, 'VER')
+    const dia = ver.dias.find((d) => d.fecha === AYER)!
+    expect(dia).toEqual({ fecha: AYER, esperadas: 4, hechas: 4, tardias: 1, enBorrador: 0, faltantes: 0, estado: 'parcial' })
+    expect(porcentajeCumplimiento([dia])).toBe(75)
+    expect(ver).toMatchObject({ porcentajeSemana: 75, tardiasSemana: 1 })
+    expect(faltas(datos, 'VER')).toEqual([])
+  })
+
+  it('si la base todavía no lo distingue, todo cuenta a tiempo; otro error sí se dice', async () => {
+    for (const code of ['42P01', 'PGRST205']) {
+      const ver = centro(await conTardias(() => ({ data: null, error: { code } })), 'VER')
+      expect(ver.dias.find((d) => d.fecha === AYER)).toMatchObject({ hechas: 4, tardias: 0, estado: 'completo' })
+      expect(ver).toMatchObject({ porcentajeSemana: 100, tardiasSemana: 0 })
+    }
+    await expect(conTardias(() => ({ data: null, error: { code: '42501' } }))).rejects.toMatchObject({ code: '42501' })
+  })
+})
+
+describe('una parvada que cambió de módulo', () => {
+  it('sus días anteriores cuentan con la bitácora que sí se hizo, y a tiempo o después según esa', async () => {
+    const { rows } = await base.db.query<CatalogoRed['plantillas'][number]>(`select * from public.plantillas_rutina where vigente and codigo in ('R-01', 'R-02')`)
+    const ver = centro(await cargarDatosMando(cliente, HOY), 'VER').centro
+    const catalogo = {
+      centros: [ver], planSemanal: [], plantillas: rows,
+      modulos: [{ id: 'm1', centro_id: ver.id, tipo: 'reproductora', activo: true }],
+      areas: [{ id: 'a1', centro_id: ver.id, modulo_id: 'm1', nombre: 'Caseta Ejemplo', tipo_area: 'caseta', capacidad: 200, activa: true }],
+      parvadas: [{ id: 'p1', centro_id: ver.id, area_id: 'a1', codigo: 'REP-DEMO-01', activa: true, etapa: 'reproductora' }],
+    } as unknown as CatalogoRed
+    const dia = '2026-12-15'
+    const anterior = idTarea(ver.id, 'R-02', dia, 'p1')
+    const cuenta = (estado: string, tardias: string[] = []) => cumplimientoDelDia(catalogo, ver, dia, new Map([[anterior, estado]]), new Set(tardias))
+    expect(cuenta('enviada')).toMatchObject({ esperadas: 1, hechas: 1, tardias: 0, faltantes: 0, estado: 'completo' })
+    expect(cuenta('enviada', [anterior])).toMatchObject({ hechas: 1, tardias: 1, faltantes: 0 })
+    expect(cuenta('pendiente')).toMatchObject({ esperadas: 1, hechas: 0, faltantes: 1 })
+  })
+})
+
 describe('arranque de un centro', () => {
   it('con fecha de arranque, los días anteriores no esperan rutinas ni abren alertas', async () => {
     await arrancar('CDMX', '2026-12-16')
@@ -130,7 +212,7 @@ describe('arranque de un centro', () => {
     await arrancar('CDMX', '2026-12-01')
     const suma = (datos: DatosMando, desde: string, hasta: string) => {
       const dias = centro(datos, 'CDMX').dias.filter((d) => d.fecha >= desde && d.fecha <= hasta)
-      return Math.round((100 * dias.reduce((s, d) => s + d.hechas, 0)) / dias.reduce((s, d) => s + d.esperadas, 0))
+      return Math.round((100 * dias.reduce((s, d) => s + d.hechas - d.tardias, 0)) / dias.reduce((s, d) => s + d.esperadas, 0))
     }
     const viernes = await cargarDatosMando(cliente, HOY)
     expect(viernes.semanaPasada).toBe(false)

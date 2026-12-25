@@ -561,7 +561,7 @@ describe('los porcentajes redondean igual en la base y en la app', () => {
       p.campos.filter((c) => c.formula?.startsWith('porcentaje(')).map((c) => `${p.codigo} ${c.id}`),
     )
     expect(conPorcentaje).toEqual([
-      'R-01 porcentaje_postura', 'R-01 porcentaje_incubable', 'R-03 porcentaje_roto_picado', 'R-04 porcentaje_nacimiento',
+      'R-01 porcentaje_postura', 'R-01 porcentaje_incubable', 'R-03 porcentaje_roto_picado', 'R-04 porcentaje_nacimiento', 'R-04 porcentaje_sobre_ingresados',
       'R-16 porcentaje_merma', 'R-16 porcentaje_primera',
     ])
     const formula = { campos: [{ id: 'p', etiqueta: 'p', tipo: 'calculado' as const, formula: 'porcentaje(a, b)' }] }

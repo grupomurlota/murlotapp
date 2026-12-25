@@ -10,6 +10,8 @@ import { PasoCaptura } from '../src/components/PasoCaptura'
 import { BarraInferior } from '../src/features/centros/BarraInferior'
 import { CampoCaptura } from '../src/features/centros/captura/CampoCaptura'
 import { EstadoCapturaGuardada } from '../src/features/centros/captura/ConfirmacionEnvio'
+import { FilaVacuna } from '../src/features/centros/operacion/VacunasFilas'
+import type { VacunaCalendario } from '../src/lib/offline/operacion'
 import type { Campo, Plantilla } from '../src/lib/routines/tipos'
 import { crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
 import { montarApp } from './apoyo/montar'
@@ -268,5 +270,28 @@ describe('Textos largos con letra grande', () => {
     expect(clases(screen.getByText('Seguiste donde te quedaste.').parentElement)).toContain('wrap-anywhere')
     render(<CampoTexto id="f" etiqueta="Fecha" tipo="fecha" valor="" onCambio={() => undefined} />)
     expect(clases(screen.getByLabelText(/Fecha/))).toEqual(expect.arrayContaining(['px-[min(0.75rem,12px)]!', 'text-[min(1.125rem,9vw)]!']))
+  })
+})
+
+describe('Renglón de una vacuna con letra grande', () => {
+  it('«Aplazar» va debajo del renglón y no dentro de su enlace; el motivo largo baja de renglón', () => {
+    const v: VacunaCalendario = {
+      parvada_id: 'p1', parvada_codigo: 'CRE-EJEMPLO-01', plan_id: 'v1', vacuna: 'nc_bronquitis', nombre: 'Newcastle + Bronquitis', via: 'aspersion', semana_edad: 16,
+      fecha_programada: '2026-03-10', fecha_efectiva: '2026-03-20', fecha_aplicada: null, estado: 'proxima', aplazada_motivo: 'falta_biologico', declarada: false,
+    }
+    render(
+      <MemoryRouter>
+        <ListaFilas>
+          <FilaVacuna vacuna={v} acciones={{ registra: true, aclara: true, decisiones: new Map() }} conParvada />
+        </ListaFilas>
+      </MemoryRouter>,
+    )
+    const [registrar, aplazar] = screen.getAllByRole('link')
+    expect(registrar!.contains(aplazar!)).toBe(false)
+    expect(registrar!.compareDocumentPosition(aplazar!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(clases(registrar)).toEqual(expect.arrayContaining(['min-h-16', 'flex-wrap']))
+    expect(clases(aplazar)).toContain('min-h-12')
+    const motivo = screen.getByText(/Aplazada al 20\smar, no llegó el biológico/)
+    expect(clases(motivo.closest('.wrap-anywhere'))).toContain('min-w-0')
   })
 })

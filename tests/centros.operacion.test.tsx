@@ -14,7 +14,8 @@ import { PaginaFormularioParvada } from '../src/features/centros/operacion/Pagin
 import { PaginaIncubacion } from '../src/features/centros/operacion/PaginaIncubacion'
 import { PaginaVacunas } from '../src/features/centros/operacion/PaginaVacunas'
 import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from '../src/features/centros/operacion/PaginasLogistica'
-import { avisoVacunas, recordatorioVacunas } from '../src/features/centros/operacion/textos'
+import { avisoVacunas, cuandoToca, recordatorioVacunas } from '../src/features/centros/operacion/textos'
+import { decisionesDelCelular } from '../src/features/centros/operacion/useDecisionesDeVacunas'
 import { db, type CapturaLocal } from '../src/lib/offline/db'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
 import { operacionVacia, type AvesParvada, type Existencia, type LoteIncubacion, type MovimientoParvada, type Operacion, type VacunaCalendario } from '../src/lib/offline/operacion'
@@ -393,7 +394,7 @@ describe('Incubación: línea y fechas de cada lote', () => {
     it('con la eclosión enviada, pasa a los eclosionados con sus números', async () => {
       await enElCelular('enviada', { ...PASO, nacidos_vivos: 700, porcentaje_nacimiento: 77.8 }, ENVIADA)
       const fila = within(await abrir('2026-03-26', { ...DEL_SERVIDOR, estado: 'en_nacedora' }, DESCARGA))
-      expect(fila.getByText('Ponedora Ejemplo, 700 vivos de 900 huevos')).toBeVisible()
+      expect(fila.getByText('Ponedora Ejemplo, 700 vivos de 900 huevos que entraron')).toBeVisible()
       expect(fila.getByText(/77\.8/)).toBeVisible()
     })
 
@@ -408,7 +409,7 @@ describe('Incubación: línea y fechas de cada lote', () => {
 
   it('el lote que ya nació dice su línea y no lo que sigue', async () => {
     const fila = within(await abrir('2026-03-28', { estado: 'eclosionado', nacidos_vivos: 700, porcentaje_nacimiento: 77.8 }))
-    expect(fila.getByText('Ponedora Ejemplo, 700 vivos de 900 huevos')).toBeVisible()
+    expect(fila.getByText('Ponedora Ejemplo, 700 vivos de 900 huevos que entraron')).toBeVisible()
     expect(fila.queryByText(/nacedora|Nace /)).not.toBeInTheDocument()
   })
 })
@@ -488,14 +489,14 @@ describe('Vacunas sin registro', () => {
     expect(renglon).toHaveTextContent(CODIGO)
     expect(renglon).toHaveTextContent('Tocaba el 14 nov')
     expect(renglon.querySelector('.text-error')).toBeNull()
-    // R-05 la guardaría con fecha de hoy: el renglón solo se lee.
+    // Sin la rutina para decir «Ya se aplicó», R-05 la guardaría con fecha de hoy: el renglón solo se lee.
     expect(within(seccion).queryByRole('link')).not.toBeInTheDocument()
     antes(seccion, screen.getByRole('region', { name: 'Últimas aplicadas' }))
     // No cuenta como vencida.
     expect(screen.getByRole('region', { name: '1 vacuna vencida' })).not.toHaveTextContent('Gumboro')
   })
 
-  it('campo no las ve', async () => {
+  it('con una copia del celular de antes, campo no las ve: no podía leer si se aplicaron', async () => {
     await guardar({ calendario: [aplicada, gumboro()] }, parvadas)
     montar(<PaginaVacunas />, ['campo'])
     expect(await screen.findByRole('region', { name: 'Últimas aplicadas' })).toBeVisible()
@@ -555,6 +556,143 @@ describe('Vacunas sin registro', () => {
     expect(avisoVacunas([gumboro()])).toBeNull()
     expect(recordatorioVacunas([gumboro()])).toBeNull()
   })
+})
+
+describe('Aplazar o aclarar una vacuna', () => {
+  const R27 = PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-27')!
+  const conR27 = async (calendario: VacunaCalendario[]) => {
+    await guardar({ calendario })
+    await db.plantillas.put({ ...R27, id: 'r27' } as unknown as PlantillaRutinaFila)
+  }
+  const sinRegistro = vacuna({ plan_id: 'g2', vacuna: 'gumboro', nombre: 'Gumboro', semana_edad: 2, fecha_programada: '2026-11-02', fecha_efectiva: '2026-11-02', estado: 'sin_registro' })
+  const enElCelular = (datos: Record<string, unknown>, extra: Partial<CapturaLocal> = {}): CapturaLocal => ({
+    id: 'd1', tareaId: null, centroId: CENTRO.id, plantillaId: 'r27', plantillaVersion: 1, plantillaCodigo: 'R-27', fecha: '2026-12-22', areaId: null, parvadaId: null,
+    datos: { parvada: P1, vacuna: 'viruela', semana_plan: 8, ...datos }, camposActualizadosEn: { decision: '2026-12-22T17:00:00.000Z' }, fotoIds: [],
+    capturadoEn: '2026-12-22T17:00:00.000Z', estado: 'pendiente', intentos: 0, ...extra,
+  })
+  const APLAZADA = { decision: 'aplazada', nueva_fecha: '2027-01-04', motivo: 'clima' }
+  const renglon = async (nombre: string) => (await screen.findByText(nombre, { selector: ':not(.sr-only)' })).closest('li')!
+
+  it('cada renglón pendiente tiene «Registrar» y, aparte, «Aplazar» con la dosis puesta; las futuras, solo «Registrar»', async () => {
+    await conR27([vacuna({}), vacuna({ plan_id: 'v3', vacuna: 'triple', nombre: 'Triple', semana_edad: 10, estado: 'futura', fecha_programada: '2026-12-31' })])
+    montar(<PaginaVacunas />)
+    const vencida = await renglon('Viruela')
+    const [registrar, aplazar] = within(vencida).getAllByRole('link')
+    expect(registrar).toHaveAttribute('href', expect.stringContaining('/nueva/R-05?'))
+    expect(aplazar).toHaveAccessibleName('Aplazar Viruela, semana 8, CRE-DEMO-01')
+    expect(aplazar).toHaveAttribute('href', `/centros/capturar/nueva/R-27?v.parvada=${P1}&v.vacuna=viruela&v.semana_plan=8&v.decision=aplazada`)
+    expect(registrar?.contains(aplazar ?? null)).toBe(false)
+    expect(aplazar?.className).toContain('min-h-12')
+    expect(within(await renglon('Triple')).getAllByRole('link')).toHaveLength(1)
+    expect(amarillos()).toHaveLength(0)
+  })
+
+  it('en una sin registro ofrece «Ya se aplicó»; a campo solo se la muestra', async () => {
+    await conR27([sinRegistro])
+    montar(<PaginaVacunas />)
+    const ya = within(await renglon('Gumboro')).getByRole('link', { name: /^Ya se aplicó/ })
+    expect(ya).toHaveAttribute('href', expect.stringContaining('v.semana_plan=2&v.decision=ya_aplicada'))
+    cleanup()
+    montar(<PaginaVacunas />, ['campo'])
+    expect(await renglon('Gumboro')).toHaveTextContent('Tocaba el 2 nov')
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('sin la rutina guardada en el celular no ofrece aplazar', async () => {
+    await guardar({ calendario: [vacuna({})] })
+    montar(<PaginaVacunas />)
+    expect(within(await renglon('Viruela')).getAllByRole('link')).toHaveLength(1)
+  })
+
+  it('el formulario toma los cuatro valores y encola la semana como número', async () => {
+    await conR27([vacuna({})])
+    montar(<PaginaCapturaNueva />, ['responsable_centro'], `/capturar/R-27?v.parvada=${P1}&v.vacuna=viruela&v.semana_plan=8&v.decision=aplazada`)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /Siguiente/ }))
+    expect(screen.getByRole('radio', { name: 'Se aplaza' })).toBeChecked()
+    await user.type(screen.getByLabelText(/Nueva fecha/), '2027-01-04')
+    await user.click(screen.getByRole('radio', { name: 'No llegó el biológico' }))
+    await user.click(screen.getByRole('button', { name: /Siguiente/ }))
+    // No es una vacunación: el botón no puede decir que se envía una.
+    await user.click(await screen.findByRole('button', { name: 'Enviar registro' }))
+    await screen.findByRole('link', { name: 'Volver a Hoy' })
+    const [captura] = await db.capturas.toArray()
+    expect(captura).toMatchObject({ plantillaCodigo: 'R-27', estado: 'pendiente' })
+    expect(captura?.datos).toEqual({ parvada: P1, vacuna: 'viruela', semana_plan: 8, decision: 'aplazada', nueva_fecha: '2027-01-04', motivo: 'falta_biologico' })
+  })
+
+  it('dice a cuándo se aplazó y por qué, la ordena por su nueva fecha y deja fuera la que pasa de 30 días', async () => {
+    const aplazada = (plan_id: string, nombre: string, datos: Partial<VacunaCalendario>) =>
+      vacuna({ plan_id, vacuna: plan_id, nombre, aplazada_motivo: 'falta_biologico', estado: 'futura', ...datos })
+    await conR27([
+      aplazada('a', 'Primera', { fecha_efectiva: '2027-01-10' }),
+      aplazada('b', 'Lejana', { fecha_efectiva: '2027-02-20' }),
+      vacuna({ plan_id: 'c', vacuna: 'c', nombre: 'Del plan', estado: 'futura', fecha_programada: '2027-01-05', fecha_efectiva: '2027-01-05' }),
+      aplazada('d', 'Otra vez vencida', { estado: 'vencida', fecha_efectiva: '2026-12-20' }),
+    ])
+    montar(<PaginaVacunas />)
+    const siguen = within(await screen.findByRole('region', { name: 'En las próximas semanas' })).getAllByRole('listitem')
+    expect(siguen.map((f) => f.textContent)).toEqual([expect.stringContaining('Toca el 5\u00a0ene'), expect.stringContaining('Aplazada al 10\u00a0ene, no llegó el biológico')])
+    expect(screen.queryByText('Lejana')).not.toBeInTheDocument()
+    expect(await renglon('Otra vez vencida')).toHaveTextContent('Vencida desde el 20 dic, ya se había aplazado')
+  })
+
+  it('una declarada se distingue de una registrada', async () => {
+    const aplicada = { estado: 'aplicada', fecha_aplicada: '2026-02-02' } as const
+    await conR27([vacuna({ ...aplicada, declarada: true }), vacuna({ ...aplicada, plan_id: 'v2', nombre: 'Marek', declarada: false })])
+    montar(<PaginaVacunas />)
+    expect(await renglon('Viruela')).toHaveTextContent('aplicada el 2 feb, según el centro, sin foto')
+    expect(await renglon('Marek')).not.toHaveTextContent('según el centro')
+  })
+
+  it('una copia vieja, sin la fecha efectiva, usa la del plan', () => {
+    expect(cuandoToca(vacuna({}))).toBe('Vencida desde el 14\u00a0dic')
+    expect(cuandoToca(vacuna({ estado: 'futura', fecha_programada: '2027-01-05' }))).toBe('Toca el 5\u00a0ene')
+  })
+
+  it('lo que está en la cola dice «Por enviar» solo en su dosis; a medias o con error no cuenta', async () => {
+    await conR27([vacuna({}), vacuna({ plan_id: 'v16', semana_edad: 16, nombre: 'Viruela refuerzo' })])
+    await db.capturas.put(enElCelular(APLAZADA))
+    montar(<PaginaVacunas />)
+    const fila = await renglon('Viruela')
+    await waitFor(() => expect(fila).toHaveTextContent('Por enviar: aplazada al 4 ene'))
+    expect(within(fila).queryByRole('link', { name: /^Aplazar/ })).not.toBeInTheDocument()
+    expect(await renglon('Viruela refuerzo')).toHaveTextContent('Vencida desde el 14 dic')
+    await db.capturas.update('d1', { estado: 'error' })
+    await waitFor(() => expect(fila).toHaveTextContent('Vencida desde el 14 dic'))
+  })
+
+  it('ya enviada y sin descargar, lo sigue diciendo; con una descarga más nueva manda la base', () => {
+    const c = enElCelular(APLAZADA, { estado: 'enviada', enviadaEn: '2026-12-22T17:01:00.000Z' })
+    expect(decisionesDelCelular([c], '2026-12-22T12:00:00.000Z').get(`${P1}|viruela|8`)).toEqual({ decision: 'aplazada', fecha: '2027-01-04', porEnviar: false })
+    expect(decisionesDelCelular([c], '2026-12-22T17:30:00.000Z').size).toBe(0)
+  })
+
+  it('en el detalle, la que aquí se dijo que ya se aplicó no se pide registrar', async () => {
+    await conR27([vacuna({})])
+    await db.capturas.put(enElCelular({ decision: 'ya_aplicada', fecha_aplicacion: '2026-12-15' }))
+    montar(<PaginaDetalleParvada />, ['responsable_centro'], `/parvadas/${P1}`)
+    expect(await screen.findByText(/Por enviar: ya se aplicó el 15/)).toBeVisible()
+    expect(screen.queryByRole('link', { name: /Registrar.*Viruela|Viruela.*Registrar/ })).not.toBeInTheDocument()
+    expect(amarillos()).toHaveLength(0)
+  })
+})
+
+it('Incubación: cada lote dice sobre qué huevos es su porcentaje', async () => {
+  const nacido = { estado: 'eclosionado' } as const
+  await guardar({
+    lotes: [
+      lote('v2', { ...nacido, plantilla_version: 2, huevos_ingresados: 1000, huevos_a_nacedora: 900, nacidos_vivos: 720, porcentaje_nacimiento: 80, porcentaje_sobre_ingresados: 72 }),
+      lote('v1', { ...nacido, plantilla_version: 1, fecha_ingreso: '2026-11-10', huevos_ingresados: 1000, huevos_a_nacedora: null, nacidos_vivos: 820, porcentaje_nacimiento: 82, porcentaje_sobre_ingresados: 82 }),
+      // Copia del celular de antes: sin las columnas nuevas.
+      lote('viejo', { ...nacido, fecha_ingreso: '2026-11-03', huevos_ingresados: 500, nacidos_vivos: 400, porcentaje_nacimiento: 80 }),
+    ],
+  })
+  montar(<PaginaIncubacion />)
+  const filas = within(await screen.findByRole('region', { name: 'Lotes eclosionados' })).getAllByRole('listitem')
+  expect(filas[0]).toHaveTextContent(/720 vivos de 900 huevos en nacedora.*80\s%/)
+  expect(filas[1]).toHaveTextContent(/820 vivos de 1,000 huevos que entraron.*82\s%/)
+  expect(filas[2]).toHaveTextContent(/400 vivos de 500 huevos que entraron.*80\s%/)
 })
 
 describe('Aves de una parvada: contar, cerrar y anular', () => {

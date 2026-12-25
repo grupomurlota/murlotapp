@@ -10,11 +10,12 @@ import {
   type CumplimientoDia,
   type TareaServidor,
 } from '../../lib/mando/cumplimiento'
+import { siExiste } from '../../lib/offline/operacion'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico, type CentroResumen } from '../../lib/supabase/tipos'
 import { esIndicadorConocido } from './formatoAlertas'
 
-export type Indicador = 'mortalidad_diaria' | 'postura_minima' | 'nacimiento_minimo' | 'dias_alimento_minimo' | 'falta_captura'
+export type Indicador = 'mortalidad_diaria' | 'postura_minima' | 'caida_postura' | 'nacimiento_minimo' | 'dias_alimento_minimo' | 'falta_captura'
 
 export interface Alerta {
   clave: string
@@ -25,6 +26,8 @@ export interface Alerta {
   fecha: string
   valor: number
   umbral: number
+  /** Con qué se compara: el promedio de 7 días en `caida_postura`. Nula o ausente en lo demás. */
+  referencia?: number | null
   severidad: 'aviso' | 'critica'
   por_definir: boolean
   roles_aviso: string[]
@@ -45,6 +48,10 @@ export interface Umbral {
   valor: number
   por_definir: boolean
   activo: boolean
+  /** Apagado: aquí no se avisa, y tampoco se usa el límite de la red. Ausente si la base va atrás. */
+  apagado?: boolean
+  /** Mortalidad: desde cuántas aves muertas en 3 días se avisa. 0 o ausente = desde la primera. */
+  minimo_aves?: number
   notas: string | null
 }
 
@@ -56,8 +63,10 @@ export interface ResumenCentro {
   arranque: string | null
   dias: CumplimientoDia[]
   hoy: CumplimientoDia
-  /** Rutinas hechas de la semana, hasta ayer (hoy sigue en curso y bajaría la cifra cada mañana). */
+  /** Rutinas hechas a tiempo en la semana, hasta ayer (hoy sigue en curso y bajaría la cifra cada mañana). */
   porcentajeSemana: number | null
+  /** En esos mismos días, cuántas se capturaron después de su día. */
+  tardiasSemana: number
   alertasAbiertas: Alerta[]
 }
 
@@ -84,10 +93,14 @@ function filas<T>(r: { data: unknown; error: unknown }): T[] {
 
 const num = (v: unknown) => (v === null || v === undefined ? NaN : Number(v))
 
-/** Umbral que aplica a un centro para una severidad: el del centro gana sobre el de la red. */
+/**
+ * Umbral que aplica a un centro para una severidad: el del centro gana sobre el de la red. Si el que
+ * gana está apagado, ahí no se avisa y no se baja al de la red (igual que `v_alertas`).
+ */
 function umbralDe(umbrales: readonly Umbral[], indicador: Indicador, severidad: Umbral['severidad'], centroId: string): Umbral | undefined {
   const candidatos = umbrales.filter((u) => u.activo && u.indicador === indicador && u.severidad === severidad && (!u.centro_id || u.centro_id === centroId))
-  return candidatos.find((u) => u.centro_id === centroId) ?? candidatos.find((u) => !u.centro_id)
+  const elegido = candidatos.find((u) => u.centro_id === centroId) ?? candidatos.find((u) => !u.centro_id)
+  return elegido?.apagado ? undefined : elegido
 }
 
 /**
@@ -134,7 +147,7 @@ export function alertasFaltaCaptura(
 
 export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fechaHoyMexico()): Promise<DatosMando> {
   const desde = sumarDiasFecha(hoy, -29)
-  const [todosLosCentros, modulos, areas, parvadas, planSemanal, plantillas, tareas, alertasServidor, umbrales, atenciones, arranques] = await Promise.all([
+  const [todosLosCentros, modulos, areas, parvadas, planSemanal, plantillas, tareas, alertasServidor, umbrales, atenciones, arranques, tardias] = await Promise.all([
     cliente.from('centros').select('id, codigo, nombre, activo').order('codigo').then(filas<CentroResumen>),
     cliente.from('modulos_centro').select('*').then(filas<CatalogoRed['modulos'][number]>),
     cliente.from('areas').select('*').is('archivado_en', null).then(filas<CatalogoRed['areas'][number]>),
@@ -150,18 +163,24 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
     // SUPUESTO: sin fecha de arranque, la primera captura marca el inicio (0010). Una captura de
     // prueba también cuenta; se corrige poniendo la fecha en Administración.
     cliente.rpc('arranque_centros').then(filas<{ centro_id: string; ve_rutinas: boolean; arranque: string | null }>),
+    siExiste(
+      leerTodo<{ tarea_id: string }>((de, a) => cliente.from('v_tareas_tardias').select('tarea_id, centro_id, fecha').gte('fecha', desde).order('tarea_id').range(de, a)),
+      [],
+    ),
   ])
 
   const centros = todosLosCentros.filter((c) => c.activo !== false)
   const listaUmbrales: Umbral[] = umbrales.filter((u) => esIndicadorConocido(String(u.indicador))).map((u) => ({ ...(u as unknown as Umbral), valor: num(u.valor) }))
   const catalogo: CatalogoRed = { centros, modulos, areas, parvadas, planSemanal, plantillas }
   const tareasNormales = tareas.map((t) => ({ ...t, fecha: String(t.fecha).slice(0, 10) }))
+  const idsTardias = new Set(tardias.map((t) => t.tarea_id))
   const atencion = new Map(atenciones.map((a) => [a.clave, a]))
   const alertas: Alerta[] = alertasServidor.filter((a) => esIndicadorConocido(String(a.indicador))).map((a) => ({
     ...(a as unknown as Alerta),
     fecha: String(a.fecha).slice(0, 10),
     valor: num(a.valor),
     umbral: num(a.umbral),
+    referencia: a.referencia === null || a.referencia === undefined ? null : num(a.referencia),
     roles_aviso: Array.isArray(a.roles_aviso) ? (a.roles_aviso as string[]) : String(a.roles_aviso ?? '').replace(/[{}]/g, '').split(',').filter(Boolean),
   }))
 
@@ -173,7 +192,8 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
     const inicio = arranques.find((a) => a.centro_id === centro.id)
     const veRutinas = inicio?.ve_rutinas ?? false
     const arranque = veRutinas && inicio?.arranque ? String(inicio.arranque).slice(0, 10) : null
-    const dias = cumplimientoDelPeriodo(catalogo, centro, hoy, tareasNormales, arranque, 30)
+    const dias = cumplimientoDelPeriodo(catalogo, centro, hoy, tareasNormales, arranque, 30, idsTardias)
+    const semana = dias.filter((d) => d.fecha >= lunes && d.fecha < hoy)
     alertas.push(...alertasFaltaCaptura(centro, dias, hoy, listaUmbrales, atencion))
     return {
       centro,
@@ -181,7 +201,8 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
       arranque,
       dias,
       hoy: dias[dias.length - 1]!,
-      porcentajeSemana: porcentajeCumplimiento(dias.filter((d) => d.fecha >= lunes && d.fecha < hoy)),
+      porcentajeSemana: porcentajeCumplimiento(semana),
+      tardiasSemana: semana.reduce((s, d) => s + d.tardias, 0),
       alertasAbiertas: [],
     }
   })

@@ -9,7 +9,7 @@ import { Icono } from '../../../components/Icono'
 import { Insignia } from '../../../components/Insignia'
 import { Seccion } from '../../../components/Seccion'
 import { diasEntreFechas } from '../../../lib/dominio/fechas'
-import { datosSinDescargar, etiquetaLinea, loteEnElCelular, pasoSiguiente, plantillaDelLote, type PasoLote } from '../../../lib/dominio/incubacion'
+import { datosSinDescargar, etiquetaLinea, loteEnElCelular, nacimientoDelLote, pasoSiguiente, plantillaDelLote, type PasoLote } from '../../../lib/dominio/incubacion'
 import { plantillaPorId } from '../../../lib/offline/cache'
 import { guardarBorrador, leerCapturaLocal } from '../../../lib/offline/cola'
 import type { LoteIncubacion } from '../../../lib/offline/operacion'
@@ -186,17 +186,20 @@ export function PaginaIncubacion() {
         </Seccion>
       ))}
       {cerrados.length > 0 ? (
-        <Seccion titulo="Lotes eclosionados" detalle="Porcentaje de nacimiento sobre los huevos que entraron.">
+        <Seccion titulo="Lotes eclosionados" detalle="Cada porcentaje es sobre los huevos que dice su renglón.">
           <ListaCorta
             nombre="lotes"
-            filas={cerrados.map((l) => (
-              <FilaLista
-                key={l.id}
-                titulo={`Carga del ${fechaCorta(l.fecha_ingreso ?? l.fecha)}`}
-                detalle={unir(etiquetaLinea(catalogo, l), `${numero(l.nacidos_vivos)} vivos de ${numero(l.huevos_ingresados)} huevos`)}
-                valor={<Cifra numero={porciento(l.porcentaje_nacimiento)} unidad="nacimiento" />}
-              />
-            ))}
+            filas={cerrados.map((l) => {
+              const { base, huevos, porcentaje } = nacimientoDelLote(l)
+              return (
+                <FilaLista
+                  key={l.id}
+                  titulo={`Carga del ${fechaCorta(l.fecha_ingreso ?? l.fecha)}`}
+                  detalle={unir(etiquetaLinea(catalogo, l), `${numero(l.nacidos_vivos)} vivos de ${numero(huevos)} huevos ${base === 'nacedora' ? 'en nacedora' : 'que entraron'}`)}
+                  valor={<Cifra numero={porciento(porcentaje)} unidad="nacimiento" />}
+                />
+              )
+            })}
           />
         </Seccion>
       ) : null}

@@ -25,6 +25,9 @@ const claveSinFecha = (clave: string) => clave.replace(/:\d{4}-\d{2}-\d{2}$/, ''
 
 export const idGrupo = (a: Pick<Alerta, 'clave' | 'severidad'>) => `${claveSinFecha(a.clave)}:${a.severidad}`
 
+/** En estos, la peor cifra es la más alta; en los demás, la más baja. */
+const MAS_ES_PEOR: readonly Indicador[] = ['mortalidad_diaria', 'caida_postura', 'falta_captura']
+
 /** Conserva el orden en que llegan: el grupo va donde está su primera alerta. */
 export function agruparAlertas(alertas: readonly Alerta[]): GrupoAlertas[] {
   const grupos = new Map<string, Alerta[]>()
@@ -35,7 +38,7 @@ export function agruparAlertas(alertas: readonly Alerta[]): GrupoAlertas[] {
   return [...grupos].map(([id, suyas]) => {
     const recientes = [...suyas].sort((a, b) => b.fecha.localeCompare(a.fecha))
     const primera = recientes[0]!
-    const masEsPeor = primera.indicador === 'mortalidad_diaria' || primera.indicador === 'falta_captura'
+    const masEsPeor = MAS_ES_PEOR.includes(primera.indicador)
     const peor = recientes.reduce((x, y) => ((masEsPeor ? y.valor > x.valor : y.valor < x.valor) ? y : x))
     return { id, indicador: primera.indicador, centro_id: primera.centro_id, severidad: primera.severidad, alertas: recientes, peor }
   })
@@ -44,6 +47,7 @@ export function agruparAlertas(alertas: readonly Alerta[]): GrupoAlertas[] {
 export const PROBLEMA: Record<Indicador, string> = {
   mortalidad_diaria: 'Mortalidad alta',
   postura_minima: 'Postura baja',
+  caida_postura: 'Caída de postura',
   nacimiento_minimo: 'Nacimiento bajo',
   dias_alimento_minimo: 'Queda poco alimento',
   falta_captura: 'Rutinas sin capturar',
@@ -146,6 +150,7 @@ export function cuentaAlertas(alertas: readonly Alerta[]): string {
 const LUGARES: Partial<Record<Indicador, [string, string, 'f' | 'm']>> = {
   mortalidad_diaria: ['parvada', 'parvadas', 'f'],
   postura_minima: ['parvada', 'parvadas', 'f'],
+  caida_postura: ['parvada', 'parvadas', 'f'],
   nacimiento_minimo: ['lote', 'lotes', 'm'],
 }
 

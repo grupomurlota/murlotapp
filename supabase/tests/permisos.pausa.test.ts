@@ -577,7 +577,7 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
       )
     await capturaDe('R-08', { producto: 'Alimento postura', tipo_movimiento: 'conteo', cantidad: 100, unidad: 'kg', cantidad_kg: 100 })
     await capturaDe('R-01', { hembras_presentes: 400, machos_presentes: 40, mortalidad_hembras: 40, mortalidad_machos: 0, alimento_kg: 40 })
-    await capturaDe('R-04', { huevos_ingresados: 100, nacidos_vivos: 90, porcentaje_nacimiento: 90 })
+    await capturaDe('R-04', { huevos_ingresados: 100, huevos_a_nacedora: 100, nacidos_vivos: 90, porcentaje_nacimiento: 90 })
     await capturaDe('R-05', { parvada: PARVADA_VER, vacuna: 'marek', aves_vacunadas: 10 })
     await capturaDe('R-07', { parvada: PARVADA_VER, tipo: 'descarte', aves: 1 })
     await capturaDe('R-14', { vehiculo: 'Camioneta inventada', km_inicial: 10, km_final: 20 })
@@ -591,6 +591,23 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
       `insert into public.tareas_rutina (id, centro_id, plantilla_id, plantilla_version, fecha, parvada_id)
        values (public.id_tarea($1, 'R-01', public.hoy_mx(), $4), $1, $2, $3, public.hoy_mx(), $4)`,
       [VER, plantilla.id, plantilla.version, PARVADA_VER],
+    )
+    // Y una de hace dos días que se capturó hoy.
+    await base.db.query(
+      `with tarea as (
+         insert into public.tareas_rutina (id, centro_id, plantilla_id, plantilla_version, fecha, parvada_id)
+         values (public.id_tarea($1, 'R-01', public.hoy_mx() - 2, $4), $1, $2, $3, public.hoy_mx() - 2, $4)
+         returning id, fecha
+       )
+       insert into public.capturas (id, tarea_id, centro_id, plantilla_id, plantilla_version, parvada_id, fecha, datos, capturado_en)
+       select gen_random_uuid(), id, $1, $2, $3, $4, fecha, '{}'::jsonb, now() from tarea`,
+      [VER, plantilla.id, plantilla.version, PARVADA_VER],
+    )
+    // Otro celular la capturó un minuto antes: también es tardía.
+    await base.db.query(
+      `insert into public.capturas_hora_temprana (captura_id, capturado_en)
+       select id, capturado_inicial_en - interval '1 minute' from public.capturas where fecha = public.hoy_mx() - 2 and plantilla_id = $1`,
+      [plantilla.id],
     )
     // Lo propio: también se reconoce por persona, no solo por rol.
     await consultar(toda, `insert into public.dispositivos (persona_id, nombre) values ($1, 'Celular inventado')`, [toda])

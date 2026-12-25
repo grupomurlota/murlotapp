@@ -138,6 +138,18 @@ export function idTarea(centroId: string, codigoPlantilla: string, fecha: string
   return uuidV5(`${centroId}|${codigoPlantilla}|${fecha}|${areaOParvadaId ?? ''}`, NAMESPACE_TAREAS)
 }
 
+/** Las bitácoras diarias de una parvada: una u otra, según el módulo en que está. Las dos restan las mismas muertes. */
+const BITACORAS_DE_PARVADA = ['R-01', 'R-02']
+
+/**
+ * Id de la otra bitácora diaria de esa parvada y día; nulo si la rutina no es una de ellas. El módulo de un día
+ * pasado se calcula con el corral de hoy: si la parvada se movió, la que se hizo entonces es la otra y cubre ese día.
+ */
+export function idOtraBitacora(centroId: string, codigo: string, fecha: string, parvadaId: string | null | undefined): string | null {
+  if (!parvadaId || !BITACORAS_DE_PARVADA.includes(codigo)) return null
+  return idTarea(centroId, BITACORAS_DE_PARVADA.find((c) => c !== codigo)!, fecha, parvadaId)
+}
+
 /* ------------------------------------------------------------------------------------------
  * Generación de tareas del día
  * ---------------------------------------------------------------------------------------- */

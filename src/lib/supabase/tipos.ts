@@ -52,7 +52,10 @@ export interface Centro extends ColumnasComunes {
 }
 
 /** Datos mínimos de un centro que la app guarda para trabajar sin señal. */
-export type CentroResumen = Pick<Centro, 'id' | 'codigo' | 'nombre' | 'activo'>
+export type CentroResumen = Pick<Centro, 'id' | 'codigo' | 'nombre' | 'activo'> & {
+  /** Fecha `AAAA-MM-DD` en que empezó a usar la app. Ausente si no se descargó; nula si no está puesta. */
+  fecha_arranque?: string | null
+}
 
 export interface Membresia extends ColumnasComunes {
   persona_id: string

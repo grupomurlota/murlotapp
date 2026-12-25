@@ -1,0 +1,111 @@
+/**
+ * Rutinas de los últimos días que todavía se pueden capturar (lógica pura, sin React ni red).
+ *
+ * Qué tocaba cada día lo decide el mismo motor que Hoy y Mando, con el id de tarea de ese día: capturarla
+ * después cuenta para su fecha y nunca se duplica.
+ */
+import { fechaLarga, sumarDiasFecha } from '../../lib/dominio/fechas'
+import { DIAS_ATRAS, type CatalogoCentro } from '../../lib/offline/cache'
+import type { CapturaLocal } from '../../lib/offline/db'
+import { idOtraBitacora } from '../../lib/routines/tareas'
+import type { CentroResumen } from '../../lib/supabase/tipos'
+import { combinarEstado, compararCapturas, type EstadoTarjeta } from './estadoHoy'
+import { buscarRutinaDeHoy, rutinasDeHoy, type RutinaDeHoy } from './rutinasCentro'
+
+export { DIAS_ATRAS }
+
+const REPORTE_SEMANAL = 'R-21'
+
+export interface DiaConFaltantes {
+  /** `AAAA-MM-DD` */
+  fecha: string
+  /** Solo las que faltan: pendientes o a medias. */
+  rutinas: RutinaDeHoy[]
+}
+
+/** Los días que se pueden capturar antes de `hoy`, del más reciente al más antiguo. */
+export function diasAtras(hoy: string): string[] {
+  return Array.from({ length: DIAS_ATRAS }, (_, i) => sumarDiasFecha(hoy, -1 - i))
+}
+
+/**
+ * Desde qué día espera rutinas el centro: su arranque o, si no está puesto, la tarea más antigua que tiene el
+ * celular. Nulo si no hay ninguna: no se inventan faltantes.
+ */
+function desdeCuando(catalogo: CatalogoCentro, centro: CentroResumen): string | null {
+  if (catalogo.centro?.fecha_arranque) return catalogo.centro.fecha_arranque.slice(0, 10)
+  const fechas = catalogo.tareas.filter((t) => t.centro_id === centro.id).map((t) => t.fecha.slice(0, 10))
+  return fechas.sort()[0] ?? null
+}
+
+/** Lo que tocaba ese día, igual que lo cuenta Mando: una parvada no espera nada antes de nacer. */
+function rutinasDelDia(catalogo: CatalogoCentro, centro: CentroResumen, fecha: string, roles?: readonly string[]): RutinaDeHoy[] {
+  const parvadas = catalogo.parvadas.filter((p) => !p.fecha_nacimiento || p.fecha_nacimiento.slice(0, 10) <= fecha)
+  return rutinasDeHoy({ ...catalogo, parvadas }, centro, fecha, roles).map((r) =>
+    r.codigo === REPORTE_SEMANAL ? { ...r, nombre: `Reporte del ${fechaLarga(fecha)}` } : r,
+  )
+}
+
+const falta = (estado: EstadoTarjeta) => estado === 'pendiente' || estado === 'borrador'
+
+/**
+ * ¿Ese día la parvada ya tiene su otra bitácora diaria? Pasa cuando se movió de crecedora a reproductora: pedir
+ * también la de hoy restaría dos veces las mismas muertes.
+ */
+export function cubiertaPorLaOtra(centro: Pick<CentroResumen, 'id'>, fecha: string, r: Pick<RutinaDeHoy, 'codigo' | 'parvadaId'>, estadoDe: (tareaId: string) => EstadoTarjeta): boolean {
+  const otra = idOtraBitacora(centro.id, r.codigo, fecha, r.parvadaId)
+  return otra !== null && !falta(estadoDe(otra))
+}
+
+/**
+ * Días anteriores con rutinas sin capturar, solo las que le tocan a los roles de la persona. Lo que ya está en el
+ * servidor, en la cola o con error no falta: lo que tiene error se corrige desde Por enviar. Una omitida con
+ * motivo tampoco, igual que en Mando.
+ */
+export function diasConFaltantes(
+  catalogo: CatalogoCentro,
+  centro: CentroResumen,
+  hoy: string,
+  roles: readonly string[] | undefined,
+  locales: readonly CapturaLocal[],
+): DiaConFaltantes[] {
+  const desde = desdeCuando(catalogo, centro)
+  if (!desde) return []
+  const porTarea = new Map<string, CapturaLocal>()
+  for (const c of [...locales].sort(compararCapturas)) if (c.tareaId && !porTarea.has(c.tareaId)) porTarea.set(c.tareaId, c)
+  const enServidor = new Map(catalogo.tareas.map((t) => [t.id, t.estado]))
+  const estadoDe = (id: string) => combinarEstado(enServidor.get(id) ?? 'pendiente', porTarea.get(id)?.estado)
+  return diasAtras(hoy)
+    .filter((fecha) => fecha >= desde)
+    .map((fecha) => ({
+      fecha,
+      rutinas: rutinasDelDia(catalogo, centro, fecha, roles).flatMap((r) => {
+        const estado = estadoDe(r.id)
+        return (estado === 'pendiente' || estado === 'borrador') && !cubiertaPorLaOtra(centro, fecha, r, estadoDe) ? [{ ...r, estado }] : []
+      }),
+    }))
+    .filter((d) => d.rutinas.length > 0)
+}
+
+/** La rutina de esa tarea y su día, si es de hoy o de los días que todavía se pueden capturar. */
+export function buscarRutinaReciente(
+  catalogo: CatalogoCentro,
+  centro: CentroResumen,
+  hoy: string,
+  tareaId: string,
+  roles?: readonly string[],
+): { rutina: RutinaDeHoy; fecha: string } | null {
+  const enServidor = (id: string) => catalogo.tareas.find((t) => t.id === id)?.estado ?? 'pendiente'
+  const siFalta = (rutina: RutinaDeHoy, fecha: string) =>
+    falta(rutina.estado) && cubiertaPorLaOtra(centro, fecha, rutina, enServidor) ? null : { rutina, fecha }
+  const deHoy = buscarRutinaDeHoy(catalogo, centro, hoy, tareaId, roles)
+  if (deHoy) return siFalta(deHoy, hoy)
+  const desde = desdeCuando(catalogo, centro)
+  if (!desde) return null
+  for (const fecha of diasAtras(hoy)) {
+    if (fecha < desde) break
+    const rutina = rutinasDelDia(catalogo, centro, fecha, roles).find((r) => r.id === tareaId)
+    if (rutina) return siFalta(rutina, fecha)
+  }
+  return null
+}

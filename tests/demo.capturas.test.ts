@@ -95,6 +95,27 @@ describe('capturas de demostración (generarCapturas)', () => {
     expect(new Set(capturas.map((c) => c.centro))).toEqual(new Set(['CDMX', 'VER']))
   })
 
+  it('cada centro tiene dos o tres capturas tardías en la última semana, y generar otra vez no agrega nada', async () => {
+    const tardias = () =>
+      consulta<{ centro: string; n: number }>(
+        `select c.codigo as centro, count(*)::int as n from public.v_tareas_tardias t join public.centros c on c.id = t.centro_id
+          where t.fecha >= $1::date group by 1 order by 1`,
+        [sumarDias(HOY, -7)],
+      )
+    const antes = await tardias()
+    expect(antes.map((f) => f.centro)).toEqual(['CDMX', 'VER'])
+    for (const f of antes) expect([2, 3], f.centro).toContain(f.n)
+    await generarDatosDemo(base.db, { hoy: HOY })
+    expect(await tardias()).toEqual(antes)
+    expect(await leerCapturas()).toHaveLength(capturas.length)
+  })
+
+  it('la apertura del centro se espera desde el primer día del historial', async () => {
+    const r = await consulta(`select to_char(esperada_desde, 'YYYY-MM-DD') as desde from public.plantillas_rutina where codigo = 'R-26'`)
+    expect(r).toEqual([{ desde: sumarDias(HOY, -30) }])
+    expect(capturas.some((c) => c.codigo === 'R-26')).toBe(true)
+  })
+
   it('las bitácoras de reproductoras son verosímiles y tienen días con alerta en la última semana', () => {
     const r01 = capturas.filter((c) => c.codigo === 'R-01')
     expect(r01.length).toBeGreaterThan(30)

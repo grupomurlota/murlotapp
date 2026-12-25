@@ -716,6 +716,30 @@ describe('vacunas de una parvada separada (RF-CEN-09)', () => {
     expect(await viruela(id)).toEqual([{ estado: 'vencida', fecha: null }])
   })
 
+  it('lo que se decidió de una dosis antes de separar vale para la nueva; lo de después, solo para la original', async () => {
+    const decidir = async (parvada: string, dias: number, datos: Record<string, unknown>) => {
+      const fecha = await dia(dias)
+      const p = plantillas['R-27']
+      await base.db.query(
+        `insert into public.capturas (id, centro_id, plantilla_id, plantilla_version, fecha, capturado_en, datos) values ($1, $2, $3, $4, $5::date, $6, $7::jsonb)`,
+        [randomUUID(), VER, p?.id, p?.version, fecha, `${fecha}T08:00:00-06:00`, JSON.stringify({ parvada, vacuna: 'viruela', semana_plan: 8, ...datos })],
+      )
+    }
+    const abuela = await parvadaDe9Semanas()
+    await decidir(abuela, -5, { decision: 'aplazada', nueva_fecha: await dia(4), motivo: 'clima' })
+    const madre = await separar(abuela, -4)
+    const hija = await separar(madre, -3)
+    for (const id of [abuela, madre, hija]) expect(await viruela(id)).toEqual([{ estado: 'proxima', fecha: null }])
+    await decidir(abuela, -2, { decision: 'ya_aplicada', fecha_aplicacion: await dia(-2) })
+    expect(await viruela(abuela)).toEqual([{ estado: 'aplicada', fecha: await dia(-2) }])
+    for (const id of [madre, hija]) expect(await viruela(id)).toEqual([{ estado: 'proxima', fecha: null }])
+    // Lo que se decide en la nueva le gana a lo heredado y no regresa a la original.
+    await decidir(madre, -1, { decision: 'aplazada', nueva_fecha: await dia(-1), motivo: 'manejo' })
+    expect(await viruela(madre)).toEqual([{ estado: 'vencida', fecha: null }])
+    expect(await viruela(hija)).toEqual([{ estado: 'proxima', fecha: null }])
+    expect(await viruela(abuela)).toEqual([{ estado: 'aplicada', fecha: await dia(-2) }])
+  })
+
   it('una aplicada a la nueva no cuenta para la original', async () => {
     const origen = await parvadaDe9Semanas()
     const nueva = await separar(origen, -5)

@@ -11,6 +11,9 @@
  */
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { calcularCampos } from '../../src/lib/routines/calcular'
+import { PLANTILLAS_FASE_1 } from '../../src/lib/routines/plantillasFase1'
+import type { ValoresCaptura } from '../../src/lib/routines/tipos'
 import { crearBaseDePrueba, type BaseDePrueba } from './harness'
 
 let base: BaseDePrueba
@@ -232,15 +235,272 @@ describe('vacunación (RF-CEN-09)', () => {
   })
 })
 
-describe('capturas hechas sin señal con la versión anterior de la rutina (RF-CEN-08, 09)', () => {
-  /** Los datos de plantilla de la versión 1, que ya no es la vigente. */
-  async function versionUno(codigo: string) {
-    const r = await base.db.query<{ id: string; vigente: boolean }>('select id, vigente from public.plantillas_rutina where codigo = $1 and version = 1', [codigo])
-    expect(r.rows).toEqual([{ id: expect.any(String), vigente: false }])
-    expect(plantillas[codigo]?.version).toBe(2)
-    return { plantilla_id: r.rows[0]?.id, plantilla_version: 1 }
+describe('a qué dosis corresponde cada aplicación (RF-CEN-09)', () => {
+  interface Dosis {
+    semana_edad: number
+    estado: string
+    fecha_programada: string
+    fecha_efectiva: string
+    fecha_aplicada: string | null
+    vacunacion_id: string | null
+    declarada: boolean
+    aplazada_motivo: string | null
+    aplazada_nota: string | null
   }
 
+  /** Parvada inventada nacida hace esos días. */
+  async function nacidaHace(dias: number, linea: string | null = null): Promise<string> {
+    const id = randomUUID()
+    await base.db.query(
+      `insert into public.parvadas (id, centro_id, area_id, linea_id, codigo, fecha_nacimiento, hembras_iniciales, etapa)
+       values ($1, $2, $3, $4, $5, $6::date, 200, 'crecimiento')`,
+      [id, VER, AREA_CRE1_VER, linea, `CRE-DOSIS-${id.slice(0, 8)}`, fechaMx(-dias)],
+    )
+    return id
+  }
+
+  /** Registra R-05 hace esos días. Regresa el id de la captura. */
+  async function aplicar(parvada: string, vacuna: string, haceDias: number): Promise<string> {
+    const c = captura(
+      'R-05', VER, { parvada, vacuna, via: 'ocular', frascos: 1, lote_biologico: 'L-INVENTADO', aves_vacunadas: 200 }, { fecha: fechaMx(-haceDias) },
+    )
+    expect((await enviar(u.respVer, c))?.resultado).toBe('creada')
+    return c.id
+  }
+
+  const aplazar = (parvada: string, vacuna: string, semana: number, enDias: number, extra: Record<string, unknown> = {}) =>
+    captura('R-27', VER, { parvada, vacuna, semana_plan: semana, decision: 'aplazada', nueva_fecha: fechaMx(enDias), motivo: 'falta_biologico' }, extra)
+  const yaSeAplico = (parvada: string, vacuna: string, semana: number, haceDias: number) =>
+    captura('R-27', VER, { parvada, vacuna, semana_plan: semana, decision: 'ya_aplicada', fecha_aplicacion: fechaMx(-haceDias) })
+
+  const COLUMNAS = `semana_edad, estado, fecha_programada::text, fecha_efectiva::text, fecha_aplicada::text, vacunacion_id, declarada, aplazada_motivo, aplazada_nota`
+  const dosis = async (parvada: string, vacuna: string): Promise<Dosis[]> =>
+    (await base.db.query<Dosis>(`select ${COLUMNAS} from public.v_calendario_vacunas where parvada_id = $1 and vacuna = $2 order by semana_edad`, [parvada, vacuna])).rows
+  const estados = async (parvada: string, vacuna: string) => (await dosis(parvada, vacuna)).map((d) => [d.semana_edad, d.estado, d.vacunacion_id])
+
+  /** Agrega al plan dosis de una vacuna que solo usa esa parvada, por su línea. */
+  async function conPlan(dias: number, vacuna: string, semanas: number[]): Promise<string> {
+    const linea = randomUUID()
+    await base.db.query(`insert into public.lineas_geneticas (id, nombre) values ($1, $2)`, [linea, `Línea inventada ${linea.slice(0, 8)}`])
+    for (const s of semanas) {
+      await base.db.query(`insert into public.planes_vacunacion (linea_id, vacuna, nombre, semana_edad) values ($1, $2, $3, $4)`, [linea, vacuna, `${vacuna} semana ${s}`, s])
+    }
+    return nacidaHace(dias, linea)
+  }
+
+  it('una vacuna que se repite: la primera aplicada tarde no da por hecha la segunda', async () => {
+    // NC + Bronquitis en las semanas 4 y 16: tocaron hace 105 y hace 21 días.
+    const id = await nacidaHace(133)
+    const primera = await aplicar(id, 'nc_bronquitis', 60)
+    expect(await estados(id, 'nc_bronquitis')).toEqual([[4, 'aplicada', primera], [16, 'vencida', null]])
+    const segunda = await aplicar(id, 'nc_bronquitis', 20)
+    expect(await estados(id, 'nc_bronquitis')).toEqual([[4, 'aplicada', primera], [16, 'aplicada', segunda]])
+  })
+
+  it('si solo se registró la segunda, la primera sigue sin registro', async () => {
+    const id = await nacidaHace(133)
+    const segunda = await aplicar(id, 'nc_bronquitis', 20)
+    expect(await estados(id, 'nc_bronquitis')).toEqual([[4, 'sin_registro', null], [16, 'aplicada', segunda]])
+  })
+
+  it('aplicada 24 días después de su fecha cuenta el mismo día y también cuando ya pasaron semanas', async () => {
+    // Viruela, semana 8. En la primera parvada tocó hace 24 días y se aplica hoy; en la otra, todo ocurrió 40 días antes.
+    const reciente = await nacidaHace(56 + 24)
+    expect(await estados(reciente, 'viruela')).toEqual([[8, 'vencida', null]])
+    const hoy = await aplicar(reciente, 'viruela', 0)
+    expect(await estados(reciente, 'viruela')).toEqual([[8, 'aplicada', hoy]])
+    const vieja = await nacidaHace(56 + 64)
+    expect(await estados(vieja, 'viruela')).toEqual([[8, 'sin_registro', null]])
+    const antes = await aplicar(vieja, 'viruela', 40)
+    expect(await estados(vieja, 'viruela')).toEqual([[8, 'aplicada', antes]])
+  })
+
+  it('los bordes de la ventana: 21 días antes cuenta; 22 días antes, no', async () => {
+    const id = await nacidaHace(56 - 21)
+    expect(await estados(id, 'viruela')).toEqual([[8, 'futura', null]])
+    await aplicar(id, 'viruela', 1)
+    expect(await estados(id, 'viruela')).toEqual([[8, 'futura', null]])
+    const justo = await aplicar(id, 'viruela', 0)
+    expect(await estados(id, 'viruela')).toEqual([[8, 'aplicada', justo]])
+  })
+
+  it('dosis cercanas (semanas 4 y 6): cada aplicación cubre solo la suya, y dos seguidas no cubren las dos', async () => {
+    const id = await conPlan(50, 'otra', [4, 6])
+    const dia28 = await aplicar(id, 'otra', 50 - 28)
+    expect(await estados(id, 'otra')).toEqual([[4, 'aplicada', dia28], [6, 'vencida', null]])
+    // Otra dos días después cae en la misma ventana: vale la más cercana a su fecha y la segunda dosis sigue pendiente.
+    await aplicar(id, 'otra', 50 - 30)
+    expect(await estados(id, 'otra')).toEqual([[4, 'aplicada', dia28], [6, 'vencida', null]])
+    const dia42 = await aplicar(id, 'otra', 50 - 42)
+    expect(await estados(id, 'otra')).toEqual([[4, 'aplicada', dia28], [6, 'aplicada', dia42]])
+  })
+
+  it('en empate vale la más antigua', async () => {
+    const id = await nacidaHace(70)
+    await aplicar(id, 'viruela', 14 - 3)
+    const antes = await aplicar(id, 'viruela', 14 + 3)
+    expect(await estados(id, 'viruela')).toEqual([[8, 'aplicada', antes]])
+  })
+
+  it('en tres dosis, ninguna aplicación cuenta dos veces aunque la primera se aplace más allá de las otras', async () => {
+    const id = await conPlan(100, 'otra', [4, 6, 8])
+    await enviar(u.respVer, aplazar(id, 'otra', 4, 5))
+    for (const dia of [28, 35, 42, 49, 56, 63, 90]) await aplicar(id, 'otra', 100 - dia)
+    const usadas = (await dosis(id, 'otra')).map((d) => d.vacunacion_id).filter((v) => v !== null)
+    expect(usadas.length).toBeGreaterThan(0)
+    expect(new Set(usadas).size).toBe(usadas.length)
+  })
+
+  it('la misma dosis en el plan de la red y en el de su línea se cubre con una aplicación', async () => {
+    const id = await conPlan(63, 'viruela', [8])
+    const una = await aplicar(id, 'viruela', 5)
+    expect(await estados(id, 'viruela')).toEqual([[8, 'aplicada', una], [8, 'aplicada', una]])
+  })
+
+  it('aplazarla mueve su fecha y deja la programada; una decisión más vieja que llega después no la cambia, ni reenviarla', async () => {
+    const id = await nacidaHace(63) // Viruela venció hace 7 días.
+    expect((await dosis(id, 'viruela'))[0]).toMatchObject({ estado: 'vencida', fecha_efectiva: fechaMx(-7), aplazada_motivo: null, declarada: false })
+    const vieja = aplazar(id, 'viruela', 8, 20)
+    const c = aplazar(id, 'viruela', 8, 5, {})
+    const conNota = { ...c, datos: { ...c.datos, nota: 'Llega el lunes' } }
+    const aplazada = {
+      estado: 'proxima', fecha_programada: fechaMx(-7), fecha_efectiva: fechaMx(5), fecha_aplicada: null,
+      aplazada_motivo: 'falta_biologico', aplazada_nota: 'Llega el lunes', declarada: false,
+    }
+    expect((await enviar(u.respVer, conNota))?.resultado).toBe('creada')
+    expect(await dosis(id, 'viruela')).toEqual([expect.objectContaining(aplazada)])
+    expect((await enviar(u.respVer, vieja))?.resultado).toBe('creada')
+    expect((await enviar(u.respVer, conNota))?.resultado).toBe('sin_cambios')
+    expect(await dosis(id, 'viruela')).toEqual([expect.objectContaining(aplazada)])
+  })
+
+  it('una aplazada cuya nueva fecha ya pasó vuelve a salir vencida; al aplicarla cuenta', async () => {
+    const id = await nacidaHace(100) // Viruela tocó hace 44 días; hace 10 se aplazó a hace 2.
+    await enviar(u.respVer, aplazar(id, 'viruela', 8, -2, { fecha: fechaMx(-10) }))
+    expect(await estados(id, 'viruela')).toEqual([[8, 'vencida', null]])
+    const real = await aplicar(id, 'viruela', 0)
+    expect(await estados(id, 'viruela')).toEqual([[8, 'aplicada', real]])
+  })
+
+  it('una segunda dosis aplazada que se aplica antes de su nueva fecha cuenta para ella, no para la primera', async () => {
+    const id = await nacidaHace(115) // La de la semana 16 tocó hace 3 días.
+    await enviar(u.respVer, aplazar(id, 'nc_bronquitis', 16, 25))
+    expect(await estados(id, 'nc_bronquitis')).toEqual([[4, 'sin_registro', null], [16, 'futura', null]])
+    const real = await aplicar(id, 'nc_bronquitis', 0)
+    expect(await estados(id, 'nc_bronquitis')).toEqual([[4, 'sin_registro', null], [16, 'aplicada', real]])
+  })
+
+  it('«ya se aplicó» la da por aplicada en su fecha y lo dice; un registro real le gana', async () => {
+    const id = await nacidaHace(120) // Viruela tocó hace 64 días.
+    expect(await estados(id, 'viruela')).toEqual([[8, 'sin_registro', null]])
+    await enviar(u.respVer, yaSeAplico(id, 'viruela', 8, 62))
+    expect(await dosis(id, 'viruela')).toEqual([
+      expect.objectContaining({ estado: 'aplicada', fecha_aplicada: fechaMx(-62), vacunacion_id: null, declarada: true, fecha_efectiva: fechaMx(-64), aplazada_motivo: null }),
+    ])
+    const real = await aplicar(id, 'viruela', 60)
+    expect(await dosis(id, 'viruela')).toEqual([
+      expect.objectContaining({ estado: 'aplicada', fecha_aplicada: fechaMx(-60), vacunacion_id: real, declarada: false }),
+    ])
+  })
+
+  it('«ya se aplicó» de una dosis no toca la otra de la misma vacuna, y con fecha futura no cuenta', async () => {
+    const id = await nacidaHace(133)
+    await enviar(u.respVer, yaSeAplico(id, 'nc_bronquitis', 4, 100))
+    expect(await estados(id, 'nc_bronquitis')).toEqual([[4, 'aplicada', null], [16, 'vencida', null]])
+    await enviar(u.respVer, yaSeAplico(id, 'nc_bronquitis', 16, -3))
+    expect((await dosis(id, 'nc_bronquitis'))[1]).toMatchObject({ estado: 'vencida', fecha_aplicada: null, declarada: false })
+  })
+
+  it('un año mal escrito no calla la dosis ni le quita la aplicación a la siguiente', async () => {
+    const id = await nacidaHace(115) // NC + Bronquitis: la de la semana 4 tocó hace 87 días; la de la 16, hace 3.
+    const antes = await dosis(id, 'nc_bronquitis')
+    expect(antes.map((d) => d.estado)).toEqual(['sin_registro', 'vencida'])
+    for (const dias of [3650, 181, -1, -3650]) {
+      expect((await enviar(u.respVer, aplazar(id, 'nc_bronquitis', 4, dias)))?.resultado).toBe('creada')
+      expect(await dosis(id, 'nc_bronquitis'), `aplazada a ${dias} días`).toEqual(antes)
+    }
+    // Antes de nacer no se pudo aplicar.
+    expect((await enviar(u.respVer, yaSeAplico(id, 'nc_bronquitis', 4, 116)))?.resultado).toBe('creada')
+    expect(await dosis(id, 'nc_bronquitis')).toEqual(antes)
+    const real = await aplicar(id, 'nc_bronquitis', 0)
+    expect(await estados(id, 'nc_bronquitis')).toEqual([[4, 'sin_registro', null], [16, 'aplicada', real]])
+    // Los bordes sí valen: el mismo día, 180 días después y el día en que nació.
+    await enviar(u.respVer, aplazar(id, 'nc_bronquitis', 4, 0))
+    expect((await dosis(id, 'nc_bronquitis'))[0]).toMatchObject({ fecha_efectiva: fechaMx(0), aplazada_motivo: 'falta_biologico' })
+    await enviar(u.respVer, aplazar(id, 'viruela', 8, 180))
+    expect((await dosis(id, 'viruela'))[0]).toMatchObject({ estado: 'futura', fecha_efectiva: fechaMx(180) })
+    await enviar(u.respVer, yaSeAplico(id, 'marek', 0, 115))
+    expect((await dosis(id, 'marek'))[0]).toMatchObject({ estado: 'aplicada', fecha_aplicada: fechaMx(-115), declarada: true })
+  })
+
+  it('una semana del plan imposible no deja sin leer el calendario', async () => {
+    const id = await nacidaHace(63)
+    const c = aplazar(id, 'viruela', 8, 5)
+    await enviar(u.respVer, { ...c, datos: { ...c.datos, semana_plan: '9'.repeat(140_000) } })
+    expect(await estados(id, 'viruela')).toEqual([[8, 'vencida', null]])
+  })
+
+  it('una decisión enviada desde otro centro no cambia el calendario de la parvada', async () => {
+    const id = await nacidaHace(63)
+    const antes = await dosis(id, 'viruela')
+    expect(antes[0]?.estado).toBe('vencida')
+    for (const c of [aplazar(id, 'viruela', 8, 5, { centro_id: CDMX }), { ...yaSeAplico(id, 'viruela', 8, 1), centro_id: CDMX }]) {
+      expect((await enviar(u.respCdmx, c))?.resultado).toBe('creada')
+    }
+    for (const uid of [u.direccion, u.mvz, u.respVer]) {
+      expect(await ver(uid, `select ${COLUMNAS} from public.v_calendario_vacunas where parvada_id = $1 and vacuna = 'viruela'`, [id])).toEqual(antes)
+    }
+  })
+
+  it('si el plan cambia de semana, la decisión deja de aplicar y la dosis vuelve a su fecha', async () => {
+    const id = await conPlan(63, 'otra', [8])
+    await enviar(u.respVer, aplazar(id, 'otra', 8, 5))
+    expect(await estados(id, 'otra')).toEqual([[8, 'proxima', null]])
+    await base.db.query(`update public.planes_vacunacion set semana_edad = 7 where vacuna = 'otra' and linea_id = (select linea_id from public.parvadas where id = $1)`, [id])
+    expect(await dosis(id, 'otra')).toEqual([expect.objectContaining({ semana_edad: 7, estado: 'vencida', fecha_efectiva: fechaMx(-14), aplazada_motivo: null })])
+  })
+
+  it('campo ve la aplicada y la aplazada de su centro, pero no las envía; los demás no ven esas capturas', async () => {
+    const id = await nacidaHace(63)
+    const real = await aplicar(id, 'viruela', 2)
+    const decision = aplazar(id, 'triple', 10, 12)
+    await enviar(u.respVer, decision)
+    const vista = await ver<{ vacuna: string; estado: string; aplazada_motivo: string | null }>(
+      u.campoVer, `select vacuna, estado, aplazada_motivo from public.v_calendario_vacunas where parvada_id = $1 and vacuna in ('viruela', 'triple') order by vacuna`, [id],
+    )
+    expect(vista).toEqual([
+      { vacuna: 'triple', estado: 'futura', aplazada_motivo: 'falta_biologico' },
+      { vacuna: 'viruela', estado: 'aplicada', aplazada_motivo: null },
+    ])
+    await expect(enviar(u.campoVer, aplazar(id, 'triple', 10, 1))).rejects.toMatchObject({ code: '42501' })
+    await expect(enviar(u.campoVer, captura('R-05', VER, { parvada: id, vacuna: 'triple' }))).rejects.toMatchObject({ code: '42501' })
+
+    const logVer = await base.crearUsuarioDePrueba('logistica.veranda@ejemplo.test', 'logistica', 'VER')
+    const deQuien = (uid: string) => ver<{ id: string }>(uid, 'select id from public.capturas where id = any($1::uuid[])', [[real, decision.id]])
+    for (const uid of [u.campoVer, u.respVer, u.mvz, u.direccion]) expect(await deQuien(uid)).toHaveLength(2)
+    for (const uid of [logVer, u.logCdmx, u.respCdmx, u.campoCdmx, u.comercial, u.administracion]) expect(await deQuien(uid)).toEqual([])
+    await expect(base.comoAnon((tx) => tx.query('select 1 from public.v_calendario_vacunas'))).rejects.toMatchObject({ code: '42501' })
+    await expect(base.comoAnon((tx) => tx.query('select 1 from public.v_lotes_incubacion'))).rejects.toMatchObject({ code: '42501' })
+  })
+
+  it('fuera de las vacunas, campo no gana nada: ni movimientos de parvada ni vehículos', async () => {
+    const r = await ver<{ codigo: string }>(u.campoVer, `select distinct p.codigo from public.plantillas_rutina p where public.puedo_ver_captura($1, p.id) order by 1`, [VER])
+    const codigos = r.map((f) => f.codigo)
+    expect(codigos).toEqual(expect.arrayContaining(['R-05', 'R-27']))
+    expect(codigos).not.toContain('R-07')
+    expect(codigos).not.toContain('R-14')
+  })
+})
+
+/** Los datos de plantilla de la versión 1, que ya no es la vigente. */
+async function versionUno(codigo: string) {
+  const r = await base.db.query<{ id: string; vigente: boolean }>('select id, vigente from public.plantillas_rutina where codigo = $1 and version = 1', [codigo])
+  expect(r.rows).toEqual([{ id: expect.any(String), vigente: false }])
+  expect(plantillas[codigo]?.version).toBe(2)
+  return { plantilla_id: r.rows[0]?.id, plantilla_version: 1 }
+}
+
+describe('capturas hechas sin señal con la versión anterior de la rutina (RF-CEN-08, 09)', () => {
   async function nuevaParvada(codigo: string, hembras: number, machos: number) {
     const id = randomUUID()
     await base.db.query(
@@ -260,6 +520,16 @@ describe('capturas hechas sin señal con la versión anterior de la rutina (RF-C
     expect(await aves(id)).toEqual({ hembras_actuales: 88, machos_actuales: 10 })
   })
 
+  it.each([
+    ['R-10', { tipo: 'gallinaza', producto: 'Cal hidratada' }],
+    ['R-19', { momento: 'cierre', hora: '16:15', revision: ['agua', 'luz'] }],
+  ])('una captura de %s se acepta con sus datos de entonces', async (codigo, datos) => {
+    const c = captura(codigo, VER, datos, await versionUno(codigo))
+    expect((await enviar(u.respVer, c))?.resultado).toBe('creada')
+    const guardada = await base.db.query('select plantilla_version, datos from public.capturas where id = $1', [c.id])
+    expect(guardada.rows).toEqual([{ plantilla_version: 1, datos }])
+  })
+
   it('una vacunación se acepta y queda aplicada en el calendario', async () => {
     const id = await nuevaParvada('CRE-PRUEBA-V1-VAC', 300, 0)
     const datos = { parvada: id, vacuna: 'viruela', via: 'puncion_ala', frascos: 1, lote_biologico: 'L-INVENTADO', aves_vacunadas: 290 }
@@ -273,8 +543,18 @@ describe('capturas hechas sin señal con la versión anterior de la rutina (RF-C
 })
 
 describe('incubación (RF-CEN-11)', () => {
-  it('carga → nacedora → eclosión actualizan el mismo lote y calculan el %', async () => {
-    const c = captura('R-04', VER, { incubadora: AREA_INC1_VER, fecha_ingreso: fechaMx(-21), hora_ingreso: '08:00', huevos_ingresados: 1000, linea: 'domi' })
+  /** Sobre qué huevos da la vista el porcentaje de un lote. */
+  async function baseDelLote(id: string) {
+    const r = await base.db.query(
+      `select plantilla_version, base_nacimiento, huevos_a_nacedora, porcentaje_nacimiento::float as nacimiento, porcentaje_sobre_ingresados::float as sobre_ingresados
+         from public.v_lotes_incubacion where id = $1`,
+      [id],
+    )
+    return r.rows[0]
+  }
+
+  it('un lote de la versión 1: carga → nacedora → eclosión lo actualizan y calculan el % sobre lo ingresado', async () => {
+    const c = captura('R-04', VER, { incubadora: AREA_INC1_VER, fecha_ingreso: fechaMx(-21), hora_ingreso: '08:00', huevos_ingresados: 1000, linea: 'domi' }, await versionUno('R-04'))
     await enviar(u.campoVer, c)
     const lote = async () =>
       (await base.db.query<{ estado: string; porcentaje_nacimiento: string | null }>('select estado, porcentaje_nacimiento from public.v_lotes_incubacion where id = $1', [c.id])).rows[0]
@@ -292,8 +572,51 @@ describe('incubación (RF-CEN-11)', () => {
     const fin = await lote()
     expect(fin?.estado).toBe('eclosionado')
     expect(Number(fin?.porcentaje_nacimiento)).toBe(82)
+    expect(await baseDelLote(c.id)).toEqual({ plantilla_version: 1, base_nacimiento: 'ingresados', huevos_a_nacedora: null, nacimiento: 82, sobre_ingresados: 82 })
     const n = await base.db.query('select 1 from public.v_lotes_incubacion where id = $1', [c.id])
     expect(n.rows).toHaveLength(1)
+  })
+
+  it.each([
+    [900, { porcentaje_nacimiento: 80, porcentaje_sobre_ingresados: 72 }],
+    [null, { porcentaje_nacimiento: undefined, porcentaje_sobre_ingresados: 72 }],
+  ])('un lote de la versión 2 con %s huevos a nacedora da en la base lo mismo que en el celular', async (aNacedora, esperado) => {
+    const c = captura('R-04', VER, { incubadora: AREA_INC1_VER, fecha_ingreso: fechaMx(-21), hora_ingreso: '08:00', huevos_ingresados: 1000, linea: 'domi' })
+    const paso = (datos: Record<string, unknown>) => {
+      const m = marca()
+      return enviar(u.campoVer, { ...c, datos, campos_actualizados_en: Object.fromEntries(Object.keys(datos).map((k) => [k, m])) })
+    }
+    await enviar(u.campoVer, c)
+    await paso({ nacedora: 'de000000-0000-4000-8000-000000000108', fecha_nacedora: fechaMx(-2), descartados: 100, ...(aNacedora === null ? {} : { huevos_a_nacedora: aNacedora }) })
+    expect((await paso({ nacidos_vivos: 720, nacidos_muertos: 30, no_nacidos: 150, fecha_eclosion: fechaMx() }))?.resultado).toBe('fusionada')
+    const datos = (await base.db.query<{ datos: ValoresCaptura }>('select datos from public.capturas where id = $1', [c.id])).rows[0]!.datos
+    const leer = (v: ValoresCaptura) => ({ porcentaje_nacimiento: v.porcentaje_nacimiento ?? undefined, porcentaje_sobre_ingresados: v.porcentaje_sobre_ingresados })
+    expect(leer(datos)).toEqual(esperado)
+    expect(leer(calcularCampos(PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-04')!, datos))).toEqual(esperado)
+    // La vista dice la base: sin los huevos a nacedora, el porcentaje es sobre los que entraron.
+    expect(await baseDelLote(c.id)).toEqual({
+      plantilla_version: 2, huevos_a_nacedora: aNacedora, base_nacimiento: aNacedora === null ? 'ingresados' : 'nacedora',
+      nacimiento: aNacedora === null ? 72 : 80, sobre_ingresados: 72,
+    })
+  })
+})
+
+describe('apertura del centro (R-26) y vacunas aplazadas (R-27): quién las envía', () => {
+  const casos = [
+    ['R-26', { hora: '06:50', revision: ['agua', 'luz'] }],
+    ['R-27', { parvada: PARVADA_CRE_VER, vacuna: 'viruela', semana_plan: 8, decision: 'aplazada', nueva_fecha: fechaMx(5), motivo: 'falta_biologico' }],
+  ] as const
+
+  it.each(casos)('%s: el responsable sí, en su centro; campo, logística y el responsable de otro centro no', async (codigo, datos) => {
+    await expect(enviar(u.campoVer, captura(codigo, VER, datos))).rejects.toMatchObject({ code: '42501' })
+    await expect(enviar(u.logCdmx, captura(codigo, CDMX, datos))).rejects.toMatchObject({ code: '42501' })
+    await expect(enviar(u.respCdmx, captura(codigo, VER, datos))).rejects.toMatchObject({ code: '42501' })
+    expect((await enviar(u.respVer, captura(codigo, VER, datos)))?.resultado).toBe('creada')
+  })
+
+  it('el MVZ aplaza vacunas, pero no abre el centro', async () => {
+    expect((await enviar(u.mvz, captura('R-27', VER, casos[1][1])))?.resultado).toBe('creada')
+    await expect(enviar(u.mvz, captura('R-26', VER, casos[0][1]))).rejects.toMatchObject({ code: '42501' })
   })
 })
 

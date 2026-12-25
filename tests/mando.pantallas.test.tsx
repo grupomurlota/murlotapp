@@ -10,6 +10,8 @@ import { sumarDiasFecha } from '../src/lib/dominio/fechas'
 import type { RolApp } from '../src/lib/supabase/roles'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import { recargarSinPerder } from '../src/lib/actualizacion'
+import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
+import { idTarea } from '../src/lib/routines/tareas'
 import { fechaHoyMexico } from '../src/lib/supabase/tipos'
 import { crearClienteFalso, ERROR_SIN_SENAL } from './apoyo/clienteFalso'
 
@@ -29,8 +31,8 @@ const DOMI = [mortalidad('domi', 'c2', 2, 2.58), mortalidad('domi', 'c2', 13, 3.
 const CRE = mortalidad('cre', 'c1', 3, 1.85)
 const AVISO = { ...mortalidad('domi', 'c2', 5, 0.5), severidad: 'aviso' }
 
-function abrir(ruta: string, { alertas = [...DOMI, CRE, AVISO] as unknown[], roles = ['direccion'] as RolApp[], veRutinas = true, error = null as unknown } = {}) {
-  const { cliente, control } = crearClienteFalso({ tablas: { centros: CENTROS, v_alertas: alertas }, errorConsultas: error })
+function abrir(ruta: string, { alertas = [...DOMI, CRE, AVISO] as unknown[], roles = ['direccion'] as RolApp[], veRutinas = true, error = null as unknown, tablas = {} as Record<string, unknown[]> } = {}) {
+  const { cliente, control } = crearClienteFalso({ tablas: { centros: CENTROS, v_alertas: alertas, ...tablas }, errorConsultas: error })
   control.respuestasRpc.arranque_centros = { data: CENTROS.map((c) => ({ centro_id: c.id, ve_rutinas: veRutinas, arranque: c.activo ? hace(20) : null })), error: null }
   const guardado = { error: null as unknown }
   const upsert = vi.fn(async (_fila: Record<string, unknown>, _opciones: unknown) => guardado)
@@ -86,6 +88,18 @@ describe('Red', () => {
     expect(await titulo('No hay alertas abiertas')).toBeInTheDocument()
     expect(amarillos()).toEqual([])
     expect(screen.queryByRole('region', { name: 'Primero estas' })).not.toBeInTheDocument()
+  })
+
+  it('dice cuántas rutinas de la semana se capturaron después; si no hay, no dice nada', async () => {
+    const cierre = { id: idTarea('c2', 'R-19', hace(1)), centro_id: 'c2', fecha: hace(1), estado: 'enviada' }
+    const tablas = { plantillas_rutina: PLANTILLAS_FASE_1.filter((p) => p.codigo === 'R-19'), tareas_rutina: [cierre] }
+    const { control, user } = abrir('/mando/red', { alertas: [], tablas: { ...tablas, v_tareas_tardias: [{ tarea_id: cierre.id, centro_id: 'c2', fecha: hace(1) }] } })
+    const demo = await screen.findByRole('region', { name: 'CIIDENNA Demo' })
+    expect(within(demo).getByText('1 capturada después')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'CIIDENNA Prueba' })).queryByText(/después/)).not.toBeInTheDocument()
+    control.tablas.v_tareas_tardias = []
+    await user.click(screen.getByRole('button', { name: 'Actualizar' }))
+    await waitFor(() => expect(screen.queryByText(/capturadas? después/)).not.toBeInTheDocument())
   })
 
   it('quien no ve rutinas ni alertas no lee que no hay alertas', async () => {
@@ -311,6 +325,16 @@ describe('Alertas', () => {
     expect(screen.getByText(/1\.85 %, el límite es 1 %/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Atender/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Ver los límites' })).not.toBeInTheDocument()
+  })
+
+  it('una caída de postura dice cuánto bajó y contra qué promedio', async () => {
+    const caida = { ...mortalidad('domi', 'c2', 1, 0), clave: `caida_postura:domi:${hace(1)}`, indicador: 'caida_postura', severidad: 'aviso', valor: '15.0', umbral: '10', referencia: '75.0' }
+    const { user } = abrir('/mando/alertas', { alertas: [caida] })
+    const fila = await screen.findByRole('button', { name: /^Atender REP-DOMI-01/ })
+    expect(fila).toHaveTextContent('Caída de postura, ayerDemo15 puntoslímite 10 puntos')
+    await user.click(fila)
+    expect(screen.getByText(/Bajó 15 puntos: 60 % contra 75 % de promedio/)).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/undefined|NaN/)
   })
 
   it('una alerta de un indicador que esta versión no conoce no aparece ni rompe la pantalla', async () => {

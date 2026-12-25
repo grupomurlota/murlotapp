@@ -1,0 +1,43 @@
+{
+  "codigo": "R-27",
+  "version": 1,
+  "por": "parvada",
+  "frecuencia": { "tipo": "calendario", "momento": "Cuando una vacuna no se puso en su fecha", "nota": "No genera tarea ni sale en Capturar: se abre desde el calendario de vacunas." },
+  "rolesCaptura": ["responsable_centro", "mvz"],
+  "campos": [
+    { "id": "parvada", "etiqueta": "Parvada", "tipo": "parvada", "obligatorio": true, "paso": "Dosis" },
+    { "id": "vacuna", "etiqueta": "Vacuna", "tipo": "opcion", "obligatorio": true, "paso": "Dosis", "opciones": [
+      { "valor": "marek", "etiqueta": "Marek" },
+      { "valor": "gumboro", "etiqueta": "Gumboro" },
+      { "valor": "bronquitis", "etiqueta": "Bronquitis" },
+      { "valor": "viruela", "etiqueta": "Viruela" },
+      { "valor": "triple", "etiqueta": "Triple" },
+      { "valor": "nc_bronquitis", "etiqueta": "NC + Bronquitis" },
+      { "valor": "encefalomielitis", "etiqueta": "Encefalomielitis" },
+      { "valor": "otra", "etiqueta": "Otra" }
+    ] },
+    { "id": "semana_plan", "etiqueta": "Semana del plan", "tipo": "entero", "unidad": "semanas", "min": 0, "max": 120, "obligatorio": true, "paso": "Dosis", "ayuda": "Semana de edad en la que tocaba, según el plan de vacunación." },
+    { "id": "decision", "etiqueta": "¿Qué pasó?", "tipo": "opcion", "obligatorio": true, "paso": "Decisión", "opciones": [
+      { "valor": "aplazada", "etiqueta": "Se aplaza" },
+      { "valor": "ya_aplicada", "etiqueta": "Ya se aplicó" }
+    ] },
+    { "id": "nueva_fecha", "etiqueta": "Nueva fecha", "tipo": "fecha", "obligatorio": true, "paso": "Decisión", "visibleSi": { "campo": "decision", "igual": "aplazada" } },
+    { "id": "motivo", "etiqueta": "Motivo", "tipo": "opcion", "obligatorio": true, "paso": "Decisión", "visibleSi": { "campo": "decision", "igual": "aplazada" }, "opciones": [
+      { "valor": "falta_biologico", "etiqueta": "No llegó el biológico" },
+      { "valor": "indicacion_mvz", "etiqueta": "Lo indicó el MVZ" },
+      { "valor": "clima", "etiqueta": "Clima" },
+      { "valor": "manejo", "etiqueta": "Manejo de la parvada" },
+      { "valor": "otro", "etiqueta": "Otro" }
+    ] },
+    { "id": "fecha_aplicacion", "etiqueta": "Fecha en que se aplicó", "tipo": "fecha", "obligatorio": true, "paso": "Decisión", "visibleSi": { "campo": "decision", "igual": "ya_aplicada" } },
+    { "id": "nota", "etiqueta": "Nota", "tipo": "texto", "paso": "Decisión" }
+  ],
+  "validaciones": [
+    { "tipo": "no_mayor_que", "campo": "contexto.fecha", "otro": "nueva_fecha", "severidad": "error", "mensaje": "La nueva fecha ya pasó. Revisa el día, el mes y el año." },
+    { "tipo": "no_mayor_que", "campo": "fecha_aplicacion", "otro": "contexto.fecha", "severidad": "error", "mensaje": "La vacuna no pudo aplicarse después del día de esta captura. Revisa el día, el mes y el año." }
+  ],
+  "supuestos": [
+    "La pueden registrar el responsable del centro y el MVZ, igual que la vacunación; «ya se aplicó» no pide foto.",
+    "Motivos por confirmar con el MVZ."
+  ]
+}

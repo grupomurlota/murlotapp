@@ -13,7 +13,8 @@ import { DescartarCaptura } from './captura/DescartarCaptura'
 import { FormularioCaptura } from './captura/FormularioCaptura'
 import { aPlantillaMotor, capturaPorTerminar, eligeLugar, vaAFinanzas, valoresDeBusqueda, type Lugar } from './captura/logica'
 import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
-import { buscarPlantilla, buscarRutinaDeHoy, rutinasDeHoy, tareaDondeSeElige } from './rutinasCentro'
+import { DIAS_ATRAS, buscarRutinaReciente } from './diasAnteriores'
+import { buscarPlantilla, rutinasDeHoy, tareaDondeSeElige } from './rutinasCentro'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 const SIN_LUGAR: Lugar = { areaId: null, parvadaId: null }
@@ -39,7 +40,7 @@ function botonOtraArea(fila: PlantillaRutinaFila, lugar: Lugar, ruta: string, nu
 }
 
 /**
- * Captura del celular de una tarea que ya no está en la lista de hoy (borrador o con error).
+ * Captura del celular de una tarea que ya no se puede empezar (borrador o con error).
  * `undefined` mientras lee; nulo si no hay ninguna.
  */
 function useCapturaDeTarea(tareaId: string | null): CapturaLocal | null | undefined {
@@ -77,7 +78,7 @@ function useDiaDeCaptura(clave: string): string {
   return fecha
 }
 
-/** /centros/capturar/:tareaId — una rutina de hoy (la tarea que calcula Hoy). Con `?otra=N`, otra área. */
+/** /centros/capturar/:tareaId — una rutina de hoy o de los últimos días (la tarea que calcula Hoy). Con `?otra=N`, otra área. */
 export function PaginaCapturaTarea() {
   const { tareaId } = useParams()
   return <CapturaDeTarea key={tareaId} tareaId={tareaId} />
@@ -90,10 +91,12 @@ function CapturaDeTarea({ tareaId }: { tareaId: string | undefined }) {
   // El día de la tarea se fija al abrir: a las 00:00 el formulario no se cierra a la mitad de la captura.
   const [hoy] = useState(fechaHoyMexico)
   const diaDeCaptura = useDiaDeCaptura(busqueda.get('otra') ?? '')
-  const rutina = useMemo(
-    () => (catalogo && centro && tareaId ? buscarRutinaDeHoy(catalogo, centro, hoy, tareaId, roles) : null),
+  const reciente = useMemo(
+    () => (catalogo && centro && tareaId ? buscarRutinaReciente(catalogo, centro, hoy, tareaId, roles) : null),
     [catalogo, centro, tareaId, hoy, roles],
   )
+  const rutina = reciente?.rutina ?? null
+  const fecha = reciente?.fecha ?? hoy
   const lugar = useMemo<Lugar>(
     () => (rutina ? { areaId: rutina.areaId, parvadaId: rutina.parvadaId } : SIN_LUGAR),
     [rutina],
@@ -101,12 +104,13 @@ function CapturaDeTarea({ tareaId }: { tareaId: string | undefined }) {
   const guardada = useCapturaDeTarea(rutina ? null : (tareaId ?? null))
   if (aviso || !catalogo || !centro) return <>{aviso}</>
   if (!rutina) {
-    // Ya no es de hoy, pero quedó guardada en el celular (borrador o con error): se abre con sus datos.
+    // Ya no está en la lista, pero quedó guardada en el celular (borrador o con error): se abre con sus datos.
     if (guardada === undefined) return <Cargando texto="Abriendo la rutina…" />
     if (guardada) return <Navigate to={`/centros/capturas/${guardada.id}`} replace />
     return (
       <EstadoVacio
         nota="Esta rutina ya no está en tu lista de hoy"
+        detalle={`Solo se pueden capturar las de hoy y las de los últimos ${DIAS_ATRAS} días.`}
         accion={
           <EnlaceBoton to="/centros/hoy" tamano="captura">
             Volver a Hoy
@@ -117,7 +121,8 @@ function CapturaDeTarea({ tareaId }: { tareaId: string | undefined }) {
   }
   if (vaAFinanzas(rutina.plantilla)) return <Navigate to="/centros/caja" replace />
   const otra = numeroDeOtra(busqueda, rutina.plantilla, lugar)
-  if (otra > 0 && diaDeCaptura !== hoy) {
+  // Otra área de un día anterior sigue siendo de ese día.
+  if (otra > 0 && fecha === hoy && diaDeCaptura !== hoy) {
     // La página se quedó abierta y ya es otro día: la nueva va a la tarea de ese día o, si no toca, sin tarea.
     const deEseDia = tareaDondeSeElige(rutinasDeHoy(catalogo, centro, diaDeCaptura, roles), rutina.codigo)
     return <Navigate to={`/centros/capturar/${deEseDia?.id ?? `nueva/${encodeURIComponent(rutina.codigo)}`}?otra=1`} replace />
@@ -132,14 +137,17 @@ function CapturaDeTarea({ tareaId }: { tareaId: string | undefined }) {
       catalogo={catalogo}
       tareaId={rutina.id}
       estadoServidor={rutina.estado}
-      fecha={hoy}
+      fecha={fecha}
       lugar={lugar}
       textoLugar={rutina.lugar}
-      volverA="/centros/hoy"
-      volverTexto="Volver a Hoy"
+      volverA={fecha === hoy ? '/centros/hoy' : '/centros/dias-anteriores'}
+      volverTexto={fecha === hoy ? 'Volver a Hoy' : 'Volver a Días anteriores'}
     />
   )
 }
+
+/** Marca en la dirección: empezar una de hoy aunque haya otra a medias de otro día. */
+const DE_HOY = 'hoy'
 
 /** /centros/capturar/nueva/:codigo — una rutina por evento (pide área o parvada si hace falta). */
 export function PaginaCapturaNueva() {
@@ -171,6 +179,11 @@ export function PaginaCapturaNueva() {
     const deEseDia = tareaDondeSeElige(rutinasDeHoy(catalogo, centro, diaDeCaptura, roles), plantilla.codigo)
     if (deEseDia) return <Navigate to={`/centros/capturar/${deEseDia.id}?otra=1`} replace />
   }
+  // Si se retoma algo de otro día, desde ahí se puede empezar una de hoy: en su tarea, si hoy toca.
+  const tareaDeHoy = tareaDondeSeElige(rutinasDeHoy(catalogo, centro, diaDeCaptura, roles), plantilla.codigo)
+  const conMarca = new URLSearchParams(busqueda)
+  conMarca.set(DE_HOY, '1')
+  const empezarDeHoy = tareaDeHoy ? `/centros/capturar/${tareaDeHoy.id}` : `/centros/capturar/nueva/${encodeURIComponent(plantilla.codigo)}?${conMarca}`
   return (
     <FormularioCaptura
       key={busqueda.toString()}
@@ -182,6 +195,8 @@ export function PaginaCapturaNueva() {
       tareaId={null}
       capturaExistenteId={busqueda.get('captura')}
       valoresIniciales={valoresIniciales}
+      soloDeHoy={busqueda.get(DE_HOY) === '1'}
+      empezarDeHoy={empezarDeHoy}
       fecha={diaDeCaptura}
       lugar={SIN_LUGAR}
       textoLugar={null}

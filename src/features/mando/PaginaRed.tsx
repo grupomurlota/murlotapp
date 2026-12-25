@@ -210,6 +210,7 @@ function SeccionCentro({ r, datos, senala }: PropsSeccionCentro) {
             <Cifra
               valor={r.porcentajeSemana === null ? 'Sin dato' : `${r.porcentajeSemana} %`}
               texto={datos.semanaPasada ? 'semana pasada' : 'semana, hasta ayer'}
+              nota={r.tardiasSemana > 0 ? `${plural(r.tardiasSemana, 'capturada', 'capturadas')} después` : undefined}
             />
             <Cifra valor={String(abiertas)} texto={abiertas === 1 ? 'alerta abierta' : 'alertas abiertas'} />
           </dl>
@@ -235,10 +236,13 @@ function SeccionCentro({ r, datos, senala }: PropsSeccionCentro) {
 }
 
 /** Cifra grande con su explicación debajo (para el lector de pantalla, primero la explicación). */
-function Cifra({ valor, texto }: { valor: string; texto: string }) {
+function Cifra({ valor, texto, nota }: { valor: string; texto: string; nota?: string }) {
   return (
     <div className="flex flex-col-reverse justify-end">
-      <dt className="text-base leading-snug text-tinta-2">{texto}</dt>
+      <dt className="text-base leading-snug text-tinta-2">
+        {texto}
+        {nota ? <span className="block">{nota}</span> : null}
+      </dt>
       {/* «Ninguna» y «Sin dato» van más chicas: con el tamaño de la cifra se enciman a 320 px. */}
       <dd
         className={`flex min-h-8 items-end font-titulo leading-tight font-extrabold text-noche tabular-nums sm:min-h-9 ${/\d/.test(valor) ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-2xl'}`}

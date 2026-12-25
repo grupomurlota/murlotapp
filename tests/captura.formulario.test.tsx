@@ -953,7 +953,7 @@ describe('Otra área de limpieza el mismo día', () => {
     for (const c of CORRALES) expect(screen.getByRole('radio', { name: c })).not.toBeChecked()
     await user.click(screen.getByRole('radio', { name: corral }))
     await user.click(screen.getByRole('radio', { name: 'Equipo' }))
-    await user.type(screen.getByLabelText('Producto usado'), 'Jabón')
+    await user.type(screen.getByLabelText(/^Producto usado/), 'Jabón')
     await siguiente(user)
     for (const n of [0, 1]) {
       await user.upload(screen.getAllByLabelText(/(Tomar|Repetir) foto/)[n], new File(['imagen'], `foto-${n}.jpg`, { type: 'image/jpeg' }))
@@ -976,7 +976,7 @@ describe('Otra área de limpieza el mismo día', () => {
     await user.click(screen.getByRole('link', { name: 'Registrar otra área' }))
     await waitFor(() => expect(pasoActual()).toHaveTextContent('¿Qué limpiaste?'))
     for (const c of CORRALES) expect(screen.getByRole('radio', { name: c })).not.toBeChecked()
-    expect(screen.getByLabelText('Producto usado')).toHaveValue('')
+    expect(screen.getByLabelText(/^Producto usado/)).toHaveValue('')
     expect(screen.queryByText('Ya se envió')).not.toBeInTheDocument()
     expect(amarillos()).toHaveLength(1)
   })

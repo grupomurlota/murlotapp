@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { sumarDiasFecha } from '../dominio/fechas'
 import { supabase as clientePorDefecto } from '../supabase/cliente'
 import { descargarParaCelular } from '../supabase/estadoAcceso'
 import {
@@ -20,6 +21,9 @@ import { db, type PlantillaGuardada } from './db'
  * `sincronizarCatalogo` descarga de Supabase lo que la persona puede ver de un centro (los
  * permisos por fila filtran) y lo guarda en Dexie; `leerCatalogo` lo lee de Dexie y sirve sin señal.
  */
+
+/** Cuántos días antes de hoy se puede capturar una rutina que faltó. */
+export const DIAS_ATRAS = 7
 
 export interface CatalogoCentro {
   centroId: string
@@ -82,7 +86,7 @@ export async function sincronizarCatalogo(
   const sincronizadoEn = new Date().toISOString()
   const enviadas = await marcasDeEnvio(centroId)
   const [centros, modulos, areas, lineas, planSemanal, parvadas, filasPlantillas, tareas] = await descargarParaCelular(cliente, () => Promise.all([
-    filas<CentroResumen>(cliente.from('centros').select('id, codigo, nombre, activo').eq('id', centroId)),
+    filas<CentroResumen>(cliente.from('centros').select('*').eq('id', centroId)),
     filas<ModuloCentro>(cliente.from('modulos_centro').select('*').eq('centro_id', centroId)),
     filas<Area>(cliente.from('areas').select('*').eq('centro_id', centroId).is('archivado_en', null)),
     filas<LineaGenetica>(cliente.from('lineas_geneticas').select('*')),
@@ -90,8 +94,8 @@ export async function sincronizarCatalogo(
     filas<Parvada>(cliente.from('parvadas').select('*').eq('centro_id', centroId).is('archivado_en', null)),
     // Todas las versiones: un borrador o un lote se termina con la versión con la que empezó.
     filas<PlantillaGuardada>(cliente.from('plantillas_rutina').select('*')),
-    // SUPUESTO: para la pantalla Hoy basta con las tareas de hoy; la trentera del mes (bloque 4) las consulta en línea.
-    filas<TareaRutina>(cliente.from('tareas_rutina').select('*').eq('centro_id', centroId).eq('fecha', hoy)),
+    // SUPUESTO: las de hoy y las de los días que todavía se pueden capturar; la trentera del mes (bloque 4) las consulta en línea.
+    filas<TareaRutina>(cliente.from('tareas_rutina').select('*').eq('centro_id', centroId).gte('fecha', sumarDiasFecha(hoy, -DIAS_ATRAS)).lte('fecha', hoy)),
   ]))
 
   // Se descartan filas incompletas para que una plantilla mal cargada no rompa la pantalla Hoy.

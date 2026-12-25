@@ -50,6 +50,7 @@ function consultaFalsa(
     eq: () => consulta,
     is: () => consulta,
     gte: () => consulta,
+    lte: () => consulta,
     order: () => consulta,
     limit: () => consulta,
     like: () => consulta,
