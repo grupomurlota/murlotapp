@@ -33,6 +33,7 @@ export const VISTAS_EXPORTE: readonly VistaExportable[] = [
   { vista: 'v_lotes_incubacion', pestana: 'Incubación', columnaFecha: null, orden: ['id'] },
   { vista: 'v_existencias', pestana: 'Existencias', columnaFecha: null, orden: ['centro_id', 'producto_clave', 'unidad_base'] },
   { vista: 'v_movimientos_inventario', pestana: 'Inventario', columnaFecha: 'fecha', orden: ['id'] },
+  { vista: 'v_conteos_inventario', pestana: 'Conteos', columnaFecha: 'fecha', orden: ['id'] },
   { vista: 'v_salidas_vehiculo', pestana: 'Vehículos', columnaFecha: 'fecha', orden: ['id'] },
   { vista: 'v_entregas', pestana: 'Entregas', columnaFecha: 'fecha', orden: ['id'] },
   { vista: 'v_recepciones_acopio', pestana: 'Acopio', columnaFecha: 'fecha', orden: ['id'] },

@@ -145,8 +145,8 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     expect(await screen.findByRole('link', { name: 'Usuarios' })).toHaveAttribute('href', '/mando/administracion/usuarios')
     expect(screen.getByRole('link', { name: 'Umbrales' })).toHaveAttribute('href', '/mando/administracion/umbrales')
     const pestanas = within(screen.getByRole('navigation', { name: 'Secciones de administración' })).getAllByRole('link')
-    expect(pestanas.map((p) => p.textContent?.trim())).toEqual(['Centros', 'Líneas genéticas', 'Usuarios', 'Umbrales'])
-    expect(pestanas.map((p) => p.getAttribute('aria-current'))).toEqual(['page', null, null, null])
+    expect(pestanas.map((p) => p.textContent?.trim())).toEqual(['Centros', 'Líneas genéticas', 'Usuarios', 'Umbrales', 'Productos'])
+    expect(pestanas.map((p) => p.getAttribute('aria-current'))).toEqual(['page', null, null, null, null])
     expect(pestanas[1]).toHaveAttribute('href', '/mando/administracion?catalogo=lineas')
     const lista = await screen.findByRole('list', { name: 'Centros' })
     expect(within(lista).getByRole('heading', { name: 'Centro Prueba Uno' })).toBeInTheDocument()
@@ -318,6 +318,37 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     await usuario.click(guardar)
     expect(await screen.findByText(/^Escribe la fecha completa, entre 2026 y/)).toBeInTheDocument()
     expect(llamadas.some((l) => l.tabla === 'centros' && l.operacion === 'update')).toBe(false)
+  })
+
+  it('el día de conteo de la bodega se guarda con los datos del centro', async () => {
+    const { cliente, llamadas } = crearClienteCatalogos((l) =>
+      l.tabla === 'centros' && l.operacion === 'select' ? { data: [{ ...centro, dia_conteo: 1 }], error: null } : undefined,
+    )
+    const usuario = userEvent.setup()
+    montar(cliente)
+    const dia = await screen.findByLabelText('Día de conteo de la bodega')
+    expect(dia).toHaveDisplayValue('Lunes')
+    // Domingo es 0: no se confunde con «sin día».
+    await usuario.selectOptions(dia, 'Domingo')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar datos del centro' }))
+    expect(await screen.findByText('Guardamos los datos del centro.')).toBeInTheDocument()
+    expect(llamadas.find((l) => l.tabla === 'centros' && l.operacion === 'update')?.datos).toMatchObject({ dia_conteo: 0 })
+  })
+
+  it('si la base todavía no tiene el día de conteo, el centro se abre y se guarda sin él', async () => {
+    let lecturas = 0
+    const { cliente, llamadas } = crearClienteCatalogos((l) => {
+      if (l.tabla !== 'centros' || l.operacion !== 'select') return undefined
+      lecturas += 1
+      return lecturas === 1 ? { data: null, error: { code: '42703', message: 'column centros.dia_conteo does not exist' } } : undefined
+    })
+    const usuario = userEvent.setup()
+    montar(cliente)
+    await usuario.type(await screen.findByLabelText('Municipio (opcional)'), ' A')
+    expect(screen.queryByLabelText('Día de conteo de la bodega')).toBeNull()
+    await usuario.click(screen.getByRole('button', { name: 'Guardar datos del centro' }))
+    expect(await screen.findByText('Guardamos los datos del centro.')).toBeInTheDocument()
+    expect(llamadas.find((l) => l.tabla === 'centros' && l.operacion === 'update')?.datos).not.toHaveProperty('dia_conteo')
   })
 
   it('el plan semanal guarda solo los días que cambiaron', async () => {

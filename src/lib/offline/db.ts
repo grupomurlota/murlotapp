@@ -23,6 +23,7 @@ import type {
  * - `cola` (versión 1): envíos genéricos de otros tipos (bloque 3), mismo esquema que antes.
  * - `candados` (versión 2): marca «una sola pestaña envía a la vez» cuando no existe navigator.locks.
  * - `anteriores` (versión 2): última captura conocida por (rutina, área o parvada), para comparar con «ayer».
+ * - `conteos` (versión 4): el conteo de la bodega que cada persona lleva a medias en cada centro.
  *
  * Nunca guarda contraseñas. SUPUESTO: un movimiento de caja chica capturado sin señal guarda su
  * monto en la `cola` solo hasta que el servidor lo confirma; al enviarse se borra el monto del
@@ -192,6 +193,32 @@ export interface OperacionCentro {
   [vista: string]: unknown
 }
 
+/** Un producto del conteo de la bodega. */
+export interface FilaConteo {
+  /** Será el `id` de su captura: nace con el borrador, así un doble toque no la duplica. */
+  capturaId: string
+  producto: string
+  /** Como se escribió. Vacía = sin contar (no es un cero). */
+  cantidad: string
+  unidad: string
+  /** Marca ISO de cuando se escribió la cantidad o la unidad: será la hora de su captura. */
+  contadoEn: string | null
+}
+
+/**
+ * Conteo de la bodega a medias. Va aparte de `capturas` para que en Por enviar sea un renglón y no uno por
+ * producto. Al enviarlo se vuelve una captura por producto (`encolarConteo`).
+ */
+export interface ConteoBorrador {
+  centroId: string
+  /** `auth.uid()` de quien cuenta; vacío si no se sabe. Es parte de la llave: cada persona tiene el suyo. */
+  autorId: string
+  /** `AAAA-MM-DD` en que se empezó. */
+  fecha: string
+  creadoEn: string
+  filas: FilaConteo[]
+}
+
 /** Cuándo se descargó por última vez el catálogo de un centro. */
 export interface SincronizacionCentro {
   centroId: string
@@ -221,6 +248,7 @@ export class BaseMurlotApp extends Dexie {
   anteriores!: EntityTable<CapturaAnteriorGuardada, 'clave'>
   // Bloque 3: lo de operación diaria de cada centro (vistas de 0007), para verlo sin señal.
   operacion!: EntityTable<OperacionCentro, 'centroId'>
+  conteos!: Dexie.Table<ConteoBorrador, [string, string]>
 
   constructor(nombre = 'murlotapp') {
     super(nombre)
@@ -245,6 +273,10 @@ export class BaseMurlotApp extends Dexie {
     })
     this.version(3).stores({
       operacion: 'centroId',
+    })
+    // Versión 4: solo agrega una tabla; las capturas y los borradores que ya estaban se conservan.
+    this.version(4).stores({
+      conteos: '[centroId+autorId]',
     })
   }
 }

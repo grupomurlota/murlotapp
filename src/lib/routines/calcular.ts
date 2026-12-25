@@ -22,13 +22,17 @@ export interface FormulaAnalizada {
 
 type FuncionCalculo = (valores: ValorCampo[]) => number | null
 
-/** Kilos por unidad. SUPUESTO: bultos y costales de 20 o 25 kg (catálogo R-08); se ajusta aquí si cambian. */
+/** Kilos por unidad. La base hace la misma cuenta en `public.kg_por_unidad`: si cambia una, cambia la otra. */
 export const KG_POR_UNIDAD: Record<string, number> = {
   kg: 1,
   bulto_20: 20,
   bulto_25: 25,
+  bulto_40: 40,
+  bulto_50: 50,
   costal_20: 20,
   costal_25: 25,
+  costal_40: 40,
+  costal_50: 50,
 }
 
 /** Miles con coma y, opcional, decimales con punto: «1,250», «12,500.75», «-1,000». */

@@ -1,4 +1,5 @@
-import { ROLES_ADMINISTRACION, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_INVENTARIO } from '../centros/permisosCentros'
 import { ROLES_ATIENDEN } from '../mando/atencion'
 
 /**
@@ -53,6 +54,32 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     pregunta: 'No puedo tomar la foto',
     respuesta:
       'Si tu celular pregunta si permites usar la cámara, toca «Permitir» y vuelve a tocar «Tomar foto». Si la app dice «No pudimos usar esta foto», tómala otra vez con la cámara.',
+  },
+  {
+    id: 'inventario-contar',
+    espacio: 'centros',
+    pantalla: 'Inventario',
+    roles: ROLES_INVENTARIO,
+    pregunta: '¿Cómo cuento la bodega?',
+    respuesta:
+      'Después de dar de comer, abre Inventario y toca «Hacer conteo». Anota lo que hay de cada producto: si no queda nada, pon 0; si no lo contaste, déjalo vacío. Se guarda solo en tu celular y puedes terminarlo después.',
+  },
+  {
+    id: 'inventario-esperado',
+    espacio: 'centros',
+    pantalla: 'Inventario',
+    roles: ROLES_INVENTARIO,
+    pregunta: '¿Qué es «La app esperaba…»?',
+    respuesta:
+      'Es el conteo anterior más lo que entró, menos lo que salió y el alimento servido. Si no coincide, revisa si faltó registrar algo; si no, envía lo que contaste. No sale cuando falta algún dato para calcularlo, como la bitácora de hoy.',
+  },
+  {
+    id: 'inventario-producto',
+    espacio: 'centros',
+    pantalla: 'Inventario',
+    roles: ROLES_INVENTARIO,
+    pregunta: 'Mi producto no está en la lista',
+    respuesta: 'Elige «Otro» y escribe su nombre. Se guarda igual. Avisa a Compras para que lo ligue a un producto de la lista.',
   },
   {
     id: 'enviar-sin-senal',
@@ -114,9 +141,18 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     id: 'administracion-cuentas',
     espacio: 'mando',
     pantalla: 'Administración',
-    roles: ROLES_ADMINISTRACION,
+    roles: ROLES_VEN_UMBRALES,
     pregunta: '¿Quién puede crear cuentas?',
     respuesta: 'Solo quien administra la app. Dirección ve la lista.',
+  },
+  {
+    id: 'administracion-productos',
+    espacio: 'mando',
+    pantalla: 'Administración',
+    roles: ROLES_VEN_INSUMOS,
+    pregunta: '¿Qué es un nombre por ligar?',
+    respuesta:
+      'Un producto que un centro escribió con un nombre que no está en el catálogo. Mientras no se ligue, no suma con ningún producto. Lo ligan Compras o quien administra la app, en Productos. Si se ligó mal, toca «Desligar».',
   },
   { id: 'cuenta-contrasena-mando', espacio: 'mando', ...OLVIDE_MI_CONTRASENA },
 ]

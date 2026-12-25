@@ -76,6 +76,8 @@ export interface CentroCatalogo {
   activo: boolean
   /** Desde qué día el Mando espera rutinas; nula = desde la primera capturada (0010). */
   fecha_arranque: string | null
+  /** Qué día se cuenta la bodega (0 domingo … 6 sábado). Falta si la base todavía no lo guarda. */
+  dia_conteo?: number
   archivado_en: string | null
 }
 
@@ -122,7 +124,7 @@ export interface DatosArea {
 
 export type DatosLinea = Omit<LineaGenetica, 'id'>
 
-export type DatosCentro = Pick<CentroCatalogo, 'nombre' | 'estado' | 'municipio' | 'activo' | 'fecha_arranque'>
+export type DatosCentro = Pick<CentroCatalogo, 'nombre' | 'estado' | 'municipio' | 'activo' | 'fecha_arranque' | 'dia_conteo'>
 
 export function esTipoArea(valor: unknown): valor is TipoArea {
   return typeof valor === 'string' && (TIPOS_AREA as readonly string[]).includes(valor)

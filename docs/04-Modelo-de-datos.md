@@ -56,7 +56,7 @@ Respuestas propias de la base:
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `centros` | Los CIIDENNA | código (CDMX, VER, VCZ, TET, COL), nombre, estado, municipio, socio (organización), responsable, zona horaria, fecha de arranque (desde cuándo se esperan sus rutinas) |
+| `centros` | Los CIIDENNA | código (CDMX, VER, VCZ, TET, COL), nombre, estado, municipio, socio (organización), responsable, zona horaria, fecha de arranque (desde cuándo se esperan sus rutinas), `dia_conteo` (día en que cuenta su bodega: 0 domingo a 6 sábado; lunes si nadie lo cambia) |
 | `modulos_centro` | Qué hace cada centro | centro, `tipo` (planta_alimentos, reproductora, incubacion, crecedora, ponedora, empaque, capacitacion, acopio), activo |
 | `areas` | Casetas, corrales, cuartos de incubación, bodegas | centro, módulo, nombre (Caseta 1, Corral 5A, Incubadora INC3), capacidad |
 | `lineas_geneticas` | Estirpes | nombre (por ejemplo Domi, Tetra, Coral), color de huevo, origen, notas |
@@ -75,8 +75,9 @@ Módulos actuales según CIIDENNAS.xlsx (15 de diciembre de 2026): CDMX con plan
 | `lotes_incubacion` | Cada carga de incubadora | centro, incubadora, fecha y hora de ingreso, huevos ingresados, línea, nacedora, fecha de ingreso a nacedora, descartados al pasar, huevos que pasaron a nacedora, fecha de eclosión, nacidos vivos, nacidos muertos, no nacidos, hembras, machos, porcentaje de nacimiento (calculado, sección 3.2) |
 | `planes_vacunacion` | Calendario por etapa definido por el MVZ | línea o etapa, vacuna, semana de edad, vía, dosis |
 | `vacunaciones` | Aplicación real | parvada, vacuna, fecha programada, fecha aplicada, lote del biológico, frascos usados, responsable, foto |
-| `insumos` | Catálogo interno | nombre (alimento iniciador, crecimiento, desarrollo, postura, maíz, pasta de soya, salvado, aceite, calcio fino y grueso, Hi-Shell, Caremix, vacunas, nitrógeno, gas, agua, paja, etiquetas, cajas), unidad base, equivalencia (por ejemplo, costal = 25 kg) |
-| `movimientos_inventario` | Entradas, salidas y conteos | centro, insumo, `tipo` (entrada, salida, consumo, conteo, ajuste), cantidad, unidad, origen o destino, comprobante (foto), fecha |
+| `insumos` | Catálogo interno | nombre (alimento iniciador, crecimiento, desarrollo, postura, maíz, pasta de soya, salvado, aceite, calcio fino y grueso, Hi-Shell, Caremix, vacunas, nitrógeno, gas, agua, paja, etiquetas, cajas), unidad base, `unidad_habitual` (la que se propone al elegirlo), `etapa_alimento` (solo en alimento: qué alimento de las bitácoras es), activo |
+| `insumos_nombres` | Otros nombres con que se captura un producto | nombre, `clave` (el nombre sin mayúsculas, acentos ni espacios de más; única), insumo, activo (falso = desligado) |
+| `movimientos_inventario` | Entradas, salidas y conteos. En el piloto es la vista `v_movimientos_inventario` sobre las capturas de R-08 (sección 3.3) | centro, insumo, `tipo` (entrada, salida, consumo, conteo, ajuste), cantidad, unidad, origen o destino, comprobante (foto), fecha |
 | `lotes_alimento` | Producción de la planta | centro, fecha, etapa, ingredientes y kg, total producido, responsable |
 | `limpiezas` | Limpieza y desinfección | centro, área, `tipo` (gallinaza, equipo, nidos, incubadora, nacedora, planta), fotos antes y después |
 
@@ -104,7 +105,7 @@ Están en las migraciones 0020 y 0021; los pasos para aplicarlas están en [supa
 
 ### 3.2 Vacunas y lotes
 
-Están en la migración 0025: construida, sin publicar.
+Están en la migración 0025, aplicada el 24 de diciembre de 2026.
 
 - **Dosis:** una vacuna del plan en una semana de edad de una parvada. `v_calendario_vacunas` da una fila por dosis, con la fecha del plan (`fecha_programada`) y la que vale hoy (`fecha_efectiva`: la nueva si se aplazó).
 - **Qué aplicación cuenta para cada dosis.** Las dosis de una misma vacuna se reparten el tiempo en periodos seguidos que no se enciman, así que una aplicación nunca cubre dos. El de la primera empieza 21 días antes de su fecha y el de la última no termina. Entre dos dosis, el corte es 21 días antes de la siguiente, o a la mitad si están a menos de 42 días. Si en un periodo caen varias, vale la más cercana. Los 21 días están por confirmar con el MVZ.
@@ -112,6 +113,32 @@ Están en la migración 0025: construida, sin publicar.
 - **Declarada:** «ya se aplicó» deja la dosis aplicada con `declarada = true`, sin registro ni foto. Una vacunación registrada (R-05) le gana. Una fecha posterior al día en que se capturó no la da por aplicada.
 - **Parvada separada:** hereda las aplicaciones y las decisiones hasta el día de la separación.
 - **Nacimiento:** `v_lotes_incubacion` lo calcula sobre los huevos que pasaron a nacedora o, si faltan, sobre los que entraron; `base_nacimiento` dice cuál (`nacedora` o `ingresados`). `porcentaje_sobre_ingresados` va siempre aparte. Los lotes de la versión 1 de la rutina conservan su cálculo.
+
+### 3.3 La bodega
+
+Está en las migraciones 0027 y 0028: construidas, sin publicar. Los pasos están en [supabase/APLICAR.md, sección 15](../supabase/APLICAR.md#15-bodega-y-alimento-0027-a-0029). No hay una tabla de existencias: salen cada vez de las capturas.
+
+- **Reconocer un producto:** por su nombre y luego por otro nombre activo, sin importar mayúsculas, acentos ni espacios (la ñ sí es otra letra). Si dos dan lo mismo, gana el activo y luego el más antiguo. Uno inactivo sigue reconociendo su historial. Ligar un nombre no cambia las capturas: junta lo que ya había, y desligarlo lo separa. Al cambiar el nombre de un producto, el anterior queda como otro nombre.
+- **Un nombre es de un solo producto.** La base rechaza un producto nuevo o con otro nombre si ese nombre ya es de otro producto (también inactivo) o está ligado a otro, y no deja ligar a un producto el nombre propio de otro. El mensaje dice de cuál es. Un producto sí puede volver a llamarse como antes. Los cambios de nombre van de uno en uno, para que dos altas a la vez no se repitan. Los repetidos que ya estuvieran en el catálogo se quedan como están: solo se rechaza uno nuevo.
+- **Lo que no está en el catálogo** se junta con la misma regla: «Melaza» y «Meláza» son una sola existencia, con el nombre que se escribió la última vez.
+- **Unidades:** kilos, bultos y costales van a kilos; litros, frascos y piezas se llevan aparte. Un litro cuenta como un kilo solo en ingredientes (por confirmar), y las piezas de una vacuna son frascos. Hay una existencia por centro, producto y unidad: lo que no es de la misma unidad no se suma.
+- **Existencia:** el último conteo, más lo que entró, menos lo que salió o se consumió. No descuenta el alimento servido. El orden es la hora de la primera captura: corregir un conteo viejo no borra lo que entró después. Un conteo sin cantidad no fija nada; un 0 contado sí.
+- **Lo esperado** (`esperado_hoy` y, en cada conteo, `esperado`): la existencia menos el alimento de esa etapa que dicen las bitácoras de los días posteriores al conteo anterior. Se cuenta después de dar de comer, así que lo del día del conteo ya está descontado.
+- **Va completo o va vacío.** Es nulo si no hay un conteo anterior; si el producto no se reconoce; y, en alimento, si no tiene etapa, si no se lleva en kilos, si el centro ha manejado más de un producto de esa etapa o si quien pregunta no puede ver las bitácoras. La base no sabe si falta capturar una bitácora: eso lo revisa el celular, que no compara el alimento mientras falte la de hoy o la de otro día posterior al último conteo. La diferencia guardada se corrige sola cuando llega.
+- **Alimento servido:** si la captura no trae los kilos, los calcula la base. Una app anterior no conoce los costales de 40 y 50 kg.
+- **`v_dias_alimento` no cambia:** una sola cuenta por centro, con todo el alimento en kilos y el consumo de las bitácoras.
+
+| Vista o función | Qué da | Quién la usa |
+|---|---|---|
+| `v_existencias` | Existencia por producto y unidad, último conteo y lo esperado hoy | Quien puede ver las capturas de R-08 |
+| `v_conteos_inventario` | Cada conteo con lo contado, lo esperado y la diferencia | Igual; también el exporte |
+| `v_movimientos_inventario` | Entradas, salidas y conteos, con el producto reconocido | Igual |
+| `v_nombres_por_ligar` | Lo escrito que no es ningún producto: cuántas capturas, en cuántos centros y la última fecha | Administración → Productos |
+| `v_alimento_servido` | Los kilos servidos en cada bitácora, por etapa, y si se pesaron o calcularon | Las vistas de existencias |
+| `v_tramos_inventario` | Lo que pasó de un conteo al siguiente. De aquí salen las existencias y las diferencias, para que cuenten igual | Las vistas de existencias |
+| `clave_insumo`, `claves_insumo`, `insumo_de_nombre` | Las reglas para reconocer un producto | Las vistas; `src/lib/dominio/insumos.ts` las repite en el celular |
+| `kg_por_unidad`, `base_de_unidad`, `a_unidad_base` | Las conversiones de unidades | Igual |
+| `veo_rutina(centro, codigo)` | Si la persona ve todas las capturas de esa rutina en ese centro | Las vistas, para no dar una resta a medias |
 
 ## 4. Logística y acopio
 
@@ -137,7 +164,7 @@ Están en la migración 0025: construida, sin publicar.
 
 ### 5.1 Lo capturado después y las alertas
 
-Están en las migraciones 0024 y 0026: construidas, sin publicar.
+Están en las migraciones 0024 y 0026, aplicadas el 24 de diciembre de 2026.
 
 - **Capturado después:** desde las 4:00 del día siguiente, hora de México (por confirmar). Se mide con la hora más temprana en que se capturó, así que corregirla no la vuelve tardía, y lo hecho a tiempo sin señal es a tiempo aunque llegue días después, también si otro celular la capturó tarde y envió primero. Esa hora es `capturado_inicial_en` o, si después llegó un envío con una anterior, la de `capturas_hora_temprana`. Lo anterior a `capturado_inicial_en` cuenta como a tiempo. Si una tarea tiene varias capturas, basta una a tiempo.
 - **Caída de postura:** promedio de los 7 días de calendario anteriores menos la postura del día, en puntos, con al menos 3 días de bitácora. El promedio vuelve a empezar si las hembras suben más de 5 % y al menos 10 aves. Avisa si baja **más** que el límite.
@@ -196,7 +223,7 @@ Solo Dirección y Administración leen este esquema; quien captura caja chica ve
 | `v_mortalidad_12_semanas` | Mortalidad acumulada por parvada en crecimiento | Mando, agentes |
 | `v_aves_disponibles` | Aves que llegan a 12 semanas por fecha contra lo comprometido | Mando, comercial |
 | `v_cumplimiento_rutinas` | Tareas hechas contra esperadas por centro y día (base de la trentera del mes) | Mando |
-| `v_dias_alimento` | Días de alimento restantes por centro y etapa | Mando, compras, agentes |
+| `v_dias_alimento` | Días de alimento restantes por centro (por etapa, más adelante) | Mando, compras, agentes |
 | `v_incidencias_tiempos` | Primera respuesta y cierre por categoría | Mando |
 | `v_sobrevivencia_granjas` | Granjas activas a 6 y 12 meses | Mando, portal de programas |
 | `v_agente_*` | Versiones sin datos personales ni finanzas para los agentes | Rol de solo lectura de los agentes |

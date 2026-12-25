@@ -239,6 +239,40 @@ describe('Pendientes por enviar', () => {
   })
 })
 
+describe('Pendientes: conteo de la bodega', () => {
+  const filas = [
+    { capturaId: 'k1', producto: 'Maíz', cantidad: '10', unidad: 'kg', contadoEn: '2026-12-18T16:05:00.000Z' },
+    { capturaId: 'k2', producto: 'Cajas', cantidad: '0', unidad: 'piezas', contadoEn: '2026-12-18T16:06:00.000Z' },
+    { capturaId: 'k3', producto: 'Aceite', cantidad: '', unidad: 'kg', contadoEn: null },
+  ]
+  const conteo = { centroId: CENTRO.id, autorId: 'persona-b', fecha: '2026-12-18', creadoEn: '2026-12-18T16:05:00.000Z', filas }
+
+  it('a medias es un solo renglón que lleva al conteo, y no se celebra', async () => {
+    personaSesion = 'persona-b'
+    // El de otra persona no se muestra como propio, y el de otro centro no abre el del centro elegido.
+    await db.conteos.bulkPut([conteo, { ...conteo, autorId: 'persona-a' }, { ...conteo, centroId: 'c-otro' }])
+    montar()
+    const seccion = (await screen.findByRole('heading', { name: 'A medias' })).closest('section') as HTMLElement
+    const renglones = within(seccion).getAllByRole('article')
+    expect(renglones).toHaveLength(2)
+    for (const r of renglones) expect(r).toHaveTextContent('2 productos contados')
+    expect(within(seccion).getAllByRole('link')).toEqual([within(seccion).getByRole('link', { name: /Seguir con el Conteo de la bodega/ })])
+    expect(within(seccion).getByRole('link')).toHaveAttribute('href', '/centros/inventario/conteo')
+    expect(seccion).toHaveTextContent('Elige ese centro para seguirlo.')
+    expect(screen.queryByText('¡Todo enviado!')).not.toBeInTheDocument()
+  })
+
+  it('las capturas del conteo se distinguen por su producto', async () => {
+    cola.pendientes = ['Maíz', 'Cajas'].map((producto, i) =>
+      captura({ id: `k${i}`, plantillaCodigo: 'R-08', plantillaId: 't-R-08', parvadaId: null, datos: { producto, tipo_movimiento: 'conteo', cantidad: 5 } }),
+    )
+    montar()
+    expect(await screen.findByRole('heading', { name: 'Maíz' })).toBeVisible()
+    const cajas = screen.getByRole('heading', { name: 'Cajas' }).closest('article')
+    expect(cajas).toHaveTextContent('Conteo')
+  })
+})
+
 describe('Pendientes: caja chica', () => {
   const OTRO: CentroResumen = { id: 'c0000000-0000-4000-8000-000000000002', codigo: 'OTR', nombre: 'Otro Centro Prueba', activo: true }
   function movimiento(id: string, centroId: string, cambios: Partial<EnvioCola> = {}, autorId: string | null = 'persona-b'): EnvioCola {

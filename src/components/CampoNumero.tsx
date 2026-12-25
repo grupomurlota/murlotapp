@@ -28,6 +28,8 @@ interface Props {
   atajo?: { texto: string; valor: number } | null
   ayuda?: string
   obligatorio?: boolean
+  /** Ver `MarcoCampo`. */
+  sinOpcional?: boolean
   errores?: string[]
   avisos?: string[]
 }
@@ -71,6 +73,7 @@ export function CampoNumero({
   atajo = null,
   ayuda,
   obligatorio,
+  sinOpcional,
   errores = [],
   avisos = [],
 }: Props) {
@@ -116,6 +119,7 @@ export function CampoNumero({
       id={id}
       etiqueta={etiqueta}
       obligatorio={obligatorio}
+      sinOpcional={sinOpcional}
       ayuda={ayuda}
       errores={errores}
       avisos={avisos}

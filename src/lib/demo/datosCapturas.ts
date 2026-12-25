@@ -219,6 +219,17 @@ function hembrasPresentes(azar: Azar, parvada: ParvadaDemo | undefined, fecha: s
   return Math.max(1, Math.round(iniciales * 0.97 - edad * factor - azar.entero(0, 2)))
 }
 
+/**
+ * El alimento, a veces pesado y a veces calculado, y el agua sin medir una de cada cinco veces. Va al final de cada
+ * bitácora para no cambiar los demás números inventados.
+ */
+function comoSeMidio(azar: Azar, enCostales: boolean): ValoresCaptura {
+  return {
+    alimento_como: enCostales || azar.probabilidad(0.5) ? 'pesado' : 'calculado',
+    ...(azar.probabilidad(0.2) ? { agua_litros: undefined } : {}),
+  }
+}
+
 function valoresR01(azar: Azar, e: Entorno): ValoresCaptura {
   const hembras = hembrasPresentes(azar, e.parvada, e.tarea.fecha)
   const machosIniciales = e.parvada?.machos_iniciales || Math.round(hembras / 10)
@@ -253,6 +264,7 @@ function valoresR01(azar: Azar, e: Entorno): ValoresCaptura {
     huevo_picado: picado,
     ...(e.alerta ? { observaciones: azar.elegir(OBSERVACIONES_ALERTA) } : azar.probabilidad(0.2) ? { observaciones: azar.elegir(OBSERVACIONES) } : {}),
     ...(azar.probabilidad(0.1) ? { foto: e.foto('foto') } : {}),
+    ...comoSeMidio(azar, enCostales),
   }
 }
 
@@ -276,6 +288,7 @@ function valoresR02(azar: Azar, e: Entorno): ValoresCaptura {
     ...(edad < 35 ? { temperatura_criadora: redondear(32 - edad / 7 + azar.siguiente() * 1.5) } : {}),
     comportamiento: e.alerta === 'mortalidad_alta' ? 'decaido' : azar.probabilidad(0.04) ? 'picaje' : 'normal',
     ...(azar.probabilidad(0.1) ? { foto: e.foto('foto') } : {}),
+    ...comoSeMidio(azar, enCostales),
   }
 }
 

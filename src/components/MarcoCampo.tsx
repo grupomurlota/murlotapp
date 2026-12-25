@@ -8,6 +8,8 @@ export interface PropsMarcoCampo extends MensajesCampo {
   etiqueta: string
   /** Sin esto, la etiqueta dice «(opcional)». */
   obligatorio?: boolean
+  /** No dice «(opcional)»: la pantalla ya explica qué pasa si se deja vacío. */
+  sinOpcional?: boolean
   tamano?: TamanoCampo
   /** A la derecha de la etiqueta («Ayer 388»). */
   derecha?: ReactNode
@@ -20,13 +22,13 @@ export interface PropsMarcoCampo extends MensajesCampo {
  * Lo que rodea a un control: etiqueta arriba, ayuda, el control y sus mensajes. El control lleva
  * `id`, `clasesCampo()` y `aria-describedby={describirCampo(id, …)}`.
  */
-export function MarcoCampo({ id, etiqueta, obligatorio, tamano = 'captura', derecha, despues, ayuda, errores = [], avisos = [], children }: PropsMarcoCampo) {
+export function MarcoCampo({ id, etiqueta, obligatorio, sinOpcional, tamano = 'captura', derecha, despues, ayuda, errores = [], avisos = [], children }: PropsMarcoCampo) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <label htmlFor={id} className={CLASES_ETIQUETA[tamano]}>
           {etiqueta}
-          {obligatorio ? null : <span className="font-normal text-tinta-2"> (opcional)</span>}
+          {obligatorio || sinOpcional ? null : <span className="font-normal text-tinta-2"> (opcional)</span>}
         </label>
         {derecha}
       </div>

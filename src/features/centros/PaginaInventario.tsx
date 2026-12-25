@@ -4,21 +4,24 @@ import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { Icono, type NombreIcono } from '../../components/Icono'
 import { Insignia } from '../../components/Insignia'
 import { Seccion } from '../../components/Seccion'
-import { diaDeLaSemana } from '../../lib/dominio/fechas'
 import type { DiasAlimento, Existencia, MovimientoInventario } from '../../lib/offline/operacion'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { urlCaptura } from './captura/logica'
+import { tocaContar } from './operacion/conteo'
 import { cuentaDeAlimento, diasDeAlimento, semaforoDias } from './operacion/alimento'
 import { Cifra } from './operacion/Cifra'
 import { NOMBRE_MOVIMIENTO, numero, numero1 } from './operacion/formato'
 import { ListaCorta } from './operacion/ListaCorta'
 import { fechaCorta, unir } from './operacion/textos'
 import { useOperacionActiva } from './operacion/useOperacionActiva'
+import { ROLES_INVENTARIO } from './permisosCentros'
+import { useCapturasDelDia } from './useCapturasDelDia'
 
-/** Quién registra movimientos de inventario (roles_captura de R-08). */
-const ROLES_INVENTARIO = ['responsable_centro', 'campo', 'logistica'] as const
-const LUNES = 1
+/** Lo que no es alimento ni ingrediente, y lo que no está en la lista de productos, va en «Otros». */
+const GRUPOS = ['Alimento', 'Ingredientes', 'Otros'] as const
+const grupoDe = (e: Existencia): (typeof GRUPOS)[number] =>
+  e.categoria === 'alimento' ? 'Alimento' : e.categoria === 'ingrediente' ? 'Ingredientes' : 'Otros'
 
 type TipoMovimiento = 'conteo' | 'entrada' | 'salida'
 const BOTONES: Record<TipoMovimiento, { texto: string; icono: NombreIcono }> = {
@@ -27,14 +30,17 @@ const BOTONES: Record<TipoMovimiento, { texto: string; icono: NombreIcono }> = {
   salida: { texto: 'Registrar salida o consumo', icono: 'restar' },
 }
 
+const urlMovimiento = (tipo: TipoMovimiento) => (tipo === 'conteo' ? '/centros/inventario/conteo' : urlCaptura('R-08', { tipo_movimiento: tipo }))
+
 /**
  * Inventario del centro (RF-CEN-10): días de alimento, existencias por producto y movimientos
- * recientes. Los botones abren la captura de R-08 con el tipo de movimiento ya elegido.
+ * recientes. Entradas y salidas abren la captura de R-08 con el tipo ya elegido; el conteo, su propia pantalla.
  */
 export function PaginaInventario() {
-  const { catalogo, aviso, avisoOperacion, operacion, hoy } = useOperacionActiva()
+  const { centro, catalogo, aviso, avisoOperacion, operacion, hoy } = useOperacionActiva()
   const { roles } = useSesion()
-  if (aviso || !catalogo) return <>{aviso}</>
+  const locales = useCapturasDelDia(centro?.id ?? null, hoy)
+  if (aviso || !catalogo || !centro) return <>{aviso}</>
   if (avisoOperacion || !operacion) return <>{avisoOperacion}</>
   const registra = tieneAlgunRol(roles, ROLES_INVENTARIO)
   const existencias = [...operacion.existencias].sort((a, b) => a.producto.localeCompare(b.producto, 'es-MX'))
@@ -48,7 +54,7 @@ export function PaginaInventario() {
         detalle={registra ? 'Empieza con un conteo de lo que hay en la bodega.' : 'Lo registran el responsable del centro, campo y logística.'}
         accion={
           registra ? (
-            <EnlaceBoton to={urlCaptura('R-08', { tipo_movimiento: 'conteo' })} tamano="captura">
+            <EnlaceBoton to={urlMovimiento('conteo')} tamano="captura">
               <Icono nombre="inventario" className="size-6" />
               Hacer conteo
             </EnlaceBoton>
@@ -58,19 +64,19 @@ export function PaginaInventario() {
     )
   }
 
-  // El conteo físico es los lunes (R-08): ese día es lo que toca, hasta que haya uno de hoy.
-  const tocaConteo = diaDeLaSemana(hoy) === LUNES && !operacion.inventario.some((m) => m.tipo === 'conteo' && m.fecha === hoy)
+  // El día de conteo del centro es lo que toca, hasta que haya uno de hoy, aunque siga en el celular.
+  const tocaConteo = locales !== null && tocaContar(catalogo.centro ?? centro, hoy, operacion.inventario, locales.map((l) => l.captura))
   const orden: TipoMovimiento[] = tocaConteo ? ['conteo', 'entrada', 'salida'] : ['entrada', 'salida', 'conteo']
 
   return (
     <div className="flex flex-col gap-8">
-      <Alimento dias={operacion.diasAlimento} existencias={existencias} />
+      <Alimento dias={operacion.diasAlimento} existencias={existencias} registra={registra} />
 
       {registra ? (
         <div className="grid gap-3">
-          {tocaConteo ? <p className="text-lg font-bold">Hoy es lunes: toca contar la bodega.</p> : null}
+          {tocaConteo ? <p className="text-lg font-bold">Hoy toca contar la bodega.</p> : null}
           {orden.map((tipo, i) => (
-            <EnlaceBoton key={tipo} to={urlCaptura('R-08', { tipo_movimiento: tipo })} variante={i === 0 ? 'primario' : 'secundario'} tamano="captura" ancho>
+            <EnlaceBoton key={tipo} to={urlMovimiento(tipo)} variante={i === 0 ? 'primario' : 'secundario'} tamano="captura" ancho>
               <Icono nombre={BOTONES[tipo].icono} className="size-6" />
               {BOTONES[tipo].texto}
             </EnlaceBoton>
@@ -79,11 +85,23 @@ export function PaginaInventario() {
       ) : null}
 
       <Seccion titulo="Existencias" detalle="Último conteo, más entradas y menos salidas. No descuenta el alimento servido a las aves.">
-        <ListaFilas>
-          {existencias.map((e) => (
-            <FilaExistencia key={e.producto_clave} existencia={e} />
-          ))}
-        </ListaFilas>
+        <div className="flex flex-col gap-6">
+          {GRUPOS.map((grupo) => {
+            const suyas = existencias.filter((e) => grupoDe(e) === grupo)
+            return suyas.length === 0 ? null : (
+              <section key={grupo} aria-labelledby={`existencias-${grupo}`} className="flex flex-col gap-1">
+                <h3 id={`existencias-${grupo}`} className="text-xl">
+                  {grupo}
+                </h3>
+                <ListaFilas>
+                  {suyas.map((e) => (
+                    <FilaExistencia key={`${e.producto_clave}|${e.unidad_base}`} existencia={e} />
+                  ))}
+                </ListaFilas>
+              </section>
+            )
+          })}
+        </div>
       </Seccion>
 
       <Seccion titulo="Movimientos recientes">
@@ -98,10 +116,12 @@ export function PaginaInventario() {
 }
 
 /** Para cuántos días alcanza el alimento y de dónde sale la cuenta. */
-function Alimento({ dias, existencias }: { dias: DiasAlimento | null; existencias: Existencia[] }) {
+function Alimento({ dias, existencias, registra }: { dias: DiasAlimento | null; existencias: Existencia[]; registra: boolean }) {
   const quedan = diasDeAlimento(dias?.existencia_kg, dias?.consumo_diario_kg)
   const semaforo = semaforoDias(quedan)
   const cuenta = cuentaDeAlimento(existencias, dias?.existencia_kg)
+  // Con ingredientes en bodega y nada hecho, lo más probable es que el alimento se prepare en el centro.
+  const faltaAnotar = registra && !((dias?.existencia_kg ?? 0) > 0) && existencias.some((e) => e.categoria === 'ingrediente' && e.existencia > 0)
   return (
     <section aria-labelledby="titulo-dias" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -139,6 +159,7 @@ function Alimento({ dias, existencias }: { dias: DiasAlimento | null; existencia
           </p>
         </>
       )}
+      {faltaAnotar ? <p className="text-lg font-bold">Anota como entrada el alimento que prepares.</p> : null}
     </section>
   )
 }

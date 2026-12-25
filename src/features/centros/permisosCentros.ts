@@ -12,6 +12,8 @@ export const ROLES_VEN_PARVADAS: readonly RolApp[] = ['direccion', 'mvz', 'respo
 export const ROLES_PARVADA: readonly RolApp[] = ['responsable_centro', 'mvz']
 /** Registran vacunas y las aplazan o aclaran (roles_captura de R-05 y R-27). */
 export const ROLES_VACUNA: readonly RolApp[] = ['responsable_centro', 'mvz']
+/** Registran movimientos y conteos de la bodega (roles_captura de R-08). */
+export const ROLES_INVENTARIO: readonly RolApp[] = ['responsable_centro', 'campo', 'logistica']
 /** Registran lotes de incubación (roles_captura de R-04). */
 export const ROLES_INCUBACION: readonly RolApp[] = ['responsable_centro', 'campo']
 /** Registran movimientos de parvada (roles_captura de R-07). */

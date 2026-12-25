@@ -576,6 +576,8 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
         [VER, codigoRutina, JSON.stringify(datos), PARVADA_VER],
       )
     await capturaDe('R-08', { producto: 'Alimento postura', tipo_movimiento: 'conteo', cantidad: 100, unidad: 'kg', cantidad_kg: 100 })
+    await capturaDe('R-08', { producto: 'Producto Inventado', tipo_movimiento: 'entrada', cantidad: 1, unidad: 'kg' })
+    await base.db.query(`insert into public.insumos_nombres (nombre, insumo_id) select 'Otro Nombre Inventado', id from public.insumos limit 1`)
     await capturaDe('R-01', { hembras_presentes: 400, machos_presentes: 40, mortalidad_hembras: 40, mortalidad_machos: 0, alimento_kg: 40 })
     await capturaDe('R-04', { huevos_ingresados: 100, huevos_a_nacedora: 100, nacidos_vivos: 90, porcentaje_nacimiento: 90 })
     await capturaDe('R-05', { parvada: PARVADA_VER, vacuna: 'marek', aves_vacunadas: 10 })
@@ -700,9 +702,19 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
     expect(tablas.length).toBeGreaterThan(15)
     const filas: Record<string, string> = {}
     for (const t of tablas) filas[t] = (await base.db.query<{ f: string }>(`select to_jsonb(x)::text as f from ${t} x ${cual[t] ?? ''} limit 1`)).rows[0]!.f
+    // Una columna generada no se puede escribir: se deja fuera.
+    const columnas: Record<string, string> = {}
+    for (const t of tablas)
+      columnas[t] = (
+        await base.db.query<{ c: string }>(
+          `select string_agg(quote_ident(attname), ', ' order by attnum) as c from pg_attribute where attrelid = $1::regclass and attnum > 0 and not attisdropped and attgenerated = ''`,
+          [t],
+        )
+      ).rows[0]!.c
     const respuestas = async () => {
       const r: Record<string, string> = {}
-      for (const t of tablas) r[t] = await codigo(consultar(toda, `insert into ${t} select * from jsonb_populate_record(null::${t}, $1::text::jsonb)`, [filas[t]]))
+      for (const t of tablas)
+        r[t] = await codigo(consultar(toda, `insert into ${t} (${columnas[t]}) select ${columnas[t]} from jsonb_populate_record(null::${t}, $1::text::jsonb)`, [filas[t]]))
       return r
     }
     // En estas dos, un disparador responde antes que la política: caja chica se reintenta, y la tarea no

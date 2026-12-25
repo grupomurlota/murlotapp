@@ -35,7 +35,7 @@
 | RF-CEN-07 | Validaciones de captura: totales calculados, rangos razonables por rutina, kilometraje que no baja, aviso cuando los números son idénticos al día anterior. | Debe | 1 |
 | RF-CEN-08 | Parvadas: alta, edad calculada, corral, línea genética, hembras y machos, movimientos y su historia. Los movimientos son: mover toda la parvada, separar aves en otra parvada, juntar con otra, entrada o reposición, salida a cliente, salida a otro centro, descarte, sexado, conteo y cierre. Las aves de hoy se calculan por sexo; el conteo físico fija el número y la diferencia queda a la vista. Un movimiento con más aves que las calculadas se guarda y se avisa. Un movimiento equivocado se anula con motivo y sigue en la historia. Cerrar una parvada no borra nada ni cambia el cumplimiento de los días anteriores. Comercial ve solo las aves de hoy. | Debe | 1 |
 | RF-CEN-09 | Calendario de vacunación por parvada según el plan del MVZ, con avisos de vacunas próximas y registro de aplicación con foto del frasco y lote. Una parvada separada conserva las vacunas que ya traía. Una vacuna aplicada tarde cuenta para su dosis. El responsable o el MVZ puede aplazar una dosis, con nueva fecha y motivo, o decir que ya se aplicó; lo declarado se distingue de lo registrado con foto. El personal de campo ve las vacunas, sin registrarlas. | Debe | 1 |
-| RF-CEN-10 | Inventario de alimento e insumos: entradas, salidas, conteo físico semanal y días de alimento restantes según la tabla de consumo por etapa. | Debe | 1 |
+| RF-CEN-10 | Inventario de alimento e insumos: entradas, salidas, conteo físico semanal y días de alimento restantes según la tabla de consumo por etapa. El producto se elige de una lista y se reconoce también por otros nombres; se captura en kilos, bultos de 20, 25, 40 o 50 kg, litros, frascos o piezas, y lo que se lleva en unidades distintas no se suma. El conteo es de toda la bodega en una pantalla, el día que tiene cada centro, y guarda la diferencia contra lo esperado solo cuando se puede calcular completa. Compras y quien administra la app mantienen los productos y ligan los nombres que no se reconocen; Dirección los ve. En el piloto los días de alimento salen del consumo de las bitácoras, no de una tabla. | Debe | 1 |
 | RF-CEN-11 | Lotes de incubación: carga, paso a nacedora, eclosión y porcentaje de nacimiento por lote, sobre los huevos que pasaron a nacedora. Si el lote no tiene ese dato, se calcula sobre los que entraron, y siempre se dice cuál se usó. | Debe | 1 |
 | RF-CEN-12 | Salidas de vehículos y entregas con evidencia (foto y firma). | Debe | 1 |
 | RF-CEN-13 | Recepción de acopio por productor, con clases de huevo y merma. | Debería | 1 |
@@ -104,7 +104,7 @@
 
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
-| RF-ADM-01 | Alta y edición de centros, módulos, áreas y líneas genéticas. | Debe | 1 |
+| RF-ADM-01 | Alta y edición de centros (también su día de conteo de la bodega), módulos, áreas y líneas genéticas. | Debe | 1 |
 | RF-ADM-02 | Editor de plantillas de rutina con vista previa y versión. | Debería | 3 |
 | RF-ADM-03 | Catálogo de productos y servicios con visibilidad por tipo de cliente. | Debe | 2 |
 | RF-ADM-04 | Umbrales de alerta por indicador, etapa y centro. Un límite se puede apagar, en toda la red o en un centro, y la mortalidad puede pedir un mínimo de aves muertas en 3 días. Lo apagado se ve en la pantalla y nunca se apaga solo. | Debe | 1 |
