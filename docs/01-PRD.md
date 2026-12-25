@@ -14,7 +14,7 @@ Hoy la operación de la red vive en hojas de cálculo distintas, en mensajes de 
 
 - **Cada centro registra a su manera.** El informe semanal de Veranda tiene 16 hojas. El reporte de CDMX tiene otras 9, con columnas distintas: caja chica por persona, registro de huevo, alimento, salidas de unidades, agua, vacunas, granja PIIT y etiquetas. Los otros tres centros no tienen un formato común.
 - **Los datos se copian a mano.** En las bitácoras de Veranda hay días con filas idénticas a otros días, señal de que se copiaron en lugar de medirse. Un indicador calculado sobre esos datos no es confiable.
-- **El reporte semanal depende de que alguien lo arme.** No hay forma de saber el sábado qué centros reportaron ni con qué calidad.
+- **El informe semanal depende de que alguien lo arme.** No hay forma de saber el sábado qué centros reportaron ni con qué calidad.
 - **La dirección consolida a mano y depende de la fundadora** (riesgo R4 del Análisis comercial 2027).
 - **Los clientes piden ayuda por correo o WhatsApp sin folio.** No se puede medir cuánto tarda una respuesta, qué problemas se repiten ni cuántas granjas siguen activas a los 6 y 12 meses, que es justo lo que gobiernos y fundaciones piden demostrar.
 - **Los programas públicos exigen expedientes auditables** (carpetas de beneficiarios, seguimiento, evidencia), y hoy se arman al final y a mano.
@@ -25,7 +25,7 @@ Hoy la operación de la red vive en hojas de cálculo distintas, en mensajes de 
 |---|---|---|---|
 | Todos los centros registran igual | Centros que capturan sus bitácoras en MurlotApp | 5 de 5 | 5 de 5 y nuevos centros desde el día 1 |
 | Registros completos y confiables | Días con captura completa por centro | 85 % | 95 % |
-| Reporte semanal sin armado manual | Reportes semanales generados y firmados el sábado | 4 de 5 centros | 5 de 5 |
+| Informe semanal sin armado manual | Informes semanales generados y firmados el sábado | 4 de 5 centros | 5 de 5 |
 | La dirección ve la red sin consolidar | Tiempo semanal de la dirección en consolidar reportes | menos de 1 hora | menos de 30 minutos |
 | Clientes atendidos con folio | Incidencias con primera respuesta en 1 día hábil | 80 % | 90 % |
 | Clientes con todo en un lugar | Clientes nuevos con acceso al portal y Carpeta Murlota digital | 100 % | 100 % |
@@ -42,7 +42,7 @@ Las metas se revisan con la dirección al cerrar la fase 0.
 |---|---|---|
 | Dirección (fundadora) | Ver la red, decidir, aprobar, recibir alertas importantes | Mando |
 | Coordinación técnica (MVZ) | Alertas sanitarias, calendario de vacunas, seguimiento de parvadas, atender incidencias sanitarias de clientes | Mando y Centros |
-| Responsable de centro (uno por CIIDENNA) | Ver qué falta hoy, revisar capturas, firmar el reporte semanal, pedir insumos | Centros |
+| Responsable de centro (uno por CIIDENNA) | Ver qué falta hoy, revisar capturas, firmar el informe semanal, pedir insumos | Centros |
 | Personal de campo | Capturar rápido desde el celular, aunque no haya señal | Centros |
 | Acopio y logística (CDMX) | Registrar recepción de huevo, salidas de vehículos y entregas | Centros |
 | Compras y abasto | Ver existencias y pedidos de los centros y armar la compra consolidada | Mando |
@@ -61,7 +61,7 @@ Las metas se revisan con la dirección al cerrar la fase 0.
 
 ### Agentes de IA
 
-Asistentes que leen datos con permisos limitados para preparar el borrador del reporte semanal, el plan de abasto, las alertas sanitarias y el resumen para la dirección (sección 7.3 del Análisis comercial 2027). Nunca escriben sin revisión humana.
+Asistentes que leen datos con permisos limitados para preparar el borrador del informe semanal, el plan de abasto, las alertas sanitarias y el resumen para la dirección (sección 7.3 del Análisis comercial 2027). Nunca escriben sin revisión humana.
 
 ## 5. Qué hace MurlotApp
 
@@ -74,7 +74,7 @@ Asistentes que leen datos con permisos limitados para preparar el borrador del r
 - **Validaciones al capturar:** el kilometraje no puede bajar; los totales se suman solos; si un día repite exactamente los números del anterior, la app pide confirmarlo.
 - **Parvadas:** cada parvada con su corral, línea genética, edad, vacunas aplicadas y por aplicar, y movimientos.
 - **Inventario:** entradas, salidas y conteo de alimento e insumos, con aviso de días de alimento restantes.
-- **Reporte semanal:** la app lo arma el sábado con los datos de la semana; el responsable lo revisa, comenta y firma.
+- **Informe semanal:** la app lo arma el sábado con los datos de la semana; el responsable lo revisa, comenta y firma.
 - **Incidencias internas:** sanitarias, de equipo o de seguridad, con foto y aviso a quien corresponde.
 
 ### 5.2 Mando (dirección y coordinación)
@@ -140,9 +140,9 @@ Se entrega junto con el acceso nuevo, para que cada persona aprenda a usar la ap
 | Fase | Cuándo | Qué se entrega | Quién lo valida |
 |---|---|---|---|
 | 0. Definición | diciembre 2026 a enero 2027 | Estos documentos, prototipo clicable, validación con Veranda, CDMX y 3 clientes, cuentas y repositorio listos | Jorge y dirección |
-| 1. Centros y Mando básico | T1 2027 (6 a 8 semanas de construcción) | Acceso, centros, parvadas, rutinas diarias, vacunación, inventario, vehículos, fotos, modo sin señal, reporte semanal, tablero de cumplimiento, copia al Brain, avisos por correo. Piloto en Veranda y CDMX; luego los cinco centros | Responsables de centro y MVZ |
+| 1. Centros y Mando básico | T1 2027 (6 a 8 semanas de construcción) | Acceso, centros, parvadas, rutinas diarias, vacunación, inventario, vehículos, fotos, modo sin señal, informe semanal, tablero de cumplimiento, copia al Brain, avisos por correo. Piloto en Veranda y CDMX; luego los cinco centros | Responsables de centro y MVZ |
 | 2. Portal | T2 2027 | Productores y socios primero: biblioteca, incidencias, solicitudes y avisos por WhatsApp. Después empresas (pedidos y trazabilidad) y gobiernos y fundaciones (programa y seguimiento) | Comercial y 3 clientes piloto por tipo |
-| 3. Inteligencia | T3 2027 | Agentes de IA (borrador del reporte semanal, plan de abasto, alertas, calidad de datos), indicadores completos, caja chica conciliada | Dirección |
+| 3. Inteligencia | T3 2027 | Agentes de IA (borrador del informe semanal, plan de abasto, alertas, calidad de datos), indicadores completos, caja chica conciliada | Dirección |
 | 4. Campo conectado | T4 2027 | Sensores de incubación, cámaras, revisión de portabilidad | Dirección |
 
 Este calendario coincide con la hoja de ruta 2027 del Análisis comercial: formularios en T1, tablero y agentes en T2 y T3, sensores después.
