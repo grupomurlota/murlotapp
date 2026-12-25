@@ -83,7 +83,7 @@ Módulos actuales según CIIDENNAS.xlsx (15 de diciembre de 2026): CDMX con plan
 
 ### 3.1 Las aves de hoy
 
-Están en las migraciones 0020, 0021 y 0033 (esta última, **todavía sin aplicar**: [sección 17](../supabase/APLICAR.md#17-separaciones-anuladas-0033)); los pasos para aplicarlas están en [supabase/APLICAR.md, sección 13](../supabase/APLICAR.md#13-parvadas-que-cuadran-0020-a-0022). No hay una tabla de saldos: las aves se calculan cada vez con las capturas de la parvada, así que una que llega tarde, se corrige o se anula no deja nada por reparar.
+Están en las migraciones 0020, 0021 y 0033 (esta última, aplicada el 25 de diciembre de 2026: [sección 17](../supabase/APLICAR.md#17-separaciones-anuladas-0033)); los pasos para aplicarlas están en [supabase/APLICAR.md, sección 13](../supabase/APLICAR.md#13-parvadas-que-cuadran-0020-a-0022). No hay una tabla de saldos: las aves se calculan cada vez con las capturas de la parvada, así que una que llega tarde, se corrige o se anula no deja nada por reparar.
 
 - **Orden:** por la fecha en que ocurrió cada cosa y, dentro del día, por la hora de su primera captura (`capturas.capturado_inicial_en`, que no cambia al corregir). La bitácora va siempre antes que los movimientos de su día: quien cuenta, cuenta las vivas.
 - **Restan:** las muertas de las bitácoras, las salidas, el descarte, y las aves que se van al separar o juntar. **Suman:** la entrada y las que se reciben al juntar. **Fijan el número:** el conteo, el sexado con hembras y machos, y el cierre (en 0). Mover toda la parvada no cambia el número.
@@ -180,7 +180,7 @@ Están en las migraciones 0024 y 0026, aplicadas el 24 de diciembre de 2026.
 
 ### 5.2 El informe semanal y los tableros
 
-Están en las migraciones 0030 a 0032, **todavía sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 16](../supabase/APLICAR.md#16-informe-semanal-y-tableros-0030-a-0032).
+Están en las migraciones 0030 a 0032, aplicadas el 25 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 16](../supabase/APLICAR.md#16-informe-semanal-y-tableros-0030-a-0032).
 
 - **La semana** va de sábado a viernes. Se nombra por su corte, el sábado siguiente (`corte_informe(fecha)`).
 - **`contenido_informe`** calcula el informe de un centro. Es interna: no revisa permisos y la app no la puede llamar.

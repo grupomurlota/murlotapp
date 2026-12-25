@@ -35,8 +35,8 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Parvadas que cuadran (separar, juntar, contar, cerrar y anular): publicadas el 24 de diciembre de 2026, con sus migraciones 0020 a 0022 aplicadas (PR 14; ver «Parvadas · Que las aves cuadren» al final).
 - Captura y alertas (apertura y cierre, días anteriores, vacunas aplazadas, base del nacimiento y caída de postura): publicadas el 24 de diciembre de 2026, con sus migraciones 0023 a 0026 aplicadas (PR 15; ver «Centros y Mando · Captura y alertas» al final).
 - Bodega y alimento (productos de una lista, costales de 40 y 50 kg, conteo en una pantalla y nombres por ligar): **publicado** el 24 de diciembre de 2026, con las migraciones 0027 a 0029 aplicadas (ver «Centros · Bodega y alimento» al final).
-- Informe semanal y tableros de toda la red: **construidos, sin publicar**. Faltan las migraciones 0030 a 0032 y la app (ver «Centros y Mando · Informe semanal y tableros» al final).
-- Arreglos menores de Centros, Mando y Administración, y separaciones que se anulan antes de que llegue una captura: **construidos, sin publicar**. Falta la migración 0033 y la app (ver «Arreglos antes de publicar» al final).
+- Informe semanal y tableros de toda la red: **publicados** el 25 de diciembre de 2026, con las migraciones 0030 a 0032 aplicadas (PR 17; ver «Centros y Mando · Informe semanal y tableros» al final).
+- Arreglos menores de Centros, Mando y Administración, y separaciones que se anulan antes de que llegue una captura: **publicados** el 25 de diciembre de 2026, con la migración 0033 aplicada (PR 17; ver «Arreglos antes de publicar» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -709,7 +709,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Centros y Mando · Informe semanal y tableros (25 de diciembre de 2026)
 
-**Construido, sin publicar.** Cubre RF-CEN-15, RF-MAN-03, RF-MAN-09 y RF-MAN-10 en los cinco centros. Cambia la base (0030 y 0032) y la firma del informe: R-21 pasa a la versión 2 (0031). Nada de esto está aplicado en Supabase. Los pasos están en `supabase/APLICAR.md`, sección 16, y las reglas en docs/04, sección 5.2.
+**Publicado el 25 de diciembre de 2026** ([PR 17](https://github.com/grupomurlota/murlotapp/pull/17)). Cubre RF-CEN-15, RF-MAN-03, RF-MAN-09 y RF-MAN-10 en los cinco centros. Cambia la base (0030 y 0032) y la firma del informe: R-21 pasa a la versión 2 (0031). Las tres migraciones están aplicadas. Los pasos están en `supabase/APLICAR.md`, sección 16, y las reglas en docs/04, sección 5.2.
 
 ### Qué quedó
 
@@ -756,17 +756,15 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- Publicar, con el sí de Murlota y en el orden de `supabase/APLICAR.md`, sección 16.
-- Medir el periodo de 26 semanas con la base real (16.2, paso 7).
+- Volver a medir el periodo de 26 semanas (16.2, paso 7) cuando los centros ya capturen. Hoy tarda 70 ms, con la base sin capturas.
 - Probar en un celular de gama de entrada y en un iPhone, también la impresión. Se revisó en Chromium, a 360 px y con letra al 200 %.
 - El recorrido de Mando todavía describe Indicadores como el detalle de los últimos 14 días.
-- Pasar estos cambios de documentos al Brain, que es la fuente de verdad.
 
 ---
 
 ## Arreglos antes de publicar (25 de diciembre de 2026)
 
-**Construido, sin publicar.** Va junto con el informe semanal y los tableros. Cambia la base con la migración 0033, que tampoco está aplicada. El orden es 0030, 0032, 0033, la app y, al final, 0031 (`supabase/APLICAR.md`, secciones 16 y 17).
+**Publicado el 25 de diciembre de 2026** ([PR 17](https://github.com/grupomurlota/murlotapp/pull/17)), junto con el informe semanal y los tableros. Cambia la base con la migración 0033. Se aplicó en este orden: 0030, 0032, 0033, la app y, al final, 0031 (`supabase/APLICAR.md`, secciones 16 y 17).
 
 ### Qué quedó
 
@@ -799,8 +797,6 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- Aplicar 0033, con el sí de Murlota. Antes, la consulta de la sección 17 debe decir 0.
 - Si después de anular la separación ya se contó la parvada de origen, hay que juntar la nueva con la fecha de la separación. El aviso lo dice; la app no lo hace sola.
 - Al firmar encima de un «No» de otro celular no se puede enseñar el comentario anterior; solo se avisa que existe.
 - Probar en un celular de gama de entrada, en Safari y con lector de pantalla.
-- Copiar al Brain los cambios de docs/01 a docs/06.

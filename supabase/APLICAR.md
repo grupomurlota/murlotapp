@@ -1127,7 +1127,7 @@ Regresa solo la parte que falla, con el sí de Murlota.
 
 ## 16. Informe semanal y tableros: 0030 a 0032
 
-> **Estado de `murlotapp-piloto`:** ninguna de las tres está aplicada.
+> **Estado de `murlotapp-piloto`:** las tres se aplicaron el 25 de diciembre de 2026, la 0031 al final. Fueron el mismo día porque todavía no había capturas ni personal con la app.
 
 Con esto, la app arma el informe de cada centro con lo que capturó, el responsable lo firma y la base guarda una copia de lo firmado. En Mando, Indicadores y Reportes muestran las mismas cifras para toda la red. Va en este orden:
 
@@ -1252,9 +1252,9 @@ Regresa solo la parte que falla, con el sí de Murlota, y en este orden si son v
 
 ## 17. Separaciones anuladas: 0033
 
-> **Estado de `murlotapp-piloto`:** sin aplicar.
+> **Estado de `murlotapp-piloto`:** aplicada el 25 de diciembre de 2026. La consulta del paso 1 decía 0.
 
-Hoy, si alguien anula una separación y después llega una captura que otro celular tenía guardada para la parvada nueva, esas aves cuentan dos veces o la parvada queda oculta. Con esta migración la separación vuelve a valer, la captura cuenta y el responsable lo ve en «Datos distintos», con el aviso de juntarla con la de origen si no se separó. Ese movimiento lleva la **fecha de la separación**, no la de hoy: si la de origen se contó después, con otra fecha las aves contarían dos veces. Funciona con la app publicada y se puede aplicar antes o después de publicar la nueva.
+Sin ella, si alguien anula una separación y después llega una captura que otro celular tenía guardada para la parvada nueva, esas aves cuentan dos veces o la parvada queda oculta. Con esta migración la separación vuelve a valer, la captura cuenta y el responsable lo ve en «Datos distintos», con el aviso de juntarla con la de origen si no se separó. Ese movimiento lleva la **fecha de la separación**, no la de hoy: si la de origen se contó después, con otra fecha las aves contarían dos veces. Funciona con la app publicada y se puede aplicar antes o después de publicar la nueva.
 
 Si vas a aplicar también las de la sección 16, el orden es `0030`, `0032`, `0033`, la app nueva y, al final, `0031`.
 
