@@ -100,6 +100,13 @@ export interface Campo {
    * repetirlas sin contar escondería un problema.
    */
   recordar?: boolean
+  /**
+   * El dato lo pone la app si lo sabe (`valoresApp` de `FormularioCaptura`) y entonces no se pregunta. Si no lo sabe, o
+   * en una app anterior, se pregunta como cualquier otro.
+   */
+  llenaLaApp?: true
+  /** Solo para `booleano`: con «No» no se puede enviar (una firma). */
+  debeSerSi?: true
   /** Bloque de captura (un paso por pantalla: `Aves`, `Mortalidad`, `Alimento`, ...). */
   paso?: string
   /** Texto corto de ayuda debajo del campo. */

@@ -80,6 +80,12 @@ export function valoresFijos(plantilla: Plantilla, lugar: Lugar): ValoresCaptura
   return fijos
 }
 
+/** Lo que la app ya sabe de los campos con `llenaLaApp` de esta plantilla. Lo vacío se queda fuera: eso sí se pregunta. */
+export function valoresDeLaApp(plantilla: Pick<Plantilla, 'campos'>, valoresApp: ValoresCaptura = {}): ValoresCaptura {
+  const suyos = plantilla.campos.filter((c) => c.llenaLaApp && !vacio(valoresApp[c.id]))
+  return valoresDesdeDatos(Object.fromEntries(suyos.map((c) => [c.id, valoresApp[c.id]])))
+}
+
 /**
  * Plantilla con el paso «Lugar» al principio cuando es por área o por parvada, no trae el campo y la
  * tarea no lo fija (rutinas por evento). SUPUESTO: el lugar elegido viaja en `areaId`/`parvadaId`
@@ -123,7 +129,7 @@ export interface PasoFormulario {
 
 /**
  * Un paso por bloque (`paso` de cada campo), en el orden en que aparecen. Solo campos visibles
- * (`visibleSi`) y que no fija la tarea; los pasos que se quedan sin campos no se muestran.
+ * (`visibleSi`) y que no fijan la tarea ni la app; los pasos que se quedan sin campos no se muestran.
  */
 export function calcularPasos(plantilla: Plantilla, valores: ValoresCaptura, fijos: ReadonlySet<string>): PasoFormulario[] {
   const todos = { ...valores, ...calcularCampos(plantilla, valores) }

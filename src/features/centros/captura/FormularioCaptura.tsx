@@ -63,6 +63,7 @@ import {
   sinMedir,
   textoNumero,
   urlCaptura,
+  valoresDeLaApp,
   valoresDesdeDatos,
   valoresFijos,
   verboEnviar,
@@ -94,6 +95,11 @@ export interface PropsFormularioCaptura {
    * desde el calendario). No se usan si se retoma un borrador.
    */
   valoresIniciales?: ValoresCaptura
+  /**
+   * Lo que la app ya sabe de los campos con `llenaLaApp`: manda sobre el borrador y no se pregunta. Se toma al abrir;
+   * lo que llegue después no cambia lo que la persona está firmando. La versión de la rutina que no los tenga lo ignora.
+   */
+  valoresApp?: ValoresCaptura
   /**
    * Otra área de la misma rutina: retoma lo que quedó a medias y, si no hay nada, empieza una captura nueva.
    * Lo que tiene error no se abre aquí (se convertiría en la otra área): se revisa desde Hoy o Por enviar.
@@ -276,7 +282,7 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, otraArea, otra, empezarDeHoy }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, valoresApp, otraArea, otra, empezarDeHoy }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
   const fechaInicial = previa?.fecha ?? fechaNueva
@@ -285,7 +291,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const [despues] = useState(() => tareaId !== null && !previa?.resultado && esCapturaTardia(fechaInicial, new Date().toISOString()))
   const plantillaBase: Plantilla = useMemo(() => conPasoLugar(aPlantillaMotor(fila), lugar), [fila, lugar])
   const fijos = useMemo(() => valoresFijos(plantillaBase, lugar), [plantillaBase, lugar])
-  const idsFijos = useMemo(() => new Set(Object.keys(fijos)), [fijos])
+  const [deLaApp] = useState<ValoresCaptura>(() => valoresDeLaApp(plantillaBase, valoresApp))
+  const idsFijos = useMemo(() => new Set([...Object.keys(fijos), ...Object.keys(deLaApp)]), [fijos, deLaApp])
 
   // SUPUESTO: la captura de una rutina de hoy usa el mismo UUID que su tarea cuando la tarea fija el
   // lugar (o la rutina no pide área ni parvada). Así, si dos celulares capturan la misma tarea sin
@@ -305,7 +312,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   // Lo que ya viene puesto en una captura nueva.
   const [deInicio] = useState<ValoresCaptura>(() => (previa ? {} : { ...opcionesRecordadas(plantillaBase, ayer), ...valoresIniciales }))
   const [valores, setValores] = useState<ValoresCaptura>(() => {
-    const inicial: ValoresCaptura = { ...deInicio, ...valoresDesdeDatos(previa?.datos), ...fijos }
+    const inicial: ValoresCaptura = { ...deInicio, ...valoresDesdeDatos(previa?.datos), ...fijos, ...deLaApp }
     // El lugar elegido en el paso «Lugar» viaja en areaId/parvadaId (no en datos): se recupera al retomar.
     if (previa?.areaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_AREA)) inicial[CAMPO_LUGAR_AREA] = previa.areaId
     if (previa?.parvadaId && plantillaBase.campos.some((c) => c.id === CAMPO_LUGAR_PARVADA)) inicial[CAMPO_LUGAR_PARVADA] = previa.parvadaId
@@ -318,12 +325,15 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   const fechaDe = (v: ValoresCaptura): string => (sinIntentar && FIJAN_AVES.includes(String(v.tipo)) ? hoyAlAbrir : fechaInicial)
   const fecha = fechaDe(valores)
   const [actualizados, setActualizados] = useState<Record<string, string>>(() => {
+    // Lo que pone la app es de este momento, aunque el borrador sea de antes.
+    const ahora = new Date().toISOString()
+    const marcasApp = Object.fromEntries(Object.keys(deLaApp).map((k) => [k, ahora]))
     if (previa) {
       // Un cambio de incubadora que el servidor no acepta se deshace al abrir: su marca tampoco cuenta.
-      return Object.fromEntries(Object.entries(previa.camposActualizadosEn).filter(([campo]) => !incubadora || campo !== CAMPO_INCUBADORA))
+      return { ...Object.fromEntries(Object.entries(previa.camposActualizadosEn).filter(([campo]) => !incubadora || campo !== CAMPO_INCUBADORA)), ...marcasApp }
     }
     // Lo preseleccionado cuenta como capturado al abrir (viaja con su marca de tiempo).
-    return Object.fromEntries(Object.keys(deInicio).map((k) => [k, creadaEn]))
+    return { ...Object.fromEntries(Object.keys(deInicio).map((k) => [k, creadaEn])), ...marcasApp }
   })
   // Lo último capturado: una foto que termina de guardarse después de otro cambio no lo deshace.
   const ultimo = useRef({ valores, campos: actualizados })

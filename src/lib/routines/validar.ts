@@ -161,6 +161,8 @@ export function validarPlantilla(p: unknown): ResultadoPlantilla {
       }
       if (c.catalogo !== undefined && (c.tipo !== 'texto' || c.catalogo !== 'insumos')) error(`${pc}«catalogo» solo puede ser «insumos» y en un texto.`)
       if (c.recordar !== undefined && (c.tipo !== 'opcion' || typeof c.recordar !== 'boolean')) error(`${pc}«recordar» es verdadero o falso y solo va en una opción.`)
+      if (c.llenaLaApp !== undefined && (c.llenaLaApp !== true || c.tipo === 'calculado')) error(`${pc}«llenaLaApp» solo puede ser verdadero y no va en un calculado.`)
+      if (c.debeSerSi !== undefined && (c.debeSerSi !== true || c.tipo !== 'booleano')) error(`${pc}«debeSerSi» solo puede ser verdadero y va en un sí o no.`)
       if (c.tipo === 'calculado') {
         if (c.obligatorio) error(`${pc}un calculado no puede ser obligatorio (no lo escribe la persona).`)
       } else if (c.formula !== undefined) {
@@ -399,7 +401,8 @@ function errorDeTipo(campo: Campo, valor: ValorCampo): string | null {
     case 'hora':
       return typeof valor === 'string' && RE_HORA.test(valor) ? null : `«${campo.etiqueta}» debe ser una hora (HH:MM).`
     case 'booleano':
-      return typeof valor === 'boolean' ? null : `Marca sí o no en «${campo.etiqueta}».`
+      if (typeof valor !== 'boolean') return `Marca sí o no en «${campo.etiqueta}».`
+      return campo.debeSerSi && !valor ? 'Para firmar, elige Sí.' : null
     case 'foto':
       return typeof valor === 'string' || (Array.isArray(valor) && valor.every((v) => typeof v === 'string'))
         ? null

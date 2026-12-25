@@ -20,7 +20,7 @@ import { operacionVacia } from '../src/lib/offline/operacion'
 import { leerMemoria, yaVisto } from '../src/lib/recorrido/memoria'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
 import { idTarea } from '../src/lib/routines/tareas'
-import type { Plantilla } from '../src/lib/routines/tipos'
+import type { Plantilla, ValoresCaptura } from '../src/lib/routines/tipos'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
 import { crearClienteFalso } from './apoyo/clienteFalso'
@@ -1606,5 +1606,117 @@ describe('Producto de la bodega', () => {
     await waitFor(() => expect(guardado()).toEqual({ producto: 'MAIZ', tipo_movimiento: 'consumo' }))
     await siguiente(user)
     expect(unidades()).toContain('piezas')
+  })
+})
+
+describe('Lo que la app ya sabe al firmar el informe', () => {
+  const CORTE = '2026-12-19'
+  const ID = idTarea(CENTRO.id, 'R-21', CORTE)
+  const HASTA = '2026-12-19T15:00:00.123456+00:00'
+  const guardada = () => cola.guardadas.get(ID)
+
+  async function montarFirma(valoresApp?: ValoresCaptura, fila = aFila(plantilla('R-21'))) {
+    vi.setSystemTime(new Date('2026-12-19T16:00:00Z'))
+    await guardarCatalogo()
+    await db.plantillas.put(fila)
+    render(
+      <SesionContexto.Provider value={sesion()}>
+        <MemoryRouter>
+          <FormularioCaptura
+            fila={fila}
+            centro={CENTRO}
+            catalogo={await leerCatalogo(CENTRO.id)}
+            tareaId={ID}
+            fecha={CORTE}
+            lugar={{ areaId: null, parvadaId: null }}
+            textoLugar={null}
+            volverA="/centros/hoy"
+            volverTexto="Volver a Hoy"
+            valoresApp={valoresApp}
+          />
+        </MemoryRouter>
+      </SesionContexto.Provider>,
+    )
+    await screen.findByRole('button', { name: /Siguiente/ })
+  }
+
+  async function firmarYEnviar(user: ReturnType<typeof userEvent.setup>) {
+    await siguiente(user)
+    await user.click(screen.getByRole('radio', { name: 'Sí' }))
+    await siguiente(user)
+    await user.click(screen.getByRole('button', { name: 'Enviar reporte' }))
+    await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
+  }
+
+  it('no se pregunta y se guarda con su hora; el motivo sí se pide', async () => {
+    const user = userEvent.setup()
+    await montarFirma({ faltaron_rutinas: 'si', rutinas_faltantes: 2, datos_hasta: HASTA })
+    expect(screen.queryByText(/¿Faltaron rutinas/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/¿Cuántas rutinas faltaron/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Datos hasta/)).not.toBeInTheDocument()
+    await siguiente(user)
+    await user.type(screen.getByLabelText(/Motivo de las rutinas faltantes/), 'Se fue la luz')
+    await firmarYEnviar(user)
+    expect(guardada()).toMatchObject({
+      id: ID,
+      fecha: CORTE,
+      datos: { faltaron_rutinas: 'si', rutinas_faltantes: 2, datos_hasta: HASTA, motivo_faltantes: 'Se fue la luz', firma: true },
+      camposActualizadosEn: { faltaron_rutinas: expect.any(String), rutinas_faltantes: expect.any(String), datos_hasta: expect.any(String) },
+    })
+  })
+
+  const borrador = (datos: Record<string, unknown>): CapturaLocal => ({
+    id: ID, tareaId: ID, centroId: CENTRO.id, plantillaId: 't-R-21', plantillaVersion: 2, plantillaCodigo: 'R-21', fecha: CORTE, areaId: null, parvadaId: null,
+    datos, camposActualizadosEn: Object.fromEntries(Object.keys(datos).map((k) => [k, '2026-12-19T14:00:00.000Z'])), fotoIds: [],
+    capturadoEn: '2026-12-19T14:00:00.000Z', estado: 'borrador', intentos: 0,
+  })
+
+  it('manda sobre lo que decía el borrador, con la hora de ahora', async () => {
+    const user = userEvent.setup()
+    cola.guardadas.set(ID, borrador({ faltaron_rutinas: 'si', rutinas_faltantes: 3 }))
+    await montarFirma({ faltaron_rutinas: 'si', rutinas_faltantes: 1, datos_hasta: HASTA })
+    await user.type(screen.getByLabelText(/Motivo de las rutinas faltantes/), 'Se fue la luz')
+    await firmarYEnviar(user)
+    expect(guardada()?.datos).toMatchObject({ rutinas_faltantes: 1 })
+    expect(guardada()!.camposActualizadosEn.rutinas_faltantes! > '2026-12-19T15:00').toBe(true)
+  })
+
+  it('si ya no falta ninguna, el motivo y el número del borrador no viajan', async () => {
+    const user = userEvent.setup()
+    cola.guardadas.set(ID, borrador({ comentario: 'Semana tranquila', faltaron_rutinas: 'si', rutinas_faltantes: 3 }))
+    await montarFirma({ faltaron_rutinas: 'no', datos_hasta: HASTA })
+    await user.click(await screen.findByRole('radio', { name: 'Sí' }))
+    await siguiente(user)
+    await user.click(screen.getByRole('button', { name: 'Enviar reporte' }))
+    await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
+    expect(guardada()?.datos).toEqual({ comentario: 'Semana tranquila', faltaron_rutinas: 'no', datos_hasta: HASTA, firma: true })
+  })
+
+  it('si la app no lo sabe, lo pregunta y no se esconde al contestar', async () => {
+    const user = userEvent.setup()
+    await montarFirma()
+    await user.click(screen.getByRole('radio', { name: 'Sí' }))
+    await user.type(screen.getByRole('textbox', { name: /¿Cuántas rutinas faltaron/ }), '12')
+    expect(screen.getByRole('radio', { name: 'Sí' })).toBeChecked()
+    expect(screen.getByRole('textbox', { name: /¿Cuántas rutinas faltaron/ })).toHaveValue('12')
+    expect(screen.getByLabelText(/Motivo de las rutinas faltantes/)).toBeInTheDocument()
+  })
+
+  it('la versión 1, que no tiene esos campos, se firma como siempre', async () => {
+    const user = userEvent.setup()
+    const campos = plantilla('R-21').campos.filter((c) => ['comentario', 'firma'].includes(c.id))
+    await montarFirma({ faltaron_rutinas: 'no', datos_hasta: HASTA }, aFila(plantilla('R-21'), { version: 1, campos: campos as unknown as PlantillaRutinaFila['campos'] }))
+    await firmarYEnviar(user)
+    expect(guardada()?.datos).toEqual({ firma: true })
+  })
+
+  it('con «No» no se envía', async () => {
+    const user = userEvent.setup()
+    await montarFirma({ faltaron_rutinas: 'no', datos_hasta: HASTA })
+    await siguiente(user)
+    await user.click(screen.getByRole('radio', { name: 'No' }))
+    await siguiente(user)
+    expect(screen.getByText(/Para firmar, elige Sí/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar reporte' })).not.toBeInTheDocument()
   })
 })

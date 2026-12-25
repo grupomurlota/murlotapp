@@ -203,16 +203,13 @@ describe('la copia al firmar', () => {
   })
 
   it('desde la versión 2 pide el motivo si faltaron rutinas; la versión 1 se sigue aceptando', async () => {
-    const corte = '2026-10-17'
-    expect(await firmar(corte, { faltaron_rutinas: 'si' })).toBe('creada')
-    const uno = plantillas['R-21']!
-    await base.db.exec(`insert into public.plantillas_rutina
-        (codigo, version, vigente, nombre, modulo, centros, frecuencia, por, roles_captura, campos, foto, fase)
-      select codigo, 2, false, nombre, modulo, centros, frecuencia, por, roles_captura, campos, foto, fase
-        from public.plantillas_rutina where codigo = 'R-21' and version = 1
-      on conflict (codigo, version) do nothing`)
-    plantillas['R-21'] = (await base.db.query<{ id: string; version: number }>(`select id, version from public.plantillas_rutina where codigo = 'R-21' and version = 2`)).rows[0]!
+    const vigente = plantillas['R-21']!
+    const version = async (n: number) =>
+      (await base.db.query<{ id: string; version: number }>(`select id, version from public.plantillas_rutina where codigo = 'R-21' and version = $1`, [n])).rows[0]!
     try {
+      plantillas['R-21'] = await version(1)
+      expect(await firmar('2026-10-17', { faltaron_rutinas: 'si' })).toBe('creada')
+      plantillas['R-21'] = await version(2)
       const otro = '2026-10-10'
       for (const motivo_faltantes of [undefined, '', ' \n '])
         await expect(firmar(otro, { faltaron_rutinas: 'si', motivo_faltantes })).rejects.toMatchObject({ code: '22023', message: 'Escribe por qué faltaron rutinas.' })
@@ -220,7 +217,7 @@ describe('la copia al firmar', () => {
       expect(await firmar(otro, { faltaron_rutinas: 'si', motivo_faltantes: 'Se fue la luz' })).toBe('creada')
       expect((await informe('mvz', otro)).firma.motivo_faltantes).toBe('Se fue la luz')
     } finally {
-      plantillas['R-21'] = uno
+      plantillas['R-21'] = vigente
     }
   })
 })

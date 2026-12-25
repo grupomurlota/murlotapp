@@ -2394,7 +2394,7 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
   },
   {
     "codigo": "R-21",
-    "version": 1,
+    "version": 2,
     "vigente": true,
     "nombre": "Reporte semanal del centro",
     "modulo": "centro",
@@ -2424,20 +2424,64 @@ export const PLANTILLAS_FASE_1: readonly Plantilla[] = [
         "etiqueta": "Comentario de la semana",
         "tipo": "texto",
         "paso": "Revisión",
-        "ayuda": "Indicadores, alertas y rutinas faltantes los arma la app."
+        "ayuda": "Las cifras ya las arma la app. No escribas precios ni pagos."
+      },
+      {
+        "id": "faltaron_rutinas",
+        "etiqueta": "¿Faltaron rutinas en la semana?",
+        "tipo": "opcion",
+        "obligatorio": true,
+        "llenaLaApp": true,
+        "paso": "Revisión",
+        "opciones": [
+          {
+            "valor": "si",
+            "etiqueta": "Sí"
+          },
+          {
+            "valor": "no",
+            "etiqueta": "No"
+          }
+        ]
+      },
+      {
+        "id": "rutinas_faltantes",
+        "etiqueta": "¿Cuántas rutinas faltaron?",
+        "tipo": "entero",
+        "min": 1,
+        "llenaLaApp": true,
+        "paso": "Revisión",
+        "visibleSi": {
+          "campo": "faltaron_rutinas",
+          "igual": "si"
+        }
       },
       {
         "id": "motivo_faltantes",
         "etiqueta": "Motivo de las rutinas faltantes",
         "tipo": "texto",
+        "obligatorio": true,
         "paso": "Revisión",
-        "ayuda": "Escríbelo si faltó alguna rutina en la semana."
+        "ayuda": "Escribe por qué faltaron.",
+        "visibleSi": {
+          "campo": "faltaron_rutinas",
+          "igual": "si"
+        }
+      },
+      {
+        "id": "datos_hasta",
+        "etiqueta": "Datos hasta",
+        "tipo": "texto",
+        "llenaLaApp": true,
+        "paso": "Revisión",
+        "ayuda": "Lo llena la app; déjalo vacío."
       },
       {
         "id": "firma",
         "etiqueta": "Reviso y firmo el reporte",
         "tipo": "booleano",
         "obligatorio": true,
+        "debeSerSi": true,
         "paso": "Firma"
       }
     ],

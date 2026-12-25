@@ -168,6 +168,16 @@ describe('validarPlantilla rechaza estructuras malas', () => {
     for (const malo of [{ tipo: 'texto', catalogo: 'clientes' }, { tipo: 'entero', catalogo: 'insumos' }]) expect(con(malo).join()).toMatch(/«catalogo» solo puede ser/)
   })
 
+  it('«llenaLaApp» y «debeSerSi» solo como verdadero, y «debeSerSi» solo en un sí o no', () => {
+    const con = (id: string, cambios: object) => {
+      const r21 = plantilla('R-21')
+      return validarPlantilla({ ...r21, campos: r21.campos.map((c) => (c.id === id ? { ...c, ...cambios } : c)) }).errores.join()
+    }
+    expect(con('datos_hasta', { llenaLaApp: false })).toMatch(/datos_hasta»: «llenaLaApp»/)
+    expect(con('firma', { debeSerSi: false })).toMatch(/firma»: «debeSerSi»/)
+    expect(con('comentario', { debeSerSi: true })).toMatch(/comentario»: «debeSerSi»/)
+  })
+
   it('«recordar» solo en una opción: nunca en una cantidad', () => {
     const con = (cambios: object) => validarPlantilla({ ...base, campos: base.campos.map((c) => (c.id === 'alimento_cantidad' || c.id === 'alimento_como' ? { ...c, ...cambios } : c)) }).errores
     expect(con({ recordar: true }).join()).toMatch(/alimento_cantidad»: «recordar»/)
@@ -373,7 +383,16 @@ describe('validarCaptura', () => {
       'hora',
       'revision',
     ])
-    expect(validarCaptura(plantilla('R-21'), {}).errores).toEqual([{ campo: 'firma', mensaje: 'Marca «Reviso y firmo el reporte».' }])
+  })
+
+  it('informe semanal: el motivo solo si faltaron rutinas, y un «No» no es firma', () => {
+    const errores = (valores: ValoresCaptura) => validarCaptura(plantilla('R-21'), valores).errores
+    expect(errores({}).map((e) => e.campo)).toEqual(['faltaron_rutinas', 'firma'])
+    const faltaron = { faltaron_rutinas: 'si', rutinas_faltantes: 3, firma: true }
+    expect(errores(faltaron).map((e) => e.campo)).toEqual(['motivo_faltantes'])
+    expect(errores({ ...faltaron, motivo_faltantes: 'Se fue la luz' })).toEqual([])
+    expect(errores({ faltaron_rutinas: 'no', firma: true })).toEqual([])
+    expect(errores({ faltaron_rutinas: 'no', firma: false })).toEqual([{ campo: 'firma', mensaje: 'Para firmar, elige Sí.' }])
   })
 })
 
