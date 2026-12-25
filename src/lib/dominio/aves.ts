@@ -15,6 +15,22 @@ import { aNumero, FUNCIONES_CALCULO } from '../routines/calcular'
 import type { ValorCampo } from '../routines/tipos'
 import type { Parvada } from '../supabase/tipos'
 
+/** Cómo se lee el tipo de un movimiento de parvada (R-07) o de bodega (R-08). */
+export const NOMBRE_MOVIMIENTO: Record<string, string> = {
+  traslado: 'Traslado',
+  separar: 'Separación de aves',
+  juntar: 'Junta con otra parvada',
+  salida_cliente: 'Salida a cliente',
+  salida_centro: 'Salida a otro centro',
+  descarte: 'Descarte',
+  sexado: 'Sexado',
+  entrada: 'Entrada',
+  salida: 'Salida',
+  consumo: 'Consumo',
+  conteo: 'Conteo',
+  cierre: 'Cierre de la parvada',
+}
+
 export interface CapturaParaAves {
   id: string
   /** Código de la rutina: solo R-01, R-02 y R-07 mueven aves. */

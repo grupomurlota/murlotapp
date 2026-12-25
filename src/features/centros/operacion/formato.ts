@@ -34,17 +34,4 @@ export const NOMBRE_MOTIVO_APLAZADA: Record<string, string> = {
   manejo: 'por manejo de la parvada',
 }
 
-export const NOMBRE_MOVIMIENTO: Record<string, string> = {
-  traslado: 'Traslado',
-  separar: 'Separación de aves',
-  juntar: 'Junta con otra parvada',
-  salida_cliente: 'Salida a cliente',
-  salida_centro: 'Salida a otro centro',
-  descarte: 'Descarte',
-  sexado: 'Sexado',
-  entrada: 'Entrada',
-  salida: 'Salida',
-  consumo: 'Consumo',
-  conteo: 'Conteo',
-  cierre: 'Cierre de la parvada',
-}
+export { NOMBRE_MOVIMIENTO } from '../../../lib/dominio/aves'
