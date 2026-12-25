@@ -126,7 +126,15 @@ export async function tieneMovimientos(cliente: SupabaseClient, insumoId: string
   return filas<{ id: string }>(await cliente.from('v_movimientos_inventario').select('id').eq('insumo_id', insumoId).limit(1)).length > 0
 }
 
-/** Un nombre que se había desligado se vuelve a ligar en su misma fila (`clave` es única). */
+/** El producto al que ya está ligado un nombre, si alguien lo ligó después de abrir la pantalla. */
+export async function leerLiga(cliente: SupabaseClient, clave: string): Promise<NombreLigado | null> {
+  return filas<NombreLigado>(await cliente.from('insumos_nombres').select(COLUMNAS_NOMBRE).eq('clave', clave).eq('activo', true))[0] ?? null
+}
+
+/**
+ * Un nombre que se había desligado se vuelve a ligar en su misma fila (`clave` es única). También cambia el que ya
+ * está ligado a otro producto: antes hay que revisar `leerLiga` y preguntar.
+ */
 export async function ligarNombre(cliente: SupabaseClient, nombre: string, insumoId: string): Promise<NombreLigado> {
   return exigirCambio<NombreLigado>(
     await cliente

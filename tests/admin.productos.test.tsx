@@ -90,7 +90,7 @@ function crearCliente(cambiarTablas: (t: Record<string, Fila[]>) => void = () =>
     }
     return consulta
   }
-  return { cliente: { from } as unknown as SupabaseClient, control, escrituras }
+  return { cliente: { from } as unknown as SupabaseClient, control, escrituras, tablas }
 }
 
 async function montar({ puedeEditar = true, tablas = undefined as ((t: Record<string, Fila[]>) => void) | undefined } = {}) {
@@ -164,6 +164,48 @@ describe('Nombres por ligar', () => {
     await user.click(screen.getByRole('button', { name: 'Sí, ligar' }))
     expect(await within(pregunta).findByText(message)).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Nombres por ligar (2)' })).toBeVisible()
+  })
+
+  describe('otra persona lo ligó mientras tanto', () => {
+    /** Con la pantalla ya abierta, la base liga Mezcla Prueba a Paja. */
+    async function ligadoAPaja() {
+      const falso = await montar()
+      falso.tablas.insumos_nombres!.push({ id: 'n-otra', nombre: 'Mezcla Prueba', clave: 'mezcla prueba', insumo_id: 'i-paja', activo: true })
+      await ligarMezclaA(falso.user, 'Alimento crecimiento')
+      await falso.user.click(screen.getByRole('button', { name: 'Sí, ligar' }))
+      const pregunta = await screen.findByRole('alertdialog', { name: '«Mezcla Prueba» ya está ligado a Paja. ¿Cambiarlo a Alimento crecimiento?' })
+      expect(falso.escrituras).toEqual([])
+      return { ...falso, pregunta }
+    }
+
+    it('avisa de qué producto es y solo lo cambia si se confirma', async () => {
+      const { user, escrituras } = await ligadoAPaja()
+      await user.click(screen.getByRole('button', { name: 'Sí, cambiarlo' }))
+      expect(await screen.findByText('«Mezcla Prueba» ya cuenta como Alimento crecimiento.')).toBeVisible()
+      expect(escrituras).toMatchObject([{ operacion: 'upsert', datos: { insumo_id: 'i-cre' } }])
+    })
+
+    it('si se deja así, no escribe nada y sale con su producto sin recargar', async () => {
+      const { user, escrituras } = await ligadoAPaja()
+      await user.click(screen.getByRole('button', { name: 'No, dejarlo así' }))
+      expect(screen.getByRole('heading', { name: 'Nombres por ligar (1)' })).toBeVisible()
+      expect(within(screen.getByRole('list', { name: 'Otros nombres de Paja' })).getByText('Mezcla Prueba')).toBeVisible()
+      expect(escrituras).toEqual([])
+    })
+  })
+
+  it('si se rechaza porque ya es el nombre de un producto nuevo, el renglón se quita sin recargar y se dice por qué', async () => {
+    const { user, control, tablas } = await montar()
+    const pregunta = await ligarMezclaA(user, 'Paja')
+    const message = '«Mezcla Prueba» es el nombre del producto «Mezcla Prueba»: no se puede ligar a otro.'
+    control.error = { code: '23505', message, details: 'nombre_de_insumo' }
+    tablas.insumos!.push(insumo('i-nuevo', 'Mezcla Prueba'))
+    tablas.v_nombres_por_ligar = tablas.v_nombres_por_ligar!.filter((n) => n.producto !== 'Mezcla Prueba')
+    await user.click(screen.getByRole('button', { name: 'Sí, ligar' }))
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(pregunta).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Nombres por ligar (1)' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Editar Mezcla Prueba' })).toBeEnabled()
   })
 
   it('un nombre se desliga sin borrarlo, y vuelve a quedar por ligar', async () => {

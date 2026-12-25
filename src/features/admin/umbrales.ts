@@ -118,6 +118,10 @@ export function nuevosDelCentro(grupo: GrupoUmbral, centroId: string): Omit<Umbr
   }))
 }
 
+/** Los dos son el mismo límite para la base, que no deja repetirlo: indicador, etapa, centro y severidad. */
+export const mismoLimite = (a: Omit<Umbral, 'id'>, b: Omit<Umbral, 'id'>): boolean =>
+  a.indicador === b.indicador && a.etapa === b.etapa && a.centro_id === b.centro_id && a.severidad === b.severidad
+
 /** ¿Ese centro ya tiene un límite propio de lo mismo (indicador y etapa)? */
 export function tieneLimitePropio(grupo: GrupoUmbral, centroId: string, umbrales: readonly Umbral[]): boolean {
   const etapa = grupo.limites[0]?.etapa ?? null

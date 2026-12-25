@@ -34,6 +34,9 @@ function crearCliente(otros: Umbral[] = [], propias?: Umbral[]) {
   const control = { fallaEn: null as string | null, error: { message: 'Failed to fetch' } as object, fallaLectura: false, sinEfecto: false, espera: null as Promise<void> | null }
   const cambios: [string, object][] = []
   const creadas: Omit<Umbral, 'id'>[] = []
+  const aplicar = (ids: string[], datos: object) => {
+    if (!control.sinEfecto) filas = filas.map((f) => (ids.includes(f.id) ? { ...f, ...datos } : f))
+  }
   const from = (tabla: string) => {
     const lectura = () => (control.fallaLectura ? { data: null, error: { message: 'Failed to fetch' } } : { data: tabla === 'centros' ? CENTROS : filas, error: null })
     const consulta = {
@@ -51,9 +54,16 @@ function crearCliente(otros: Umbral[] = [], propias?: Umbral[]) {
           await control.espera
           if (control.fallaEn === id) return { error: control.error }
           cambios.push([id, datos])
-          if (!control.sinEfecto) filas = filas.map((f) => (f.id === id ? { ...f, ...datos } : f))
+          aplicar([id], datos)
           return { error: null }
         },
+        in: (_columna: string, ids: string[]) => ({
+          select: async () => {
+            if (control.fallaEn === 'quitar') return { data: null, error: control.error }
+            aplicar(ids, datos)
+            return { data: control.sinEfecto ? [] : ids.map((id) => ({ id })), error: null }
+          },
+        }),
       }),
     }
     return consulta
@@ -117,7 +127,7 @@ describe('Administración · Umbrales (RF-ADM-04)', () => {
     ])
     expect(screen.getByText('2 de 4 confirmados por el MVZ')).toBeVisible()
     sinBarra()
-    expect(screen.getByRole('heading', { name: 'Límites que disparan alertas' })).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Límites que disparan alertas' })).toHaveFocus())
   })
 
   it('un límite con coma decimal se guarda y deja de contar como cambio', async () => {
@@ -332,9 +342,46 @@ describe('Límites que se apagan y límites de un centro', () => {
     const nuevo = renglon('Postura baja', 'Solo reproductoras en Centro Ejemplo')
     expect(within(nuevo).getByRole('heading')).toHaveFocus()
     // Ya no se ofrece ese centro para lo mismo, pero sí para lo demás.
-    expect(screen.queryByRole('button', { name: /límite propio.*postura baja/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Poner un límite propio.*postura baja/ })).toBeNull()
     expect(screen.getByRole('button', { name: /límite propio.*mortalidad del día/ })).toBeVisible()
     sinBarra()
+  })
+
+  it('el límite propio se quita, manda el de la red y se puede volver a poner en sus mismos renglones', async () => {
+    const { user, cambios, creadas } = await montar({ propias: [...RED, ...DE_EJEMPLO] })
+    const deEjemplo = 'Aviso. Valor en porcentaje, aviso de postura baja, solo reproductoras en centro ejemplo'
+    // Lo escrito y sin guardar en ese límite no regresa después.
+    await escribir(user, deEjemplo, '30')
+    // El de la red no se quita.
+    await user.click(screen.getByRole('button', { name: /^Quitar límite propio/ }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Centro Ejemplo volverá a usar el límite de la red.')
+    await user.click(screen.getByRole('button', { name: 'Sí, quitar' }))
+    expect(await screen.findByText('Quitamos el límite propio. Ese centro ya usa el de la red.')).toBeVisible()
+    expect(renglon('Postura baja', 'Solo reproductoras en Centro Ejemplo')).toBeUndefined()
+    await waitFor(() => expect(within(renglon('Postura baja', 'Solo reproductoras')).getByRole('heading')).toHaveFocus())
+    sinBarra()
+
+    await user.click(screen.getByRole('button', { name: /^Poner un límite propio.*postura baja/ }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Centro' }), 'c-1')
+    await user.click(screen.getByRole('button', { name: 'Crear límite propio' }))
+    expect(await screen.findByText(/Creamos el límite propio/)).toBeVisible()
+    expect(campo(deEjemplo)).toHaveValue('60')
+    // Nunca se borran en la base: crearlos otra vez daría repetido.
+    expect(creadas).toEqual([])
+    expect(cambios).toMatchObject([['e-a', { activo: true, valor: 60, por_definir: true }], ['e-c', { activo: true, valor: 45, por_definir: true }]])
+    sinBarra()
+  })
+
+  it.each([
+    ['no hay señal', (c: ReturnType<typeof crearCliente>['control']) => (c.fallaEn = 'quitar'), 'No se pudo quitar.'],
+    ['la base no deja', (c: ReturnType<typeof crearCliente>['control']) => (c.sinEfecto = true), 'No tienes permiso para cambiar umbrales.'],
+  ])('si al quitarlo %s, lo dice y sigue ahí', async (_caso, romper, mensaje) => {
+    const { user, control } = await montar({ propias: [...RED, ...DE_EJEMPLO] })
+    romper(control)
+    await user.click(screen.getByRole('button', { name: /^Quitar límite propio/ }))
+    await user.click(screen.getByRole('button', { name: 'Sí, quitar' }))
+    expect(await within(screen.getByRole('alertdialog')).findByText(new RegExp(mensaje))).toBeVisible()
+    expect(renglon('Postura baja', 'Solo reproductoras en Centro Ejemplo')).toBeVisible()
   })
 
   it.each([
