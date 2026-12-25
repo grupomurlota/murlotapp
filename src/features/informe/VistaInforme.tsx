@@ -558,7 +558,7 @@ function Logistica({ logistica: { acopio, entregas, vehiculos } }: { logistica: 
 
 function Faltantes({ faltantes: { faltan, omitidas, porEnviar, hoySinContar }, arrancado }: { faltantes: FaltantesSemana; arrancado: boolean }) {
   return (
-    <Seccion titulo="Rutinas que faltaron">
+    <Seccion titulo="Rutinas que faltaron" detalle={hoySinContar ? 'Las rutinas de hoy todavía no se cuentan.' : undefined}>
       {!arrancado ? (
         <Vacio>El centro todavía no usaba la app esta semana.</Vacio>
       ) : faltan.length === 0 ? (
@@ -569,7 +569,6 @@ function Faltantes({ faltantes: { faltan, omitidas, porEnviar, hoySinContar }, a
           <ListaRutinas de={faltan} />
         </>
       )}
-      {hoySinContar ? <p className="text-base">Las rutinas de hoy todavía no se cuentan.</p> : null}
       {omitidas.length > 0 ? (
         <>
           <h3 className="text-lg">No se hicieron, con motivo</h3>
