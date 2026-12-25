@@ -10,6 +10,7 @@ import { DatosCentroFormulario } from '../src/features/admin/DatosCentroFormular
 import { FormularioArea } from '../src/features/admin/FormularioArea'
 import { LineasGeneticas } from '../src/features/admin/LineasGeneticas'
 import { PlanSemanal } from '../src/features/admin/PlanSemanal'
+import { SeccionProductos } from '../src/features/admin/SeccionProductos'
 import { SeccionUmbrales } from '../src/features/admin/SeccionUmbrales'
 import { SeccionUsuarios } from '../src/features/admin/SeccionUsuarios'
 import { PaginaCapturaNueva } from '../src/features/centros/PaginaCaptura'
@@ -282,6 +283,14 @@ const PANTALLAS: [string, () => void | Promise<void>, () => Promise<void>][] = [
     async () => {
       await userEvent.setup().click(await screen.findByRole('button', { name: 'Agregar línea genética' }))
       await escribir(/Nombre/, 'Línea Demo')
+    },
+  ],
+  [
+    'Producto de la bodega',
+    () => void montar(<SeccionProductos puedeEditar cliente={crearClienteFalso().comoSupabase} />),
+    async () => {
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Agregar producto' }))
+      await escribir('Nombre', 'Producto Demo')
     },
   ],
   ['Umbrales', () => void montar(<SeccionUmbrales puedeEditar cliente={crearClienteFalso({ tablas: { umbrales_alerta: [umbral] } }).comoSupabase} />), () => escribir(/Valor/, '5')],

@@ -43,15 +43,25 @@ export const ROLES_DE_CENTRO: readonly RolApp[] = ['responsable_centro', 'campo'
 
 /**
  * Quién entra a Administración del Mando. Catálogos y Usuarios: Dirección y admin_app (matriz de
- * docs/02: "Usuarios y permisos"); Umbrales: también el MVZ, que los define (RF-ADM-04).
+ * docs/02: "Usuarios y permisos"); Umbrales: también el MVZ, que los define (RF-ADM-04); Productos: también
+ * Compras. Cada quien ve solo sus secciones (`SECCIONES_ADMIN`).
  */
-export const ROLES_ADMINISTRACION: readonly RolApp[] = ['direccion', 'admin_app', 'mvz']
+export const ROLES_ADMINISTRACION: readonly RolApp[] = ['direccion', 'admin_app', 'mvz', 'compras']
 /** Catálogos y lista de usuarios. */
 export const ROLES_CATALOGOS: readonly RolApp[] = ['direccion', 'admin_app']
 /** Altas, roles, bajas y contraseñas: solo admin_app (lo vuelve a revisar la Edge Function). */
 export const ROLES_CUENTAS: readonly RolApp[] = ['admin_app']
 /** Cambian umbrales de alerta (política umbrales_alerta de 0008). */
 export const ROLES_UMBRALES: readonly RolApp[] = ['mvz', 'admin_app']
+/** Ven los umbrales de alerta. */
+export const ROLES_VEN_UMBRALES: readonly RolApp[] = ['direccion', 'admin_app', 'mvz']
+/**
+ * Cambian los productos de la bodega y ligan nombres (política insumos_editar de 0007).
+ * SUPUESTO: Compras entra a Administración solo a esto; la base ya le permitía editar insumos.
+ */
+export const ROLES_INSUMOS: readonly RolApp[] = ['compras', 'admin_app']
+/** Ven los productos; Dirección, sin cambiarlos. */
+export const ROLES_VEN_INSUMOS: readonly RolApp[] = ['direccion', 'admin_app', 'compras']
 
 export const ETIQUETAS_ROL: Record<RolApp, string> = {
   direccion: 'Dirección',
