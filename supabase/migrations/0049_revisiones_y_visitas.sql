@@ -205,8 +205,13 @@ hallazgo as (
    ) t (tipo, sale, antes, despues)
    where t.sale and v.fecha > public.hoy_mx() - 14
 )
-select h.*, a.motivo, a.revisado_por, a.revisado_en
+select h.clave, h.regla, h.tipo, h.centro_id, h.parvada_id, h.area_id, h.plantilla_codigo,
+       -- Cómo se llama donde pasó: la parvada, el área o el vehículo.
+       coalesce(p.codigo, ar.nombre, h.vehiculo) as lugar,
+       h.captura_id, h.desde, h.hasta, h.cuantas, h.km_antes, h.km_despues, a.motivo, a.revisado_por, a.revisado_en
   from hallazgo h
+  left join public.parvadas p on p.id = h.parvada_id
+  left join public.areas ar on ar.id = h.area_id
   left join lateral (
     select d.motivo, d.creado_por as revisado_por, d.hecho_en as revisado_en
       from public.datos_revisados d

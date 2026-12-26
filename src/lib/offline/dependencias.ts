@@ -1,9 +1,9 @@
-import { db as baseLocal, TIPO_INCIDENCIA_CAMBIO, type BaseMurlotApp, type CapturaLocal, type EnvioCola, type PayloadRegistro } from './db'
+import { db as baseLocal, TIPO_INCIDENCIA_CAMBIO, TIPO_VISITA_SALIDA, type BaseMurlotApp, type CapturaLocal, type EnvioCola, type PayloadRegistro } from './db'
 
 /**
  * Qué captura debe llegar primero al servidor. La parvada que nace al separar aves tiene como id el de la
  * captura que la separó: mientras esa captura no llegue, el servidor rechaza todo lo de la parvada nueva. Lo mismo
- * pasa con los cambios a un pendiente del centro que todavía no llega.
+ * pasa con los cambios a un pendiente del centro que todavía no llega, y con la salida de una visita.
  */
 
 const CODIGO_MOVIMIENTOS = 'R-07'
@@ -47,18 +47,22 @@ export function esperaParvada(c: CapturaLocal, sinCrear: ReadonlySet<string>): b
   return dependeDe(c).some((id) => sinCrear.has(id))
 }
 
-/** El pendiente al que pertenece un cambio de la cola. */
-export function pendienteDelCambio(e: Pick<EnvioCola, 'payload'>): string {
-  return String((e.payload as PayloadRegistro | null)?.fila?.incidencia_id ?? '')
+/** ¿Necesita que otro registro ya esté en el servidor? Un cambio, a su pendiente; una salida, a su visita. */
+export const esDeOtro = (e: Pick<EnvioCola, 'tipo'>): boolean => e.tipo === TIPO_INCIDENCIA_CAMBIO || e.tipo === TIPO_VISITA_SALIDA
+
+/** El pendiente al que pertenece un cambio de la cola, o la visita de una salida. */
+export function altaDe(e: Pick<EnvioCola, 'payload'>): string {
+  const fila = (e.payload as PayloadRegistro | null)?.fila
+  return String(fila?.incidencia_id ?? fila?.visita_id ?? '')
 }
 
 /**
- * De esos envíos, los cambios que esperan a su pendiente: sigue en la cola de este celular, por enviar o rechazado, lo
- * haya agregado quien sea. Si el pendiente no está en la cola, ya está en el servidor.
+ * De esos envíos, los cambios y salidas que esperan a su alta: sigue en la cola de este celular, por enviar o rechazada,
+ * la haya agregado quien sea. Si no está en la cola, ya está en el servidor.
  */
 export async function cambiosEnEspera(envios: readonly EnvioCola[], base: BaseMurlotApp = baseLocal): Promise<Set<string>> {
-  const cambios = envios.filter((e) => e.tipo === TIPO_INCIDENCIA_CAMBIO)
+  const cambios = envios.filter(esDeOtro)
   if (cambios.length === 0) return new Set()
-  const altas = await base.cola.bulkGet(cambios.map(pendienteDelCambio))
+  const altas = await base.cola.bulkGet(cambios.map(altaDe))
   return new Set(cambios.filter((_, i) => altas[i] && altas[i].estado !== 'enviado').map((e) => e.id))
 }

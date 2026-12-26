@@ -20,7 +20,7 @@ interface Hallazgo {
   centro_id: string
   parvada_id: string | null
   area_id: string | null
-  vehiculo: string | null
+  lugar: string
   captura_id: string
   desde: string
   hasta: string
@@ -94,7 +94,7 @@ async function aclarar(yo: string, regla: string, claves: string[], extra: Recor
 }
 /** Los hallazgos de una parvada o un área, sin los demás. */
 const deLugar = (lugar: string) => ver(u.responsable, (h) => h.parvada_id === lugar || h.area_id === lugar)
-const deVehiculo = (vehiculo: string, yo = u.responsable) => ver(yo, (h) => h.vehiculo?.toLowerCase() === vehiculo.toLowerCase())
+const deVehiculo = (vehiculo: string, yo = u.responsable) => ver(yo, (h) => h.regla === 'km' && h.lugar.toLowerCase() === vehiculo.toLowerCase())
 const resumen = (hs: Hallazgo[]) => hs.map((h) => [h.tipo, h.km_antes, h.km_despues]).sort()
 
 beforeAll(async () => {
@@ -122,7 +122,7 @@ describe('números que se repiten', () => {
     await capturar('R-01', -5, R01, { lugar: p })
     expect(await deLugar(p)).toEqual([])
     const ultima = await capturar('R-01', -3, R01, { lugar: p })
-    expect(await deLugar(p)).toMatchObject([{ regla: 'repite', cuantas: 3, desde: dia(-6), hasta: dia(-3), captura_id: ultima, motivo: null }])
+    expect(await deLugar(p)).toMatchObject([{ regla: 'repite', cuantas: 3, lugar: `PRUEBA-${cuenta}`, desde: dia(-6), hasta: dia(-3), captura_id: ultima, motivo: null }])
   })
 
   it('una distinta en medio sí la corta', async () => {
@@ -140,7 +140,7 @@ describe('números que se repiten', () => {
   it('en R-03 se comparan sus enteros obligatorios, por área', async () => {
     const a = await area()
     for (const d of [-4, -3, -2]) await capturar('R-03', d, R03, { lugar: a })
-    expect(await deLugar(a)).toMatchObject([{ regla: 'repite', cuantas: 3, area_id: a, parvada_id: null }])
+    expect(await deLugar(a)).toMatchObject([{ regla: 'repite', cuantas: 3, area_id: a, parvada_id: null, lugar: `Caseta ${cuenta}` }])
   })
 
   it('vale la última bitácora de cada día y no cuenta una anulada', async () => {

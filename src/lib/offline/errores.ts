@@ -96,19 +96,19 @@ export const MENSAJES_ENVIO = {
 
 type Mensajes = Record<keyof typeof MENSAJES_ENVIO, string>
 
-/** Los mismos avisos para un pendiente del centro o un cambio. */
+/** Los mismos avisos para un registro: un pendiente del centro, un cambio, una visita o un dato revisado. */
 export const MENSAJES_REGISTRO = {
   ...MENSAJES_ENVIO,
   accesoPausado: 'Tu acceso está en pausa. Lo que anotaste sigue guardado y se envía cuando se active.',
   permiso: 'No tienes permiso para enviar esto. Pide a tu responsable que revise tus permisos.',
   validacion: 'El servidor no aceptó un dato.',
-  rutinaNoExiste: 'El pendiente o su área ya no existe en el servidor. Pide ayuda a tu responsable.',
-  parvadaNoExiste: 'El pendiente o su área ya no existe en el servidor. Pide ayuda a tu responsable.',
+  rutinaNoExiste: 'Falta algo de esto en el servidor. Pide ayuda a tu responsable.',
+  parvadaNoExiste: 'Falta algo de esto en el servidor. Pide ayuda a tu responsable.',
   choque: 'Esto choca con algo ya guardado en el servidor. Pide ayuda a tu responsable.',
   fotoFaltante: 'La foto ya no está en este celular.',
   fotoRechazada: 'El servidor no aceptó la foto (formato o tamaño).',
   rechazada: 'El servidor no aceptó esto. Pide ayuda a tu responsable.',
-  sinRpc: 'El servidor todavía no recibe pendientes. Se vuelve a intentar sola.',
+  sinRpc: 'El servidor todavía no recibe esto. Se vuelve a intentar solo.',
 } as const satisfies Mensajes
 
 /** Los mismos avisos para una entrega de un pedido. */
