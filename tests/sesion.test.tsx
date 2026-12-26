@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import type { VisitaCentro } from '../src/lib/dominio/visitasCentro'
@@ -29,7 +29,16 @@ function simularSinSenal() {
 }
 
 beforeEach(() => localStorage.clear())
-afterEach(() => {
+/** Cuántas pruebas van: así el supabase-js de una que ya terminó no toca la sesión guardada de la siguiente. */
+let terminadas = 0
+/**
+ * «Salir» termina después de que se ve Entrar: primero borra lo de esa persona en el celular y al final quita la
+ * sesión guardada. Aquí se espera a que acabe, para que no le quite la suya a la prueba que sigue.
+ */
+afterEach(async () => {
+  cleanup()
+  terminadas += 1
+  await db.transaction('rw', db.tables, () => db.cola.count())
   // Quita la propiedad propia: vuelve la del prototipo (en línea).
   Reflect.deleteProperty(navigator, 'onLine')
   if (onLineOriginal) Object.defineProperty(Navigator.prototype, 'onLine', onLineOriginal)
@@ -328,8 +337,16 @@ function conSupabaseReal(guardada: Session) {
   localStorage.setItem(CLAVE_SESION, JSON.stringify(guardada))
   const red = { alEntrar: null as Session | null, cierre: null as Promise<Response> | null, responder: null as Responder | null }
   const pedidos: { ruta: string; llave: string | null }[] = []
+  const alCrear = terminadas
+  const esDeAhora = () => terminadas === alCrear
+  // La app que se quitó puede seguir leyendo el celular y pidiendo cosas: su cliente ya no encuentra ni guarda sesión.
+  const storage = {
+    getItem: (k: string) => (esDeAhora() ? localStorage.getItem(k) : null),
+    setItem: (k: string, v: string) => void (esDeAhora() && localStorage.setItem(k, v)),
+    removeItem: (k: string) => void (esDeAhora() && localStorage.removeItem(k)),
+  }
   const cliente = createClient('https://supabase.ejemplo.test', 'llave-inventada', {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: CLAVE_SESION },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: CLAVE_SESION, storage },
     global: {
       // Igual que `cliente.ts`: la red pasa por `redDeSupabase`.
       fetch: redDeSupabase(async (entrada, opciones) => {
