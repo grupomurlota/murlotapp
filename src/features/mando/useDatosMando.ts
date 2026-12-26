@@ -158,7 +158,7 @@ async function leerCentros(cliente: SupabaseClient) {
     cliente.from('areas').select('*').is('archivado_en', null).then(filas<CatalogoRed['areas'][number]>),
     cliente.from('parvadas').select('*').is('archivado_en', null).then(filas<CatalogoRed['parvadas'][number]>),
     cliente.from('plan_semanal').select('*').then(filas<CatalogoRed['planSemanal'][number]>),
-    cliente.from('plantillas_rutina').select('*').eq('vigente', true).then(filas<CatalogoRed['plantillas'][number]>),
+    cliente.from('plantillas_rutina').select('*').then(filas<CatalogoRed['plantillas'][number]>),
     // SUPUESTO: sin fecha de arranque, la primera captura marca el inicio (0010). Una captura de
     // prueba también cuenta; se corrige poniendo la fecha en Administración.
     cliente.rpc('arranque_centros').then(filas<{ centro_id: string; ve_rutinas: boolean; arranque: string | null }>),

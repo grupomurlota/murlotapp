@@ -136,7 +136,7 @@ export function faltantesEnCentro(catalogo: CatalogoCentro, centro: CentroResume
     areas: catalogo.areas,
     parvadas: catalogo.parvadas,
     planSemanal: catalogo.planSemanal,
-    plantillas: catalogo.plantillas,
+    plantillas: [...catalogo.plantillas, ...catalogo.plantillasAnteriores],
   }
   const enviadas = capturas.flatMap((c) =>
     c.estado === 'enviada' && c.tareaId ? [{ id: c.tareaId, fecha: c.fecha, codigo: c.plantillaCodigo, estado: 'enviada', motivo_omision: null }] : [],

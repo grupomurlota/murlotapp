@@ -171,7 +171,7 @@ export function PaginaCapturaNueva() {
   const [alAbrir] = useState(fechaHoyMexico)
   const diaDeCaptura = useDiaDeCaptura(`${codigo}?${busqueda}`)
   if (aviso || !catalogo || !centro) return <>{aviso}</>
-  const plantilla = codigo ? buscarPlantilla(catalogo, centro, codigo) : null
+  const plantilla = codigo ? buscarPlantilla(catalogo, centro, codigo, diaDeCaptura) : null
   if (!plantilla) {
     return (
       <EstadoVacio

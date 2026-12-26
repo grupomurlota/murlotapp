@@ -237,6 +237,9 @@ export interface PlantillaRutinaFila {
   fase: number
   /** Primer día (`AAAA-MM-DD`) en que se espera la rutina. Vacío o ausente = siempre. */
   esperada_desde?: string | null
+  /** Primer día en que se usa esta versión, y la que se usaba antes (0050). Ver `plantillasDelDia`. */
+  vigente_desde?: string | null
+  anterior_id?: string | null
 }
 
 /* ------------------------------------------------------------------------------------------

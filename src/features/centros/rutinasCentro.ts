@@ -12,8 +12,9 @@
  */
 import type { CatalogoCentro } from '../../lib/offline/cache'
 import { etiquetaModulo, modulosDePlantilla } from '../../lib/routines/catalogo'
-import { generarTareasDelDia } from '../../lib/routines/tareas'
+import { fechaHoyMexico, generarTareasDelDia } from '../../lib/routines/tareas'
 import type { CodigoCentro } from '../../lib/routines/tipos'
+import { plantillasDelDia } from '../../lib/routines/versiones'
 import type { CentroResumen, EstadoTareaRutina, PlantillaRutinaFila, TareaRutina } from '../../lib/supabase/tipos'
 
 export type PlantillaVista = PlantillaRutinaFila
@@ -61,13 +62,13 @@ export function nombreModulo(modulo: string | null | undefined): string {
 }
 
 /**
- * Plantillas vigentes que aplican a un centro (por su código: 'VER', 'CDMX', ...), una por código
- * (la versión más alta) y ordenadas por código.
+ * Plantillas que aplican ese día (por omisión, hoy) a un centro (por su código: 'VER', 'CDMX', ...), una por
+ * código (la versión más alta) y ordenadas por código.
  */
-export function plantillasDelCentro(catalogo: CatalogoCentro, centro: CentroResumen): PlantillaVista[] {
+export function plantillasDelCentro(catalogo: CatalogoCentro, centro: CentroResumen, fecha: string = fechaHoyMexico()): PlantillaVista[] {
   const porCodigo = new Map<string, PlantillaVista>()
-  for (const p of catalogo.plantillas) {
-    if (!p.vigente || !Array.isArray(p.centros) || !p.centros.includes(centro.codigo)) continue
+  for (const p of plantillasDelDia([...catalogo.plantillas, ...catalogo.plantillasAnteriores], fecha)) {
+    if (!Array.isArray(p.centros) || !p.centros.includes(centro.codigo)) continue
     // SUPUESTO: el piloto solo usa las rutinas de fase 1 (el importador ya solo carga esas).
     if (typeof p.fase === 'number' && p.fase > 1) continue
     const previa = porCodigo.get(p.codigo)
@@ -109,7 +110,7 @@ export function rutinasDeHoy(
   const tareas = generarTareasDelDia({
     centro: { id: centro.id, codigo: centro.codigo },
     fecha,
-    plantillas: plantillasDelCentro(catalogo, centro).filter((p) => puedeCapturar(p, roles)) as PlantillaMotor[],
+    plantillas: plantillasDelCentro(catalogo, centro, fecha).filter((p) => puedeCapturar(p, roles)) as PlantillaMotor[],
     planSemanal: catalogo.planSemanal,
     areas: catalogo.areas,
     parvadas: catalogo.parvadas,
@@ -201,7 +202,7 @@ export function rutinasSiempreALaMano(
   capturadas: ReadonlySet<string> = new Set(),
 ): { plantilla: PlantillaVista; a: string }[] {
   const deHoy = rutinasDeHoy(catalogo, centro, fecha, roles)
-  return plantillasDelCentro(catalogo, centro)
+  return plantillasDelCentro(catalogo, centro, fecha)
     .filter((p) => CODIGOS_SIEMPRE.includes(p.codigo) && p.frecuencia?.tipo !== 'por_evento' && moduloActivo(catalogo, p) && puedeCapturar(p, roles))
     .map((plantilla) => {
       const tarea = tareaDondeSeElige(deHoy, plantilla.codigo)
@@ -224,7 +225,7 @@ export function puedeAclararVacunas(catalogo: CatalogoCentro, centro: CentroResu
   return buscarPlantilla(catalogo, centro, 'R-27') !== null
 }
 
-/** Una plantilla vigente del centro por su código (R-14). */
-export function buscarPlantilla(catalogo: CatalogoCentro, centro: CentroResumen, codigo: string): PlantillaVista | null {
-  return plantillasDelCentro(catalogo, centro).find((p) => p.codigo === codigo) ?? null
+/** La plantilla del centro por su código (R-14), la que se usa ese día. */
+export function buscarPlantilla(catalogo: CatalogoCentro, centro: CentroResumen, codigo: string, fecha?: string): PlantillaVista | null {
+  return plantillasDelCentro(catalogo, centro, fecha).find((p) => p.codigo === codigo) ?? null
 }
