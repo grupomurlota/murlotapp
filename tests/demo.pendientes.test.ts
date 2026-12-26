@@ -90,3 +90,17 @@ it('Administración no ve los pendientes y campo solo ve los de su centro', asyn
   const { data } = await campo.cliente.from('incidencias').select('centro_id')
   expect(new Set((data as { centro_id: string }[]).map((f) => f.centro_id))).toEqual(new Set([centroId]))
 })
+
+it('la demostración trae datos por revisar y dos visitas; quien no los revisa no los ve', async () => {
+  const direccion = await entrarComo('lucia.ortega')
+  const { data: porRevisar } = await direccion.cliente.from('v_datos_por_revisar').select('*')
+  const reglas = (porRevisar as { regla: string; tipo: string }[]).map((d) => d.tipo)
+  expect(reglas).toContain('repite')
+  expect(reglas).toContain('salto')
+  const { data: visitas } = await direccion.cliente.from('v_visitas_centro').select('nombre, salio_en').order('entro_en')
+  expect(visitas).toMatchObject([{ salio_en: null }, { salio_en: expect.any(String) }])
+
+  const campo = await entrarComo('efrain.hernandez')
+  expect((await campo.cliente.from('v_datos_por_revisar').select('*')).data).toEqual([])
+  expect((await campo.cliente.from('v_visitas_centro').select('*')).data).toEqual([])
+})
