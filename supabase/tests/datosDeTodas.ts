@@ -136,4 +136,18 @@ export async function sembrarTodasLasTablas(base: BaseDePrueba, toda: string): P
      select gen_random_uuid(), id, '[{"descripcion": "Concepto ${MARCA_INTERNA}", "cantidad": 1, "unidad": "pieza", "importe": 1}]', 1, public.hoy_mx(), 'Nota inventada ${MARCA_INTERNA}'
        from solicitud`,
   )
+  // Un programa de un gobierno, con su beneficiario, una capacitación y un borrador.
+  await base.db.query(
+    `with gobierno as (
+       insert into public.organizaciones (nombre, tipo) values ('Gobierno ${MARCA_INTERNA}', 'gobierno') returning id
+     ), programa as (
+       insert into public.programas (organizacion_id, nombre, inicio) select id, 'Programa ${MARCA_INTERNA}', public.hoy_mx() from gobierno returning id
+     ), beneficiario as (
+       insert into public.beneficiarios (programa_id, clave, municipio) select id, '${MARCA_INTERNA}', '${MARCA_INTERNA}' from programa
+     ), capacitacion as (
+       insert into public.capacitaciones_programa (programa_id, fecha, tema, asistentes) select id, public.hoy_mx(), '${MARCA_INTERNA}', 1 from programa
+     )
+     insert into public.documentos_programa (id, programa_id, titulo, tipo, archivo)
+     select d.id, p.id, 'Borrador ${MARCA_INTERNA}', 'otro', p.id || '/' || d.id || '/1.pdf' from programa p, (select gen_random_uuid() as id) d`,
+  )
 }
