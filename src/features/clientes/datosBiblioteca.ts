@@ -40,13 +40,23 @@ export async function listarDocumentos(cliente: SupabaseClient): Promise<Documen
   return filas<DocumentoBiblioteca>(await cliente.from(TABLA).select(COLUMNAS).order('titulo'))
 }
 
+/** El máximo de los buckets de PDF. */
+const BYTES_MAXIMOS = 10 * 1024 * 1024
+
+export function problemaPdf(pdf: File | null): string | null {
+  if (!pdf) return 'Elige el PDF.'
+  if (pdf.type !== 'application/pdf' && !/\.pdf$/i.test(pdf.name)) return 'Ese archivo no es un PDF. Elige otro.'
+  if (pdf.size === 0) return 'Ese PDF está vacío. Elige otro.'
+  return pdf.size > BYTES_MAXIMOS ? 'Ese PDF pesa más de 10 MB. Elige uno más ligero.' : null
+}
+
 /**
- * Sube el PDF en la primera versión libre desde `desde` y dice cuál fue. Si la ruta ya está ocupada puede ser
+ * Sube el PDF a la carpeta `id`, en la primera versión libre desde `desde`, y dice cuál fue. Si la ruta ya está ocupada puede ser
  * otro PDF (de otra persona, o de un intento cuya respuesta se perdió): nunca se toma como subido.
  */
-export async function subirPdf(cliente: SupabaseClient, id: string, desde: number, pdf: File): Promise<number> {
+export async function subirPdf(cliente: SupabaseClient, id: string, desde: number, pdf: File, bucket = BUCKET_BIBLIOTECA): Promise<number> {
   for (let version = desde; version < desde + 20; version += 1) {
-    const { error } = await cliente.storage.from(BUCKET_BIBLIOTECA).upload(rutaPdf(id, version), pdf, { upsert: false, contentType: 'application/pdf' })
+    const { error } = await cliente.storage.from(bucket).upload(rutaPdf(id, version), pdf, { upsert: false, contentType: 'application/pdf' })
     if (!error) return version
     if (String((error as { statusCode?: unknown }).statusCode) !== '409' && !/already exists/i.test(error.message)) throw error
   }

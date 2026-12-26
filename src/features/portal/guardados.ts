@@ -137,8 +137,8 @@ export async function revisarGuardados(cliente: SupabaseClient, uid: string, org
 }
 
 /** Se baja con los permisos de la sesión: nunca se arma un enlace que otra persona pueda abrir. */
-export async function bajarPdf(cliente: SupabaseClient, archivo: string): Promise<Blob> {
-  const { data, error } = await cliente.storage.from(BUCKET_BIBLIOTECA).download(archivo)
+export async function bajarPdf(cliente: SupabaseClient, archivo: string, bucket = BUCKET_BIBLIOTECA): Promise<Blob> {
+  const { data, error } = await cliente.storage.from(bucket).download(archivo)
   if (error) throw error
   return data
 }
