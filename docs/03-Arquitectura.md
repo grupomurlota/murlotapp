@@ -81,17 +81,18 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 
 ### 5.2 Incidencia de un cliente
 
-1. El productor abre "Algo pasa con mis aves": describe, adjunta fotos y marca la urgencia.
-2. La app le da un folio y la asigna por categoría: sanitaria al MVZ, pedidos a logística, administrativa a administración.
-3. El responsable recibe un aviso por WhatsApp y correo, contesta en la app y el cliente recibe el aviso de respuesta.
-4. Al cerrar, el cliente califica la atención; la incidencia alimenta los indicadores y, si aplica, una mejora de SOP.
+1. El productor abre "Algo pasa con mis aves": describe, adjunta fotos y marca la urgencia. La app vuelve a dibujar cada foto para quitarle la ubicación; si no puede, no la sube.
+2. La app le da un folio y la categoría decide quién la atiende: sanitaria y producción, el MVZ; entregas, la logística del centro que atiende la granja; administrativa, Administración; todas, Comercial.
+3. Quien la atiende ve el aviso en su campana y contesta en la app. El portal le dice al cliente "Le respondieron". WhatsApp y correo van después (RF-AVI-03).
+4. Al quedar resuelta, el cliente la cierra y puede calificarla; si contesta, vuelve a estar en atención. Después alimentará los indicadores y, si aplica, una mejora de SOP.
 
 ### 5.3 Solicitud de insumos o aves
 
 1. El cliente elige productos del catálogo visible para su tipo, cantidades, fecha y lugar.
-2. Comercial cotiza; el cliente acepta en la app; se confirma y se programa la entrega.
-3. Logística registra la entrega con evidencia; el cliente la ve.
-4. Si el insumo no lo vende Murlota, la app muestra el proveedor recomendado y no hay cotización.
+2. Administración cotiza, porque los montos viven en `finanzas` y Comercial no los ve. El administrador de esa organización ve la cotización y la acepta en la app: con eso la solicitud queda confirmada.
+3. Comercial, Compras o la logística del centro programan la entrega y la marcan como entregada; el cliente ve la fecha y el estado. La evidencia de la entrega queda para después.
+4. Si el insumo no lo vende Murlota, la app muestra el proveedor recomendado y ese renglón no se cotiza.
+5. Para corregir una cotización se retira y se manda otra. Una aceptada ya no se retira.
 
 ### 5.4 Informe semanal
 
@@ -119,7 +120,7 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 - **Finanzas** en un esquema aparte; solo Dirección y Administración leen montos.
 - **Llaves:** la llave de servicio de Supabase, las de WhatsApp, correo y Google viven en variables de entorno del servidor, nunca en el código ni en el celular.
 - **Auditoría:** un registro de cambios (tabla `auditoria`) guarda quién cambió qué y el valor anterior.
-- **Fotos:** se guardan con su metadato interno; lo que ve un cliente se sirve sin ubicación.
+- **Fotos:** se guardan con su metadato interno; las que ve un cliente, también las que manda el equipo, se suben ya sin ubicación.
 - **Respaldo:** copia diaria automática de la base de datos y de los archivos, y una prueba de restauración cada trimestre.
 - **Entornos:** desarrollo local, pruebas (con datos inventados) y producción, en proyectos de Supabase separados.
 

@@ -54,7 +54,7 @@
 | RF-MAN-02 | Trentera del mes por centro: 30 días, uno por huevo, coloreados según la captura completa, parcial o faltante. Un día es completo si todo se capturó a tiempo; lo capturado después no falta, pero no sube el porcentaje, y se dice cuántas fueron. | Debe | 1 |
 | RF-MAN-03 | Indicadores por centro y de la red (sección 7.2 del Análisis comercial 2027), con filtro por semana y la fuente de cada número. La semana es la del informe (RF-CEN-15), así que las cifras coinciden. Un porcentaje de la red suma los datos de los centros y luego divide; no promedia porcentajes. Un dato que nadie capturó dice «Sin dato», nunca 0, y lo que todavía no se mide se dice. Reportes abre con la red en una hoja: quién firmó, quién falta y las cifras de la semana. La postura de un centro cuenta cada parvada según sus gallinas. | Debe | 1 |
 | RF-MAN-04 | Alertas configurables por umbral (mortalidad, postura, caída de postura contra los 7 días anteriores de la misma parvada, nacimiento, días de alimento, falta de captura) con aviso al rol que corresponde. | Debe | 1 |
-| RF-MAN-05 | Bandeja de incidencias y solicitudes de clientes con folio, responsable, estado y tiempo transcurrido. | Debe | 2 |
+| RF-MAN-05 | Bandeja de incidencias y solicitudes de clientes con folio, responsable, estado y tiempo transcurrido. Son dos pestañas de Mando → Clientes. En Incidencias va primero lo que nadie ha contestado, se asigna a quien puede atender el caso, y las notas internas van aparte de la conversación. En Solicitudes se agrupa por lo que falta: cotizar, que el cliente acepte, programar y entregar. En Centros, el responsable y logística ven lo de las granjas de su centro. | Debe | 2 |
 | RF-MAN-06 | Vista de abasto: existencias por centro, pedidos internos y propuesta de compra consolidada para cuatro semanas. | Debería | 3 |
 | RF-MAN-07 | Clientes y programas: granjas entregadas, seguimiento, sobrevivencia a 6 y 12 meses, capacitaciones. | Debería | 2 |
 | RF-MAN-08 | Resumen semanal para la dirección preparado por un agente y revisado por una persona antes de enviarse. | Debería | 3 |
@@ -65,18 +65,18 @@
 
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
-| RF-POR-01 | Inicio según el tipo de cliente: productor (Mi granja), empresa (Mis pedidos), gobierno o fundación (Mi programa), socio (Mi centro). Primero productores; los demás ven un saludo y las partes ya publicadas. El portal nace cerrado: Dirección lo abre en general y cliente por cliente, y solo con un aviso de privacidad publicado. | Debe | 2 |
+| RF-POR-01 | Inicio según el tipo de cliente: productor (Mi granja), empresa (Mis pedidos), gobierno o fundación (Mi programa), socio (Mi centro). Primero productores y socios; los demás ven un saludo y las partes ya publicadas. El portal nace cerrado: Dirección lo abre en general y cliente por cliente, y solo con un aviso de privacidad publicado. | Debe | 2 |
 | RF-POR-02 | Una persona puede pertenecer a varias organizaciones cliente y cambiar entre ellas. Quien administra la app da de alta la cuenta con correo completo y contraseña temporal, agrega a otra organización a quien ya tiene cuenta, y la quita sin borrarla. Quien tiene un rol interno vigente no entra al portal. | Debería | 2 |
-| RF-POR-03 | Biblioteca filtrada por tipo de cliente y paquete: Carpeta Murlota, manuales, formatos, SOPs para clientes, videos y preguntas frecuentes, con búsqueda y descarga para leer sin señal. | Debe | 2 |
-| RF-POR-04 | Abrir una incidencia en tres pasos (qué pasa, fotos o video corto, urgencia) y seguirla con folio, estado y conversación. | Debe | 2 |
-| RF-POR-05 | Las incidencias sanitarias llegan al MVZ; las de pedidos, a logística; las administrativas, a administración. Cada categoría tiene un tiempo objetivo de primera respuesta. | Debe | 2 |
-| RF-POR-06 | Solicitudes desde un catálogo visible según el tipo de cliente (aves de 12 semanas, insumos y aminoácidos, cajas y empaque, equipo, capacitación, huevo), con cantidades, fecha deseada y lugar de entrega. | Debe | 2 |
-| RF-POR-07 | Estados de solicitud: recibida, cotizada, confirmada, programada, entregada, cancelada. El cliente acepta la cotización en la app. | Debe | 2 |
-| RF-POR-08 | Para los insumos que Murlota no vende, la solicitud muestra el proveedor recomendado en lugar de un precio. | Debería | 2 |
-| RF-POR-09 | Mi granja: paquete, número de aves, fecha de entrega, edad de la parvada, próximas vacunas, capacitaciones tomadas, visitas de seguimiento con sus recomendaciones. Las vacunas no se muestran hasta que el MVZ las apruebe para clientes. Con varias granjas, se elige una. | Debe | 2 |
+| RF-POR-03 | Biblioteca filtrada por tipo de cliente y paquete: Carpeta Murlota, manuales, formatos, SOPs para clientes, videos y preguntas frecuentes, con su versión y fecha, búsqueda y PDF que se guardan para leer sin señal. La publican Dirección, el MVZ, Comercial y quien administra la app. Lo que se retira deja de verse, también lo guardado, cuando el celular tiene señal. | Debe | 2 |
+| RF-POR-04 | Abrir una incidencia en tres pasos (qué pasa, fotos, urgencia) y seguirla con folio, estado y conversación. Hasta 3 fotos por mensaje, siempre sin su ubicación. El video queda para después: la app no le puede quitar la ubicación. Cuando el caso está resuelto, el cliente lo cierra y, si quiere, lo califica del 1 al 5. | Debe | 2 |
+| RF-POR-05 | Las incidencias sanitarias y de producción llegan al MVZ; las de entregas, a la logística del centro que atiende la granja; las administrativas, a Administración. Comercial atiende todas, y es la única en equipo, calidad y seguridad. Cada categoría tiene un tiempo objetivo de primera respuesta, que define Dirección en la app; empieza sin definir y el cliente no lo ve. | Debe | 2 |
+| RF-POR-06 | Solicitudes desde un catálogo visible según el tipo de cliente (aves de 12 semanas, insumos y aminoácidos, cajas y empaque, equipo, capacitación, huevo), con cantidades, fecha deseada y lugar de entrega. El catálogo no lleva precios. Lo que se pidió no cambia aunque después cambie el catálogo. | Debe | 2 |
+| RF-POR-07 | Estados de solicitud: recibida, cotizada, confirmada, programada, entregada, cancelada. Cotiza Administración. El administrador del cliente ve los montos y acepta la cotización en la app; los demás usuarios del cliente solo ven el estado. Comercial, Compras o logística del centro programan y marcan la entrega. El cliente puede cancelar mientras no se haya aceptado la cotización. | Debe | 2 |
+| RF-POR-08 | Para los insumos que Murlota no vende, la solicitud muestra el proveedor recomendado en lugar de un precio. Una solicitud lleva al menos un producto que Murlota sí venda. | Debería | 2 |
+| RF-POR-09 | Mi granja: paquete, número de aves, fecha de entrega, edad de la parvada, próximas vacunas, capacitaciones tomadas, visitas de seguimiento con sus recomendaciones. Las vacunas no se muestran hasta que el MVZ las apruebe para clientes, en Mando → Clientes → Apertura del portal. Con varias granjas, se elige una. | Debe | 2 |
 | RF-POR-10 | Mis pedidos (empresas): pedidos recurrentes, entregas con evidencia, incidencias de calidad y origen del huevo por comunidad o productora. | Debería | 2 |
 | RF-POR-11 | Mi programa (gobiernos y fundaciones): beneficiarios, entregas, capacitaciones, seguimiento, sobrevivencia y documentos del programa, sin datos personales que el convenio no permita. | Debería | 2 |
-| RF-POR-12 | Mi centro (socios de CIIDENNA): indicadores y cumplimiento de rutinas de su centro, solicitudes de abasto y los datos que su acuerdo permita. | Debería | 2 |
+| RF-POR-12 | Mi centro (socios de CIIDENNA): por semana, las cifras de su centro que Dirección le encienda (aves, postura, incubación, vacunas y bitácoras hechas), solo cuando el informe de esa semana ya está firmado. Nunca montos, nombres del equipo, fotos, acopio, entregas ni vehículos. Todavía no lleva el cumplimiento de todas las rutinas ni solicitudes de abasto propias del centro. Lo demás, según su acuerdo. | Debería | 2 |
 | RF-POR-13 | Todos los textos del portal respetan el FAQ: sin promesas de producción, rentabilidad, sobrevivencia, compra del huevo ni financiamiento. | Debe | 2 |
 | RF-POR-14 | Aviso de privacidad y aceptación al primer acceso. Lo publica Dirección; cada versión nueva se vuelve a aceptar, y el cliente puede leerlo después en Cuenta. Sin aviso publicado no se dan de alta granjas ni cuentas de clientes. | Debe | 2 |
 | RF-POR-15 | Portal en inglés para socios y aliados internacionales. | Podría | 3 |
@@ -85,7 +85,7 @@
 
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
-| RF-AVI-01 | Bandeja de avisos dentro de la app. Para el personal: una campana con el número de avisos nuevos y una página con lo nuevo y lo anterior de los últimos 14 días, en Centros y en Mando. Cada aviso lleva a su pantalla. Llegan alertas abiertas, pendientes (urgentes, los que le tocan al rol y los cambios en los que uno anotó), informes por firmar, firmados y sin firmar, datos distintos y nombres de productos por ligar. A cada quien, solo lo que su rol puede ver en sus centros; lo que uno mismo hizo no le avisa. En Centros se ve sin señal la última lista. La de clientes llega con el portal. | Debe | 1 |
+| RF-AVI-01 | Bandeja de avisos dentro de la app. Para el personal: una campana con el número de avisos nuevos y una página con lo nuevo y lo anterior de los últimos 14 días, en Centros y en Mando. Cada aviso lleva a su pantalla. Llegan alertas abiertas, pendientes (urgentes, los que le tocan al rol y los cambios en los que uno anotó), informes por firmar, firmados y sin firmar, datos distintos y nombres de productos por ligar. A cada quien, solo lo que su rol puede ver en sus centros; lo que uno mismo hizo no le avisa. En Centros se ve sin señal la última lista. Los casos de clientes sin contestar y las solicitudes por atender le avisan a quien los atiende. El cliente no tiene campana: el portal dice "Le respondieron". | Debe | 1 |
 | RF-AVI-02 | Avisos por correo: alertas al equipo, informe semanal listo, invitaciones. | Debe | 1 |
 | RF-AVI-03 | Avisos por WhatsApp con plantillas de utilidad aprobadas por Meta: incidencia respondida, solicitud cotizada, entrega programada, vacuna próxima, alerta sanitaria. | Debe | 2 |
 | RF-AVI-04 | Cada persona elige por qué canal recibe cada tipo de aviso; las alertas sanitarias críticas siempre llegan por los dos. | Debería | 2 |
@@ -95,7 +95,7 @@
 
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
-| RF-BRA-01 | Los documentos para clientes se publican desde una carpeta del Brain ("Publicado para clientes"); la app muestra la versión publicada y su fecha. | Debe | 2 |
+| RF-BRA-01 | Los documentos para clientes se publican desde una carpeta del Brain ("Publicado para clientes"); la app muestra la versión publicada y su fecha. Por ahora se suben a mano en Mando → Clientes → Biblioteca; la conexión con Drive va después. | Debe | 2 |
 | RF-BRA-02 | Cada noche la app exporta los registros operativos a hojas de Google Drive por centro y una hoja de red; las de finanzas van solo a la carpeta 08. | Debe | 1 |
 | RF-BRA-03 | Las plantillas de rutinas se importan desde la hoja Catálogo de rutinas del Brain. | Debería | 1 |
 | RF-BRA-04 | Los agentes de IA leen la base de datos con un usuario de solo lectura y vistas sin datos personales ni finanzas. | Debe | 3 |
@@ -104,9 +104,9 @@
 
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
-| RF-ADM-01 | Alta y edición de centros (también su día de conteo de la bodega), módulos, áreas y líneas genéticas. | Debe | 1 |
+| RF-ADM-01 | Alta y edición de centros (también su día de conteo de la bodega), módulos, áreas y líneas genéticas. El socio de un centro solo lo cambia Dirección. | Debe | 1 |
 | RF-ADM-02 | Editor de plantillas de rutina con vista previa y versión. | Debería | 3 |
-| RF-ADM-03 | Catálogo de productos y servicios con visibilidad por tipo de cliente. | Debe | 2 |
+| RF-ADM-03 | Catálogo de productos y servicios con visibilidad por tipo de cliente. Lo mantienen Comercial y quien administra la app, sin precios. Un producto nace apagado y no se borra: se apaga. | Debe | 2 |
 | RF-ADM-04 | Umbrales de alerta por indicador, etapa y centro. Un límite se puede apagar, en toda la red o en un centro, y la mortalidad puede pedir un mínimo de aves muertas en 3 días. Lo apagado se ve en la pantalla y nunca se apaga solo. | Debe | 1 |
 | RF-ADM-05 | Plantillas de mensajes (WhatsApp y correo) en un solo lugar. | Debería | 2 |
 
@@ -145,15 +145,23 @@ V = ver, C = crear, E = editar, A = aprobar o firmar, — = sin acceso. "Propio"
 | Informe semanal | V | V | V A (propio) | V (propio) | — | V | — | — | — | — | — | V (propio) | V (borrador) |
 | Clientes y granjas | V | V | V (granjas de su centro) | — | V (granjas de su centro) | V | V C E | V | V (su granja) | — | — | — | — |
 | Visitas y capacitaciones | V | V C E | V (su centro) | — | V (su centro) | V | V C E | V | V (las suyas, sin aves) | — | — | — | — |
-| Apertura del portal y aviso de privacidad | V C A | V | — | — | — | V | V | V | V (el aviso) | V (el aviso) | V (el aviso) | V (el aviso) | — |
-| Incidencias de clientes | V | V E (sanitarias) | V (su centro) | — | V E (pedidos) | — | V C E | V E (administrativas) | V C (propias) | V C (propias) | V C (propias) | V C (propias) | V |
-| Solicitudes de clientes | V A | — | V (su centro) | — | V E | V E | V C E A | V | V C (propias) | V C (propias) | V C (propias) | V C (propias) | V |
+| Apertura del portal y aviso de privacidad | V C A | V A (solo las próximas vacunas) | — | — | — | V | V | V | V (el aviso) | V (el aviso) | V (el aviso) | V (el aviso) | — |
+| Incidencias de clientes | V | V E (sanitarias y de producción) | V (su centro) | — | V E (entregas de su centro) | — | V E | V E (administrativas) | V C (propias) | V C (propias) | V C (propias) | V C (propias) | V |
+| Solicitudes de clientes, sin montos | V | — | V (su centro) | — | V E (su centro) | V E | V E | V | V C (propias) | V C (propias) | V C (propias) | V C (propias) | V |
+| Cotizaciones y sus montos | V | — | — | — | — | — | — | V C E | V A (la suya) | V A (la suya) | V A (la suya) | V A (la suya) | — |
+| Catálogo de productos, sin precios | V | V | — | — | — | V | V C E | V | V (su tipo) | V (su tipo) | V (su tipo) | V (su tipo) | — |
 | Biblioteca | V C E | V C E | V | V | V | V | V C E | V | V (su tipo) | V (su tipo) | V (su tipo) | V (su tipo) | V |
 | Usuarios y permisos | V A | — | V (propio) | — | — | — | V C (clientes) | — | — | — | — | — | — |
 | Exportes al Brain | V | V | — | — | — | V | — | V (finanzas a 08) | — | — | — | — | V |
 
 En Pendientes del centro, E es cambiar el estado, la prioridad o a quién le toca; el texto no se edita. Quien administra la app (`admin_app`) los ve, sin cambiarlos.
 
-En Clientes y granjas, y en Visitas y capacitaciones, `admin_app` puede lo mismo que Comercial. Responsable y logística tienen el permiso en la base; todavía no hay una pantalla para ellos en Centros. Las cuentas de clientes las crea `admin_app`; que también las cree Comercial está por decidirse. Un cliente no lee ninguna tabla: recibe lo suyo de funciones que revisan su organización.
+En Clientes y granjas, y en Visitas y capacitaciones, `admin_app` puede lo mismo que Comercial. Responsable y logística tienen el permiso en la base; en Centros ven el nombre de la granja en sus casos y solicitudes, no su ficha ni la organización. Las cuentas de clientes las crea `admin_app`; que también las cree Comercial está por decidirse. Un cliente no lee ninguna tabla: recibe lo suyo de funciones que revisan su organización.
+
+En Incidencias de clientes, E es contestar, poner notas internas, asignar y cambiar el estado. Los demás que ven el caso leen las notas, menos el responsable del centro. `admin_app` ve todas las incidencias, sin contestarlas. Los casos y las solicitudes solo los abre el cliente; que Comercial los levante a su nombre queda para después.
+
+En Solicitudes, E es programar, marcar la entrega y cancelar. `admin_app` las ve. En Cotizaciones, solo el administrador de la organización ve y acepta la suya. En Biblioteca y Catálogo, `admin_app` puede lo mismo que Comercial. La biblioteca y el catálogo solo tienen pantalla en el Mando, y la app no le muestra el catálogo al MVZ.
+
+Un socio ve su centro solo en el portal: las cifras por semana que Dirección le encienda, con el informe ya firmado. Eso son sus "V (propio)" de esta tabla; no lee capturas, parvadas ni inventario.
 
 Las celdas "Según acuerdo" dependen de la respuesta a la pregunta abierta sobre lo que ve un socio de CIIDENNA.

@@ -58,28 +58,28 @@ El color nunca va solo: cada estado lleva también ícono y palabra ("Pendiente"
 
 ### Centros (celular, barra inferior)
 
-**Hoy** · **Capturar** · **Parvadas** · **Inventario** · **Más** (pendientes del centro, vehículos, acopio, caja chica, informe semanal, por enviar, **Ayuda**)
+**Hoy** · **Capturar** · **Parvadas** · **Inventario** · **Más** (pendientes del centro, vehículos, acopio, caja chica, informe semanal, clientes, por enviar, **Ayuda**)
 
 Arriba hay una sola barra de 56 px: sello, centro, campana de avisos y estado de conexión. En las pantallas interiores, el sello cambia por una flecha para volver y el título, y la campana no sale. Durante una captura no se muestra la barra inferior: los botones Atrás y Siguiente quedan fijos abajo.
 
 ### Mando (computadora, menú lateral color noche)
 
-**Avisos** (Dirección, MVZ y Compras; en celular, también una campana junto a «Menú») · **Red** (mapa y trenteras) · **Indicadores** · **Alertas** · **Pendientes** (Dirección, MVZ, Compras y quien administra la app) · **Clientes** (incidencias, solicitudes, granjas, programas) · **Abasto** · **Reportes** · **Administración** · **Ayuda** (al pie del menú, con cualquier rol)
+**Avisos** (Dirección, MVZ, Compras, Comercial y Administración; en celular, también una campana junto a «Menú») · **Red** (mapa y trenteras) · **Indicadores** · **Alertas** · **Pendientes** (Dirección, MVZ, Compras y quien administra la app) · **Clientes** (clientes y granjas, biblioteca, incidencias, solicitudes, catálogo y apertura del portal; cada rol ve sus pestañas) · **Abasto** · **Reportes** · **Administración** · **Ayuda** (al pie del menú, con cualquier rol)
 
 ### Portal (celular primero, barra inferior)
 
-**Inicio** · **Biblioteca** · **Incidencias** · **Solicitudes** · **Cuenta**
+**Inicio** · **Biblioteca** · **Incidencias** · **Solicitudes**
 
-Cada botón aparece cuando su parte está lista. Hoy están Inicio y Cuenta. Arriba van el sello y el nombre de la organización; en Cuenta se cambia de organización, si tiene varias, y se cambia la contraseña, se lee el aviso aceptado y se sale. No hay recorrido inicial.
+Son cuatro para que los nombres quepan enteros en un celular angosto. **Cuenta** se abre desde Inicio. Incidencias lleva un punto cuando hay una respuesta sin abrir, y el lector de pantalla oye "Le respondieron"; Inicio lo dice arriba, con cuántos casos son. Arriba van el sello y el nombre de la organización; en Cuenta se cambia de organización, si tiene varias, y se cambia la contraseña, se lee el aviso aceptado y se sale. No hay recorrido inicial.
 
 El Inicio cambia según el tipo de cliente:
 
 | Tipo | Inicio |
 |---|---|
-| Productor | Mi granja: edad de las aves, paquete, entrega, centro que le atiende, visitas y capacitaciones con lo recomendado, y próximas vacunas cuando el MVZ las apruebe. El botón "Algo pasa con mis aves" llega con las incidencias |
-| Empresa | Mis pedidos: próxima entrega, pedidos recurrentes, origen del último lote, botón "Reportar un problema" |
-| Gobierno o fundación | Mi programa: beneficiarios, granjas entregadas, capacitaciones, sobrevivencia a 6 y 12 meses, documentos |
-| Socio de CIIDENNA | Mi centro: trentera del mes, indicadores clave, solicitudes de abasto |
+| Productor | Mi granja: edad de las aves, paquete, entrega, centro que le atiende, visitas y capacitaciones con lo recomendado, y próximas vacunas cuando el MVZ las apruebe. El botón amarillo es "Algo pasa con mis aves" |
+| Empresa (por construir; hoy, un saludo y las partes del portal) | Mis pedidos: próxima entrega, pedidos recurrentes, origen del último lote, botón "Reportar un problema" |
+| Gobierno o fundación (por construir; hoy, un saludo y las partes del portal) | Mi programa: beneficiarios, granjas entregadas, capacitaciones, sobrevivencia a 6 y 12 meses, documentos |
+| Socio de CIIDENNA | Mi centro: sus semanas con el informe firmado y, en cada una, los datos que Dirección le encendió. Todavía sin trentera ni solicitudes de abasto |
 
 ## 5. Pantallas clave
 
@@ -114,15 +114,21 @@ El Inicio cambia según el tipo de cliente:
 | Conteo de la bodega | Centros | Contar todo de una vez | Un renglón por producto, con su cantidad y "Cambiar unidad". Arriba: "Cuenta después de dar de comer." Vacío es sin contar; 0 sí cuenta. Se guarda solo en el celular y se puede seguir después; uno de otro día pregunta, una vez al día, si se sigue o se empieza de nuevo. También se abre desde Capturar, y a medias se descarta en Por enviar. Lo esperado sale al dejar el cuadro, nunca antes, y es neutro: "La app esperaba 155 kg, contaste 150 kg: faltan 5 kg." En ingredientes dice "se usaron o faltan". Si no se puede calcular completo, no se compara; en alimento dice qué bitácora falta: "Falta la bitácora de hoy; compara cuando se capture." Un solo botón amarillo: "Enviar conteo de 9 productos". En Hoy, el aviso "Hoy toca contar la bodega" es neutro y no cambia la charola |
 | Elegir un producto | Centros | Que todos usen el mismo nombre | Buscador y lista, primero lo que ya se mueve en el centro. "Otro" deja escribir y avisa que no contará para los días de alimento hasta que Compras lo ligue. Si lo escrito es otro nombre de un producto de la lista, se guarda el de la lista. Sin la lista en el celular, es un cuadro de texto |
 | Productos | Mando | Que lo capturado se reconozca | Arriba, "Nombres por ligar (2)": cuántas capturas, en cuántos centros y la última fecha. "Ligar a…" dice qué va a cambiar antes de hacerlo, y se puede desligar. Si otra persona ya lo ligó a otro producto, avisa a cuál y vuelve a preguntar. Abajo, el catálogo con su unidad, la etapa del alimento y sus otros nombres. En Administración cada quien ve solo sus secciones; Compras, solo esta |
-| Bandeja de clientes | Mando | Que nada se quede sin respuesta | Incidencias y solicitudes con folio, tiempo transcurrido y responsable; filtros por categoría |
+| Incidencias de clientes | Mando | Que nada se quede sin respuesta | Un renglón por caso, con folio, estado, cuánto lleva y quién lo atiende; primero lo que nadie ha contestado. Se filtra por abiertos, por contestar, los que atiendo, resueltos y cerrados (los últimos 50). Lo urgente y lo que pasó su tiempo objetivo llevan ícono y palabra. El caso junta la conversación, la respuesta, las notas internas y en qué va. "Notas internas" dice que el cliente no las ve, y su botón no es amarillo. Dirección y quien administra la app leen, sin contestar. Dirección pone los tiempos objetivo, plegados al final |
+| Solicitudes de clientes | Mando | Saber qué falta para entregar | Agrupadas por lo que sigue: "Por cotizar", "Esperan al cliente", "Por programar" y "Por entregar"; las terminadas, plegadas. Solo Administración cotiza: la app propone los renglones que vende Murlota y suma el total, que se ve antes de mandarla. Los montos solo los ven Dirección y Administración; a los demás no se les menciona la cifra |
+| Catálogo de productos | Mando | Decidir qué puede pedir cada cliente | Por categoría, sin precios: en qué se pide, quién lo vende, el proveedor recomendado y qué clientes lo ven. "Los clientes ya lo pueden pedir" empieza sin marcar. Lo cambian Comercial y quien administra la app |
+| Biblioteca de clientes | Mando | Publicar el documento correcto | Se agrega como borrador y se publica aparte, con confirmación. Cada documento lleva un PDF, un texto o un enlace, y dice para quién es, su versión y su fecha. Cambiar el PDF, el texto o el enlace crea otra versión. Retirar lo quita del portal, y se puede volver a mostrar |
+| Clientes, en Centros | Centros | Atender a las granjas del centro | Está en Más. "Casos" y "Solicitudes", con el nombre de la granja y no el de la organización. Logística contesta los casos de entregas y programa; el responsable solo mira. Pide señal, y lo dice; la respuesta escrita se queda en el celular y se envía con un toque |
 | Clientes | Mando | Tener a cada cliente con su granja | Lista con el estado del portal de cada uno. La ficha junta datos, granjas, visitas y capacitaciones, y cuentas; un formulario abierto a la vez, con el único botón amarillo. Antes de crear un cliente avisa si hay uno con nombre parecido. Cada campo dice si lo lee el cliente o solo el equipo. Sin aviso de privacidad publicado no hay altas, y lo dice |
-| Apertura del portal | Mando | Abrir solo cuando todo está listo | Solo Dirección. Pegar el aviso, leerlo como lo verá el cliente y publicarlo; abrir o cerrar el portal y a cada cliente, con confirmación |
+| Apertura del portal | Mando | Abrir solo cuando todo está listo | Dirección pega el aviso, lo lee como lo verá el cliente y lo publica; abre o cierra el portal y a cada cliente, con confirmación. En cada socio, "Qué ve" tiene cinco casillas, sin marcar al principio. El MVZ entra solo a "Próximas vacunas": mostrarlas o dejar de mostrarlas a los clientes |
 | Aviso de privacidad | Portal | Leer antes de aceptar | El texto completo y, al final, "Acepto". Si cambió mientras lo leía, muestra el nuevo y lo dice |
 | Portal cerrado | Portal | Saber que no es un error | "El portal todavía no está abierto para usted", con "Revisar otra vez" y "Salir" |
 | Mi granja | Portal | Saber cómo va mi granja | Datos de la entrega, edad de las aves, próximas vacunas (si están aprobadas) y visitas con sus recomendaciones. Lo que no se sabe no se muestra. Con varias granjas se elige una |
-| Abrir incidencia | Portal | Pedir ayuda | Tres pasos: qué pasa (opciones con dibujo), fotos o video corto, urgencia; folio y tiempo esperado de respuesta |
-| Solicitud | Portal | Pedir aves o insumos | Catálogo de mi tipo de cliente, cantidad, fecha y lugar; seguimiento por estados; cotización para aceptar |
-| Biblioteca | Portal | Encontrar el manual correcto | Búsqueda, filtros por tema, descarga para leer sin señal, fecha de la versión |
+| Reportar un problema | Portal | Pedir ayuda | Tres pasos: "¿Qué pasa?" (de qué se trata, la granja si tiene varias y sus palabras), fotos opcionales (hasta 3) y "¿Es urgente?". Desde "Algo pasa con mis aves" llega con "Salud de las aves" elegida. Si es urgente, pide llamar también. Al enviar dice el folio y "Le respondemos en horario de oficina", sin prometer un tiempo. Sin señal no se envía: lo escrito se queda en la pantalla |
+| Caso | Portal | Seguir la conversación | Mensajes y fotos, y quién escribe: "Su mensaje" o "Equipo Murlota", sin el nombre de la persona. Cuando está resuelto pregunta "¿Quedó resuelto?": lo cierra, con calificación opcional del 1 al 5, o contesta y el caso sigue |
+| Solicitudes | Portal | Pedir aves o insumos y seguir la entrega | Se marca lo que se necesita y cuánto; el buscador sale desde 10 productos. Lo que Murlota no vende muestra el proveedor recomendado, sin cotización. Después, granja, fecha, lugar y notas. La solicitud dice con palabras en qué va. El administrador de la organización ve la cotización y su botón amarillo es "Aceptar la cotización", con confirmación: "No se paga aquí." Los demás usuarios no ven los montos |
+| Biblioteca | Portal | Encontrar el manual correcto | Un renglón por documento, con tipo, versión y fecha. El buscador sale desde 8 documentos y también encuentra por tipo ("video"); no hay filtros por tema. "Guardar para leer sin señal" y "Quitar de este celular". Si cambió, dice "Hay una versión nueva. Guárdela otra vez para leerla sin señal." Sin señal solo se ve lo que se puede leer. No lleva botón amarillo |
+| Mi centro | Portal | Saber cómo va el centro del socio | Las últimas 8 semanas, de sábado a viernes, 5 a la vista. Se abre la más reciente con el informe firmado; las demás dicen "Todavía no está el informe de esta semana". Un dato que nadie capturó dice "Sin dato". Si no hay centro, datos encendidos o semanas, dice cuál falta. No lleva botón amarillo |
 
 ## 6. Flujos
 
@@ -130,7 +136,9 @@ El Inicio cambia según el tipo de cliente:
 
 **Productor nuevo:** al entregar su granja, comercial lo da de alta → recibe la invitación → acepta el aviso de privacidad → ve Mi granja con su Carpeta Murlota digital y el calendario de vacunas de su parvada.
 
-**Algo pasa con mis aves:** botón en Inicio → elige "Aves enfermas o muertas" → toma 2 fotos → marca "urgente" → recibe el folio y "Le respondemos en horario de oficina" → el MVZ responde en la app → aviso por WhatsApp → cierra y califica.
+**Algo pasa con mis aves:** botón en Inicio, que llega con "Salud de las aves" elegida → escribe qué pasa → toma 2 fotos → marca "Es urgente" → recibe el folio y "Le respondemos en horario de oficina" → el MVZ ve el aviso en su campana y responde → el portal dice "Le respondieron" → cierra y califica. El aviso por WhatsApp llega después.
+
+**Pedir insumos:** Solicitudes → "Hacer una solicitud" → elige productos y cantidades → recibe el folio → Administración cotiza → el administrador de la organización acepta → Comercial, Compras o logística programan → el cliente ve la fecha → entregada.
 
 ## 7. Textos de la app
 
