@@ -7,6 +7,8 @@
 --
 -- Decisiones (SUPUESTO):
 --   - El socio ve las cifras de una semana cuando el informe de esa semana ya está firmado.
+--   - Las cifras se calculan al momento, como en los tableros: si después de la firma llega o se corrige una
+--     captura de esa semana, el socio ve la cifra nueva, no la copia firmada. Por confirmar con Dirección.
 --   - La semana en curso no sale. Un centro archivado tampoco.
 -- =============================================================================
 

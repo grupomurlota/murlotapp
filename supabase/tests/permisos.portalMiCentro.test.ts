@@ -20,6 +20,7 @@ const u: Record<string, string> = {}
 const centros: Record<string, string> = {}
 let org = ''
 let otra = ''
+let tetela = ''
 
 const consultar = async <T>(yo: string, sql: string, params: unknown[] = []): Promise<T[]> => (await base.comoUsuario(yo, (tx) => tx.query<T>(sql, params))).rows
 const codigo = (accion: Promise<unknown>): Promise<string> => accion.then(() => 'ok', (error: { code?: string }) => error.code ?? String(error))
@@ -74,10 +75,10 @@ beforeAll(async () => {
       )
     ).rows[0]!.id
   const ver = await parvada('VER-A', 'VER')
-  const tet = await parvada('TET-A', 'TET')
+  tetela = await parvada('TET-A', 'TET')
   const bitacora = { hembras_presentes: 100, machos_presentes: 10, total_huevo: 80, mortalidad_hembras: 1, mortalidad_machos: 0, alimento_kg: 40, comentarios: 'Comentario Interno' }
   for (const fecha of ['2026-12-01', '2026-12-08', '2026-12-09', CORTE]) await capturar('R-01', 'VER', fecha, bitacora, ver)
-  await capturar('R-01', 'TET', '2026-12-08', bitacora, tet)
+  await capturar('R-01', 'TET', '2026-12-08', bitacora, tetela)
   await capturar('R-14', 'VER', '2026-12-08', { km_recorridos: 12, chofer: 'Chofer Interno', destino: 'Lugar Interno' })
   await capturar('R-15', 'VER', '2026-12-08', { destino: 'Cliente Interno' })
   await capturar('R-16', 'VER', '2026-12-08', { productor: 'Productor Interno', total_piezas: 100, merma: 1 })
@@ -150,6 +151,15 @@ describe('portal_mi_centro()', () => {
     expect((await miCentro(u.socio!, org, 1)).centros[0]!.semanas.map((s) => s.corte)).toEqual([CORTE])
     expect((await miCentro(u.socio!, org, 12)).centros[0]!.semanas.map((s) => s.corte)).toEqual([ANTERIOR, CORTE])
     for (const n of [0, 13, null]) expect(await codigo(miCentro(u.socio!, org, n)), String(n)).toBe('22023')
+  })
+
+  it('si llega una captura después de la firma, da la cifra nueva, igual que el tablero de Dirección', async () => {
+    const de = async () => (await miCentro(u.otro_socio!, otra, 1)).centros[0]!.semanas[0]!
+    expect(await de()).toMatchObject({ corte: CORTE, firmado: true, aves: { mortalidad: 1 } })
+    await capturar('R-01', 'TET', '2026-12-09', { hembras_presentes: 99, machos_presentes: 10, total_huevo: 70, mortalidad_hembras: 4, mortalidad_machos: 0 }, tetela)
+    expect(await de()).toMatchObject({ corte: CORTE, firmado: true, aves: { mortalidad: 5 } })
+    const red = (await consultar<{ i: IndicadoresRed }>(u.direccion!, `select public.indicadores_red('${CORTE}', 1) as i`))[0]!.i
+    expect(red.centros.find((c) => c.codigo === 'TET')!.semanas[0]!.produccion!.mortalidad).toBe(5)
   })
 
   it('al cambiar el socio de un centro, el anterior deja de verlo; uno sin centros recibe la lista vacía', async () => {
