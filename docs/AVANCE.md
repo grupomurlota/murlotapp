@@ -37,6 +37,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Bodega y alimento (productos de una lista, costales de 40 y 50 kg, conteo en una pantalla y nombres por ligar): **publicado** el 24 de diciembre de 2026, con las migraciones 0027 a 0029 aplicadas (ver «Centros · Bodega y alimento» al final).
 - Informe semanal y tableros de toda la red: **publicados** el 25 de diciembre de 2026, con las migraciones 0030 a 0032 aplicadas (PR 17; ver «Centros y Mando · Informe semanal y tableros» al final).
 - Arreglos menores de Centros, Mando y Administración, y separaciones que se anulan antes de que llegue una captura: **publicados** el 25 de diciembre de 2026, con la migración 0033 aplicada (PR 17; ver «Arreglos antes de publicar» al final).
+- Pendientes del centro (lo que falta, lo que hay que enviar y lo que hay que arreglar): **construido, sin publicar**. La migración 0034 no está aplicada (ver «Centros y Mando · Pendientes del centro» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -800,3 +801,51 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - Si después de anular la separación ya se contó la parvada de origen, hay que juntar la nueva con la fecha de la separación. El aviso lo dice; la app no lo hace sola.
 - Al firmar encima de un «No» de otro celular no se puede enseñar el comentario anterior; solo se avisa que existe.
 - Probar en un celular de gama de entrada, en Safari y con lector de pantalla.
+
+---
+
+## Centros y Mando · Pendientes del centro (26 de diciembre de 2026)
+
+**Construido, sin publicar.** Cambia la base con la migración 0034, que todavía no se aplica. Va primero la base y después la app (`supabase/APLICAR.md`, sección 18). Cubre RF-CEN-16 y RF-CEN-17, menos el aviso fuera de la app.
+
+### Qué quedó
+
+- **En Centros:** una lista de lo que falta, lo que hay que enviar y lo que hay que arreglar, con foto opcional, urgente o no, a quién le toca y cuántos días lleva abierto. Se agrega y se cambia sin señal.
+- **En Mando → Pendientes:** la lista de todos los centros, con filtros. Compras entra viendo lo suyo. Dirección, MVZ y Compras los cambian; quien administra la app solo los ve.
+- **Historia:** cada cambio y cada nota quedan con quién y cuándo. Nadie edita ni borra. Si dos personas cambian lo mismo sin señal, queda lo último que pasó, llegue en el orden que llegue.
+- **Solicitudes de insumos (R-24):** entran solas a la lista y le tocan a Compras.
+- **Por enviar:** si el servidor rechaza un pendiente, dice por qué y se puede enviar otra vez, enviar sin la foto o descartar.
+- **Demostración y Ayuda:** Veranda trae cinco pendientes abiertos y dos cerrados con historia; CDMX, uno por enviar. Ayuda explica cómo avisar que falta algo y en qué se distingue de «Por enviar».
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Efraín (campo, Veranda). En Más, abre «Pendientes del centro» y agrega uno.
+2. Entra como Noemí (Compras). En Mando → Pendientes, ábrelo y toca «Marcar en camino».
+3. Entra como Graciela (responsable, Veranda): debe decir en camino y mostrar quién lo cambió.
+4. Pruebas de datos y permisos: `npx vitest run supabase/tests/permisos.pendientes.test.ts tests/offline.pendientesCentro.test.ts tests/demo.pendientes.test.ts tests/mando.pendientes.test.tsx`.
+
+### Supuestos
+
+- El personal de campo agrega pendientes y notas, pero no cambia el estado, la prioridad ni a quién le toca.
+- Comercial, Administración y Formación no ven la lista.
+- Compras dice qué va en camino. Logística, solo en los centros que tiene asignados.
+- A quién le toca se propone según el tipo: material a Compras, envíos a Logística, salud de las aves al MVZ y lo demás al centro. Quien lo anota puede cambiarlo.
+- Las solicitudes de insumos que ya existían entran abiertas, porque nadie registró si llegaron.
+- No hay campo de destino en lo que se envía: se escribe en el texto.
+- El exporte nocturno no lleva los pendientes: son texto libre, y el exporte está apagado.
+
+### Preguntas para Murlota
+
+1. **Dirección:** ¿el personal de campo puede agregar pendientes? Hoy sí, sin cambiar el estado.
+2. **Dirección:** ¿quién lleva las cosas al centro? Logística solo ve los centros que tiene asignados.
+3. **Dirección:** ¿Administración y Comercial deben ver la lista? Hoy no.
+4. **Dirección:** ¿basta con verlo en la app? El requisito pide un aviso y todavía no hay correo ni WhatsApp para esto.
+5. **Veranda:** ¿lo que se envía va siempre a CDMX?
+6. **MVZ:** ¿lo de salud de las aves le toca primero? ¿Cómo se le avisa algo urgente? Hoy la app pide llamarle.
+
+### Pendiente
+
+- Aplicar 0034 y publicar la app, con autorización.
+- Aviso por correo o WhatsApp de lo urgente (H-050).
+- Pasar a los originales del Brain los cambios de docs/02, 04, 05 y el backlog.
+- Probar en un celular de gama de entrada: modo avión, letra grande, agregar con foto y volver la señal.
