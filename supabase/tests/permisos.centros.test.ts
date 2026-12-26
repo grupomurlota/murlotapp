@@ -152,11 +152,11 @@ beforeAll(async () => {
   u.campoCdmx = await base.crearUsuarioDePrueba('campo.cdmx@ejemplo.test', 'campo', 'CDMX')
   u.logisticaCdmx = await base.crearUsuarioDePrueba('logistica.cdmx@ejemplo.test', 'logistica', 'CDMX')
   u.administracion = await base.crearUsuarioDePrueba('administracion@ejemplo.test', 'administracion', null)
-  // Cliente (productor inventado) con una membresía que además trae centro: membresias_ambito lo permite.
+  // Cliente (productor inventado) ligado a su organización.
   const org = await base.db.query<{ id: string }>(
     `insert into public.organizaciones (nombre, tipo) values ('Granja Prueba', 'productor') returning id`,
   )
-  u.clienteVer = await base.crearUsuarioDePrueba('cliente.veranda@ejemplo.test', 'cliente_usuario', 'VER', {
+  u.clienteVer = await base.crearUsuarioDePrueba('cliente.veranda@ejemplo.test', 'cliente_usuario', null, {
     organizacionId: org.rows[0]?.id,
   })
 
@@ -443,7 +443,14 @@ describe('parvadas', () => {
     expect(await centrosVisibles(u.formacionVer, 'public.parvadas')).toEqual([])
   })
 
-  it('un cliente con una membresía que trae centro no ve parvadas, áreas, plan ni tareas del centro', async () => {
+  it('una membresía de cliente no lleva centro', async () => {
+    const { organizacion_id } = (await base.db.query<{ organizacion_id: string }>('select organizacion_id from public.membresias where persona_id = $1', [u.clienteVer])).rows[0]!
+    for (const rol of ['cliente_admin', 'cliente_usuario'] as const) {
+      await expect(base.agregarMembresia(u.clienteVer, rol, 'VER', { organizacionId: organizacion_id })).rejects.toThrow(/membresias_cliente_sin_centro/)
+    }
+  })
+
+  it('un cliente no ve parvadas, áreas, plan ni tareas de ningún centro', async () => {
     await crearTarea(u.campoVer, VER, { areaId: AREA_REPRO1_VER })
     for (const tabla of ['public.parvadas', 'public.areas', 'public.plan_semanal', 'public.modulos_centro', 'public.tareas_rutina']) {
       expect(await centrosVisibles(u.clienteVer, tabla), tabla).toEqual([])
