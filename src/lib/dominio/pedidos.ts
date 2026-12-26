@@ -44,3 +44,60 @@ export const resumenLineas = (lineas: readonly LineaEntrega[]) => lineas.map((l)
 
 /** «San Ejemplo, Municipio Inventado, Puebla» */
 export const lugarEnPalabras = ({ comunidad, municipio, estado }: LugarOrigen) => [comunidad, municipio, estado].filter(Boolean).join(', ')
+
+// Entregas, como las lee el equipo ------------------------------------------------
+
+/**
+ * Cuánto se ve hacia atrás y hacia adelante. La base contesta hasta 92 días, y no deja cambiar una entrega a un día
+ * más lejano que `DIAS_ADELANTE`: saldría de la lista.
+ */
+export const DIAS_ATRAS = 60
+export const DIAS_ADELANTE = 14
+
+export interface Origen extends LugarOrigen {
+  /** La recepción de acopio (R-16) de donde salió; nula si se escribió a mano. */
+  captura_id: string | null
+  /** Solo lo ve el equipo. */
+  productor: string
+}
+
+export interface Entrega {
+  /** Nulo si es una fecha del plan que nadie ha tocado. */
+  entrega_id: string | null
+  pedido_id: string
+  /** `<organización>/<pedido>`: donde van sus fotos. */
+  carpeta: string
+  folio: string
+  nombre: string
+  lugar_entrega: string | null
+  indicaciones: string | null
+  centro_id: string | null
+  /** La del plan: con el pedido, dice cuál entrega es. */
+  fecha: string
+  fecha_efectiva: string
+  estado: EstadoEntrega
+  /** Cuándo se registró como entregada. */
+  entregada_en: string | null
+  /** Lo que se entregó. Mientras no se entrega, lo que pide el pedido. */
+  lineas: LineaEntrega[]
+  /** Lo que pide el pedido hoy. */
+  pedidas: LineaEntrega[]
+  nota_cliente: string | null
+  nota_interna: string | null
+  fotos: string[]
+  origenes: Origen[]
+}
+
+export interface CambioEntrega {
+  estado: EstadoEntrega
+  fecha_efectiva: string
+  lineas: LineaEntrega[]
+  nota_cliente: string | null
+  nota_interna: string | null
+  /** Rutas de las que ya estaban y se quedan. */
+  fotos: string[]
+  origenes: Origen[]
+}
+
+/** Distingue una entrega de otra, también las que todavía no se guardan. */
+export const claveEntrega = (e: Pick<Entrega, 'pedido_id' | 'fecha'>) => `${e.pedido_id}/${e.fecha}`
