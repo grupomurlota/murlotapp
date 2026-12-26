@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react'
 import { Navigate } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Cargando } from '../../components/Cargando'
+import { EspacioIdioma } from '../../lib/idioma/EspacioIdioma'
 import { esSoloCliente, rutaInicio } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { ContextoPortal } from './contextoPortal'
@@ -18,9 +19,11 @@ export function RequierePortal({ children }: { children: ReactNode }) {
   if (!esSoloCliente(roles)) return <Navigate to={rutaInicio(roles)} replace />
   if (!cliente || !sesion) return null
   return (
-    <Puerta key={sesion.user.id} cliente={cliente} uid={sesion.user.id}>
-      {children}
-    </Puerta>
+    <EspacioIdioma>
+      <Puerta key={sesion.user.id} cliente={cliente} uid={sesion.user.id}>
+        {children}
+      </Puerta>
+    </EspacioIdioma>
   )
 }
 

@@ -1,4 +1,5 @@
 import { fechaConAnio } from '../../lib/dominio/fechas'
+import { t } from '../../lib/idioma/idioma'
 import { fechaHoyMexico, ZONA_HORARIA_MEXICO } from '../../lib/supabase/tipos'
 
 const formatoHora = new Intl.DateTimeFormat('es-MX', {
@@ -18,7 +19,7 @@ export function horaDe(iso: string | null | undefined): string {
 export function fechaYHora(iso: string | null | undefined): string {
   const fecha = new Date(iso ?? '')
   if (Number.isNaN(fecha.getTime())) return ''
-  return `${fechaConAnio(fechaHoyMexico(fecha))} a las ${formatoHora.format(fecha)}`
+  return t('{dia} a las {hora}', { dia: fechaConAnio(fechaHoyMexico(fecha)), hora: formatoHora.format(fecha) })
 }
 
 /**
@@ -33,7 +34,7 @@ export function cuandoFue(iso: string | null | undefined, ahora: Date = new Date
   const hoy = fechaHoyMexico(ahora)
   const ayer = fechaHoyMexico(new Date(ahora.getTime() - 24 * 60 * 60 * 1000))
   const hora = formatoHora.format(fecha)
-  if (dia === hoy) return `hoy a las ${hora}`
-  if (dia === ayer) return `ayer a las ${hora}`
+  if (dia === hoy) return t('hoy a las {hora}', { hora })
+  if (dia === ayer) return t('ayer a las {hora}', { hora })
   return fechaYHora(iso)
 }

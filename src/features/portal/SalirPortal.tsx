@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
+import { EspacioIdioma } from '../../lib/idioma/EspacioIdioma'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { MarcoAcceso } from '../acceso/MarcoAcceso'
@@ -10,6 +11,14 @@ import { dejarElegida, estaAbierta } from './usePortal'
 
 /** «Salir» para clientes. Al salir se borra lo que el portal guardó en ese celular (`salir` de la sesión), también un reporte sin enviar: antes se dice. */
 export function SalirPortal() {
+  return (
+    <EspacioIdioma>
+      <Despedida />
+    </EspacioIdioma>
+  )
+}
+
+function Despedida() {
   const { salir, sesion } = useSesion()
   const navigate = useNavigate()
   const { key } = useLocation()
