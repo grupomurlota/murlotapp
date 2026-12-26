@@ -92,9 +92,9 @@ Asistentes que leen datos con permisos limitados para preparar el borrador del i
 
 ### 5.3 Portal (clientes y aliados)
 
-- **Inicio según el tipo de cliente:** Mi granja, Mis pedidos, Mi programa o Mi centro.
+- **Inicio según el tipo de cliente:** Mi granja, Mis pedidos, Mi programa o Mi centro. Quien es de varias organizaciones cambia de una a otra y ve cuál tiene avisos nuevos.
 - **Biblioteca:** Carpeta Murlota, Introducción a la avicultura, formatos, SOPs para clientes, videos y preguntas frecuentes. Se puede descargar para leer sin señal.
-- **Incidencias:** "Algo pasa con mis aves", "Mi pedido llegó mal", etc. Se abren en tres pasos con fotos; el cliente ve el estado y conversa con quien lo atiende. Si es urgente, la app le pide llamar también. Lo que escribe no se pierde si no hay señal.
+- **Incidencias:** "Algo pasa con mis aves", "Mi pedido llegó mal", etc. Se abren en tres pasos con fotos; el cliente ve el estado y conversa con quien lo atiende. Si es urgente, la app le pide llamar también. Lo que escribe no se pierde si no hay señal ni si se cierra el portal; antes de salir, la app le dice que se borra.
 - **Solicitudes:** nueva parvada de aves de 12 semanas, insumos y aminoácidos, cajas y empaque, equipo, capacitación o, para empresas, huevo. Flujo: recibida → cotizada → confirmada → programada → entregada. Sin pago en línea en la primera versión.
 - **Avisos** por WhatsApp y correo: incidencia respondida, solicitud cotizada, entrega programada, vacuna próxima.
 - **Documentos:** convenios, expedientes de beneficiarios, informes de impacto y constancias, según el tipo de cliente.
@@ -102,6 +102,8 @@ Asistentes que leen datos con permisos limitados para preparar el borrador del i
 ### 5.4 Administración
 
 Usuarios y permisos, centros y sus módulos, catálogo de productos, plantillas de rutinas, biblioteca (publicar desde el Brain), plantillas de mensajes de WhatsApp y umbrales de alertas.
+
+**Cambiar una rutina sin programar:** quien administra la app cambia los textos y agrega preguntas, ve cómo queda y lo publica con su motivo. Entra al día siguiente. Lo ya capturado conserva sus preguntas y las cifras de los días que ya pasaron no se mueven. Lo que usan los indicadores, las alertas, el informe y el dinero no se cambia ahí.
 
 ### 5.5 Acceso y seguridad de las cuentas
 

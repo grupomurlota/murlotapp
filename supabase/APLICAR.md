@@ -12,7 +12,7 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 2. `supabase/migrations/0002_finanzas.sql`: esquema `finanzas` y caja chica.
 3. `supabase/migrations/0003_cuentas.sql`: función para el cambio obligatorio de contraseña.
 4. `supabase/migrations/0004_centros_rutinas.sql` (bloque 1): módulos de cada centro, áreas, líneas genéticas, plan semanal, parvadas, plantillas de rutina (vacías) y tareas del día, con RLS y auditoría. Usa la extensión `uuid-ossp` (Supabase ya la trae en el esquema `extensions`; la migración solo se asegura de que esté) para comprobar el id de cada tarea.
-5. `supabase/migrations/0005_plantillas_fase1.sql` (bloque 1): las rutinas de fase 1 de Veranda y CDMX. La generó `scripts/importar-catalogo.ts` a partir de `routines/catalogo.csv` y `routines/campos/`; no la edites a mano. Necesita 0004. Para cambiar una rutina después, sube su `"version"` en `routines/campos/R-XX.json` y corre `npm run rutinas:importar -- --salida supabase/migrations/00NN_plantillas_vN.sql`: genera una migración nueva solo con las versiones nuevas (nunca reescribe una que ya existe).
+5. `supabase/migrations/0005_plantillas_fase1.sql` (bloque 1): las rutinas de fase 1 de Veranda y CDMX. La generó `scripts/importar-catalogo.ts` a partir de `routines/catalogo.csv` y `routines/campos/`; no la edites a mano. Necesita 0004. Para cambiar una rutina después, sube su `"version"` en `routines/campos/R-XX.json` y corre `npm run rutinas:importar -- --salida supabase/migrations/00NN_plantillas_vN.sql`: genera una migración nueva solo con las versiones nuevas (nunca reescribe una que ya existe). Desde 0050 las rutinas también se cambian en la app; si una ya se cambió ahí, esa migración se detiene sin cambiar nada, para no deshacerlo.
 6. `supabase/migrations/0006_capturas.sql` (bloque 2): capturas de rutina, conflictos de sincronización, la función `public.enviar_captura(jsonb)` que usa el celular para enviar sin duplicar, y el bucket privado `evidencias` con sus políticas de Storage. Necesita 0004 y 0005. Ver la sección 5 para comprobar el bucket.
 7. `supabase/migrations/0007_operacion_diaria.sql` (bloque 3): catálogos de plan de vacunación (provisional, por definir con el MVZ), vehículos e insumos; vistas de operación sobre las capturas (aves actuales, movimientos, calendario de vacunas, lotes de incubación, existencias y días de alimento, salidas de vehículo, entregas y acopio); reglas que rechazan más aves que las presentes y kilometraje hacia atrás; y quién ve cada rutina de logística y acopio. Necesita 0006. No crea tablas de caja chica: usa `finanzas.movimientos_caja` de 0002.
 8. `supabase/migrations/0008_mando.sql` (bloque 4): umbrales de alerta (provisionales, por definir con el MVZ), atención de alertas y las vistas del Mando (indicadores por parvada y día, cumplimiento de rutinas y alertas de los últimos 14 días). Necesita 0007.
@@ -51,7 +51,9 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 41. `supabase/migrations/0047_abasto.sql`: la propuesta de compra a cuatro semanas y lo que Compras ajusta. Solo agrega. Necesita 0028, 0034 y 0040. Los pasos están en la [sección 25](#25-abasto-0047).
 42. `supabase/migrations/0048_apertura_y_contacto.sql`: el teléfono de atención del portal, que nace vacío, y qué le falta a cada cliente antes de abrirle. Agrega dos columnas y dos funciones, y redefine `portal_inicio`. Necesita 0043. Los pasos están en la [sección 26](#26-teléfono-de-atención-y-qué-le-falta-a-cada-cliente-0048).
 43. `supabase/migrations/0049_revisiones_y_visitas.sql`: los datos por revisar y las visitas al centro. Solo agrega. Necesita 0034. Los pasos están en la [sección 27](#27-datos-por-revisar-y-visitas-al-centro-0049).
-44. Las migraciones que vengan después, siempre en orden numérico.
+44. `supabase/migrations/0050_editor_de_plantillas.sql`: cambiar las rutinas desde la app, con borrador, motivo e historial. Agrega una tabla y dos columnas, quita el permiso de escribir directo en las rutinas y redefine `enviar_captura`. Necesita 0024. Los pasos están en la [sección 28](#28-cambiar-las-rutinas-en-la-app-0050).
+45. `supabase/migrations/0051_ajustes_del_portal.sql`: el teléfono de atención también con el portal cerrado, y leer las capturas más rápido con los mismos permisos. No crea tablas. Necesita 0048. Los pasos están en la [sección 29](#29-portal-cerrado-y-lectura-de-capturas-0051).
+46. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -1118,7 +1120,7 @@ Mientras no esté `0029`, los bultos de 40 y 50 kg se anotan en kilos.
     where codigo in ('R-01', 'R-02') and datos ? 'alimento_cantidad' and datos ->> 'alimento_kg' is null;
    ```
 
-Lo que alguien capturó sin señal con la versión 1 se acepta aunque llegue después, y se corrige con la 1, salvo que otro celular ya haya enviado la misma bitácora con la 2. En ese caso, lo que falte se agrega corrigiendo la que sí se envió.
+Lo que alguien capturó sin señal con la versión 1 se acepta aunque llegue después, y se corrige con la 1, salvo que otro celular ya haya enviado la misma bitácora con la 2. En ese caso, lo que falte se agrega corrigiendo la que sí se envió. **Desde 0050 esto ya no pasa:** la base junta las dos en la versión de la primera que llegó.
 
 ### 15.5 Para regresar
 
@@ -1126,7 +1128,7 @@ Regresa solo la parte que falla, con el sí de Murlota.
 
 - **Las rutinas.** Pega completo `supabase/emergencia/regresar_plantillas_alimento.sql`. Quedan vigentes las versiones 1 de R-01, R-02 y R-08. Lo ya capturado no se toca y sigue contando. Se puede correr dos veces.
 
-  Cambia las versiones **de noche y con «Por enviar» vacío** en todos los celulares, igual que en 15.4 (pasos 2 y 4), tanto al regresar como al volver a las nuevas: la misma bitácora con dos versiones queda con error en uno de los dos celulares.
+  Cambia las versiones **de noche y con «Por enviar» vacío** en todos los celulares, igual que en 15.4 (pasos 2 y 4), tanto al regresar como al volver a las nuevas: la misma bitácora con dos versiones queda con error en uno de los dos celulares. Desde 0050 las dos se juntan, y ya no hace falta vaciar «Por enviar».
 
   Para volver a las versiones nuevas no apliques otra vez `0029`. Pega esto:
 
@@ -2290,3 +2292,208 @@ En el SQL Editor, `v_datos_por_revisar` siempre sale vacía: solo enseña lo que
   revoke all on table public.v_datos_por_revisar from public, anon, authenticated;
   grant select on public.v_datos_por_revisar to authenticated, service_role;
   ```
+
+---
+
+## 28. Cambiar las rutinas en la app: 0050
+
+> **Estado de `murlotapp-piloto`:** por aplicar.
+
+Con esto, quien administra la app cambia los textos y las preguntas de las rutinas en Mando → Administración → Rutinas, ve cómo quedan y las publica con un motivo. Dirección lo ve. Aplicarla no cambia ninguna rutina ni ninguna captura.
+
+También arregla un caso de antes: si dos celulares mandan la misma tarea con versiones distintas de la rutina, la base las junta en lugar de marcar error en la segunda.
+
+Va después de 0049 (sección 27) y antes de la app. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva; si la app nueva sale antes que 0050, no se pierde nada: la pestaña Rutinas dice «Todavía no está disponible.».
+
+### 28.1 Antes de empezar
+
+Revisa en qué punto vas. Solo lee; debe decir `ya_aplicada` en `false` y `lista_para_aplicar` en `true`. Si no, detente y pide ayuda.
+
+```sql
+select to_regclass('public.ediciones_plantilla') is not null as ya_aplicada,
+       to_regprocedure('public.enviar_captura_interna(jsonb)') is not null
+         and to_regprocedure('public.exigir_envio_de(jsonb, text)') is not null
+         and exists (select 1 from information_schema.columns
+                      where table_schema = 'public' and table_name = 'plantillas_rutina' and column_name = 'esperada_desde') as lista_para_aplicar;
+```
+
+Anota también cuántas versiones hay. Solo lee; al terminar debe decir lo mismo.
+
+```sql
+select count(*) as versiones, count(*) filter (where vigente) as vigentes, max(version) as la_mas_alta
+  from public.plantillas_rutina;
+```
+
+### 28.2 La base
+
+1. Aplica `supabase/migrations/0050_editor_de_plantillas.sql`, como dice la sección 1. Si el editor avisa «This query includes destructive operations», es esperado: al aplicarla no se borra nada.
+2. Vuelve a correr la segunda consulta de 28.1: debe decir lo mismo que antes.
+3. Revisa las dos tablas. Solo lee; deben salir 2 renglones, con `con_rls` y `lee` en `true`, y `agrega`, `edita`, `borra` y `visitante` en `false`. Nadie escribe directo: todo pasa por las funciones.
+
+   ```sql
+   select c.relname as tabla, c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante
+     from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relname in ('ediciones_plantilla', 'plantillas_rutina')
+    order by 1;
+   ```
+
+4. Revisa las funciones. Solo lee; deben salir 10 renglones, con `visitante` en `false` en todos. `app` dice `false` en las cuatro internas (`armar_plantilla`, `borrador_de_plantilla`, `exigir_editor_de_plantillas` y `texto_de_plantilla`) y `true` en las otras seis. Si algo no coincide, detente y pide ayuda.
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('armar_plantilla', 'borrador_de_plantilla', 'descartar_borrador_plantilla', 'enviar_captura',
+                        'exigir_editor_de_plantillas', 'guardar_borrador_plantilla', 'historial_de_plantilla',
+                        'libertades_de_plantilla', 'publicar_plantilla', 'texto_de_plantilla')
+    order by 1;
+   ```
+
+5. Corre otra vez las tres revisiones de la [sección 7](#7-verificar-que-rls-está-activo-en-todas-las-tablas).
+6. En un centro, captura una bitácora con señal: debe salir sola de «Por enviar».
+
+### 28.3 La app nueva
+
+1. Publica la versión nueva de la app.
+2. Con quien administra la app, abre Mando → Administración → Rutinas: todas deben decir «Sin cambios». Caja chica, plan semanal e informe semanal no salen en la lista.
+3. Con Dirección, abre la misma pestaña: ve las rutinas, sin poder cambiarlas. Con un responsable de centro no debe salir.
+4. **Antes de publicar el primer cambio,** pide a cada centro que abra la app **con señal** en todos sus celulares y que la actualice si se lo pide. Un celular con la app anterior usa el cambio en cuanto lo baja, sin esperar al día en que entra. Si el cambio es de días o de centros, además contaría con él los días que ya pasaron.
+5. Empieza con un cambio pequeño, por ejemplo la ayuda de una pregunta. Entra al día siguiente: ese día, revisa en un celular que se vea bien.
+
+### 28.4 Para regresar
+
+- **Un cambio publicado:** en la misma rutina, abre Historial y toca «Regresar a esta». Se publica como un cambio nuevo, y entra ese mismo día si no cambian los días ni los centros. Lo ya capturado no se toca.
+- **Para que nadie publique por ahora,** corre esto. Lo publicado sigue igual; al guardar o publicar, la app dice «No tienes permiso para este cambio».
+
+  ```sql
+  revoke execute on function public.guardar_borrador_plantilla(text, uuid, jsonb, timestamptz, uuid) from authenticated;
+  revoke execute on function public.publicar_plantilla(uuid, timestamptz, text) from authenticated;
+  ```
+
+  Para volver a permitirlo:
+
+  ```sql
+  grant execute on function public.guardar_borrador_plantilla(text, uuid, jsonb, timestamptz, uuid) to authenticated;
+  grant execute on function public.publicar_plantilla(uuid, timestamptz, text) to authenticated;
+  ```
+
+- **La app:** puedes volver al despliegue anterior; funciona con la base nueva. Si ya se publicó un cambio de días o de centros, regrésalo antes desde Historial y espera a que entre: la app anterior cuenta todos los días con la última versión.
+- **La base se queda como está.** No borres versiones ni la tabla: cada captura necesita la suya, y ahí queda quién cambió qué.
+- **Los archivos de `supabase/emergencia` para regresar rutinas** (secciones 14.4 y 15.5) se detienen, sin cambiar nada, si alguna de sus rutinas ya se cambió en la app. En ese caso pide ayuda: hace falta una migración nueva.
+- **Si las capturas dejaran de llegar** después de 0050, esto regresa el envío a como estaba. Dos versiones de la misma tarea vuelven a marcar error en la segunda.
+
+  ```sql
+  create or replace function public.enviar_captura(p jsonb)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
+  begin
+    perform public.exigir_envio_de(p, 'PT401');
+    return public.enviar_captura_interna(p);
+  end;
+  $$;
+  ```
+
+  Para volver a poner el de 0050, copia de `0050_editor_de_plantillas.sql` su bloque de `enviar_captura` y córrelo. El archivo completo no se puede correr dos veces.
+
+---
+
+## 29. Portal cerrado y lectura de capturas: 0051
+
+> **Estado de `murlotapp-piloto`:** por aplicar.
+
+Hace dos cosas:
+
+- **Portal:** a un cliente con el portal cerrado le dice a qué teléfono llamar, si Dirección ya puso uno. Así la app también sabe qué organizaciones siguen siendo suyas y no borra un reporte sin enviar solo porque se cerró el portal.
+- **Capturas:** el permiso de leerlas se revisa una vez por centro y rutina, no en cada captura. Cada persona ve exactamente lo mismo que antes.
+
+**El portal sigue como esté:** aplicar esto no lo abre.
+
+Va después de 0050 (sección 28) y antes de la app. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva; si la app nueva sale antes que 0051, no se pierde nada: con el portal cerrado no enseña el teléfono, y lo demás funciona.
+
+### 29.1 Antes de empezar
+
+Revisa en qué punto vas. Solo lee; debe decir `ya_aplicada` en `false` y `lista_para_aplicar` en `true`. Si no, detente y pide ayuda.
+
+```sql
+select to_regprocedure('public.rutinas_que_veo()') is not null as ya_aplicada,
+       to_regprocedure('public.puedo_ver_captura(uuid, uuid)') is not null
+         and to_regprocedure('public.membresia_cliente(uuid)') is not null
+         and to_regprocedure('public.fijar_contacto_portal(text, text)') is not null
+         and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'capturas' and policyname = 'capturas_ver') as lista_para_aplicar;
+```
+
+Anota cómo está el portal. Solo lee; al terminar debe decir lo mismo.
+
+```sql
+select abierto, telefono_atencion, (select count(*) from public.clientes_portal where abierto) as clientes_abiertos
+  from public.portal_config;
+```
+
+Anota cuántas capturas ve un responsable de centro y cuántas alguien de campo. Solo lee. Córrela una vez por persona, con su id de `auth.users` en lugar de `ID_DE_LA_PERSONA`:
+
+```sql
+begin;
+select set_config('request.jwt.claims', '{"sub":"ID_DE_LA_PERSONA","role":"authenticated"}', true);
+set local role authenticated;
+select count(*) as capturas_que_ve from public.capturas where fecha < public.hoy_mx();
+rollback;
+```
+
+### 29.2 La base
+
+1. Aplica `supabase/migrations/0051_ajustes_del_portal.sql`, como dice la sección 1. Si el editor avisa «This query includes destructive operations», es esperado: al aplicarla no se borra nada.
+2. Vuelve a correr la consulta del portal y las de las capturas de 29.1: deben decir lo mismo que antes. Las capturas solo pueden subir, si en ese rato llegó alguna de otro día.
+3. Revisa las funciones. Solo lee; deben salir 2 renglones, con `app` y `con_permisos_de_la_base` en `true` y `visitante` en `false`.
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante, p.prosecdef as con_permisos_de_la_base
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.proname in ('portal_inicio', 'rutinas_que_veo')
+    order by 1;
+   ```
+
+4. Revisa el permiso de leer capturas. Solo lee; debe salir 1 renglón, con `una_vez_por_rutina` en `true`.
+
+   ```sql
+   select policyname as permiso, qual like '%rutinas_que_veo%' as una_vez_por_rutina
+     from pg_policies where schemaname = 'public' and tablename = 'capturas' and cmd = 'SELECT';
+   ```
+
+5. Corre otra vez las tres revisiones de la [sección 7](#7-verificar-que-rls-está-activo-en-todas-las-tablas).
+
+### 29.3 La app nueva
+
+1. Publica la versión nueva de la app. Si sale junto con la de la sección 28, es la misma.
+2. Con un responsable de centro, abre Hoy y una bitácora de ayer: deben verse como siempre.
+3. Con Dirección, abre Mando → Red e Indicadores: deben decir lo mismo que antes.
+4. Si ya hay una cuenta de cliente de prueba, entra con ella con el portal cerrado: dice «Por ahora el portal no está abierto para usted». Si Dirección ya puso un teléfono, sale ahí.
+
+### 29.4 Para regresar
+
+- **La app:** puedes volver al despliegue anterior; funciona con la base nueva. Esa versión sí borra un reporte sin enviar cuando se cierra el portal.
+- **La lectura de capturas:** si alguien dejara de ver capturas que le tocan, corre esto. Vuelve el permiso de antes, que da lo mismo y tarda más.
+
+  ```sql
+  alter policy capturas_ver on public.capturas
+    using (public.puedo_ver_captura(centro_id, plantilla_id));
+  ```
+
+  Para volver a poner el de 0051:
+
+  ```sql
+  alter policy capturas_ver on public.capturas
+    using ((centro_id, plantilla_id) in (select v.centro_id, v.plantilla_id from public.rutinas_que_veo() v));
+  ```
+
+- **El teléfono con el portal cerrado:** si Dirección no lo quiere así, copia de `0048_apertura_y_contacto.sql` su bloque de `portal_inicio` y córrelo. Con el portal cerrado, la app deja de enseñarlo y ya no borra sola el reporte de una organización que dejó de ser suya; se borra al salir.
+- **La base se queda como está.** No borres `rutinas_que_veo()`: de ella depende el permiso de leer capturas.
