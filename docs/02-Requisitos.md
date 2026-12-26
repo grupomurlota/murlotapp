@@ -50,7 +50,7 @@
 
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
-| RF-MAN-01 | Mapa de la red con los cinco centros y un semáforo por centro (captura, alertas, incidencias). | Debe | 1 |
+| RF-MAN-01 | Mapa de la red con los cinco centros y un semáforo por centro (captura y alertas). Cada punto lleva a los indicadores del centro, y la lista de abajo dice lo mismo en texto. Los pendientes de los centros no cambian el semáforo: están en su propia pantalla y en los avisos. | Debe | 1 |
 | RF-MAN-02 | Trentera del mes por centro: 30 días, uno por huevo, coloreados según la captura completa, parcial o faltante. Un día es completo si todo se capturó a tiempo; lo capturado después no falta, pero no sube el porcentaje, y se dice cuántas fueron. | Debe | 1 |
 | RF-MAN-03 | Indicadores por centro y de la red (sección 7.2 del Análisis comercial 2027), con filtro por semana y la fuente de cada número. La semana es la del informe (RF-CEN-15), así que las cifras coinciden. Un porcentaje de la red suma los datos de los centros y luego divide; no promedia porcentajes. Un dato que nadie capturó dice «Sin dato», nunca 0, y lo que todavía no se mide se dice. Reportes abre con la red en una hoja: quién firmó, quién falta y las cifras de la semana. La postura de un centro cuenta cada parvada según sus gallinas. | Debe | 1 |
 | RF-MAN-04 | Alertas configurables por umbral (mortalidad, postura, caída de postura contra los 7 días anteriores de la misma parvada, nacimiento, días de alimento, falta de captura) con aviso al rol que corresponde. | Debe | 1 |
@@ -85,7 +85,7 @@
 
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
-| RF-AVI-01 | Bandeja de avisos dentro de la app para todos. | Debe | 1 |
+| RF-AVI-01 | Bandeja de avisos dentro de la app. Para el personal: una campana con el número de avisos nuevos y una página con lo nuevo y lo anterior de los últimos 14 días, en Centros y en Mando. Cada aviso lleva a su pantalla. Llegan alertas abiertas, pendientes (urgentes, los que le tocan al rol y los cambios en los que uno anotó), informes por firmar, firmados y sin firmar, datos distintos y nombres de productos por ligar. A cada quien, solo lo que su rol puede ver en sus centros; lo que uno mismo hizo no le avisa. En Centros se ve sin señal la última lista. La de clientes llega con el portal. | Debe | 1 |
 | RF-AVI-02 | Avisos por correo: alertas al equipo, informe semanal listo, invitaciones. | Debe | 1 |
 | RF-AVI-03 | Avisos por WhatsApp con plantillas de utilidad aprobadas por Meta: incidencia respondida, solicitud cotizada, entrega programada, vacuna próxima, alerta sanitaria. | Debe | 2 |
 | RF-AVI-04 | Cada persona elige por qué canal recibe cada tipo de aviso; las alertas sanitarias críticas siempre llegan por los dos. | Debería | 2 |

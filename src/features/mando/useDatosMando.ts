@@ -12,7 +12,7 @@ import {
 } from '../../lib/mando/cumplimiento'
 import { siExiste } from '../../lib/offline/operacion'
 import { useSesion } from '../../lib/supabase/sesionContexto'
-import { fechaHoyMexico, type CentroResumen } from '../../lib/supabase/tipos'
+import { fechaHoyMexico, type Centro, type CentroResumen } from '../../lib/supabase/tipos'
 import { esIndicadorConocido } from './formatoAlertas'
 
 export type Indicador = 'mortalidad_diaria' | 'postura_minima' | 'caida_postura' | 'nacimiento_minimo' | 'dias_alimento_minimo' | 'falta_captura'
@@ -55,8 +55,11 @@ export interface Umbral {
   notas: string | null
 }
 
+/** Con su estado y municipio, que lo ubican en el mapa de la red. */
+export type CentroRed = CentroResumen & Partial<Pick<Centro, 'estado' | 'municipio'>>
+
 export interface ResumenCentro {
-  centro: CentroResumen
+  centro: CentroRed
   /** Falso si los permisos de la persona no le dejan ver las rutinas de este centro. */
   veRutinas: boolean
   /** Primer día en que se esperan rutinas; nulo si el centro todavía no arranca (o si no las ve). */
@@ -78,7 +81,7 @@ export interface DatosMando {
   /** Los lunes todavía no hay días de esta semana: `porcentajeSemana` es de la semana pasada. */
   semanaPasada: boolean
   /** Centros inactivos que todavía no capturan: «sin usar la app todavía». */
-  sinUsar: CentroResumen[]
+  sinUsar: CentroRed[]
   /** Con lo que se sabe qué rutinas tocaban cada día. */
   catalogo: CatalogoRed
   /** Cuándo se leyeron los datos (marca ISO). */
@@ -150,7 +153,7 @@ export function alertasFaltaCaptura(
 /** Los centros, qué rutinas les tocan y desde cuándo. Lo comparten todas las pantallas del Mando. */
 async function leerCentros(cliente: SupabaseClient) {
   const [todos, modulos, areas, parvadas, planSemanal, plantillas, arranques] = await Promise.all([
-    cliente.from('centros').select('id, codigo, nombre, activo').order('codigo').then(filas<CentroResumen>),
+    cliente.from('centros').select('id, codigo, nombre, activo, estado, municipio').order('codigo').then(filas<CentroRed>),
     cliente.from('modulos_centro').select('*').then(filas<CatalogoRed['modulos'][number]>),
     cliente.from('areas').select('*').is('archivado_en', null).then(filas<CatalogoRed['areas'][number]>),
     cliente.from('parvadas').select('*').is('archivado_en', null).then(filas<CatalogoRed['parvadas'][number]>),

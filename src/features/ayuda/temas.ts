@@ -1,4 +1,4 @@
-import { ROLES_CAMBIAN_PENDIENTES_RED, ROLES_PENDIENTES_RED, ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_AVISOS, ROLES_CAMBIAN_PENDIENTES_RED, ROLES_PENDIENTES_RED, ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
 import { ROLES_FIRMAN_INFORME, ROLES_INVENTARIO, ROLES_VEN_INFORME } from '../centros/permisosCentros'
 import { ROLES_ATIENDEN } from '../mando/atencion'
 
@@ -42,6 +42,15 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     pantalla: 'Hoy',
     pregunta: 'No me aparece una rutina',
     respuesta: 'Hoy muestra lo que le toca a tu rol en tu centro. Si falta algo, avisa a tu responsable.',
+  },
+  {
+    id: 'avisos-campana',
+    espacio: 'centros',
+    pantalla: 'Avisos',
+    roles: ROLES_AVISOS.centros,
+    pregunta: '¿Qué es la campana?',
+    respuesta:
+      'Dice cuántos avisos nuevos tienes: alertas, pendientes que te tocan, cambios en los que anotaste y otros, según tu rol. Tócala para verlos y toca uno para ir a su pantalla. Al verlos quedan como vistos. Sin señal ves la última lista que se descargó.',
   },
   {
     id: 'capturar-sin-hora',
@@ -91,7 +100,7 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_PENDIENTES_CENTRO,
     pregunta: '¿Cómo aviso que falta algo?',
     respuesta:
-      'En Más, abre «Pendientes del centro» y toca «Agregar pendiente». Di qué falta, qué hay que enviar o qué hay que arreglar; puedes poner una foto. También funciona sin señal. La app no manda avisos: si es urgente, además llama.',
+      'En Más, abre «Pendientes del centro» y toca «Agregar pendiente». Di qué falta, qué hay que enviar o qué hay que arreglar; puedes poner una foto. También funciona sin señal. El aviso solo se ve dentro de la app: si es urgente, además llama.',
   },
   {
     id: 'pendientes-o-por-enviar',
@@ -165,6 +174,15 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ['direccion', 'mvz'],
     pregunta: '¿Qué es la trentera del mes?',
     respuesta: 'Un huevo por día de los últimos 30: completo, a medias, sin capturar o sin dato. El último es hoy.',
+  },
+  {
+    id: 'avisos-que-llega',
+    espacio: 'mando',
+    pantalla: 'Avisos',
+    roles: ROLES_AVISOS.mando,
+    pregunta: '¿Qué llega a la campana?',
+    respuesta:
+      'Lo de los últimos 14 días que le toca a tu rol: alertas abiertas, pendientes y, según el rol, informes o nombres de productos por ligar. Lo que tú hiciste no te avisa. Verlo no lo resuelve: cada renglón te lleva a donde se atiende.',
   },
   {
     id: 'alertas-atender',

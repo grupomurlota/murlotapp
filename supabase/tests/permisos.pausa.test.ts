@@ -618,6 +618,7 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
     )
     // Lo propio: también se reconoce por persona, no solo por rol.
     await consultar(toda, `insert into public.dispositivos (persona_id, nombre) values ($1, 'Celular inventado')`, [toda])
+    await consultar(toda, 'select public.marcar_avisos_vistos(now())')
     await consultar(
       toda,
       `insert into public.alertas_atencion (clave, centro_id, indicador, estado, accion)

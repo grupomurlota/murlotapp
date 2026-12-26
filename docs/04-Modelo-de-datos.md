@@ -215,6 +215,36 @@ Están en la migración 0034, **construida y sin aplicar**. Los pasos están en 
 - **Solicitudes de insumos (R-24):** cada una crea un pendiente con **el mismo id que su captura**, de categoría `abasto` y que le toca a Compras. Corregir la solicitud corrige el pendiente mientras siga abierto. Si el pendiente fallara, la captura se guarda igual. Las que ya existían entran abiertas al aplicar la migración.
 - **Quién:** la matriz está en docs/02, sección 9.
 
+### 5.4 Avisos dentro de la app
+
+Están en la migración 0035, **construida y sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 19](../supabase/APLICAR.md#19-avisos-dentro-de-la-app-0035).
+
+| Tabla o función | Qué guarda o da | Campos clave |
+|---|---|---|
+| `mis_avisos(centro)` | Los avisos de quien tiene la sesión, de los últimos 14 días. Con centro, los de Centros; sin centro, los de Mando | `calculado_en`, `visto_hasta`, `faltaron` y `avisos` (id, tipo, si es crítico, título, detalle, centro, fecha y ruta) |
+| `avisos_vistos` | Hasta cuándo vio cada persona cada bandeja | persona, centro (nulo en la de Mando), `visto_hasta` |
+| `marcar_avisos_vistos(hasta, centro)` | Mueve esa marca, solo la propia. Nunca la regresa ni pasa de la hora de la base | |
+
+- **Los avisos no se guardan.** Se calculan de las alertas, los pendientes, las firmas del informe (R-21), los datos distintos y los nombres por ligar. Al resolverse el asunto, el aviso deja de salir.
+- **Permisos:** la función corre con los de quien pregunta, así que no puede traer nada que esa persona no vea. Encima, cada aviso va solo a los roles a los que les toca:
+
+| Aviso | En Centros | En Mando |
+|---|---|---|
+| Alerta abierta | Los roles que recibe cada indicador | Los mismos |
+| Pendiente urgente | Responsable, campo y logística | Dirección, MVZ y Compras |
+| Pendiente que le toca a mi rol | Responsable (los del centro) y logística | Dirección, MVZ y Compras, cada uno los suyos |
+| Cambio o nota de otra persona en uno que anoté | Quien lo anotó | Quien lo anotó |
+| Informe listo para firmar, desde el sábado | Responsable | |
+| Informe firmado | | Dirección y MVZ |
+| Informe sin firmar, desde el martes | | Dirección |
+| Datos distintos por revisar | Responsable y MVZ | |
+| Nombres de productos por ligar | | Compras |
+
+- **La fecha** de un aviso es cuándo lo supo la base, no el día del dato: una captura que llega tarde sí sale como nueva.
+- **Se juntan** más de 3 del mismo tema y centro en un renglón, sin mezclar lo nuevo con lo ya visto.
+- **Si un tema falla,** los demás salen y `faltaron` dice cuál. La app avisa y no marca nada como visto.
+- **Sin montos.**
+
 ## 6. Clientes, programas y portal
 
 | Tabla | Qué guarda | Campos clave |
@@ -238,7 +268,7 @@ Están en la migración 0034, **construida y sin aplicar**. Los pasos están en 
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `avisos` | Mensajes enviados | persona, `canal` (app, whatsapp, correo), plantilla, datos, estado de envío, costo estimado |
+| `avisos` | Mensajes enviados por correo o WhatsApp (por construir; los de dentro de la app no se guardan, sección 5.4) | persona, `canal` (whatsapp, correo), plantilla, datos, estado de envío, costo estimado |
 | `plantillas_aviso` | Textos aprobados | código, canal, texto, nombre de la plantilla aprobada por Meta |
 | `auditoria` | Registro de cambios | tabla, registro, acción, persona, dispositivo, antes, después, fecha |
 

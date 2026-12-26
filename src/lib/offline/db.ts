@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { Bandeja } from '../dominio/avisos'
 import type { CambioIncidencia, Incidencia } from '../dominio/incidencias'
 import type { InformeSemanal } from '../mando/informe'
 import type {
@@ -28,6 +29,7 @@ import type {
  * - `conteos` (versión 4): el conteo de la bodega que cada persona lleva a medias en cada centro.
  * - `informes` (versión 5): los últimos informes semanales de cada centro, uno por persona (ver `informe.ts`).
  * - `pendientesCentro` (versión 6): lo último descargado de los pendientes de cada centro (ver `pendientesCentro.ts`).
+ * - `avisos` (versión 7): la última bandeja de avisos de cada centro, una por persona (ver `avisos.ts`).
  *
  * Nunca guarda contraseñas. SUPUESTO: un movimiento de caja chica capturado sin señal guarda su
  * monto en la `cola` solo hasta que el servidor lo confirma; al enviarse se borra el monto del
@@ -274,6 +276,18 @@ export interface PendientesGuardados {
   cambios: CambioIncidencia[]
 }
 
+/** Copia de la bandeja de avisos de un centro. Es de cada persona: cada rol recibe lo suyo. */
+export interface AvisosGuardados {
+  centroId: string
+  /** `auth.uid()` de quien la descargó. */
+  personaId: string
+  bandeja: Bandeja
+  /** Marca de tiempo ISO de cuando se pidió. */
+  descargadoEn: string
+  /** Hasta cuándo se vio en este celular (hora de la base). Puede faltar por enviar. */
+  vistoLocal: string | null
+}
+
 /** Cuándo se descargó por última vez el catálogo de un centro. */
 export interface SincronizacionCentro {
   centroId: string
@@ -306,6 +320,7 @@ export class BaseMurlotApp extends Dexie {
   conteos!: Dexie.Table<ConteoBorrador, [string, string]>
   informes!: Dexie.Table<InformeGuardado, [string, string, string]>
   pendientesCentro!: EntityTable<PendientesGuardados, 'centroId'>
+  avisos!: Dexie.Table<AvisosGuardados, [string, string]>
 
   constructor(nombre = 'murlotapp') {
     super(nombre)
@@ -342,6 +357,10 @@ export class BaseMurlotApp extends Dexie {
     // Versión 6: solo agrega una tabla; la cola y lo demás se conservan.
     this.version(6).stores({
       pendientesCentro: 'centroId',
+    })
+    // Versión 7: solo agrega una tabla.
+    this.version(7).stores({
+      avisos: '[centroId+personaId]',
     })
   }
 }

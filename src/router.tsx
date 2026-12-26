@@ -6,6 +6,8 @@ import { PantallaSinAcceso } from './features/acceso/PantallaSinAcceso'
 import { RequiereRol } from './features/acceso/RequiereRol'
 import { RedireccionInicio, RequiereEspacio, RequiereSesion } from './features/acceso/guardas'
 import { Salir } from './features/acceso/Salir'
+import { PaginaAvisos } from './features/avisos/PaginaAvisos'
+import { ProveedorAvisos } from './features/avisos/ProveedorAvisos'
 import { PaginaAyuda } from './features/ayuda/PaginaAyuda'
 import { PantallaInstalar } from './features/ayuda/PantallaInstalar'
 import { LayoutCentros } from './features/centros/LayoutCentros'
@@ -70,12 +72,15 @@ export const rutas: RouteObject[] = [
             path: '/centros',
             element: (
               <RequiereEspacio espacio="centros">
-                <LayoutCentros />
+                <ProveedorAvisos espacio="centros">
+                  <LayoutCentros />
+                </ProveedorAvisos>
               </RequiereEspacio>
             ),
             children: [
               { index: true, element: <Navigate to="hoy" replace /> },
               { path: 'hoy', element: <PaginaHoy />, handle: titulo('Hoy', { tituloPropio: true }) },
+              { path: 'avisos', element: <PaginaAvisos espacio="centros" />, handle: titulo('Avisos', { volver: { a: '/centros/hoy', nombre: 'Hoy' } }) },
               { path: 'dias-anteriores', element: <PaginaDiasAnteriores />, handle: titulo('Días anteriores', { volver: { a: '/centros/hoy', nombre: 'Hoy' } }) },
               { path: 'capturar', element: <PaginaCapturar />, handle: titulo('Capturar') },
               { path: 'capturar/nueva/:codigo', element: <PaginaCapturaNueva />, handle: titulo('Capturar', { volver: { a: '/centros/capturar', nombre: 'Capturar' }, sinBarra: true }) },
@@ -165,12 +170,15 @@ export const rutas: RouteObject[] = [
             path: '/mando',
             element: (
               <RequiereEspacio espacio="mando">
-                <LayoutMando />
+                <ProveedorAvisos espacio="mando">
+                  <LayoutMando />
+                </ProveedorAvisos>
               </RequiereEspacio>
             ),
             children: [
               { index: true, element: <Navigate to="red" replace /> },
               { path: 'red', element: <PaginaRed />, handle: titulo('Red', { tituloPropio: true }) },
+              { path: 'avisos', element: <PaginaAvisos espacio="mando" />, handle: titulo('Avisos') },
               { path: 'indicadores', element: <PaginaIndicadores />, handle: titulo('Indicadores') },
               { path: 'alertas', element: <PaginaAlertas />, handle: titulo('Alertas') },
               {
