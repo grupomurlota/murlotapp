@@ -107,4 +107,17 @@ export async function sembrarTodasLasTablas(base: BaseDePrueba, toda: string): P
   await base.db.query(
     `insert into public.documentos_biblioteca (titulo, tipo, audiencia, texto) values ('Borrador ${MARCA_INTERNA}', 'faq', '{productor}', 'Respuesta inventada')`,
   )
+  // Un caso sanitario de esa organización, con su respuesta, una nota y el tiempo objetivo.
+  await base.db.query(
+    `with caso as (
+       insert into public.incidencias_cliente (id, organizacion_id, categoria)
+       select gen_random_uuid(), id, 'sanitaria' from public.organizaciones where nombre = 'Granja ${MARCA_INTERNA}'
+       returning id
+     ), mensaje as (
+       insert into public.mensajes_incidencia (id, incidencia_id, del_cliente, texto)
+       select gen_random_uuid(), id, false, 'Respuesta inventada ${MARCA_INTERNA}' from caso
+     )
+     insert into public.notas_incidencia (incidencia_id, texto) select id, 'Nota inventada ${MARCA_INTERNA}' from caso`,
+  )
+  await base.db.query(`insert into public.objetivos_respuesta (categoria, horas) values ('sanitaria', 1)`)
 }

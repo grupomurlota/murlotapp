@@ -94,7 +94,8 @@ interface ErrorStorage {
   name?: unknown
 }
 
-function yaExiste(error: ErrorStorage): boolean {
+/** Esa ruta ya tenía archivo: la subida anterior sí llegó. */
+export function yaExiste(error: ErrorStorage): boolean {
   const mensaje = typeof error.message === 'string' ? error.message : ''
   return (
     String(error.statusCode ?? '') === '409' ||

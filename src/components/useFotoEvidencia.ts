@@ -35,7 +35,7 @@ export interface FotoRemota {
  * Una foto de evidencia guardada en el servidor. Baja el archivo con los permisos de la sesión: nunca se arma un enlace
  * que otra persona pueda abrir. Con `activo` falso no descarga nada.
  */
-export function useFotoEvidencia(ruta: string, activo: boolean): FotoRemota {
+export function useFotoEvidencia(ruta: string, activo: boolean, bucket = BUCKET_EVIDENCIAS): FotoRemota {
   const { cliente } = useSesion()
   const enLinea = useEnLinea()
   const [intento, setIntento] = useState(0)
@@ -49,7 +49,7 @@ export function useFotoEvidencia(ruta: string, activo: boolean): FotoRemota {
     if (!puede || !cliente) return
     let vigente = true
     let url: string | null = null
-    porTurno(async () => (vigente ? cliente.storage.from(BUCKET_EVIDENCIAS).download(ruta) : null)).then(
+    porTurno(async () => (vigente ? cliente.storage.from(bucket).download(ruta) : null)).then(
       (respuesta) => {
         if (!vigente || !respuesta) return
         if (respuesta.data) {
@@ -71,7 +71,7 @@ export function useFotoEvidencia(ruta: string, activo: boolean): FotoRemota {
       URL.revokeObjectURL(url)
       setResultado(null)
     }
-  }, [ruta, puede, cliente, de])
+  }, [ruta, bucket, puede, cliente, de])
 
   const estado: EstadoFoto = !activo ? 'espera' : (actual?.estado ?? (puede ? 'cargando' : 'sin_senal'))
   return { url: activo ? (actual?.url ?? null) : null, estado, reintentar: () => setIntento((n) => n + 1) }

@@ -17,6 +17,8 @@ export const PREFIJO_PERFIL = 'murlotapp.perfil.'
 export const PREFIJO_PORTAL = 'murlotapp.portal.'
 /** Nombre de la caché con los documentos que cada cliente guardó en su celular (`guardados.ts`). */
 export const PREFIJO_BIBLIOTECA = 'murlota-biblioteca:'
+/** Hasta dónde leyó cada cliente sus incidencias en ese celular (`vistos.ts`). */
+export const PREFIJO_PORTAL_VISTOS = 'murlotapp.portalVistos.'
 
 interface Perfil {
   persona: Persona | null
@@ -458,6 +460,7 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
     if (uid) {
       escribirLocal(PREFIJO_PERFIL + uid, null)
       escribirLocal(PREFIJO_PORTAL + uid, null)
+      escribirLocal(PREFIJO_PORTAL_VISTOS + uid, null)
     }
     const entradasAntes = entradas.current
     if (cliente) {

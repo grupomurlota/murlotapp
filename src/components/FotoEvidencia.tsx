@@ -5,8 +5,10 @@ import { Icono } from './Icono'
 import { useFotoEvidencia } from './useFotoEvidencia'
 
 interface Props {
-  /** Ruta en el bucket `evidencias`. */
+  /** Ruta en el bucket. */
   ruta: string
+  /** Por omisión, `evidencias`. */
+  bucket?: string
   alt: string
   /** Mientras sea falso no se descarga ni se dibuja nada. */
   cargar: boolean
@@ -15,8 +17,8 @@ interface Props {
 }
 
 /** Foto de evidencia guardada en el servidor, con lo que pasa mientras llega o si no llega. */
-export function FotoEvidencia({ ruta, alt, cargar, alTerminar }: Props) {
-  const { url, estado, reintentar } = useFotoEvidencia(ruta, cargar)
+export function FotoEvidencia({ ruta, bucket, alt, cargar, alTerminar }: Props) {
+  const { url, estado, reintentar } = useFotoEvidencia(ruta, cargar, bucket)
   // El archivo llegó, pero el navegador no lo pudo dibujar.
   const [danada, setDanada] = useState<string | null>(null)
   const fallo = estado === 'sin_senal' || estado === 'no_disponible' || (url !== null && danada === url)
