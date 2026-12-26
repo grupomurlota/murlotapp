@@ -1,9 +1,11 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { Icono, type NombreIcono } from '../../components/Icono'
+import { useAvisos } from '../../lib/offline/avisos'
 import { ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useMargenBarra } from '../../lib/useMargenBarra'
+import { Campana } from '../avisos/Campana'
 import { BotonReiniciarDemo } from '../demo/BotonReiniciarDemo'
 import { useModoDemo } from '../demo/contextoDemo'
 
@@ -49,12 +51,24 @@ function ListaMenu({ id }: { id?: string }) {
   const { persona, sesion, roles } = useSesion()
   const { pathname } = useLocation()
   const modoDemo = useModoDemo()
+  const { bandeja, nuevos } = useAvisos()
   const puedeIrACentros = espaciosPermitidos(roles).includes('centros')
   const visibles = SECCIONES.filter((s) => !s.soloRoles || tieneAlgunRol(roles, s.soloRoles))
   const nombre = persona?.nombre ?? sesion?.user.email ?? ''
   return (
     <div id={id} className="flex flex-1 flex-col gap-6">
       <ul className="flex flex-col">
+        {bandeja ? (
+          <li>
+            <NavLink to="/mando/avisos" className={({ isActive }) => (isActive ? CLASE_ACTIVA : CLASE_NOCHE)}>
+              <Icono nombre="campana" className="size-6 shrink-0" />
+              <span>
+                Avisos{' '}
+                {nuevos.length > 0 ? <span className="block text-base font-normal">{nuevos.length === 1 ? '1 nuevo' : `${nuevos.length} nuevos`}</span> : null}
+              </span>
+            </NavLink>
+          </li>
+        ) : null}
         {visibles.map((s) => (
           <li key={s.a}>
             <NavLink to={s.a} data-recorrido={`menu-${s.icono}`} className={({ isActive }) => (isActive ? CLASE_ACTIVA : CLASE_NOCHE)}>
@@ -127,9 +141,10 @@ export function MenuMando() {
       {/* Celular y tableta vertical */}
       <div ref={barra} onKeyDown={cerrarConEscape} className="@container sticky top-0 z-20 bg-noche text-white lg:hidden print:hidden">
         {/* Con letra muy grande el nombre no cabe y queda solo el sello; el botón del menú nunca se encoge ni se sale. */}
-        <div className="flex min-h-14 items-center gap-[10px] pr-1 pl-[min(1rem,16px)]">
+        <div className="flex min-h-14 flex-wrap items-center justify-end gap-x-[10px] pr-1 pl-[min(1rem,16px)]">
           <Marca className="size-[min(2.25rem,48px)] p-0.5" />
           <p className="min-w-0 flex-1 truncate font-titulo text-[1.1875rem] font-extrabold @max-3xs:sr-only">MurlotApp</p>
+          <Campana a="/mando/avisos" className="focus-visible:outline-white" />
           <button
             ref={boton}
             type="button"
@@ -137,7 +152,7 @@ export function MenuMando() {
             onClick={() => setAbiertoEn(abierto ? null : pathname)}
             aria-expanded={abierto}
             aria-controls="menu-mando-celular"
-            className="ml-auto inline-flex min-h-12 shrink-0 items-center gap-2 px-3 font-semibold focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-white"
+            className="inline-flex min-h-12 shrink-0 items-center gap-2 px-3 font-semibold focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-white"
           >
             <Icono nombre={abierto ? 'cerrar' : 'menu'} className="size-6 shrink-0" />
             <span>{abierto ? 'Cerrar' : 'Menú'}</span>

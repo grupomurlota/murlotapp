@@ -50,6 +50,12 @@ const TRAZOS = {
       <path d="M8 16v-4M12 16V8M16 16v-6" />
     </>
   ),
+  campana: (
+    <>
+      <path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4l2-2Z" />
+      <path d="M10 21h4M12 4V2.500" />
+    </>
+  ),
   alertas: (
     <>
       <path d="M12 3 2 20h20L12 3Z" />

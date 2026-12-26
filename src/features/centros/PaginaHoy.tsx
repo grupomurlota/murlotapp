@@ -338,7 +338,7 @@ const AVISO_CONTEO: AvisoHoy = {
   textoAccion: 'Contar',
 }
 
-/** El informe del sábado que nadie ha firmado: es el único lugar que lo recuerda. */
+/** El informe del sábado que nadie ha firmado. También va en la bandeja de avisos (RF-AVI-01). */
 function avisoInforme(corte: string): AvisoHoy {
   return {
     id: 'informe',

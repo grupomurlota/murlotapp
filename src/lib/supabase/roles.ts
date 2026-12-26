@@ -108,6 +108,15 @@ export function tieneAlgunRol(roles: readonly RolApp[], buscados: readonly RolAp
 
 export type Espacio = 'centros' | 'mando'
 
+/**
+ * A quién le puede llegar algún aviso (`mis_avisos`, 0035): a los demás no se les pone la campana.
+ * SUPUESTO: Comercial, Administración, Formación y quien solo administra la app no reciben ninguno.
+ */
+export const ROLES_AVISOS: Record<Espacio, readonly RolApp[]> = {
+  centros: ['direccion', 'mvz', 'compras', 'responsable_centro', 'campo', 'logistica'],
+  mando: ['direccion', 'mvz', 'compras'],
+}
+
 /** Espacios a los que puede entrar una persona según sus roles vigentes. */
 export function espaciosPermitidos(roles: readonly RolApp[]): Espacio[] {
   const espacios: Espacio[] = []
