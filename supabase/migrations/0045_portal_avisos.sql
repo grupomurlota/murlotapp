@@ -19,7 +19,8 @@
 --   - Si el equipo cambia otro dato de una solicitud programada o de una entrega que cambió de fecha, el aviso vuelve a
 --     salir como nuevo. «Sí habrá entrega» sale una vez, cuando la cancelada o movida vuelve a su fecha.
 --   - Lo entregado tampoco encima en silencio una cancelación o una fecha nueva: se rechaza, y quien lo manda lo confirma
---     después de ver lo que anotó la otra persona.
+--     después de ver lo que anotó la otra persona. Pero si la otra persona la movió y luego el pedido se pausó, terminó o
+--     se acortó, ya nadie la ve en la lista: ahí lo entregado sí entra. Cancelarla o moverla, no.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -694,7 +695,11 @@ begin
   end if;
   -- Otra persona la cambió y quien la manda no lo había visto. Sin «antes» (app anterior), igual que siempre.
   if v_antes.id is not null and p ? 'antes' and v_antes.actualizado_por is distinct from auth.uid()
-     and (v_antes.estado, v_antes.actualizado_en) is distinct from (p ->> 'antes', (p ->> 'visto_en')::timestamptz) then
+     and (v_antes.estado, v_antes.actualizado_en) is distinct from (p ->> 'antes', (p ->> 'visto_en')::timestamptz)
+     -- Lo ya entregado entra si la guardada no sale en la lista: no hay cómo verla para confirmarlo.
+     and (v_estado <> 'entregada' or v_antes.estado <> 'programada' or exists (
+       select 1 from public.agenda_de_pedido(v_pedido, v_antes.fecha_efectiva, v_antes.fecha_efectiva) a where a.entrega_id = v_antes.id
+     )) then
     raise exception 'Alguien más ya registró esta entrega. Revisa lo que anotó antes de cambiarla.' using errcode = '22023';
   end if;
   if v_estado = 'entregada' and v_efectiva > public.hoy_mx() then

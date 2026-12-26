@@ -391,6 +391,31 @@ describe('registrar una entrega', () => {
     expect(await codigo(registrar(u.logistica!, entrega(id, { antes: 'programada', visto_en: null })))).toBe('ok')
   })
 
+  it('lo ya entregado entra aunque alguien lo haya movido, si el cambio del pedido lo dejó fuera de la lista', async () => {
+    const cambios: [string, Datos][] = [['en pausa', { estado: 'pausado' }], ['terminado', { estado: 'terminado' }], ['fin anterior', { fin: dia(-1) }]]
+    for (const [caso, cambio] of cambios) {
+      const p = pedido()
+      await guardar(u.comercial!, p)
+      const tardia = { antes: 'programada', visto_en: null }
+      const movida = await registrar(u.compras!, entrega(p.id, { estado: 'programada', fecha_efectiva: dia(1) }))
+      // Mientras se ve en la lista, primero hay que verla.
+      expect(await codigo(registrar(u.logistica!, entrega(p.id, tardia))), caso).toBe('22023')
+      await guardar(u.comercial!, { ...p, ...cambio })
+      for (const yo of [u.logistica!, u.comercial!]) expect((await agenda(yo, p.id)).map((e) => e.fecha), caso).not.toContain(hoy)
+      // Cancelarla o moverla no: eso sí encimaría lo de la otra persona.
+      for (const estado of ['programada', 'cancelada']) expect(await codigo(registrar(u.logistica!, entrega(p.id, { ...tardia, estado }))), caso).toBe('22023')
+      expect(await codigo(registrar(u.logistica!, entrega(p.id, tardia))), caso).toBe('ok')
+      expect((await agenda(u.logistica!, p.id, hoy, hoy))[0], caso).toMatchObject({ entrega_id: movida, estado: 'entregada', lineas: [LINEA] })
+    }
+
+    // Una cancelada siempre se ve: sigue protegida aunque el pedido esté en pausa.
+    const p = pedido()
+    await guardar(u.comercial!, p)
+    await registrar(u.compras!, entrega(p.id, { estado: 'cancelada' }))
+    await guardar(u.comercial!, { ...p, estado: 'pausado' })
+    expect(await codigo(registrar(u.logistica!, entrega(p.id, { antes: 'programada', visto_en: null })))).toBe('22023')
+  })
+
   it('la fecha es del plan, no se entrega a futuro, y lo entregado se corrige 7 días', async () => {
     const id = await nuevo({ inicio: dia(-3), fin: dia(5) })
     const casos: [string, Datos, string][] = [
