@@ -142,7 +142,7 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 ### 5.9 Propuesta de compra (Abasto)
 
 1. Nadie la guarda: `abasto_de_la_red()` la calcula cada vez que alguien abre la pantalla, con las bitácoras y los conteos que ya registraron los centros. Corre con los permisos de quien pregunta.
-2. Por centro y producto: lo que usa en cuatro semanas, menos lo que le queda y lo que va en camino. Si no hay datos suficientes, contesta el motivo y ninguna cantidad.
+2. Por centro y producto: lo que usa en cuatro semanas, menos lo que le queda y lo que va en camino. En alimento cuentan solo las parvadas activas, con la etapa de su última bitácora, y los días sin bitácora desde el conteo se estiman con su promedio. Si no hay datos suficientes, contesta el motivo y ninguna cantidad.
 3. Lo único que se guarda es lo que cambia una persona, con `guardar_abasto()`: cuánto pedir, una nota y lo que va en camino. Las entradas que registra el centro lo van descontando.
 4. Las vacunas van en aves por vacunar. Cuántos frascos son lo escriben Compras o el MVZ.
 5. La app suma los centros y arma la hoja para imprimir y el archivo CSV (`src/lib/mando/abasto.ts`). Ninguno lleva montos.

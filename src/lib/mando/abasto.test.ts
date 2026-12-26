@@ -9,7 +9,7 @@ const HOY = '2026-12-25'
 const centro = (id: string, nombre: string, cambios: Partial<CentroAbasto> = {}): CentroAbasto => ({ id, codigo: id.toUpperCase(), nombre, ultimo_conteo: '2026-12-21', dias_alimento: null, etapas_sin_producto: [], ...cambios })
 const producto = (centro_id: string, insumo_id: string, cambios: Partial<ProductoAbasto> = {}): ProductoAbasto => ({
   centro_id, insumo_id, nombre: insumo_id, categoria: 'otro', unidad: 'kg', unidad_habitual: null, conteo_fecha: '2026-12-21', existencia: 100,
-  uso: { por: 'conteos', diario: 5, desde: '2026-11-27', hasta: '2026-12-21', dias_con_dato: 18, dias: 24 },
+  uso: { por: 'conteos', diario: 5, desde: '2026-11-27', hasta: '2026-12-21', dias_con_dato: 18, dias: 24, dias_estimados: 0 },
   necesita: 140, disponible: 80, propuesta: 60, motivo: null, cantidad: null, nota: null, en_camino: null, en_camino_en: null, ...cambios,
 })
 const sinDato = { uso: null, necesita: null, disponible: null, propuesta: null } as const
@@ -75,7 +75,11 @@ describe('en palabras', () => {
 
   it('de dónde sale el uso, cuántos días tenían dato y de cuándo es el conteo', () => {
     expect(textoUso(producto('a', 'cal'))).toBe('Usa 5 kg al día, según sus conteos del 27 nov al 21 dic: 18 de 24 días con dato.')
-    expect(textoUso(producto('a', 'postura', { uso: { por: 'bitacoras', diario: 42.04, desde: '', hasta: '', dias_con_dato: 26, dias: 28 } }))).toBe('Usa 42 kg al día: 26 de 28 días con bitácora.')
+    const deBitacoras = (dias_estimados: number) => textoUso(producto('a', 'postura', { uso: { por: 'bitacoras', diario: 42.04, desde: '', hasta: '', dias_con_dato: 26, dias: 28, dias_estimados } }))
+    expect(deBitacoras(0)).toBe('Usa 42 kg al día: 26 de 28 días con bitácora.')
+    expect(deBitacoras(1)).toBe('Usa 42 kg al día: 26 de 28 días con bitácora. Desde el conteo faltaron bitácoras en 1 día: lo que comieron se estimó.')
+    expect(deBitacoras(11)).toMatch(/faltaron bitácoras en 11 días: lo que comieron se estimó\.$/)
+    expect(textoMotivo(producto('a', 'postura', { ...sinDato, motivo: 'nadie_lo_come' }), 'Alfa')).toBe('Según las bitácoras, ninguna parvada activa come este alimento.')
     expect(textoQueda(producto('a', 'cal', { disponible: 80.4 }), HOY)).toBe('Hoy quedan unos 80 kg. Contado el 21 dic, hace 4 días.')
     expect([haceCuanto(HOY, HOY), haceCuanto('2026-12-24', HOY)]).toEqual(['hoy', 'ayer'])
     expect(textoMotivo(producto('a', 'postura', { motivo: 'se_prepara', necesita: 1176, disponible: 536.2 }), 'Alfa')).toMatch(/Cuatro semanas son 1,176 kg y hay unos 536 kg\.$/)

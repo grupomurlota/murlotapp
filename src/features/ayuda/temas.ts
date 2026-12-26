@@ -223,7 +223,7 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_ABASTO,
     pregunta: '¿De dónde sale la cantidad a pedir?',
     respuesta:
-      'De lo que cada centro registró: el alimento, de sus bitácoras; lo demás, de la diferencia entre sus conteos. Es lo que usa en cuatro semanas, menos lo que tiene y lo que va en camino. Al abrir un producto dice cuántos días tenían dato.',
+      'De lo que cada centro registró: el alimento, de las bitácoras de sus parvadas activas; lo demás, de la diferencia entre sus conteos. Es lo que usa en cuatro semanas, menos lo que tiene y lo que va en camino. Al abrir un producto dice cuántos días tenían dato.',
   },
   {
     id: 'abasto-faltan-datos',

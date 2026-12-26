@@ -18,7 +18,7 @@ const centro = (id: string, codigo: string, nombre: string, cambios: Partial<Cen
 const SIN_AJUSTE = { cantidad: null, nota: null, en_camino: null, en_camino_en: null }
 const producto = (centro_id: string, insumo_id: string, nombre: string, cambios: Partial<ProductoAbasto> = {}): ProductoAbasto => ({
   centro_id, insumo_id, nombre, categoria: 'otro', unidad: 'kg', unidad_habitual: null, conteo_fecha: '2026-12-21', existencia: 700,
-  uso: { por: 'bitacoras', diario: 42, desde: '2026-11-27', hasta: '2026-12-24', dias_con_dato: 26, dias: 28 },
+  uso: { por: 'bitacoras', diario: 42, desde: '2026-11-27', hasta: '2026-12-24', dias_con_dato: 26, dias: 28, dias_estimados: 0 },
   necesita: 1176, disponible: 536, propuesta: 640, motivo: null, ...SIN_AJUSTE, ...cambios,
 })
 const sinDato = { uso: null, necesita: null, disponible: null, propuesta: null } as const

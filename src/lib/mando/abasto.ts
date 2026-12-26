@@ -12,7 +12,7 @@ import { fechaHoyMexico } from '../supabase/tipos'
 import { textoCsv, type CeldaCsv } from './csv'
 
 export type MotivoSinDato =
-  | 'otra_unidad' | 'sin_conteo' | 'conteo_viejo' | 'sin_permiso' | 'sin_etapa' | 'varios_productos' | 'pocos_dias' | 'se_prepara' | 'un_conteo' | 'no_cuadra'
+  | 'otra_unidad' | 'sin_conteo' | 'conteo_viejo' | 'sin_permiso' | 'sin_etapa' | 'varios_productos' | 'nadie_lo_come' | 'pocos_dias' | 'se_prepara' | 'un_conteo' | 'no_cuadra'
 
 export interface CentroAbasto {
   id: string
@@ -43,7 +43,8 @@ export interface ProductoAbasto extends AjusteAbasto {
   unidad_habitual: string | null
   conteo_fecha: string | null
   existencia: number | null
-  uso: { por: 'bitacoras' | 'conteos'; diario: number; desde: string; hasta: string; dias_con_dato: number; dias: number } | null
+  /** `dias_estimados`: días desde el conteo en que faltó la bitácora de una parvada; lo que comió se estimó. */
+  uso: { por: 'bitacoras' | 'conteos'; diario: number; desde: string; hasta: string; dias_con_dato: number; dias: number; dias_estimados: number } | null
   /** Para cuatro semanas. */
   necesita: number | null
   /** Lo que queda hoy, calculado. */
@@ -202,13 +203,14 @@ export function haceCuanto(fecha: string, hoy: string): string {
   return dias <= 0 ? 'hoy' : dias === 1 ? 'ayer' : `el ${fechaCorta(fecha)}, hace ${dias} días`
 }
 
-/** «Usa 42 kg al día: 26 de 28 días con bitácora.» */
+/** «Usa 42 kg al día: 26 de 28 días con bitácora. Desde el conteo faltaron bitácoras en 2 días: lo que comieron se estimó.» */
 export function textoUso(p: ProductoAbasto): string | null {
   if (!p.uso) return null
-  const { por, diario, desde, hasta, dias_con_dato, dias } = p.uso
+  const { por, diario, desde, hasta, dias_con_dato, dias, dias_estimados } = p.uso
   const usa = `Usa ${conUnDecimal(diario, p.unidad)} al día`
+  const estimado = dias_estimados > 0 ? ` Desde el conteo faltaron bitácoras en ${dias_estimados === 1 ? '1 día' : `${dias_estimados} días`}: lo que comieron se estimó.` : ''
   return por === 'bitacoras'
-    ? `${usa}: ${dias_con_dato} de ${dias} días con bitácora.`
+    ? `${usa}: ${dias_con_dato} de ${dias} días con bitácora.${estimado}`
     : `${usa}, según sus conteos del ${fechaCorta(desde)} al ${fechaCorta(hasta)}: ${dias_con_dato} de ${dias} días con dato.`
 }
 
@@ -233,6 +235,7 @@ export function textoMotivo(p: ProductoAbasto, centro: string): string {
     case 'sin_permiso': return 'Tu rol no ve cuánto alimento se sirve.'
     case 'sin_etapa': return 'Falta decir qué etapa lo come, en Administración → Productos.'
     case 'varios_productos': return 'Hay varios alimentos de la misma etapa y no se sabe cuál se sirvió.'
+    case 'nadie_lo_come': return 'Según las bitácoras, ninguna parvada activa come este alimento.'
     case 'pocos_dias': return 'Hay menos de 7 días con bitácora en las últimas cuatro semanas, o ninguna reciente.'
     case 'se_prepara':
       return `Este centro cuenta ingredientes. Si prepara este alimento, pide los ingredientes; si lo compra, escribe cuánto. Cuatro semanas son ${conUnidad(p.necesita ?? 0, p.unidad)} y hay unos ${conUnidad(Math.round(p.disponible ?? 0), p.unidad)}.`

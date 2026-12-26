@@ -10,8 +10,11 @@
 -- Decisiones (SUPUESTO):
 --   - Leen Dirección, MVZ, Compras, Administración y Administrador de la app, de toda la red. Cambia Compras; el
 --     MVZ, solo cantidad y nota de las vacunas.
---   - Alimento: el uso diario es lo servido en las bitácoras de esa etapa, promedio de los días con dato de los
---     últimos 28 (sin contar hoy). Lo demás: lo que falta entre un conteo y el siguiente, de los últimos 56 días.
+--   - Alimento: solo cuentan las parvadas activas, cada una con la etapa de su última bitácora. El uso diario es la
+--     suma de lo que come cada una, en promedio de sus días con dato de los últimos 28 (sin contar hoy).
+--   - Alimento, lo que queda: un día completo desde el conteo en que una de esas parvadas no tiene bitácora se estima
+--     con su promedio. Sin bitácora no quiere decir que no comieron.
+--   - Lo demás: lo que falta entre un conteo y el siguiente, de los últimos 56 días.
 --   - Una salida no es consumo: puede ir a otro centro y allá ya cuenta.
 --   - Hacen falta 7 días con dato, y un conteo de 14 días o menos. Si no alcanza, no hay cifra: hay un motivo.
 --   - Un centro que cuenta ingredientes quizá prepara su alimento: se dice cuánto usa, sin proponer cuánto pedir.
@@ -115,16 +118,34 @@ begin
       from public.centros c
      where c.activo
   ),
+  comida as materialized (
+    select s.centro_id, s.parvada_id, s.etapa_alimento, s.fecha, sum(s.kg) as kg
+      from public.v_alimento_servido s
+     where s.etapa_alimento is not null and s.fecha <= v_hoy
+     group by s.centro_id, s.parvada_id, s.etapa_alimento, s.fecha
+  ),
+  -- Quién come hoy cada etapa y cuánto al día. «desde»: el día en que llegó; nulo si ya estaba antes de la app.
+  come as materialized (
+    select c.centro_id, c.etapa_alimento, c.parvada_id,
+           avg(c.kg) filter (where c.fecha between v_hoy - 28 and v_hoy - 1) as diario,
+           case when p.fecha_alta is not null
+                then least(p.fecha_alta, (select min(t.fecha) from comida t where t.parvada_id = c.parvada_id)) end as desde
+      from comida c
+      join public.parvadas p on p.id = c.parvada_id and p.activa and p.archivado_en is null
+     where c.kg > 0
+     group by c.centro_id, c.etapa_alimento, c.parvada_id, p.fecha_alta
+    having max(c.fecha) = (select max(t.fecha) from comida t where t.parvada_id = c.parvada_id and t.kg > 0)
+  ),
   servido as (
-    select d.centro_id, d.etapa_alimento, avg(d.kg) as diario, count(*)::integer as dias, max(d.fecha) as ultimo
-      from (
-        select s.centro_id, s.etapa_alimento, s.fecha, sum(s.kg) as kg
-          from public.v_alimento_servido s
-         where s.fecha between v_hoy - 28 and v_hoy - 1
-         group by s.centro_id, s.etapa_alimento, s.fecha
+    select e.centro_id, e.etapa_alimento, e.diario, d.dias, d.ultimo
+      from (select m.centro_id, m.etapa_alimento, sum(m.diario) as diario from come m group by m.centro_id, m.etapa_alimento) e
+      cross join lateral (
+        select count(distinct c.fecha)::integer as dias, max(c.fecha) as ultimo
+          from comida c
+          join come m on m.parvada_id = c.parvada_id and m.etapa_alimento = c.etapa_alimento
+         where c.centro_id = e.centro_id and c.etapa_alimento = e.etapa_alimento and c.kg > 0
+           and c.fecha between v_hoy - 28 and v_hoy - 1
       ) d
-     where d.kg > 0
-     group by d.centro_id, d.etapa_alimento
   ),
   -- Cada conteo con el anterior. «habia»: lo contado entonces más lo que entró y menos lo que salió o se consumió.
   entre as (
@@ -166,6 +187,7 @@ begin
                                        where t.centro_id = u.centro_id and t.insumo_id = u.insumo_id and t.unidad_base = u.unidad_base)), 0) as consumido,
            case when u.categoria = 'alimento' then s.diario else c.uso / nullif(c.dias_con_dato, 0) end as diario,
            case when u.categoria = 'alimento' then s.dias else c.dias_con_dato end as con_dato,
+           h.kg as estimado, h.dias as dias_estimados,
            case when u.categoria = 'alimento' then v_hoy - 28 else c.desde end as desde,
            case when u.categoria = 'alimento' then v_hoy - 1 else c.hasta end as hasta,
            case
@@ -175,6 +197,8 @@ begin
              when u.categoria = 'alimento' and not ve.bitacoras then 'sin_permiso'
              when u.categoria = 'alimento' and u.etapa_alimento is null then 'sin_etapa'
              when u.categoria = 'alimento' and u.esperado_hoy is null then 'varios_productos'
+             when u.categoria = 'alimento' and s.dias is null
+                  and exists (select 1 from comida x where x.centro_id = u.centro_id and x.etapa_alimento = u.etapa_alimento) then 'nadie_lo_come'
              when u.categoria = 'alimento' and (s.dias is null or s.dias < 7 or s.ultimo < v_hoy - 7) then 'pocos_dias'
              when u.categoria = 'alimento' and ve.prepara then 'se_prepara'
              when u.categoria <> 'alimento' and c.hasta is null then 'un_conteo'
@@ -184,12 +208,21 @@ begin
       from una u
       join ve on ve.centro_id = u.centro_id
       left join servido s on s.centro_id = u.centro_id and s.etapa_alimento = u.etapa_alimento
+      -- Días completos desde el conteo en que una parvada que lo come no tiene ninguna bitácora con alimento.
+      left join lateral (
+        select sum(m.diario) as kg, count(distinct n.n)::integer as dias
+          from come m
+          cross join generate_series(1, v_hoy - 1 - u.ultimo_conteo_fecha) as n (n)
+         where u.categoria = 'alimento' and m.centro_id = u.centro_id and m.etapa_alimento = u.etapa_alimento and m.diario is not null
+           and (m.desde is null or u.ultimo_conteo_fecha + n.n >= m.desde)
+           and not exists (select 1 from comida t where t.parvada_id = m.parvada_id and t.fecha = u.ultimo_conteo_fecha + n.n)
+      ) h on true
       left join usado c on c.centro_id = u.centro_id and c.insumo_id = u.insumo_id and c.unidad_base = u.unidad_base
       left join public.abasto_ajustes a on a.centro_id = u.centro_id and a.insumo_id = u.insumo_id
   ),
   final as (
     select q.*, q.motivo is null or q.motivo = 'se_prepara' as se_sabe,
-           case when q.categoria = 'alimento' then greatest(q.esperado_hoy, 0)
+           case when q.categoria = 'alimento' then greatest(q.esperado_hoy - coalesce(q.estimado, 0), 0)
                 else greatest(q.existencia - greatest(q.diario * (v_hoy - q.ultimo_conteo_fecha) - q.consumido, 0), 0) end as disponible
       from cuenta q
   )
@@ -200,6 +233,7 @@ begin
            'uso', case when f.se_sabe then jsonb_build_object(
              'por', case when f.categoria = 'alimento' then 'bitacoras' else 'conteos' end,
              'diario', trim_scale(round(f.diario, 2)), 'desde', f.desde, 'hasta', f.hasta, 'dias_con_dato', f.con_dato,
+             'dias_estimados', coalesce(f.dias_estimados, 0),
              'dias', f.hasta - f.desde + case when f.categoria = 'alimento' then 1 else 0 end) end,
            'necesita', case when f.se_sabe then ceil(round(f.diario * 28, 3)) end,
            'disponible', case when f.se_sabe then trim_scale(round(f.disponible, 1)) end,

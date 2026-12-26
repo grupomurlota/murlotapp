@@ -15,7 +15,7 @@ interface Producto {
   unidad: string
   conteo_fecha: string | null
   existencia: number | null
-  uso: { por: string; diario: number; desde: string; hasta: string; dias_con_dato: number; dias: number } | null
+  uso: { por: string; diario: number; desde: string; hasta: string; dias_con_dato: number; dias: number; dias_estimados: number } | null
   necesita: number | null
   disponible: number | null
   en_camino: number | null
@@ -62,8 +62,8 @@ const capturar = (centro: CodigoCentro, codigo: string, dias: number, datos: Rec
   )
 const mover = (centro: CodigoCentro, dias: number, tipo: string, nombre: string, cantidad: number, unidad = 'kg', hora?: string) =>
   capturar(centro, 'R-08', dias, { producto: nombre, tipo_movimiento: tipo, cantidad, unidad }, null, hora)
-const servir = async (centro: CodigoCentro, etapa: string, dias: number[], kg = 10) => {
-  for (const d of dias) await capturar(centro, 'R-02', d, { alimento_etapa: etapa, alimento_kg: kg }, parvadas[centro])
+const servir = async (centro: CodigoCentro, etapa: string, dias: number[], kg = 10, parvada = parvadas[centro]) => {
+  for (const d of dias) await capturar(centro, 'R-02', d, { alimento_etapa: etapa, alimento_kg: kg }, parvada)
 }
 const del = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
 const parvadas = {} as Record<CodigoCentro, string>
@@ -194,7 +194,7 @@ describe('de dónde sale la propuesta', () => {
     const id = await insumo('Alimento crecimiento')
     expect(await producto('VER', 'Alimento crecimiento')).toMatchObject({
       unidad: 'kg', existencia: 100, conteo_fecha: await hace(5), necesita: 280, disponible: 60, en_camino: null, propuesta: 220, motivo: null, cantidad: null,
-      uso: { por: 'bitacoras', diario: 10, desde: await hace(28), hasta: await hace(1), dias_con_dato: 20, dias: 28 },
+      uso: { por: 'bitacoras', diario: 10, desde: await hace(28), hasta: await hace(1), dias_con_dato: 20, dias: 28, dias_estimados: 0 },
     })
     await guardar('compras', { centro_id: c.VER, insumo_id: id, en_camino: 120 })
     expect(await producto('VER', 'Alimento crecimiento')).toMatchObject({ en_camino: 120, propuesta: 100 })
@@ -219,7 +219,7 @@ describe('de dónde sale la propuesta', () => {
     const diario = 270 / 11
     expect(await producto('VER', 'Etiquetas')).toMatchObject({
       motivo: null, existencia: 1440, necesita: Math.ceil(diario * 28), disponible: 1366.4, propuesta: 0,
-      uso: { por: 'conteos', diario: 24.55, desde: await hace(21), hasta: await hace(3), dias_con_dato: 11, dias: 18 },
+      uso: { por: 'conteos', diario: 24.55, desde: await hace(21), hasta: await hace(3), dias_con_dato: 11, dias: 18, dias_estimados: 0 },
     })
     // Un consumo capturado ya está restado de la existencia: no se resta otra vez.
     await mueve(2, 'consumo', 50)
@@ -245,6 +245,78 @@ describe('de dónde sale la propuesta', () => {
     const r = await leer()
     expect(r.por_ligar).toBe(1)
     expect(JSON.stringify(r.productos)).not.toContain('Cosa sin ligar')
+  })
+})
+
+describe('alimento: solo lo que comen las parvadas de hoy', () => {
+  const sinCifra = { propuesta: null, necesita: null, disponible: null, uso: null }
+  const cerrar = (id: string) => base.db.query('update public.parvadas set activa = false where id = $1', [id])
+
+  it('si la única parvada que lo comía se cerró, no hay cifra', async () => {
+    const cerrada = await nuevaParvada('COL', 'CERRADA-1', 700, 100)
+    await servir('COL', 'postura', del(4, 28), 50, cerrada)
+    await mover('COL', 3, 'conteo', 'Alimento postura', 100)
+    expect(await producto('COL', 'Alimento postura')).toMatchObject({ motivo: null, uso: { diario: 50 } })
+    await cerrar(cerrada)
+    expect(await producto('COL', 'Alimento postura')).toMatchObject({ ...sinCifra, motivo: 'nadie_lo_come', existencia: 100 })
+  })
+
+  it('una cerrada entre varias no cuenta, sea reciente o de hace dos semanas', async () => {
+    const sigue = await nuevaParvada('COL', 'SIGUE-1', 700, 100)
+    const reciente = await nuevaParvada('COL', 'CERRADA-2', 700, 100)
+    const vieja = await nuevaParvada('COL', 'CERRADA-3', 700, 100)
+    await servir('COL', 'crecimiento', del(1, 28), 10, sigue)
+    await servir('COL', 'crecimiento', del(2, 28), 90, reciente)
+    await servir('COL', 'crecimiento', del(15, 28), 90, vieja)
+    await cerrar(reciente)
+    await cerrar(vieja)
+    // Lo que comieron antes del cierre sí se gastó: 200 contados hace 3 días, menos 90 y menos 20.
+    await mover('COL', 3, 'conteo', 'Alimento crecimiento', 200)
+    expect(await producto('COL', 'Alimento crecimiento')).toMatchObject({ motivo: null, uso: { diario: 10, dias_con_dato: 28 }, disponible: 90, propuesta: 190 })
+  })
+
+  it('de cada parvada cuenta la etapa de su última bitácora', async () => {
+    const cambia = await nuevaParvada('COL', 'CAMBIA-1', 700, 100)
+    await servir('COL', 'iniciador', del(6, 28), 30, cambia)
+    await servir('COL', 'desarrollo', del(1, 5), 40, cambia)
+    for (const nombre of ['Alimento iniciador', 'Alimento desarrollo']) await mover('COL', 1, 'conteo', nombre, 50)
+    expect(await producto('COL', 'Alimento iniciador')).toMatchObject({ ...sinCifra, motivo: 'nadie_lo_come' })
+    expect(await producto('COL', 'Alimento desarrollo')).toMatchObject({ ...sinCifra, motivo: 'pocos_dias' })
+    // Con otra que ya lo comía, se suma lo que come cada una: 40 y 10, no un promedio con los días en que faltaba la primera.
+    await servir('COL', 'desarrollo', del(1, 28), 10, await nuevaParvada('COL', 'SIGUE-2', 700, 100))
+    expect(await producto('COL', 'Alimento desarrollo')).toMatchObject({ motivo: null, uso: { diario: 50, dias_con_dato: 28 }, propuesta: 1350 })
+  })
+
+  it('un día sin bitácora desde el conteo se estima; no se lee como que las aves no comieron', async () => {
+    const parvada = await nuevaParvada('COL', 'HUECOS-1', 700, 100)
+    await servir('COL', 'reproductora', [...del(15, 28), 3, 8], 40, parvada)
+    await mover('COL', 14, 'conteo', 'Alimento reproductora', 600)
+    // 13 días completos a 40 kg: 2 con bitácora y 11 estimados.
+    expect(await producto('COL', 'Alimento reproductora')).toMatchObject({
+      motivo: null, uso: { diario: 40, dias_con_dato: 16, dias_estimados: 11 }, disponible: 80, propuesta: 1040,
+    })
+    // Cero kilos sí es un dato, y un día con otra etapa también: esos no se estiman.
+    await servir('COL', 'reproductora', [5], 0, parvada)
+    await servir('COL', 'postura', [6], 40, parvada)
+    expect(await producto('COL', 'Alimento reproductora')).toMatchObject({ uso: { diario: 40, dias_estimados: 9 }, disponible: 160 })
+    // Nunca queda menos que nada.
+    await mover('COL', 14, 'salida', 'Alimento reproductora', 590, 'kg', '13:00')
+    expect(await producto('COL', 'Alimento reproductora')).toMatchObject({ disponible: 0, propuesta: 1120 })
+  })
+
+  it('si falta la bitácora de una de varias, se estima solo la suya, y desde que llegó', async () => {
+    const completa = await nuevaParvada('CDMX', 'COMPLETA-1', 700, 100)
+    const conHuecos = await nuevaParvada('CDMX', 'HUECOS-2', 700, 100)
+    const nueva = await nuevaParvada('CDMX', 'NUEVA-1', 700, 100)
+    await servir('CDMX', 'crecimiento', del(1, 10), 10, completa)
+    await servir('CDMX', 'crecimiento', [1, 2, 4, 5, 6, 7, 8, 9, 10], 20, conHuecos)
+    await servir('CDMX', 'crecimiento', [1, 2], 5, nueva)
+    await mover('CDMX', 6, 'conteo', 'Alimento crecimiento', 200)
+    // 5 días: 50 de la primera, 80 y 20 estimados de la segunda, 10 de la que llegó hace 2 días.
+    const p = await producto('CDMX', 'Alimento crecimiento')
+    // CDMX queda como la esperan las pruebas de abajo.
+    await base.db.query('delete from public.capturas where centro_id = $1', [c.CDMX])
+    expect(p).toMatchObject({ uso: { diario: 35, dias_estimados: 1 }, disponible: 40, propuesta: 940 })
   })
 })
 
@@ -281,7 +353,7 @@ describe('sin datos suficientes hay un motivo, nunca una cifra', () => {
     for (const nombre of ['Alimento sin etapa inventado', 'Alimento desarrollo', 'Alimento desarrollo dos inventado', 'Alimento crecimiento', 'Alimento postura', 'Alimento iniciador']) await mover('TET', 3, 'conteo', nombre, 100)
     await servir('TET', 'desarrollo', del(1, 10))
     await servir('TET', 'crecimiento', del(1, 6))
-    await servir('TET', 'postura', del(8, 17))
+    await servir('TET', 'postura', del(8, 17), 10, await nuevaParvada('TET', 'SIN-RECIENTES', 700, 100))
     await servir('TET', 'iniciador', del(1, 7))
     const motivo = async (nombre: string) => (await producto('TET', nombre))!
     expect(await motivo('Alimento sin etapa inventado')).toMatchObject({ ...sinCifra, motivo: 'sin_etapa' })

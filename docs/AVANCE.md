@@ -1187,7 +1187,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 ### Qué quedó
 
 - **Qué pedir:** por producto y por centro, para cuatro semanas, en kilos y en bultos. Dice cuánto usa al día, con cuántos días de datos y de cuándo es el conteo.
-- **Sale solo de lo que registró cada centro:** el alimento, de sus bitácoras; lo demás, de la diferencia entre sus conteos.
+- **Sale solo de lo que registró cada centro:** el alimento, de las bitácoras de sus parvadas activas, cada una con la etapa que come ahora; lo demás, de la diferencia entre sus conteos.
 - **Faltan datos:** donde no alcanza, dice qué falta y no pone ninguna cantidad.
 - **Vacunas:** aves por vacunar en cuatro semanas, según el calendario de las parvadas que ya existen. Los frascos los escriben el MVZ o Compras: la app no sabe cuántas dosis trae cada uno, y lo dice.
 - **También se ven,** sin sumarse a la propuesta, lo que piden los centros y lo que aceptaron los clientes; y las existencias de cada centro con la fecha de su conteo.
@@ -1209,6 +1209,8 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 ### Supuestos
 
 - **Plazos:** el uso del alimento sale de los últimos 28 días; el de lo demás, de los conteos de los últimos 56. Hacen falta al menos 7 días con dato y un conteo de 14 días o menos.
+- **Un día sin bitácora no es un día sin comer:** desde el conteo, lo que comió esa parvada se estima con su promedio, y la pantalla dice en cuántos días.
+- **Un alimento que ya no come ninguna parvada activa** no lleva cantidad: dice el motivo.
 - **Una salida de la bodega no es consumo:** puede ir a otro centro, y allá ya cuenta.
 - **Un centro que cuenta ingredientes quizá prepara su alimento.** Por eso la app dice cuánto alimento usa, sin proponer que lo compre.
 - **Una parvada activa con cero aves** es una que nadie ha contado: dice que falta el dato.
@@ -1217,7 +1219,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 ### Lo que todavía no hace
 
 - Calcular por edad con una tabla de consumo, ni la dosis de aminoácidos: esas tablas no están en la app y no se inventan. Los aminoácidos salen como cualquier producto que un centro cuente.
-- Avisar de días incompletos: si una de varias parvadas no tiene bitácora un día, el uso sale más bajo y la propuesta puede quedar corta. La pantalla dice cuántos días tenían dato, pero no cuáles están a medias.
+- Decir a qué parvada y qué día le faltó la bitácora: la pantalla solo dice en cuántos días se estimó. Los días de alimento de «Existencias por centro» todavía no hacen esa estimación y pueden salir más altos.
 - Avisar en el formulario que marcar algo en camino quita la cantidad que se había cambiado.
 - Mostrar centros inactivos: Veracruz, Tetela y Colmena salen cuando se activen.
 - Proveedores, precios y órdenes de compra.
