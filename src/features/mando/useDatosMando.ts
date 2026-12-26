@@ -88,7 +88,7 @@ export interface DatosMando {
 /** Días hacia atrás en los que se busca falta de captura (sin contar hoy, que sigue en curso). */
 const DIAS_FALTA_CAPTURA = 7
 
-function filas<T>(r: { data: unknown; error: unknown }): T[] {
+export function filas<T>(r: { data: unknown; error: unknown }): T[] {
   if (r.error) throw r.error
   return (r.data ?? []) as T[]
 }
@@ -229,7 +229,7 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
   })
   alertas.sort((a, b) => (a.severidad === b.severidad ? b.fecha.localeCompare(a.fecha) : a.severidad === 'critica' ? -1 : 1))
   for (const r of resumenes) r.alertasAbiertas = alertas.filter((a) => a.centro_id === r.centro.id && a.estado === 'abierta')
-  const nombres = await nombresDe(cliente, alertas)
+  const nombres = await nombresDe(cliente, alertas.map((a) => a.atendida_por))
   for (const a of alertas) a.atendio = (a.atendida_por && nombres.get(a.atendida_por)) || null
   // Solo si la persona ve las rutinas de ese centro; si no, no se sabe y no se dice.
   const sinUsar = todosLosCentros.filter((c) => {
@@ -240,13 +240,13 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
   return { hoy, centros: resumenes, alertas, umbrales: listaUmbrales, semanaPasada, sinUsar, catalogo, leido: new Date().toISOString() }
 }
 
-/** Quién atendió. Es un dato de apoyo: si no se puede leer, la alerta se muestra sin el nombre. */
-async function nombresDe(cliente: SupabaseClient, alertas: readonly Alerta[]): Promise<Map<string, string>> {
-  const ids = [...new Set(alertas.map((a) => a.atendida_por).filter((id): id is string => Boolean(id)))]
+/** Quién lo hizo, por id de persona. Es un dato de apoyo: si no se puede leer, se muestra sin el nombre. */
+export async function nombresDe(cliente: SupabaseClient, personas: readonly (string | null)[]): Promise<Map<string, string>> {
+  const ids = [...new Set(personas.filter((id): id is string => Boolean(id)))]
   if (ids.length === 0) return new Map()
   try {
-    const personas = await cliente.from('personas').select('id, nombre').in('id', ids).then(filas<{ id: string; nombre: string }>)
-    return new Map(personas.map((p) => [p.id, p.nombre]))
+    const filasPersonas = await cliente.from('personas').select('id, nombre').in('id', ids).then(filas<{ id: string; nombre: string }>)
+    return new Map(filasPersonas.map((p) => [p.id, p.nombre]))
   } catch {
     return new Map()
   }
@@ -267,7 +267,7 @@ export const useDatosMando = (): DatosEnPantalla => useLectura(cargarDatosMando)
 export const useDatosReportes = (): DatosEnPantalla<DatosReportes> => useLectura(cargarDatosReportes)
 
 /** Datos del Mando en línea (el Mando es de oficina: no se guarda en el celular). `cargar`: una función fija. */
-function useLectura<T>(cargar: (cliente: SupabaseClient) => Promise<T>): DatosEnPantalla<T> {
+export function useLectura<T>(cargar: (cliente: SupabaseClient) => Promise<T>): DatosEnPantalla<T> {
   const { cliente } = useSesion()
   const [carga, setCarga] = useState<EstadoCarga<T>>({ estado: 'cargando' })
   const [vuelta, setVuelta] = useState(0)
