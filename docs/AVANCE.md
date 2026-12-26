@@ -1299,7 +1299,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ## Centros · Datos por revisar y visitas (26 de diciembre de 2026)
 
-**Construido, sin publicar.** Primero se aplica la migración 0049 y después se publica la app (`supabase/APLICAR.md`, sección 27); si la app sale antes, los datos por revisar dicen que no se pudieron leer y las visitas esperan en el celular. Ninguna función del servidor cambia. Cubre lo que faltaba de RF-CEN-07 y RF-CEN-19.
+**Construido, sin publicar.** Primero se aplica la migración 0049 y después se publica la app (`supabase/APLICAR.md`, sección 27); si la app sale antes, los datos por revisar dicen en Centros que no se pudieron leer y no salen en el Mando, y las visitas esperan en el celular. Ninguna función del servidor cambia. Cubre lo que faltaba de RF-CEN-07 y RF-CEN-19.
 
 ### Qué quedó
 

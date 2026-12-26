@@ -2202,7 +2202,7 @@ select abierto, vacunas_aprobadas, (select count(*) from public.clientes_portal 
 
 Con esto, cada centro ve los números que se repiten o que no cuadran, y dice por qué están bien; y el responsable anota quién entra al centro, también sin señal. No son alertas: no cambian las alertas ni los avisos, y no detienen ninguna captura. La base gana cuatro tablas y dos vistas; no cambia nada de lo que ya hay.
 
-Va después de 0048 (sección 26) y antes de la app. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva; si la app nueva sale antes que 0049, no se pierde nada: los datos por revisar dicen que no se pudieron leer y las visitas esperan en el celular hasta que la apliques.
+Va después de 0048 (sección 26) y antes de la app. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva; si la app nueva sale antes que 0049, no se pierde nada: los datos por revisar dicen en Centros que no se pudieron leer y no salen en el Mando, y las visitas esperan en el celular hasta que la apliques.
 
 **Las visitas guardan nombres de personas.** Antes de registrar la primera de verdad, Dirección decide qué aviso de privacidad se pone en la entrada y cuánto tiempo se guardan los nombres (docs/AVANCE.md, P-076). Hoy nada los borra solo.
 
