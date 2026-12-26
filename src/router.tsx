@@ -49,6 +49,7 @@ import { DetalleSolicitud } from './features/portal/DetalleSolicitud'
 import { LayoutPortal } from './features/portal/LayoutPortal'
 import { NuevaIncidencia } from './features/portal/NuevaIncidencia'
 import { NuevaSolicitud } from './features/portal/NuevaSolicitud'
+import { PaginaAyudaPortal } from './features/portal/PaginaAyudaPortal'
 import { PaginaBiblioteca } from './features/portal/PaginaBiblioteca'
 import { PaginaCuenta } from './features/portal/PaginaCuenta'
 import { PaginaIncidencias } from './features/portal/PaginaIncidencias'
@@ -275,6 +276,7 @@ export const rutas: RouteObject[] = [
               { path: 'solicitudes/nueva', element: <NuevaSolicitud />, handle: titulo('Nueva solicitud', { ...A_SOLICITUDES, sinBarra: true }) },
               { path: 'solicitudes/:id', element: <DetalleSolicitud />, handle: titulo('Solicitud', A_SOLICITUDES) },
               { path: 'cuenta', element: <PaginaCuenta />, handle: titulo('Cuenta', { volver: { a: '/portal', nombre: 'Inicio' } }) },
+              { path: 'ayuda', element: <PaginaAyudaPortal />, handle: titulo('Ayuda', { volver: { a: '/portal', nombre: 'Inicio' } }) },
               { path: '*', element: <Navigate to="/portal" replace /> },
             ],
           },

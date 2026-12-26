@@ -16,6 +16,7 @@ import {
 import { cargarEntregas, cargarPedidos, cargarRecepciones, registrarEntrega } from '../src/features/clientes/datosPedidos'
 import { agregarBeneficiarios, cargarPrograma, cargarProgramas, guardarDocumentoPrograma, guardarPrograma } from '../src/features/clientes/datosProgramas'
 import { subirPdf, rutaPdf } from '../src/features/clientes/datosBiblioteca'
+import { cargarPlanPortal } from '../src/features/clientes/datosClientes'
 import { bajarPdf } from '../src/features/portal/guardados'
 import type { MisPedidosPortal } from '../src/features/portal/MisPedidos'
 import type { ProgramaPortal } from '../src/features/portal/programasPortal'
@@ -75,6 +76,7 @@ it('la productora ve su biblioteca, sus casos, el catálogo y su cotización vig
 
   const [solicitud] = await pedir<{ id: string; estado: string }[]>(teresa, 'portal_solicitudes', { p_org: PRODUCTORA })
   expect(solicitud!.estado).toBe('cotizada')
+  expect(await pedir(teresa, 'portal_solicitud', { p_id: solicitud!.id })).toMatchObject({ granja: 'Los Mezquites' })
   const cotizacion = await pedir<{ id: string; conceptos: { importe: number }[]; total: number }>(teresa, 'portal_cotizacion', { p_solicitud: solicitud!.id })
   expect(cotizacion.conceptos.reduce((suma, c) => suma + c.importe, 0)).toBe(Number(cotizacion.total))
   // Vigente de verdad: se puede aceptar.
@@ -203,6 +205,17 @@ it('cada cliente de la demostración tiene avisos, y al equipo que entrega le av
     const { avisos } = await pedir<Bandeja>(await entrar(nombre), 'mis_avisos', { p_centro })
     expect(avisos.map((a) => a.tipo), nombre).toContain('entregas_clientes')
   }
+})
+
+it('el MVZ de la red lee las vacunas que verían los clientes, y sus avisos se marcan como vistos', async () => {
+  const mvz = comoApp(await entrar('ramiro.castaneda'))
+  expect(await cargarPlanPortal(mvz)).toContainEqual({ nombre: expect.any(String) as string, semana_edad: expect.any(Number) as number })
+  const teresa = await entrarAlPortal('teresa.olvera')
+  const { calculado_en } = await pedir<Bandeja>(teresa, 'portal_avisos', { p_org: PRODUCTORA })
+  await pedir(teresa, 'portal_marcar_avisos_vistos', { p_org: PRODUCTORA, p_hasta: calculado_en })
+  const { visto_hasta, avisos } = await pedir<Bandeja>(teresa, 'portal_avisos', { p_org: PRODUCTORA })
+  expect(visto_hasta).not.toBeNull()
+  expect(avisos.every((a) => Date.parse(a.fecha) <= Date.parse(visto_hasta!))).toBe(true)
 })
 
 it('reiniciar la demostración borra del navegador lo del portal, los borradores y la biblioteca guardada', async () => {

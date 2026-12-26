@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { cargarEntregas, registrarEntrega } from '../src/features/clientes/datosPedidos'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
 import { PERSONAS_DEMO } from '../src/lib/demo/personas'
@@ -15,6 +16,7 @@ import { fechaHoyMexico } from '../src/lib/supabase/tipos'
 import { leerCatalogo, plantillaPorId, sincronizarCatalogo } from '../src/lib/offline/cache'
 import { db } from '../src/lib/offline/db'
 import { encolarCaptura, leerCapturaLocal } from '../src/lib/offline/cola'
+import { encolarEntrega, listarEntregasSinEnviar, sincronizarEntregas } from '../src/lib/offline/entregasCentro'
 import { MENSAJES_ENVIO } from '../src/lib/offline/errores'
 import { guardarFoto } from '../src/lib/offline/fotos'
 import { encolarMovimientoCaja } from '../src/lib/offline/cajaChica'
@@ -524,5 +526,65 @@ describe('movimientos de parvada sin señal contra la base de demostración', ()
     senal = true
     await motor.alVolverSenal()
     expect(await leerCapturaLocal(id)).toMatchObject({ estado: 'error', ultimoError: MENSAJES_ENVIO.parvadaNoExiste })
+  })
+})
+
+describe('una entrega registrada sin señal, contra la base de demostración', () => {
+  let base: BaseDemo
+  let cliente: SupabaseClient
+
+  beforeAll(async () => {
+    base = await abrirBaseDemo({ enMemoria: true, hoy: fechaHoyMexico() })
+  })
+  afterAll(async () => {
+    detenerSincronizacion()
+    await base?.cerrar()
+  })
+  beforeEach(() => Promise.all(db.tables.map((t) => t.clear())))
+
+  // La sesión es una por navegador: al entrar otra persona, sale la anterior.
+  const entrar = async (nombre: string) => {
+    const demo = crearClienteDemo({ obtenerBase: async () => base })
+    expect((await demo.auth.signInWithPassword({ email: `${nombre}@ejemplo.test`, password: CONTRASENA_DEMO })).error).toBeNull()
+    return demo as unknown as SupabaseClient
+  }
+
+  it('si Comercial la registró antes, no se encima; corregida, sale con su foto', async () => {
+    const hoy = fechaHoyMexico()
+    const rocio = PERSONAS_DEMO.find((p) => p.email === 'rocio.galvan@ejemplo.test')!.id
+    const cdmx = (await base.db.query<{ id: string }>(`select id from public.centros where codigo = 'CDMX'`)).rows[0]!.id
+    const leer = async (de: SupabaseClient) => (await cargarEntregas(de, cdmx)).find((e) => e.nombre === 'Comedor Ejemplo Norte' && e.fecha === hoy)!
+    let senal = false
+    cliente = await entrar('rocio.galvan')
+    const motor = configurarSincronizacion({ enLinea: () => senal, usarLocks: false, transporte: crearTransporteSupabase(() => cliente) })
+    const enviar = async () => {
+      senal = true
+      await motor.alVolverSenal()
+      await motor.esperarInactivo()
+      senal = false
+    }
+    const { entregas } = await sincronizarEntregas(cdmx, rocio, cliente, cargarEntregas)
+    const deHoy = entregas.find((e) => e.nombre === 'Comedor Ejemplo Norte' && e.fecha === hoy)!
+    const cambio = (nota: string) => ({ estado: 'entregada' as const, fecha_efectiva: hoy, lineas: deHoy.pedidas, nota_cliente: nota, nota_interna: null, fotos: [], origenes: [] })
+    const foto = { id: crypto.randomUUID(), blob: new Blob(['foto inventada'], { type: 'image/jpeg' }) }
+    await encolarEntrega(deHoy, cambio('La anotó logística'), [foto], rocio)
+    await motor.esperarInactivo()
+
+    const paulina = await entrar('paulina.cervantes')
+    await registrarEntrega(paulina, crypto.randomUUID(), await leer(paulina), cambio('La anotó Comercial'), [])
+
+    cliente = await entrar('rocio.galvan')
+    await enviar()
+    expect(await listarEntregasSinEnviar(rocio)).toMatchObject([
+      { estado: 'error', ultimoError: 'Alguien más ya registró esta entrega. Revisa lo que anotó antes de cambiarla.' },
+    ])
+    const guardada = await leer(cliente)
+    expect(guardada).toMatchObject({ estado: 'entregada', nota_cliente: 'La anotó Comercial', fotos: [] })
+
+    // Ya la vio entregada: su corrección reemplaza el envío rechazado y sale con la misma foto.
+    await encolarEntrega(guardada, cambio('La corrigió logística'), [foto], rocio)
+    await enviar()
+    expect(await listarEntregasSinEnviar(rocio)).toEqual([])
+    expect(await leer(cliente)).toMatchObject({ entrega_id: guardada.entrega_id, nota_cliente: 'La corrigió logística', fotos: [`${deHoy.carpeta}/${foto.id}.jpg`] })
   })
 })

@@ -13,6 +13,7 @@ import { AvisoContrasenaCambiada } from '../acceso/AvisoContrasenaCambiada'
 import { Campana } from '../avisos/Campana'
 import { AvisoDemo } from '../demo/AvisoDemo'
 import { useModoDemo } from '../demo/contextoDemo'
+import { Recorrido } from '../recorrido/Recorrido'
 import { useBandejaPortal } from './avisosPortal'
 import { BarraPortal } from './BarraPortal'
 import { usePortal } from './contextoPortal'
@@ -108,6 +109,7 @@ export function LayoutPortal() {
           <BarraPortal />
         </ContextoIncidencias>
       )}
+      <Recorrido espacio="portal" tipo={organizacion.tipo} />
     </div>
   )
 }
