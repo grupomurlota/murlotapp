@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { Icono, type NombreIcono } from '../../components/Icono'
-import { ROLES_ADMINISTRACION, ROLES_REPORTES, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useMargenBarra } from '../../lib/useMargenBarra'
 import { BotonReiniciarDemo } from '../demo/BotonReiniciarDemo'
@@ -21,6 +21,7 @@ const SECCIONES: Seccion[] = [
   { a: '/mando/red', etiqueta: 'Red', icono: 'red' },
   { a: '/mando/indicadores', etiqueta: 'Indicadores', icono: 'indicadores' },
   { a: '/mando/alertas', etiqueta: 'Alertas', icono: 'alertas' },
+  { a: '/mando/pendientes', etiqueta: 'Pendientes', icono: 'lista', soloRoles: ROLES_PENDIENTES_RED },
   { a: '/mando/abasto', etiqueta: 'Abasto', icono: 'abasto', enPreparacion: true },
   { a: '/mando/reportes', etiqueta: 'Reportes', icono: 'reportes', soloRoles: ROLES_REPORTES },
   { a: '/mando/administracion', etiqueta: 'Administración', icono: 'administracion', soloRoles: ROLES_ADMINISTRACION },
