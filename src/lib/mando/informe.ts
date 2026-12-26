@@ -235,7 +235,7 @@ const ENTREGADAS = new Set(['enviada', 'revisada'])
  * @param porEnviar ids de tarea (no de captura) de lo que sigue en la cola del celular.
  * @param hoy todavía se puede capturar: ni ese día ni los que siguen cuentan como faltantes.
  *
- * SUPUESTO heredado de Red: las reglas de las plantillas y las áreas de días pasados son las de hoy.
+ * SUPUESTO heredado de Red: las áreas de días pasados son las de hoy.
  */
 export function faltantesDeLaSemana(
   catalogo: CatalogoRed,

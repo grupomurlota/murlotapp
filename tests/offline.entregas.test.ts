@@ -14,6 +14,7 @@ import {
   sincronizarEntregas,
   useEntregasCentro,
 } from '../src/lib/offline/entregasCentro'
+import { borrarAlSalir } from '../src/lib/offline/borrarVisitas'
 import { clasificarErrorDeEntrega, MENSAJES_ENTREGA } from '../src/lib/offline/errores'
 import { configurarSincronizacion, crearTransporteSupabase, detenerSincronizacion, limpiarCapturasViejas, type MotorSincronizacion } from '../src/lib/offline/sincronizar'
 import { leerEstadoCola } from '../src/lib/offline/useEstadoCola'
@@ -381,4 +382,40 @@ it('al actualizar la base del celular no se pierde nada de lo que esperaba seña
   const nueva = new BaseMurlotApp(nombre)
   expect([await nueva.cola.count(), await nueva.fotos.count(), await nueva.capturas.count(), await nueva.entregas.count()]).toEqual([1, 1, 1, 0])
   await nueva.delete()
+})
+
+describe('Al salir', () => {
+  it('se borra lo descargado y lo ya enviado con sus fotos; lo que falta por enviar y lo de otra persona se quedan', async () => {
+    const copia = (personaId: string) => ({ centroId: CENTRO, personaId, descargadoEn: '2026-12-20T12:00:00.000Z', enviadas: [], entregas: [entrega()] })
+    await db.entregas.bulkPut([copia(UID_PRUEBA), copia(OTRA)])
+    await encolarEntrega(entrega({ pedido_id: 'enviado' }), cambio(), [foto('f1')], UID_PRUEBA)
+    motor.iniciar()
+    await enviar()
+    expect((await fila()).estado).toBe('enviado')
+    conSenal(false)
+    await encolarEntrega(entrega({ pedido_id: 'por-enviar' }), cambio(), [foto('f2')], UID_PRUEBA)
+    await encolarEntrega(entrega({ pedido_id: 'rechazado' }), cambio(), [foto('f3')], UID_PRUEBA)
+    await db.cola.filter((e) => payload(e).p.pedido_id === 'rechazado').modify({ estado: 'error' })
+
+    await borrarAlSalir(UID_PRUEBA)
+    expect((await db.entregas.toArray()).map((c) => c.personaId)).toEqual([OTRA])
+    expect((await db.cola.toArray()).map((e) => payload(e).p.pedido_id).sort()).toEqual(['por-enviar', 'rechazado'])
+    expect((await db.fotos.toArray()).map((f) => f.id).sort()).toEqual(['f2', 'f3'])
+
+    // Al volver a entrar, lo pendiente sale una sola vez.
+    await enviar()
+    expect(recibidas.map((p) => p.pedido_id)).toEqual(['enviado', 'por-enviar'])
+  })
+
+  it('una descarga que termina después de salir no se guarda', async () => {
+    const falso = crearClienteFalso({ sesion: crearSesionFalsa() })
+    let seguir = () => {}
+    const cargar = () => new Promise<Entrega[]>((listo) => (seguir = () => listo([entrega()])))
+    const descarga = sincronizarEntregas(CENTRO, UID_PRUEBA, falso.comoSupabase as SupabaseClient, cargar)
+    await waitFor(() => expect(seguir.toString()).toMatch(/listo/))
+    await borrarAlSalir(UID_PRUEBA)
+    seguir()
+    expect((await descarga).entregas).toHaveLength(1)
+    expect(await db.entregas.count()).toBe(0)
+  })
 })

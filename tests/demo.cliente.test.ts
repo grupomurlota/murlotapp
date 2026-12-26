@@ -406,6 +406,8 @@ describe('escrituras', () => {
   })
 
   it('convierte jsonb, text[] y arreglos de enum (rol_app[])', async () => {
+    // En la app nadie escribe directo esta tabla; aquí se prueba solo cómo traduce los tipos el cliente.
+    await base.db.exec('grant insert on public.plantillas_rutina to authenticated')
     const cliente = await entrarComo(PERSONAS.admin)
     const plantilla = {
       codigo: 'R-99',
@@ -439,6 +441,7 @@ describe('escrituras', () => {
       `select 'campo'::public.rol_app = any (roles_captura) as es_arreglo from public.plantillas_rutina where codigo = 'R-99'`,
     )
     expect(tipos.rows[0]?.es_arreglo).toBe(true)
+    await base.db.exec('revoke insert on public.plantillas_rutina from authenticated')
   })
 })
 

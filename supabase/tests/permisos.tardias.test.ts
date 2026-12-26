@@ -178,11 +178,10 @@ describe('desde cuándo se espera una rutina', () => {
   const conFecha = async () =>
     (await base.db.query(`select codigo, version, (esperada_desde - public.hoy_mx())::int as faltan from public.plantillas_rutina where esperada_desde is not null`)).rows
 
-  it('solo la apertura la tiene, desde mañana, y ni el responsable ni campo la cambian', async () => {
+  it('solo la apertura la tiene, desde mañana, y nadie la cambia directo', async () => {
     expect(await conFecha()).toEqual([{ codigo: 'R-26', version: 1, faltan: 1 }])
     for (const uid of [u.respVer!, u.campoVer!]) {
-      const r = await base.comoUsuario(uid, (tx) => tx.query('update public.plantillas_rutina set esperada_desde = null'))
-      expect(r.affectedRows).toBe(0)
+      await expect(base.comoUsuario(uid, (tx) => tx.query('update public.plantillas_rutina set esperada_desde = null'))).rejects.toThrow(/permission denied/)
     }
     expect(await conFecha()).toEqual([{ codigo: 'R-26', version: 1, faltan: 1 }])
   })

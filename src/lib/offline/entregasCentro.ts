@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { claveEntrega, type CambioEntrega, type Entrega } from '../dominio/pedidos'
 import { descargarParaCelular } from '../supabase/estadoAcceso'
 import { useSesion } from '../supabase/sesionContexto'
+import { vecesQueSalio } from './borrarVisitas'
 import { db, esDeCola, TIPO_ENTREGA, type EntregasGuardadas, type EnvioCola, type PayloadEntrega } from './db'
 import { useDescargaTrasEnvio } from './operacion'
 import { intentarEnviar } from './sincronizar'
@@ -13,7 +14,7 @@ import { useEnLinea } from './useEnLinea'
  * Las entregas de los pedidos en el celular de Centros (RF-POR-10): se ven y se registran sin señal, y salen solas
  * cuando vuelve. De la lista solo se guardan las que faltan por hacer; las ya resueltas se ven con señal.
  * SUPUESTO: aunque traen datos de clientes, se guardan en el celular, por persona y centro; sin ellas, logística no
- * podría registrar en la calle.
+ * podría registrar en la calle. Al salir se borran (`borrarAlSalir`).
  *
  * Dos personas pueden registrar, mover o cancelar la misma: gana la primera que llega. A la segunda la base le contesta
  * que alguien más ya la registró, y lo suyo se queda aquí hasta que lo corrija o lo descarte.
@@ -90,6 +91,7 @@ const enviosDelCentro = (centroId: string) =>
  * solo se borra si la base dice que esta persona ya no puede leerlas.
  */
 export async function sincronizarEntregas(centroId: string, personaId: string, cliente: SupabaseClient, cargar: Cargar): Promise<EntregasGuardadas> {
+  const alEmpezar = vecesQueSalio()
   const descargadoEn = new Date().toISOString()
   // Antes de preguntar: todo lo que ya se había enviado viene en esta descarga.
   const enviadas = (await enviosDelCentro(centroId)).filter((e) => e.estado === 'enviado').map((e) => e.id)
@@ -107,7 +109,8 @@ export async function sincronizarEntregas(centroId: string, personaId: string, c
     throw sinPermiso
   }
   const todas: EntregasGuardadas = { centroId, personaId, descargadoEn, enviadas, entregas }
-  await db.entregas.put({ ...todas, entregas: entregas.filter((e) => e.estado === 'programada') })
+  // Si mientras tanto la persona salió, ya no se guarda.
+  if (vecesQueSalio() === alEmpezar) await db.entregas.put({ ...todas, entregas: entregas.filter((e) => e.estado === 'programada') })
   return todas
 }
 

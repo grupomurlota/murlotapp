@@ -40,6 +40,7 @@ import { firmaDeLaSemana, generarCopiasDeInformes } from './datosInformes'
 import { insertarFilas } from './datosInsertar'
 import { agregarParvadasConHistoria, generarOperacion } from './datosOperacion'
 import { arrancarCentrosNuevos, CENTROS_DEMO } from './datosRed'
+import { cambiarRutinas, contestarPreguntasNuevas } from './datosRutinas'
 
 /** Lo mínimo de PGlite (o de una transacción de PGlite) que se usa aquí. */
 export interface BaseDemo {
@@ -462,6 +463,8 @@ export async function generarDatosDemo(db: BaseDemo, opciones: OpcionesDatosDemo
     await db.query(`update public.plantillas_rutina set esperada_desde = least(esperada_desde, $1::date) where codigo = 'R-26'`, [
       sumarDias(opciones.hoy, -DIAS_HISTORIAL),
     ])
+    // Una rutina que ya se cambió en la app hace 20 días y otra con un borrador.
+    await cambiarRutinas(db, sumarDias(opciones.hoy, -20))
     // La parvada separada y la cerrada van primero: así sus días tienen rutinas y bitácoras.
     await agregarParvadasConHistoria(await leerContexto(db, opciones.hoy, opciones.desde ?? null))
     const ctx = await leerContexto(db, opciones.hoy, opciones.desde ?? null)
@@ -474,6 +477,8 @@ export async function generarDatosDemo(db: BaseDemo, opciones: OpcionesDatosDemo
 
     // Bloque 3 · Operación diaria: rutinas por evento, vehículos y caja chica (solo en finanzas).
     await generarOperacion(ctx)
+
+    await contestarPreguntasNuevas(db)
 
     // Al final: la copia de cada informe firmado dice lo que ya está capturado.
     await generarCopiasDeInformes(ctx)

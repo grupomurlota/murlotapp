@@ -1,6 +1,7 @@
 import type { EstadoDiaMes } from '../../components/trenteraConteo'
 import { diaDeLaSemana, sumarDiasFecha } from '../dominio/fechas'
 import { generarTareasDelDia, idOtraBitacora, type PlantillaParaTareas, type TareaDelDia } from '../routines/tareas'
+import { plantillasDelDia } from '../routines/versiones'
 import type { Area, CentroResumen, ModuloCentro, Parvada, PlanSemanal, PlantillaRutinaFila } from '../supabase/tipos'
 
 /**
@@ -20,6 +21,7 @@ export interface CatalogoRed {
   areas: Area[]
   parvadas: Parvada[]
   planSemanal: PlanSemanal[]
+  /** Todas las versiones: cada día se cuenta con la que se usaba. */
   plantillas: PlantillaRutinaFila[]
 }
 
@@ -44,11 +46,11 @@ export interface CumplimientoDia {
 
 const HECHAS = new Set(['enviada', 'revisada', 'omitida'])
 
-/** Plantillas vigentes de fase 1 que aplican al centro, una por código (la versión más alta). */
-function plantillasDe(plantillas: readonly PlantillaRutinaFila[], codigoCentro: string): PlantillaRutinaFila[] {
+/** Plantillas de fase 1 que aplicaban al centro ese día, una por código (la versión más alta). */
+function plantillasDe(plantillas: readonly PlantillaRutinaFila[], codigoCentro: string, fecha: string): PlantillaRutinaFila[] {
   const porCodigo = new Map<string, PlantillaRutinaFila>()
-  for (const p of plantillas) {
-    if (!p.vigente || !Array.isArray(p.centros) || !p.centros.includes(codigoCentro)) continue
+  for (const p of plantillasDelDia(plantillas, fecha)) {
+    if (!Array.isArray(p.centros) || !p.centros.includes(codigoCentro)) continue
     if (typeof p.fase === 'number' && p.fase > 1) continue
     const previa = porCodigo.get(p.codigo)
     if (!previa || p.version > previa.version) porCodigo.set(p.codigo, p)
@@ -69,7 +71,7 @@ export function tareasEsperadas(catalogo: CatalogoRed, centro: CentroResumen, fe
   return generarTareasDelDia({
     centro: { id: centro.id, codigo: centro.codigo },
     fecha,
-    plantillas: plantillasDe(catalogo.plantillas, centro.codigo) as unknown as (PlantillaRutinaFila & PlantillaParaTareas)[],
+    plantillas: plantillasDe(catalogo.plantillas, centro.codigo, fecha) as unknown as (PlantillaRutinaFila & PlantillaParaTareas)[],
     planSemanal: catalogo.planSemanal,
     areas: catalogo.areas,
     parvadas: catalogo.parvadas.filter((p) => !p.fecha_nacimiento || p.fecha_nacimiento.slice(0, 10) <= fecha),

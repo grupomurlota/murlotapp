@@ -493,30 +493,17 @@ describe('plantillas de rutina', () => {
     expect(n).toBe(0)
   })
 
-  it('nadie salvo admin_app las crea o edita', async () => {
-    for (const uid of [u.direccion, u.mvz, u.respVer, u.campoVer, u.comercial]) {
-      const editar = await base.comoUsuario(uid, (tx) =>
-        tx.query(`update public.plantillas_rutina set nombre = 'Cambio' where id = $1`, [plantillaId]),
-      )
-      expect(editar.affectedRows).toBe(0)
-      await expect(
-        base.comoUsuario(uid, (tx) =>
-          tx.query(
-            `insert into public.plantillas_rutina (codigo, version, nombre, modulo, centros, frecuencia, por,
-               roles_captura, campos, foto, fase)
-             values ('R-98', 1, 'Otra', 'Centro', array['VER'], '{"tipo": "diaria"}', 'centro',
-               array['campo']::public.rol_app[], '[]', 'no', 1)`,
-          ),
-        ),
-      ).rejects.toThrow(/row-level security/)
+  // Se cambian solo con las funciones del editor (0050; ver permisos.plantillas.test.ts).
+  it('nadie las crea ni las edita directo, tampoco admin_app', async () => {
+    for (const uid of [u.direccion, u.mvz, u.respVer, u.campoVer, u.comercial, u.admin]) {
+      for (const sql of [
+        `update public.plantillas_rutina set nombre = 'Cambio' where id = '${plantillaId}'`,
+        `insert into public.plantillas_rutina (codigo, version, nombre, modulo, centros, frecuencia, por, roles_captura, campos, foto, fase)
+         values ('R-98', 1, 'Otra', 'Centro', array['VER'], '{"tipo": "diaria"}', 'centro', array['campo']::public.rol_app[], '[]', 'no', 1)`,
+      ])
+        await expect(base.comoUsuario(uid, (tx) => tx.query(sql))).rejects.toThrow(/permission denied/)
     }
-    const admin = await base.comoUsuario(u.admin, (tx) =>
-      tx.query(`update public.plantillas_rutina set sop = 'SOP-PRUEBA' where id = $1`, [plantillaId]),
-    )
-    expect(admin.affectedRows).toBe(1)
-    const fila = await base.db.query<{ nombre: string }>('select nombre from public.plantillas_rutina where id = $1', [
-      plantillaId,
-    ])
+    const fila = await base.db.query<{ nombre: string }>('select nombre from public.plantillas_rutina where id = $1', [plantillaId])
     expect(fila.rows[0]?.nombre).toBe('Rutina de prueba')
   })
 
