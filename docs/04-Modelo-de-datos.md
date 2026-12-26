@@ -252,6 +252,27 @@ Los avisos de los clientes en el portal van aparte: están en la [sección 6.8](
 - **Si un tema falla,** los demás salen y `faltaron` dice cuál. La app avisa y no marca nada como visto.
 - **Sin montos.**
 
+### 5.5 Abasto
+
+Está en la migración 0047, por aplicar en el piloto.
+
+| Tabla o función | Qué guarda o da | Quién |
+|---|---|---|
+| `abasto_ajustes` | Lo que se cambió a mano, una fila por centro y producto o vacuna: `cantidad` (nula usa la propuesta), `nota` (hasta 200 letras, sin `$`), `en_camino` y `en_camino_en` | La leen Dirección, MVZ, Compras, Administración y `admin_app`, de toda la red. Nadie con sesión la escribe directo |
+| `abasto_de_la_red()` | Existencias, propuesta por centro y producto, vacunas por aplicar, pendientes de abasto y lo que aceptaron los clientes | Los mismos. Corre con los permisos de quien pregunta: lo que no ve llega nulo |
+| `guardar_abasto(cambio)` | Cambia solo los datos que vienen; nulo borra | Compras, todo; el MVZ, cantidad y nota de las vacunas |
+
+- **Propuesta:** lo que el centro usa al día por 28, menos lo que le queda y lo que va en camino, hacia arriba y nunca menor que cero.
+- **Uso del alimento:** el promedio de los días con bitácora de las últimas cuatro semanas. Pide 7 días con dato y alguno en los últimos 7. Un día sin una de sus bitácoras cuenta con lo que sí se registró.
+- **Uso de lo demás:** lo que bajó entre conteos seguidos de los últimos 56 días, más lo que entró y menos lo que salió. Un tramo donde subió sin una entrada no cuenta. Pide 7 días útiles.
+- **Lo que le queda:** el último conteo, con lo que entró y salió después y menos lo usado desde entonces. Un conteo de más de 14 días ya no sirve para proponer.
+- **Sin propuesta:** `motivo` dice qué falta y la cantidad va nula, nunca en cero. Un centro que prepara su alimento no recibe propuesta de alimento preparado.
+- **En camino:** al marcarlo se quita la cantidad ajustada. Las entradas que registra el centro lo van descontando.
+- **Vacunas:** las del calendario de parvadas activas, de vencidas a 28 días, en aves por vacunar. Los frascos los escriben Compras o el MVZ.
+- **No se suman** los pendientes de los centros ni las solicitudes de clientes: no están ligados a un producto de la bodega.
+- **SUPUESTO:** los plazos de 28, 56, 14 y 7 días están por confirmar.
+- **Sin montos.**
+
 ## 6. Clientes, programas y portal
 
 ### 6.1 El portal: quién entra y Mi granja
