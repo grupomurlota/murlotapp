@@ -110,6 +110,33 @@ describe('CampoNumero', () => {
   })
 })
 
+describe('CampoNumero bajo cero', () => {
+  it('deja escribir el signo menos y restar por debajo de cero; lo demás sigue con teclado de números y sin negativos', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<Numero etiqueta="Temperatura del cuarto frío" unidad="°C" decimal bajoCero />)
+    const campo = screen.getByLabelText('Temperatura del cuarto frío')
+    // Los teclados de números de iPhone y de algunos Android no traen el signo menos.
+    expect(campo).toHaveAttribute('inputmode', 'text')
+    await user.type(campo, '-0.5')
+    await user.click(screen.getByRole('button', { name: 'Restar 1 a Temperatura del cuarto frío' }))
+    expect(campo).toHaveValue('-1.5')
+    unmount()
+
+    render(<Numero decimal />)
+    expect(screen.getByLabelText('Hembras')).toHaveAttribute('inputmode', 'decimal')
+    await user.click(screen.getByRole('button', { name: 'Restar 1 a Hembras' }))
+    expect(screen.getByLabelText('Hembras')).toHaveValue('0')
+    expect(screen.getByRole('button', { name: 'Restar 1 a Hembras' })).toBeDisabled()
+  })
+
+  it('con un mínimo menor que cero y vacío, los botones parten de cero', async () => {
+    const user = userEvent.setup()
+    render(<Numero min={-5} bajoCero />)
+    await user.click(screen.getByRole('button', { name: 'Sumar 1 a Hembras' }))
+    expect(screen.getByLabelText('Hembras')).toHaveValue('1')
+  })
+})
+
 describe('CampoEleccion', () => {
   const montar = (etiquetas: string[], enLinea = true) =>
     render(

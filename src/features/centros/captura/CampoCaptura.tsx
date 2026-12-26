@@ -70,6 +70,7 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, deOt
           unidad={unidadVisible(plantilla, campo, valores)}
           min={campo.min}
           max={campo.max}
+          bajoCero={campo.min === undefined || campo.min < 0}
           sugerido={sugerenciaDe(ayer, campo.id)}
           // Si la unidad se elige aparte (costales, kilos), «Ayer 49.6» solo no dice de qué.
           unidadSugerido={campo.unidad || !ayer ? undefined : unidadVisible(plantilla, campo, ayer)}

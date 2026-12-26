@@ -17,6 +17,8 @@ interface Props {
   unidad?: string
   min?: number
   max?: number
+  /** Puede ser menor que cero, como una temperatura: los teclados de números de algunos celulares no traen el signo menos. */
+  bajoCero?: boolean
   /** Valor de ayer. Se lee junto a la etiqueta y los botones +/− parten de él. */
   sugerido?: number | null
   /** En qué se midió el sugerido, si no siempre es lo mismo («Ayer 2 costales de 25 kg»). */
@@ -72,6 +74,7 @@ export function CampoNumero({
   unidad,
   min,
   max,
+  bajoCero = false,
   sugerido,
   unidadSugerido,
   deOtroDia = false,
@@ -87,7 +90,7 @@ export function CampoNumero({
   // Lo que quedó al tocar un botón, para el lector de pantalla (al teclear ya se oye solo).
   const [anuncio, setAnuncio] = useState('')
   const actual = aNumero(valor)
-  const base = actual ?? sugerido ?? min ?? 0
+  const base = actual ?? sugerido ?? Math.max(min ?? 0, 0)
 
   const poner = (n: number) => {
     onCambio(String(n))
@@ -98,7 +101,7 @@ export function CampoNumero({
     // Desde vacío, el primer toque parte del sugerido (o del mínimo) y ya suma o resta.
     let n = redondear(base + delta)
     if (min !== undefined && n < min) n = min
-    else if (min === undefined && n < 0) n = 0
+    else if (min === undefined && !bajoCero && n < 0) n = 0
     if (max !== undefined && n > max) n = max
     poner(n)
   }
@@ -110,7 +113,7 @@ export function CampoNumero({
   const conError = errores.length > 0
   // Lugar que el cuadro guarda para el número: sus cifras, y al menos tres mientras está vacío.
   const cifras = Math.max(3, valor.length)
-  const puedeRestar = !(actual !== null && actual <= (min ?? 0))
+  const puedeRestar = !(actual !== null && actual <= (min ?? (bajoCero ? -Infinity : 0)))
   const puedeSumar = !(actual !== null && max !== undefined && actual >= max)
 
   const usarAtajo = () => {
@@ -164,7 +167,7 @@ export function CampoNumero({
           <input
             id={id}
             type="text"
-            inputMode={decimal ? 'decimal' : 'numeric'}
+            inputMode={bajoCero ? 'text' : decimal ? 'decimal' : 'numeric'}
             autoComplete="off"
             enterKeyHint="next"
             value={valor}
