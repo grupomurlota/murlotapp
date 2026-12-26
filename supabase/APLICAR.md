@@ -36,11 +36,15 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 26. `supabase/migrations/0032_tableros_red.sql`: las cifras de cada centro por semana para Indicadores y Reportes. Necesita 0030. En un proyecto con la app en uso va **antes** que 0031.
 27. `supabase/migrations/0031_plantilla_r21_v2.sql`: versión 2 de la firma del informe (R-21). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0030 y **va después de la app**. Los pasos de las tres están en la [sección 16](#16-informe-semanal-y-tableros-0030-a-0032).
 28. `supabase/migrations/0033_separaciones_en_cualquier_orden.sql`: si llega una captura a una parvada cuya separación ya se había anulado, la separación vuelve a valer y queda el aviso. Corrige también la mortalidad cuando regresan aves que entraron de fuera. Necesita 0021. No depende de 0030 a 0032. Los pasos están en la [sección 17](#17-separaciones-anuladas-0033).
-29. `supabase/migrations/0034_pendientes.sql`: los pendientes de cada centro, con su historia, sus permisos y sus fotos, y cada solicitud de insumos (R-24) en esa lista. Solo agrega; redefine una función, `puedo_ver_evidencia`. Necesita 0013. Va **antes** de la app nueva. **Todavía no se aplica.** Los pasos están en la [sección 18](#18-pendientes-del-centro-0034).
-30. `supabase/migrations/0035_avisos.sql`: la bandeja de avisos de cada persona, calculada con sus permisos, y hasta cuándo la vio. Solo agrega. Necesita 0030 y 0034. **Todavía no se aplica.** Los pasos están en la [sección 19](#19-avisos-dentro-de-la-app-0035).
-31. `supabase/migrations/0036_portal_cimientos.sql`: la base de permisos del portal de clientes, el aviso de privacidad, los interruptores para abrirlo y las reglas de las cuentas de cliente. El portal queda **cerrado**. Necesita 0035. **Todavía no se aplica.**
-32. `supabase/migrations/0037_portal_granjas.sql`: las granjas de clientes, sus visitas y capacitaciones, y lo que cada cliente ve en «Mi granja». Necesita 0036. **Todavía no se aplica.** Los pasos de las dos están en la [sección 20](#20-portal-de-clientes-0036-y-0037).
-33. Las migraciones que vengan después, siempre en orden numérico.
+29. `supabase/migrations/0034_pendientes.sql`: los pendientes de cada centro, con su historia, sus permisos y sus fotos, y cada solicitud de insumos (R-24) en esa lista. Solo agrega; redefine una función, `puedo_ver_evidencia`. Necesita 0013. Va **antes** de la app nueva. Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026. Los pasos están en la [sección 18](#18-pendientes-del-centro-0034).
+30. `supabase/migrations/0035_avisos.sql`: la bandeja de avisos de cada persona, calculada con sus permisos, y hasta cuándo la vio. Solo agrega. Necesita 0030 y 0034. Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026. Los pasos están en la [sección 19](#19-avisos-dentro-de-la-app-0035).
+31. `supabase/migrations/0036_portal_cimientos.sql`: la base de permisos del portal de clientes, el aviso de privacidad, los interruptores para abrirlo y las reglas de las cuentas de cliente. El portal queda **cerrado**. Necesita 0035. Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.
+32. `supabase/migrations/0037_portal_granjas.sql`: las granjas de clientes, sus visitas y capacitaciones, y lo que cada cliente ve en «Mi granja». Necesita 0036. Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026. Los pasos de las dos están en la [sección 20](#20-portal-de-clientes-0036-y-0037).
+33. `supabase/migrations/0038_portal_biblioteca.sql`: los documentos para clientes, a quién se le muestra cada uno y el bucket privado `biblioteca`. Solo agrega. Necesita 0037. **Todavía no se aplica.**
+34. `supabase/migrations/0039_portal_incidencias.sql`: los casos de clientes, con su conversación, las notas del equipo, el tiempo objetivo y el bucket privado `portal` para las fotos. Necesita 0037. **Todavía no se aplica.**
+35. `supabase/migrations/0040_portal_solicitudes.sql`: el catálogo sin precios, las solicitudes y las cotizaciones, que viven en `finanzas`. Suma a los avisos del equipo los casos y las solicitudes de clientes. Necesita 0039. **Todavía no se aplica.**
+36. `supabase/migrations/0041_portal_mi_centro.sql`: las semanas firmadas que ve un socio de su centro, y que solo Dirección cambie el socio de un centro. Necesita 0032 y 0036. **Todavía no se aplica.** Los pasos de las cuatro están en la [sección 21](#21-portal-biblioteca-incidencias-solicitudes-y-mi-centro-0038-a-0041).
+37. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -1453,7 +1457,7 @@ Para volver a ponerla, corre solo la parte de `0035` que crea `mis_avisos`, y su
 
 ## 20. Portal de clientes: 0036 y 0037
 
-> **Estado de `murlotapp-piloto`:** todavía no se aplica.
+> **Estado de `murlotapp-piloto`:** 0036, 0037 y la función `admin-usuarios` están aplicadas desde el 26 de diciembre de 2026. No vuelvas a aplicar las migraciones en ese proyecto. La app se publica con el portal cerrado y sin aviso de privacidad publicado: los pasos de 20.4 siguen pendientes.
 
 Con esto, el Mando tiene la sección **Clientes** y un cliente puede entrar a su propio espacio. **Todo se publica con el portal cerrado:** no entra ningún cliente hasta que Dirección publique el aviso de privacidad y lo abra. Va después de 0034 y 0035 (secciones 18 y 19), en este orden: las dos migraciones, la función `admin-usuarios` y la app.
 
@@ -1543,3 +1547,247 @@ Solo con el sí de Murlota, y cuando ya estén el aviso de privacidad aprobado, 
   Lo que un cliente ya tenía guardado en su celular (el nombre de su organización y el aviso) se borra cuando abra la app con señal o salga de su cuenta.
 - **La app:** cierra primero el portal. Después puedes volver al despliegue anterior: funciona con la base nueva. Con ella, un cliente ve que su cuenta aún no está lista.
 - **La base se queda como está.** No borres las tablas: ahí están los clientes y quién aceptó cada aviso.
+
+## 21. Portal, biblioteca, incidencias, solicitudes y Mi centro: 0038 a 0041
+
+> **Estado de `murlotapp-piloto`:** todavía no se aplica. Probado solo en la base local de las pruebas.
+
+Con esto, el portal tiene Biblioteca, Incidencias y Solicitudes, y un socio ve las semanas firmadas de su centro. En el Mando, Clientes gana sus pestañas, y en Centros, el responsable y logística ven lo de las granjas que atienden. **El portal sigue como esté:** aplicar esto no lo abre.
+
+Va después de 0036 y 0037 (sección 20), en este orden: 0038, 0039, 0040, 0041 y, al final, la app. No hay que volver a desplegar ninguna función. La app publicada funciona igual con la base nueva; si la app nueva sale antes que la base, las pantallas nuevas dicen que no pudieron traer los datos.
+
+### 21.1 Antes de empezar
+
+Revisa en qué punto vas. Solo lee; debe decir `ya_aplicada` en `false`, `lista_para_aplicar` en `true`, `portal_abierto` en `false` y `buckets` en `0`. Si no, detente y pide ayuda. Un bucket que ya exista con ese nombre no lo cambia la migración: podría quedar público o sin límites.
+
+```sql
+select to_regclass('public.documentos_biblioteca') is not null as ya_aplicada,
+       to_regprocedure('public.portal_mi_granja(uuid)') is not null
+         and to_regprocedure('public.cifras_de_la_red(uuid[], date, integer)') is not null as lista_para_aplicar,
+       (select abierto from public.portal_config) as portal_abierto,
+       (select count(*) from storage.buckets where id in ('biblioteca', 'portal')) as buckets;
+```
+
+### 21.2 Biblioteca: 0038
+
+1. Aplica `supabase/migrations/0038_portal_biblioteca.sql`, como dice la sección 1.
+2. Revisa la tabla. Solo lee; `con_rls`, `lee`, `agrega` y `edita` deben decir `true`; `borra` y `visitante`, `false`; y `politicas`, 3:
+
+   ```sql
+   select c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c where c.oid = 'public.documentos_biblioteca'::regclass;
+   ```
+
+3. Revisa las funciones. Solo lee; deben salir 6 renglones, con `visitante` en `false`. `app` dice `false` solo en `biblioteca_de` y `fechar_documento_biblioteca`. `con_permisos_de_la_base` dice `false` solo en `fechar_documento_biblioteca` y `puedo_ver_documento`; si `puedo_ver_documento` dijera `true`, enseñaría de más: detente y pide ayuda.
+
+   ```sql
+   select p.proname as nombre, p.prosecdef as con_permisos_de_la_base,
+          has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('fechar_documento_biblioteca', 'puedo_editar_biblioteca', 'biblioteca_de', 'portal_biblioteca',
+                        'portal_puede_leer_documento', 'puedo_ver_documento')
+    order by 1;
+   ```
+
+4. Revisa el bucket. Solo lee; debe decir `false`, `10485760` (10 MB) y `application/pdf`:
+
+   ```sql
+   select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'biblioteca';
+   ```
+
+### 21.3 Incidencias: 0039
+
+1. Aplica `supabase/migrations/0039_portal_incidencias.sql`.
+2. Revisa las tablas. Solo lee; deben salir cuatro renglones, con `con_rls` y `lee` en `true`, y `borra` y `visitante` en `false`. `agrega` dice `true` solo en `notas_incidencia` y `objetivos_respuesta`; `edita`, solo en `objetivos_respuesta`. `politicas`: 1 en `incidencias_cliente` y `mensajes_incidencia`, 2 en `notas_incidencia` y 3 en `objetivos_respuesta`.
+
+   ```sql
+   select c.relname, c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c
+    where c.oid in ('public.incidencias_cliente'::regclass, 'public.mensajes_incidencia'::regclass,
+                    'public.notas_incidencia'::regclass, 'public.objetivos_respuesta'::regclass)
+    order by 1;
+   ```
+
+3. Revisa las funciones. Solo lee; deben salir 14 renglones, con `visitante` en `false`. `app` dice `false` solo en `atiende_incidencia` y `guardar_mensaje_incidencia`:
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('atiende_incidencia', 'puedo_atender_incidencia', 'puedo_ver_incidencia', 'carpeta_de_foto_portal',
+                        'portal_puede_subir_foto', 'puedo_subir_foto_de_incidencia', 'guardar_mensaje_incidencia',
+                        'portal_abrir_incidencia', 'portal_incidencias', 'portal_incidencia', 'portal_responder_incidencia',
+                        'portal_cerrar_incidencia', 'atender_incidencia', 'responder_incidencia')
+    order by 1;
+   ```
+
+4. Revisa el bucket. Solo lee; debe decir `false`, `5242880` (5 MB) e `image/jpeg`:
+
+   ```sql
+   select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'portal';
+   ```
+
+5. Revisa quién sube y quién baja archivos. Solo lee; deben salir seis renglones, todos para `authenticated`: `biblioteca_subir`, `evidencias_subir` y `portal_subir` con `INSERT`, y `biblioteca_ver`, `evidencias_ver` y `portal_ver` con `SELECT`. Si hay otra política, `UPDATE` o `DELETE`, detente y pide ayuda.
+
+   ```sql
+   select policyname, cmd, roles from pg_policies
+    where schemaname = 'storage' and tablename = 'objects' order by 1;
+   ```
+
+### 21.4 Solicitudes y cotizaciones: 0040
+
+1. Aplica `supabase/migrations/0040_portal_solicitudes.sql`. Va después de 0039: también pone en la campana del equipo los casos sin contestar y las solicitudes por atender.
+2. Revisa las tablas. Solo lee; deben salir cuatro renglones, con `con_rls` y `lee` en `true`, y `borra` y `visitante` en `false`. `agrega` y `edita` dicen `true` solo en `productos_catalogo`, que lleva 3 políticas; las demás llevan 1. `servidor` dice `false` solo en `cotizaciones`: la llave de servicio tampoco lee montos.
+
+   ```sql
+   select n.nspname as esquema, c.relname, c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          has_table_privilege('service_role', c.oid, 'select') as servidor,
+          (select count(*) from pg_policies p where p.schemaname = n.nspname and p.tablename = c.relname) as politicas
+     from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where c.oid in ('public.productos_catalogo'::regclass, 'public.solicitudes'::regclass,
+                    'public.lineas_solicitud'::regclass, 'finanzas.cotizaciones'::regclass)
+    order by 1, 2;
+   ```
+
+3. Revisa las funciones. Solo lee; deben salir 11 renglones, con `visitante` en `false`. `app` dice `false` solo en `conceptos_validos`:
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.pronamespace in ('public'::regnamespace, 'finanzas'::regnamespace)
+      and p.proname in ('conceptos_validos', 'portal_catalogo', 'portal_crear_solicitud', 'portal_solicitudes', 'portal_solicitud',
+                        'portal_cancelar_solicitud', 'portal_cotizacion', 'portal_aceptar_cotizacion', 'enviar_cotizacion',
+                        'retirar_cotizacion', 'avanzar_solicitud')
+    order by 1;
+   ```
+
+4. Revisa los avisos. Solo lee; `app`, `casos` y `solicitudes` deben decir `true`; `visitante` y `con_permisos_de_la_base`, `false`. Si `con_permisos_de_la_base` dijera `true`, enseñaría de más: detente y pide ayuda.
+
+   ```sql
+   select p.prosecdef as con_permisos_de_la_base,
+          has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante,
+          p.prosrc like '%casos_clientes%' as casos, p.prosrc like '%solicitudes_clientes%' as solicitudes
+     from pg_proc p where p.oid = 'public.mis_avisos(uuid)'::regprocedure;
+   ```
+
+5. Con una cuenta de Dirección, abre Avisos en la app publicada: debe abrir como siempre y no decir «Puede faltar algún aviso».
+
+### 21.5 Mi centro: 0041
+
+1. Aplica `supabase/migrations/0041_portal_mi_centro.sql`. Desde ese momento, solo Dirección de toda la red cambia el socio de un centro.
+2. Revisa la función y el disparador. Solo lee; `app` y `disparador` deben decir `true`; `visitante` e `interna`, `false`:
+
+   ```sql
+   select has_function_privilege('authenticated', 'public.portal_mi_centro(uuid, integer)', 'execute') as app,
+          has_function_privilege('anon', 'public.portal_mi_centro(uuid, integer)', 'execute') as visitante,
+          exists (select 1 from pg_trigger
+                   where tgname = 'centros_socio' and tgrelid = 'public.centros'::regclass and tgenabled = 'O') as disparador,
+          has_function_privilege('authenticated', 'public.revisar_socio_del_centro()', 'execute') as interna;
+   ```
+
+3. Mira qué socio tiene hoy cada centro. Solo lee; Dirección debe reconocerlos antes de encenderle datos a un socio. Un centro sin socio sale con `socio` vacío.
+
+   ```sql
+   select ce.codigo, o.nombre as socio, o.tipo
+     from public.centros ce left join public.organizaciones o on o.id = ce.socio_id order by 1;
+   ```
+
+4. Corre otra vez las tres revisiones de la [sección 7](#7-verificar-que-rls-está-activo-en-todas-las-tablas).
+
+### 21.6 Los archivos: lo que solo se prueba en Supabase
+
+El tamaño y el tipo los aplica Storage, no la base: las pruebas automáticas no los cubren. Usa archivos de prueba sin datos reales.
+
+1. **Tamaño y tipo.** En **Storage**, trata de subir a mano estos cuatro archivos. **Los cuatro deben rechazarse.** Si alguno entra, bórralo ahí mismo, no publiques la app y pide ayuda.
+
+   | Bucket | Archivo | Por qué se rechaza |
+   |---|---|---|
+   | `biblioteca` | Un PDF de más de 10 MB | Tamaño |
+   | `biblioteca` | Una imagen JPEG pequeña | Tipo |
+   | `portal` | Un JPEG de más de 5 MB | Tamaño |
+   | `portal` | Una imagen PNG pequeña | Tipo |
+
+   Storage mira el tipo que dice el archivo, no su contenido: un archivo con otro contenido y nombre terminado en `.pdf` sí entra.
+
+2. **Publica la app** (21.7) y, con una cuenta de Dirección, sube en Mando → Clientes → Biblioteca un PDF que se llame «PRUEBA», para productores. Déjalo en borrador.
+3. **Sin sesión no se baja nada.** En una ventana privada, abre esta dirección, con el id del proyecto y la ruta del archivo (`select archivo from public.documentos_biblioteca where titulo = 'PRUEBA';`). Debe dar error, nunca el PDF:
+
+   ```
+   https://ID_DEL_PROYECTO.supabase.co/storage/v1/object/public/biblioteca/RUTA_DEL_ARCHIVO
+   ```
+
+4. **Quién lo ve en borrador.** Simula la sesión de cada persona, como en la [sección 7](#probar-lo-que-ve-un-rol-desde-el-sql-editor), con esta consulta. A Dirección le debe decir `1`; a una persona de campo, `0`:
+
+   ```sql
+   begin;
+   select set_config('request.jwt.claims', '{"sub":"ID_DE_LA_PERSONA","role":"authenticated"}', true);
+   set local role authenticated;
+   select count(*) from storage.objects
+    where bucket_id = 'biblioteca'
+      and name = 'RUTA_DEL_ARCHIVO';
+   rollback;
+   ```
+
+5. **Publicado.** Publica «PRUEBA» y repite el paso 4: a la persona de campo ahora le dice `1`. Con el portal cerrado, a una cuenta de cliente, si ya hay alguna, le dice `0`.
+6. **Retirado.** Retira «PRUEBA» y repite: la persona de campo vuelve a `0`. Déjalo retirado; desde la app no se borra.
+
+Lo que baja un cliente se prueba al abrir el portal (21.8).
+
+### 21.7 La app nueva
+
+1. Publica la versión nueva de la app.
+2. Con una cuenta de Dirección, abre Mando → Clientes. Deben abrir sin error Biblioteca, Incidencias, Solicitudes y Catálogo, vacías, y «Apertura del portal» debe seguir en «Cerrado».
+3. Con una cuenta de Compras, en Solicitudes no debe verse ningún monto, y no debe salir Incidencias.
+4. Con el responsable de un centro, abre Más → Clientes: debe abrir sin error y vacía.
+5. Con quien administra la app, sin Dirección, abre Administración → Centros: el socio se lee, pero no se cambia. Guarda otro dato del mismo centro, por ejemplo su día de conteo, y comprueba que se guardó.
+
+### 21.8 Antes de abrir el portal
+
+Además de lo que pide la sección 20.4:
+
+1. Que haya documentos publicados, y productos encendidos en el catálogo con sus tipos de cliente. Sin eso, el cliente ve las dos partes vacías.
+2. Que haya quien conteste los casos (Comercial, MVZ, Administración y logística) y quien cotice (Administración).
+3. Que Dirección haya elegido el socio de cada centro y qué ve cada uno. Los datos empiezan apagados.
+4. Con **un** cliente de prueba abierto, y desde un iPhone y un Android con la app instalada:
+   - Lee un PDF, guárdalo, ábrelo en modo avión y sal de la cuenta: al salir se borra lo guardado.
+   - Reporta un caso con una foto. Debe llegar al Mando con su foto. En Storage, bájala y comprueba que no trae ubicación.
+   - Con la cuenta de prueba de **otra** organización, también abierta, repite la consulta del paso 21.6.4 con `bucket_id = 'portal'` y la ruta de esa foto: debe decir `0`. Con la del cliente que la subió, `1`.
+   - Pide un producto, cotiza con un importe de prueba evidente y acéptalo con la cuenta de administrador del cliente. Con la de usuario, la cotización no se ve.
+5. Al terminar, cancela o cierra lo de prueba. Una solicitud confirmada la cancela Comercial o Compras; un caso resuelto lo cierra el cliente.
+
+### 21.9 Para cerrar o regresar
+
+- **Lo primero, siempre, es cerrar el portal** (sección 20.5). Es inmediato, también para los archivos.
+- **Solo una parte.** No hace falta cerrar todo: en Biblioteca se retiran documentos, en Catálogo se apagan productos y en «Apertura del portal» se apaga lo que ve un socio.
+- **Si las fotos llenaran el espacio,** detén las subidas de los casos. Se sigue pudiendo reportar y contestar sin fotos:
+
+  ```sql
+  drop policy portal_subir on storage.objects;
+  ```
+
+  Para regresarla, corre otra vez solo el bloque `create policy portal_subir` de `0039`.
+- **Si la campana fallara** después de 0040, regresa la función de 0035: copia de `0035_avisos.sql` el bloque de `mis_avisos` completo, cambia `create function` por `create or replace function` y córrelo. Los avisos de clientes dejan de salir; lo demás sigue igual.
+- **La app:** con el portal ya cerrado, puedes volver al despliegue anterior; funciona con la base nueva. Los documentos que un cliente guardó siguen en su celular hasta que vuelva la versión nueva, porque la anterior no sabe borrarlos.
+- **La base se queda como está.** No borres tablas, buckets ni archivos: ahí están los casos, las solicitudes y las cotizaciones aceptadas.
