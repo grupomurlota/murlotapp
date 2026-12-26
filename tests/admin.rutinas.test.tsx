@@ -87,6 +87,8 @@ describe('cambiar una rutina', () => {
     await user.clear(screen.getByLabelText('Título de la rutina'))
     await user.type(screen.getByLabelText('Título de la rutina'), 'Limpieza de casetas')
     await user.click(screen.getByRole('checkbox', { name: 'Miércoles' }))
+    // Con cambios en pantalla ya no dice que así la ven los centros.
+    expect(screen.queryByText(/^Así la ven los centros/)).toBeNull()
     await user.click(boton('Agregar pregunta'))
     const nueva = screen.getByRole('form', { name: 'Agregar pregunta' })
     expect(within(nueva).getByLabelText('¿Qué quieres preguntar?')).toHaveFocus()

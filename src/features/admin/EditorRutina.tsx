@@ -199,7 +199,8 @@ function Editor({ cliente, datos, base, puedeEditar, alGuardar, empezarDeNuevo, 
         <h2 ref={titulo} tabIndex={-1} className="text-2xl wrap-anywhere focus:outline-none">
           {base.nombre}
         </h2>
-        <p className="text-base">{estadoDeLaVersion(base)}</p>
+        {/* Con un borrador, lo de abajo ya no es lo que ven los centros: lo dice la línea siguiente. */}
+        {hayBorrador && !(base.vigente_desde && base.vigente_desde > fechaHoyMexico()) ? null : <p className="text-base">{estadoDeLaVersion(base)}</p>}
         {vieja ? (
           <Aviso tipo="atencion" titulo="Otra persona ya publicó un cambio en esta rutina. Descarta tu borrador y empieza de nuevo." />
         ) : hayBorrador ? (
