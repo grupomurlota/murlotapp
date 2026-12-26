@@ -1059,7 +1059,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - **P-054 · Dirección:** ¿qué datos de los beneficiarios permite guardar y mostrar cada convenio?
 - **P-055 · Comercial y Compras:** ¿quién entrega los pedidos de empresas que no salen de CDMX? Un pedido sin centro solo lo registran Comercial y Compras.
 - **P-056 · MVZ y Comercial:** ¿los 6 y 12 meses se miden solo con visita presencial, o también remota? Hoy cuentan las dos.
-- **P-057 · Dirección y Comercial:** si a un beneficiario se le da de baja porque se quedó sin aves, ¿debe seguir contando en la medición? Hoy una baja no cuenta, y eso puede subir la cifra.
+- **P-057 · Dirección y Comercial:** si a un beneficiario se le da de baja porque se quedó sin aves, ¿debe seguir contando en la medición? Hoy una baja no cuenta.
 
 ### Pendiente
 
