@@ -14,12 +14,13 @@ import { clasesCampo } from '../../components/estilosCampo'
 import { ETIQUETAS_ROL, type RolApp } from '../../lib/supabase/roles'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
-import { ROLES_INTERNOS, ROLES_RESERVADOS, normalizarUsuario, type RolInterno } from '../../../supabase/functions/_shared/usuarios'
+import { ROLES_CLIENTE, ROLES_INTERNOS, ROLES_RESERVADOS, normalizarUsuario, type RolInterno } from '../../../supabase/functions/_shared/usuarios'
 import { ErrorCarga } from './Avisos'
 import { CampoOpciones } from './Campos'
 import { EditorRoles } from './EditorRoles'
 import { nombreCentro, revisarFilas, sinRepetir, type Centro, type FilaRol } from './filasRol'
 import { InsigniaActivo } from './InsigniaActivo'
+import { SIN_RESPUESTA, textoDeLaFuncion, type Accion } from './respuestaCuentas'
 import { useConservarFoco, useFocoAlAbrir } from './useFocoFormulario'
 
 interface Persona {
@@ -38,6 +39,8 @@ interface Membresia {
 
 interface Datos {
   personas: Persona[]
+  /** Hay cuentas que solo son de cliente: no van en `personas`. */
+  hayClientes: boolean
   membresias: Membresia[]
   centros: Centro[]
 }
@@ -49,45 +52,37 @@ async function leerDatos(cliente: SupabaseClient): Promise<Datos | string> {
     cliente.from('centros').select('id, nombre, activo').order('nombre'),
   ])
   if (p.error || m.error || c.error) return 'No se pudo cargar la lista. Revisa tu conexión.'
-  return { personas: (p.data ?? []) as Persona[], membresias: (m.data ?? []) as Membresia[], centros: (c.data ?? []) as Centro[] }
+  const membresias = (m.data ?? []) as Membresia[]
+  // Quien solo es cliente se ve en la ficha de su organización. Si además tiene un rol del equipo, se queda.
+  const hoy = fechaHoyMexico()
+  const deCliente = new Set<string>()
+  const delEquipo = new Set<string>()
+  for (const { persona_id, rol, hasta } of membresias) {
+    if (!hasta || hasta >= hoy) ((ROLES_CLIENTE as readonly string[]).includes(rol) ? deCliente : delEquipo).add(persona_id)
+  }
+  const todas = (p.data ?? []) as Persona[]
+  const personas = todas.filter((x) => delEquipo.has(x.id) || !deCliente.has(x.id))
+  return { personas, hayClientes: personas.length < todas.length, membresias, centros: (c.data ?? []) as Centro[] }
 }
 
 /** Verdadero si el foco sigue en el control que empezó la acción, o nadie lo tiene (desapareció o se deshabilitó). */
 const focoLibre = (inicio: Element | null) => document.activeElement === document.body || document.activeElement === inicio
 
-type Accion = 'crear' | 'membresias' | 'desactivar' | 'reactivar' | 'restablecer'
 type Cuerpo = { accion: Accion } & Record<string, unknown>
 /** `enDuda`: el cambio pudo hacerse, completo o en parte. */
 type Resultado = { ok: true } | { ok: false; mensaje: string; conflicto: boolean; enDuda: boolean }
 /** `inicio`: el control que empezó la acción. Si el foco sigue ahí, pasa a lo que aparezca (un aviso, la contraseña). */
 type Invocar = (cuerpo: Cuerpo, inicio?: Element | null) => Promise<Resultado>
 
-/** Cuando la respuesta se pierde no se sabe si el cambio se hizo. */
-const SIN_RESPUESTA: Record<Accion, string> = {
-  restablecer: 'No supimos si la contraseña cambió. La anterior puede ya no servir: vuelve a tocar «Nueva contraseña temporal» cuando tengas señal.',
-  crear: 'Quizá la cuenta sí se creó: búscala en la lista antes de repetir.',
-  membresias: 'No supimos si los roles se guardaron. Revísalos en la lista cuando tengas señal antes de repetir.',
-  desactivar: 'No supimos si la cuenta se desactivó. Revísala en la lista cuando tengas señal antes de repetir.',
-  reactivar: 'No supimos si la cuenta se reactivó. Revísala en la lista cuando tengas señal antes de repetir.',
-}
-
-/** El mensaje de la función (su cuerpo trae `error`), o nulo. El texto de la librería viene en inglés: no se muestra. */
-async function textoDeLaFuncion(error: unknown): Promise<string | null> {
-  const contexto = (error as { context?: unknown })?.context as Response | undefined
-  if (typeof contexto?.json !== 'function') return null
-  const cuerpo = (await contexto.json().catch(() => null)) as { error?: string } | null
-  return cuerpo?.error || null
-}
-
 /** Una contraseña temporal a la vista. `inicio`: lo que tenía el foco al pedirla. */
-interface Temporal {
+export interface Temporal {
   personaId: string
   usuario: string
   contrasena: string
   inicio: Element | null
 }
 
-function CajaContrasena({ temporal: t, alEntregar }: { temporal: Temporal; alEntregar: () => void }) {
+export function CajaContrasena({ temporal: t, alEntregar }: { temporal: Temporal; alEntregar: () => void }) {
   const id = useId()
   const caja = useRef<HTMLDivElement>(null)
 
@@ -307,6 +302,7 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
         <div className="min-w-0">
           <h2 className="text-2xl">Personas</h2>
           <p className="text-base text-tinta-2">{datos.personas.length === 1 ? '1 cuenta' : `${datos.personas.length} cuentas`}</p>
+          {datos.hayClientes ? <p className="text-base text-tinta-2">Las cuentas de clientes están en Clientes, en la ficha de cada uno.</p> : null}
         </div>
         {puedeEditar ? (
           <div hidden={alta}>

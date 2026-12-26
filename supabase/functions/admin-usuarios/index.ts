@@ -12,8 +12,10 @@ import {
   ErrorSolicitud,
   exigirMarcaTemporal,
   exigirPoderAdministrar,
+  exigirPoderCrearCliente,
   exigirPoderEntregar,
   generarContrasenaTemporal,
+  guardarMembresiaCliente,
   guardarMembresias,
   guardarPersona,
   preguntarALaBase,
@@ -89,8 +91,10 @@ Deno.serve(async (req) => {
   try {
     const s = validarSolicitud(await req.json().catch(() => null))
     switch (s.accion) {
-      case 'crear': {
-        revisarRolesPedidos(await preguntarALaBase(comoPersona, 'tengo_rol_de_red', { roles: ['direccion'] }), s.membresias)
+      case 'crear':
+      case 'crear_cliente': {
+        if (s.accion === 'crear_cliente') await exigirPoderCrearCliente(comoPersona, s.organizacion_id)
+        else revisarRolesPedidos(await preguntarALaBase(comoPersona, 'tengo_rol_de_red', { roles: ['direccion'] }), s.membresias)
         const temporal = contrasena()
         const { data: creado, error } = await admin.auth.admin.createUser({
           email: s.usuario,
@@ -108,7 +112,8 @@ Deno.serve(async (req) => {
         try {
           // Persona y roles con el cliente de quien administra: aplican RLS y auditoría.
           await guardarPersona(comoPersona, { id, nombre: s.nombre, correo: s.usuario, activa: true }, true)
-          await guardarMembresias(comoPersona, id, s.membresias, [])
+          if (s.accion === 'crear_cliente') await guardarMembresiaCliente(comoPersona, id, s.organizacion_id, s.rol)
+          else await guardarMembresias(comoPersona, id, s.membresias, [])
         } catch (e) {
           // Sin persona la cuenta no sirve: se quita para poder repetir el alta.
           const perfil = await admin.rpc('deshacer_alta', { usuario: id })
@@ -117,7 +122,7 @@ Deno.serve(async (req) => {
           throw e
         }
         await exigirMarcaTemporal(id, marcarTemporal(id), anularContrasena(id), 'crear')
-        await exigirPoderEntregar(comoPersona, id, anularContrasena(id), s.membresias)
+        await exigirPoderEntregar(comoPersona, id, anularContrasena(id), s.accion === 'crear' ? s.membresias : [])
         return respuesta({ persona_id: id, usuario: s.usuario, contrasena_temporal: temporal })
       }
       case 'membresias':

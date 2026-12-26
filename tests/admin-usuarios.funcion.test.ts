@@ -20,6 +20,7 @@ const falso = vi.hoisted(() => ({
   /** Respuestas de `puedo_administrar_cuenta`, en orden; agotadas, responde la última. */
   puedo: [] as unknown[],
   esAdmin: null as unknown,
+  crearCliente: null as unknown,
   /** Qué llamada de cada operación de la llave de servicio falla (1 = la primera). */
   falla: {} as Record<string, number>,
   veces: {} as Record<string, number>,
@@ -50,7 +51,10 @@ vi.mock('npm:@supabase/supabase-js@2', () => ({
             if (datos.password) falso.contrasenas.push(datos.password)
             return resultado('updateUserById')
           },
-          deleteUser: async () => resultado('deleteUser'),
+          deleteUser: async (id: string) => {
+            anotar(`deleteUser ${id}`)
+            return resultado('deleteUser')
+          },
         },
       },
       rpc: async (funcion: string, args?: { persona?: string; usuario?: string }) => {
@@ -58,11 +62,15 @@ vi.mock('npm:@supabase/supabase-js@2', () => ({
         anotar(id ? `${funcion} ${id}` : funcion)
         if (funcion === 'puedo_administrar_cuenta') return falso.puedo.length > 1 ? falso.puedo.shift() : falso.puedo[0]
         if (funcion === 'es_admin_app') return falso.esAdmin
+        if (funcion === 'puedo_crear_cliente') return falso.crearCliente
         if (funcion === 'tengo_rol_de_red') return { data: false, error: null }
         return resultado(funcion)
       },
-      from: () => ({
-        insert: async () => ({ data: null, error: null }),
+      from: (tabla: string) => ({
+        insert: async () => {
+          anotar(`insert ${tabla}`)
+          return resultado(`insert ${tabla}`)
+        },
         update: () => ({ eq: (_c: string, id: string) => ({ select: async () => ({ data: [{ id }], error: null }) }) }),
       }),
     }
@@ -82,7 +90,7 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllGlobals())
 
 beforeEach(() => {
-  Object.assign(falso, { llamadas: [], contrasenas: [], puedo: [si], esAdmin: si, falla: {}, veces: {}, error: null })
+  Object.assign(falso, { llamadas: [], contrasenas: [], puedo: [si], esAdmin: si, crearCliente: si, falla: {}, veces: {}, error: null })
   registro.mockClear()
   vi.spyOn(console, 'error').mockImplementation(registro)
 })
@@ -122,7 +130,7 @@ const CASOS = [
     nombre: 'crear',
     pedirlo: crear,
     id: NUEVA,
-    antes: ['persona es_admin_app', 'persona tengo_rol_de_red', 'servicio createUser', `persona guardar_membresias ${NUEVA}`, `servicio exigir_cambio_de_contrasena ${NUEVA}`],
+    antes: ['persona es_admin_app', 'persona tengo_rol_de_red', 'servicio createUser', 'persona insert personas', `persona guardar_membresias ${NUEVA}`, `servicio exigir_cambio_de_contrasena ${NUEVA}`],
     sinPermiso: 'La cuenta se creó, pero no se pudo entregar su contraseña. Pide a Dirección que le dé una contraseña temporal nueva.',
     sinConfirmar: 'La cuenta se creó, pero no se pudo entregar su contraseña. Búscala en la lista y toca «Nueva contraseña temporal».',
     previas: [] as Respuesta[],
@@ -235,5 +243,32 @@ describe('cuando Auth no contesta bien', () => {
     expect([r.status, JSON.parse(r.texto)]).toEqual([500, { error: texto }])
     expect(registro).toHaveBeenCalledWith('admin-usuarios', { message: 'falló updateUserById' })
     expect((await pedir({ accion, persona_id: PERSONA })).status).toBe(200)
+  })
+})
+
+describe('crear_cliente (RF-POR-02)', () => {
+  const crearCliente = (usuario = 'cliente@ejemplo.test') =>
+    pedir({ accion: 'crear_cliente', usuario, nombre: 'Cliente Prueba', organizacion_id: '00000000-0000-4000-8000-0000000000b1', rol: 'cliente_usuario' })
+  const alta = ['persona es_admin_app', 'persona puedo_crear_cliente', 'servicio createUser', 'persona insert personas', 'persona insert membresias']
+
+  it('pregunta a la base, da el rol con la sesión de quien administra y entrega la contraseña', async () => {
+    const r = await crearCliente()
+    expect([r.status, JSON.parse(r.texto)]).toEqual([200, { persona_id: NUEVA, usuario: 'cliente@ejemplo.test', contrasena_temporal: falso.contrasenas[0] }])
+    expect(falso.llamadas).toEqual([...alta, `servicio exigir_cambio_de_contrasena ${NUEVA}`, `persona puedo_administrar_cuenta ${NUEVA}`])
+  })
+
+  it('con «no» de la base, o con un correo del equipo, no crea ninguna cuenta', async () => {
+    falso.crearCliente = no
+    expect((await crearCliente()).status).toBe(403)
+    expect((await crearCliente('cliente@equipo.grupomurlota.com')).status).toBe(400)
+    expect(falso.llamadas).not.toContain('servicio createUser')
+  })
+
+  it('si falla el rol, deshace el alta', async () => {
+    falso.falla = { 'insert membresias': 1 }
+    const r = await crearCliente()
+    expect(r.status).toBe(500)
+    expect(falso.llamadas).toEqual([...alta, `servicio deshacer_alta ${NUEVA}`, `servicio deleteUser ${NUEVA}`])
+    sinContrasenas(r.texto)
   })
 })
