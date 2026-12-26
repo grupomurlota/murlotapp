@@ -38,7 +38,12 @@ function Lista({ organizacion }: { organizacion: OrganizacionPortal }) {
               a={`/portal/solicitudes/${s.id}`}
               titulo={resumenProductos(s.productos)}
               detalle={textoEstado(s, esAdministrador)}
-              masDetalle={`Folio ${s.folio}, ${fechaCorta(fechaHoyMexico(new Date(s.creada_en)))}`}
+              masDetalle={
+                <>
+                  <span className="block">{`Folio ${s.folio}, ${fechaCorta(fechaHoyMexico(new Date(s.creada_en)))}`}</span>
+                  {s.medio ? <span className="block">Registrada por Murlota a su petición</span> : null}
+                </>
+              }
             />
           ))}
         />

@@ -7,8 +7,10 @@ import { Cargando } from '../../components/Cargando'
 import { Confirmar } from '../../components/Confirmar'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
+import { MensajeCampo } from '../../components/MensajeCampo'
 import { Seccion } from '../../components/Seccion'
 import { fechaConAnio } from '../../lib/dominio/fechas'
+import { POR_MEDIO } from '../../lib/dominio/medios'
 import { cantidadConUnidad, codigoError } from '../../lib/dominio/solicitudes'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
@@ -111,13 +113,14 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
   }
 
   const vencida = c !== null && !c.aceptada_en && c.vigente_hasta < fechaHoyMexico()
+  const enviada = fechaConAnio(fechaHoyMexico(new Date(s.creada_en)))
   const sePuedeAceptar = c !== null && s.estado === 'cotizada' && !c.aceptada_en && !vencida
   const entrega: [string, string | null | undefined][] = [
     ['Granja', s.granja],
     ['Entrega programada', s.fecha_programada && fechaConAnio(s.fecha_programada)],
     ['La quiere para el', s.fecha_deseada && fechaConAnio(s.fecha_deseada)],
     ['Lugar de entrega', s.lugar_entrega],
-    ['La envió el', fechaConAnio(fechaHoyMexico(new Date(s.creada_en)))],
+    s.medio ? ['La registramos a su petición', `${POR_MEDIO[s.medio]}, el ${enviada}`] : ['La envió el', enviada],
     ['Lo que nos dijo', s.notas],
   ]
 
@@ -132,7 +135,9 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
       {c ? (
         <Seccion titulo="Cotización" detalle={`Número ${c.numero}`}>
           <ConceptosCotizacion conceptos={c.conceptos} total={c.total} />
-          {vencida ? (
+          {vencida && s.cotizacion ? (
+            <p className="text-lg leading-snug">Esta cotización estuvo vigente hasta el {fechaConAnio(c.vigente_hasta)}.</p>
+          ) : vencida ? (
             <Aviso tipo="atencion" titulo={`Venció el ${fechaConAnio(c.vigente_hasta)}`}>
               Comuníquese con nosotros para actualizarla.
             </Aviso>
@@ -141,6 +146,21 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
               {c.aceptada_en ? `Aceptada el ${fechaConAnio(fechaHoyMexico(new Date(c.aceptada_en)))}.` : `Puede aceptarla hasta el ${fechaConAnio(c.vigente_hasta)}.`}
             </p>
           )}
+          {vencida && s.cotizacion === 'vencida' ? (
+            <>
+              <MensajeCampo id="error-nueva" tipo="error" mensajes={errorPregunta && preguntando === null ? [errorPregunta] : []} />
+              <Boton
+                tamano="captura"
+                ancho
+                disabled={preguntando !== null}
+                ocupado={ocupado && preguntando === null}
+                textoOcupado="Enviando…"
+                onClick={() => void cambiar('portal_pedir_cotizacion_nueva', { p_solicitud: s.id }, 'Anotamos que quiere una cotización nueva.')}
+              >
+                Pedir una cotización nueva
+              </Boton>
+            </>
+          ) : null}
           {!sePuedeAceptar ? null : preguntando === 'aceptar' ? (
             <Confirmar
               pregunta={`¿Aceptar la cotización por ${pesos.format(c.total)}?`}

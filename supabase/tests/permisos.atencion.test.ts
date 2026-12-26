@@ -132,7 +132,7 @@ describe('quién registra', () => {
     for (const yo of [u.comercial!, u.cliente!])
       for (const sql of [
         `select public.guardar_solicitud('{}', null)`,
-        `select public.revisar_cliente_atendido('${org}', 'llamada')`,
+        `select public.revisar_cliente_atendido('${org}', null, 'llamada')`,
         `select public.estado_de_cotizacion('${org}')`,
       ]) expect(await codigo(consultar(yo, sql)), sql).toBe('42501')
   })
@@ -155,6 +155,16 @@ describe('de quién se registra', () => {
     const deOrg = (que: string) => `update public.organizaciones set ${que} where id = '${org}'`
     expect(await con(deOrg('activa = false'), deOrg('activa = true'), () => enLasDos({}))).toEqual(['22023', '22023'])
     expect(await con(deOrg('archivado_en = now()'), deOrg('archivado_en = null'), () => enLasDos({}))).toEqual(['22023', '22023'])
+  })
+
+  it('lo de un gobierno o una fundación va sin granja: en su portal leerían cuál es', async () => {
+    for (const tipo of ['gobierno', 'fundacion']) {
+      const deTipo = (t: string) => `update public.organizaciones set tipo = '${t}' where id = '${org}'`
+      await con(deTipo(tipo), deTipo('productor'), async () => {
+        expect(await enLasDos({ granja_id: granja }), tipo).toEqual(['22023', '22023'])
+        expect(await codigo(registrarCaso(u.comercial!, caso())), tipo).toBe('ok')
+      })
+    }
   })
 
   it('con el portal cerrado sí; sin aviso de privacidad publicado, no', async () => {

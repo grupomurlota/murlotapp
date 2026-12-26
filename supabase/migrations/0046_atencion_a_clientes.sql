@@ -13,7 +13,7 @@
 --
 -- Decisiones (SUPUESTO):
 --   - Se registra solo para un cliente dado de alta y activo, con el aviso de privacidad publicado. Su portal puede
---     estar cerrado.
+--     estar cerrado. Lo de un gobierno o una fundación va sin granja: a ellos no se les nombran (RF-POR-11).
 --   - El primer mensaje de un caso registrado cuenta como del cliente: así corre el reloj de la primera respuesta y sale
 --     en la campana de quien lo atiende.
 --   - Que una cotización venza no cambia el estado de la solicitud: se calcula al leer. El día de la fecha todavía sirve.
@@ -39,8 +39,8 @@ comment on column public.solicitudes.cotizacion_pedida_en is
 -- 2. El equipo registra lo que le contó un cliente
 -- -----------------------------------------------------------------------------
 
--- ¿Se puede registrar algo de esa organización, llegado por ese medio? Uso interno.
-create function public.revisar_cliente_atendido(p_org uuid, p_medio text)
+-- ¿Se puede registrar algo de esa organización y esa granja, llegado por ese medio? Uso interno.
+create function public.revisar_cliente_atendido(p_org uuid, p_granja uuid, p_medio text)
 returns void
 language plpgsql
 stable
@@ -60,6 +60,11 @@ begin
   end if;
   if p_medio is null or p_medio not in ('llamada', 'whatsapp', 'visita', 'correo') then
     raise exception 'Di cómo llegó.' using errcode = '22023';
+  end if;
+  -- Igual que en portal_mi_granja() (0043): a ellos no se les nombra una granja, y aquí la leerían.
+  if p_granja is not null
+     and exists (select 1 from public.organizaciones o where o.id = p_org and o.tipo in ('gobierno', 'fundacion')) then
+    raise exception 'Lo de un gobierno o una fundación se registra sin granja.' using errcode = '22023';
   end if;
 end;
 $$;
@@ -81,7 +86,7 @@ begin
   if not public.tengo_rol_de_red(array['comercial', 'mvz', 'administracion']::public.rol_app[]) then
     raise exception 'No puedes registrar casos de clientes.' using errcode = '42501';
   end if;
-  perform public.revisar_cliente_atendido(v_org, p ->> 'medio');
+  perform public.revisar_cliente_atendido(v_org, v_granja, p ->> 'medio');
   if v_granja is not null
      and not exists (select 1 from public.granjas_cliente g where g.id = v_granja and g.organizacion_id = v_org) then
     raise exception 'Esa granja no es de este cliente.' using errcode = '42501';
@@ -185,7 +190,7 @@ begin
   if not public.tengo_rol_de_red(array['comercial', 'compras']::public.rol_app[]) then
     raise exception 'No puedes registrar solicitudes de clientes.' using errcode = '42501';
   end if;
-  perform public.revisar_cliente_atendido((p ->> 'organizacion_id')::uuid, p ->> 'medio');
+  perform public.revisar_cliente_atendido((p ->> 'organizacion_id')::uuid, (p ->> 'granja_id')::uuid, p ->> 'medio');
   return public.guardar_solicitud(p, p ->> 'medio');
 end;
 $$;
@@ -556,7 +561,7 @@ $$;
 -- -----------------------------------------------------------------------------
 
 revoke all on function
-  public.revisar_cliente_atendido(uuid, text), public.registrar_incidencia(jsonb),
+  public.revisar_cliente_atendido(uuid, uuid, text), public.registrar_incidencia(jsonb),
   public.guardar_solicitud(jsonb, text), public.registrar_solicitud(jsonb), public.portal_crear_solicitud(jsonb),
   public.estado_de_cotizacion(uuid), public.portal_pedir_cotizacion_nueva(uuid), public.cotizaciones_por_renovar(),
   public.portal_incidencias(uuid), public.portal_solicitudes(uuid), public.portal_solicitud(uuid), public.portal_avisos(uuid)

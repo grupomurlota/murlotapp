@@ -9,6 +9,7 @@ import { MensajeCampo } from '../../components/MensajeCampo'
 import { Seccion } from '../../components/Seccion'
 import { Selector } from '../../components/Selector'
 import { NOMBRE_CATEGORIA_CASO } from '../../lib/dominio/casos'
+import { POR_MEDIO } from '../../lib/dominio/medios'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { usePantalla } from '../../lib/usePantalla'
@@ -108,14 +109,16 @@ function Detalle({ id }: { id: string }) {
       <div className="flex flex-col gap-1">
         <h2 className="text-[min(1.5rem,9.5vw)] leading-tight">{NOMBRE_CATEGORIA_CASO[caso.categoria]}</h2>
         {caso.granja ? <p className="text-lg leading-snug wrap-anywhere">{caso.granja}</p> : null}
-        <p className="text-base text-tinta-2">Reportado {cuandoFue(caso.abierta_en)}</p>
+        <p className="text-base text-tinta-2">
+          {caso.medio ? `Lo registramos a su petición, ${POR_MEDIO[caso.medio]}, ${cuandoFue(caso.abierta_en)}` : `Reportado ${cuandoFue(caso.abierta_en)}`}
+        </p>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <InsigniaEstadoCaso estado={caso.estado} texto={ESTADO_PARA_CLIENTE[caso.estado]} />
           {caso.urgencia === 'urgente' && caso.estado !== 'cerrada' ? <Insignia estado="alerta" texto="Urgente" /> : null}
         </div>
       </div>
       <Seccion titulo="Conversación">
-        <Conversacion mensajes={caso.mensajes} quien={(m) => (m.del_cliente ? 'Su mensaje' : 'Equipo Murlota')} />
+        <Conversacion mensajes={caso.mensajes} quien={(m) => (caso.medio && m === caso.mensajes[0] ? 'Lo que nos contó' : m.del_cliente ? 'Su mensaje' : 'Equipo Murlota')} />
       </Seccion>
       {error && enLinea ? (
         <Aviso

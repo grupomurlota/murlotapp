@@ -72,6 +72,7 @@ function FilaCaso({ caso: c, nueva }: { caso: CasoPortal; nueva: boolean }) {
       detalle={[c.granja, `Caso ${c.folio}`].filter(Boolean).join(', ')}
       masDetalle={
         <>
+          {c.medio ? <span className="block">Registrado por Murlota a su petición</span> : null}
           <span className="block">Último mensaje: {cuandoFue(c.ultimo_en)}</span>
           <span className="mt-0.5 flex flex-wrap gap-x-4 gap-y-1">
             {nueva ? <Insignia estado="aviso" icono="campana" texto="Le respondieron" /> : null}
