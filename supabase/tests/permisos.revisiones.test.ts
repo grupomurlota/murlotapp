@@ -167,6 +167,17 @@ describe('bitácoras vacías o incompletas', () => {
     expect((await deLugar(crecedora)).map((h) => h.tipo)).toEqual(['aves'])
   })
 
+  it('0 aves deja de salir al cerrar la parvada, y vuelve si se anula el cierre', async () => {
+    const p = await parvada()
+    // Sin alimento a propósito: al cerrarla tampoco debe quedar como «sin alimento».
+    await capturar('R-02', -2, { ...R02, hembras_presentes: 0, mortalidad: 0, alimento_cantidad: 0, alimento_kg: 0 }, { lugar: p })
+    expect((await deLugar(p)).map((h) => h.tipo)).toEqual(['aves'])
+    const cierre = await capturar('R-07', -1, { parvada: p, tipo: 'cierre', motivo: 'Inventado' })
+    expect(await deLugar(p)).toEqual([])
+    await corregir(cierre, { anulado: true })
+    expect((await deLugar(p)).map((h) => h.tipo)).toEqual(['aves'])
+  })
+
   it('con machos y sin hembras hay aves', async () => {
     const p = await parvada()
     await capturar('R-01', -2, { ...R01, hembras_presentes: 0, mortalidad_hembras: 0 }, { lugar: p })

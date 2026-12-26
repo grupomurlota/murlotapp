@@ -82,7 +82,7 @@ create policy datos_revisados_crear on public.datos_revisados for insert to auth
 --   repite: 3 o más bitácoras seguidas del mismo lugar con los mismos números. Un día sin capturar no corta la racha;
 --     una bitácora distinta, sí. Con huevo, mortalidad y agua en 0 no cuenta: en una parvada chica y sana lo demás se
 --     repite de verdad. Los campos son los que R-01 y R-02 ya comparan con ayer; en R-03, sus enteros obligatorios.
---   vacia: 0 aves o sin alimento.
+--   vacia: 0 aves o sin alimento. Con 0 aves solo mientras la parvada sigue activa: cerrarla es justo lo que se pide.
 --   incompleta: falta un campo obligatorio de la versión con que se capturó. Los que dependen de otro campo no cuentan.
 --   km: el kilometraje va para atrás, salta, no tiene regreso aunque ya hubo otro viaje, o el viaje fue de 0 km.
 -- La clave no cambia mientras los números sean los mismos: con ella se sabe que ya se aclaró.
@@ -219,7 +219,8 @@ select h.clave, h.regla, h.tipo, h.centro_id, h.parvada_id, h.area_id, h.plantil
      where d.centro_id = h.centro_id and d.regla = h.regla and h.clave = any (d.claves)
      order by d.hecho_en desc, d.id desc
      limit 1
-  ) a on true;
+  ) a on true
+ where h.tipo <> 'aves' or p.activa is distinct from false;
 
 comment on view public.v_datos_por_revisar is
   'Números que se repiten o que no cuadran en los últimos 14 días (RF-CEN-07). No son alertas. Sin motivo = nadie lo ha aclarado.';

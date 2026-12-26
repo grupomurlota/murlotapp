@@ -292,7 +292,7 @@ Está en la migración 0049, por aplicar en el piloto (`supabase/APLICAR.md`, se
 | Regla | Cuándo sale | Quién la ve y la aclara |
 |---|---|---|
 | `repite` | 3 o más bitácoras seguidas (R-01, R-02, R-03) del mismo lugar con los mismos números. Con huevo, mortalidad y agua en 0 no cuenta | Responsable, MVZ y Dirección |
-| `vacia` | Una bitácora de parvada con 0 aves o sin alimento | Los mismos |
+| `vacia` | Una bitácora de parvada con 0 aves o sin alimento. Con 0 aves, solo mientras la parvada sigue activa: al cerrarla se quita | Los mismos |
 | `incompleta` | Falta un campo obligatorio de la versión con que se capturó | Los mismos |
 | `km` | En R-14: va para atrás, salta más de 1,500 km, no tiene regreso aunque ya hubo otro viaje, o fue de 0 km | Responsable, logística y Dirección |
 
