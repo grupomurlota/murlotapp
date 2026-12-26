@@ -8,7 +8,9 @@ import { db } from '../../lib/offline/db'
 import { detenerSincronizacion, reintentarAhora } from '../../lib/offline/sincronizar'
 import { leerEstadoCola, useEstadoCola, type EstadoCola } from '../../lib/offline/useEstadoCola'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { SalirPortal } from '../portal/SalirPortal'
 import { MarcoAcceso } from './MarcoAcceso'
+import { useTrato } from './useTrato'
 
 type Conteo = Pick<EstadoCola, 'porEnviar' | 'conError' | 'borradores'>
 
@@ -36,11 +38,16 @@ function resumen(conteo: Conteo): string {
   return textos.length > 0 ? `Guardado en tu celular: ${textos.join(', ')}.` : 'Revisado: no tienes nada por enviar.'
 }
 
+/** Un cliente no tiene capturas por enviar: su aviso para salir es otro. */
+export function Salir() {
+  return useTrato() === 'usted' ? <SalirPortal /> : <SalirEquipo />
+}
+
 /**
  * Antes de cerrar la sesión en este celular muestra lo que sigue guardado de la persona y pide
  * confirmación. Salir no borra nada; al quedar sin sesión, la guarda lleva a /entrar.
  */
-export function Salir() {
+function SalirEquipo() {
   const { sesion, salir, destinoAcceso, centroActivo } = useSesion()
   const navigate = useNavigate()
   const { key } = useLocation()

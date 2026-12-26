@@ -146,6 +146,8 @@ export function crearClienteFalso({ sesion = null, tablas = {}, sesionRefrescada
       return control.errorConsultas ? { data: null, error: control.errorConsultas } : respuestaEstado(control.estadoAcceso)
     }
     if (nombre === 'marcar_contrasena_cambiada') control.alMarcar?.()
+    // Las cuentas de prueba son del equipo, salvo que la prueba diga otra cosa.
+    if (nombre === 'soy_cuenta_de_cliente') return { data: false, error: null }
     return { data: null, error: null }
   })
   const cliente = { auth, from, rpc, schema: vi.fn((_esquema: string) => ({ from })) }

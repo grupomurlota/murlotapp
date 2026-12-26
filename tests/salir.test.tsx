@@ -209,7 +209,7 @@ describe('Salir', () => {
   it('si no se pudo salir, «Salir» y «Quedarme» vuelven', async () => {
     fijarEnLinea(true)
     const salir = vi.fn(async () => Promise.reject(new Error('no se pudo')))
-    const valor = { sesion: crearSesionFalsa(), salir } as unknown as EstadoSesion
+    const valor = { sesion: crearSesionFalsa(), roles: ['campo'], salir } as unknown as EstadoSesion
     const router = createMemoryRouter([{ path: '/salir', element: <Salir /> }], { initialEntries: ['/salir'] })
     render(
       <SesionContexto value={valor}>

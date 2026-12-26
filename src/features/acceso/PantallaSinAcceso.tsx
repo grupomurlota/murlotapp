@@ -2,20 +2,23 @@ import { useState } from 'react'
 import { Navigate } from 'react-router'
 import { Boton, EnlaceBoton } from '../../components/Boton'
 import { Icono } from '../../components/Icono'
-import { espaciosPermitidos } from '../../lib/supabase/roles'
+import { rutaInicio } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { AvisoPantalla } from './AvisoPantalla'
 import { MarcoAcceso } from './MarcoAcceso'
+import { TEXTOS_SIN_ACCESO } from './textosTrato'
+import { useTrato } from './useTrato'
 
 /**
- * La cuenta existe pero está desactivada, en pausa o no tiene un rol interno vigente
- * (o solo tiene roles del portal, que queda fuera del piloto). En cuanto puede entrar, sale sola.
+ * La cuenta existe pero está desactivada, en pausa o no tiene un rol vigente. En cuanto puede entrar,
+ * sale sola a su inicio (Mando, Centros o portal).
  */
 export function PantallaSinAcceso() {
   const { roles, estadoAcceso, destinoAcceso, revisarAcceso } = useSesion()
+  const textos = TEXTOS_SIN_ACCESO[useTrato() ?? 'neutro']
   const [revision, setRevision] = useState<'en_curso' | 'sin_cambios' | null>(null)
 
-  if (destinoAcceso === null && espaciosPermitidos(roles).length > 0) return <Navigate to="/" replace />
+  if (destinoAcceso === null && rutaInicio(roles) !== '/sin-acceso') return <Navigate to="/" replace />
 
   async function revisar() {
     setRevision('en_curso')
@@ -35,7 +38,7 @@ export function PantallaSinAcceso() {
           {revision === 'sin_cambios' ? (
             <p className="flex items-start gap-2 pt-3 text-base leading-snug text-tinta">
               <Icono nombre="informacion" className="size-5 shrink-0 text-noche" />
-              <span>Todavía no puedes entrar. Revisa que tengas señal e inténtalo más tarde.</span>
+              <span>{textos.sinCambios}</span>
             </p>
           ) : null}
         </div>
@@ -50,10 +53,10 @@ export function PantallaSinAcceso() {
   const estado = estadoAcceso?.estado ?? 'desactivada'
   if (destinoAcceso === '/sin-acceso' && (estado === 'desactivada' || estado === 'activa')) {
     return (
-      <MarcoAcceso titulo="Tu cuenta está desactivada">
+      <MarcoAcceso titulo={textos.desactivada}>
         <AvisoPantalla
-          mensaje="Por ahora no puedes usar la app."
-          detalle="Si crees que es un error, habla con quien administra la app."
+          mensaje={textos.sinUso}
+          detalle={textos.desactivadaDetalle}
           acciones={acciones}
         />
       </MarcoAcceso>
@@ -61,24 +64,24 @@ export function PantallaSinAcceso() {
   }
   if (destinoAcceso === '/sin-acceso') {
     return (
-      <MarcoAcceso titulo="Tu acceso está en pausa">
+      <MarcoAcceso titulo={textos.pausa}>
         <AvisoPantalla
           icono="pendiente"
           tono="neutro"
-          mensaje="Por ahora no puedes usar la app."
-          detalle="Habla con quien administra la app para saber qué falta. Después toca «Revisar otra vez»."
+          mensaje={textos.sinUso}
+          detalle={textos.pausaDetalle}
           acciones={acciones}
         />
       </MarcoAcceso>
     )
   }
   return (
-    <MarcoAcceso titulo="Tu cuenta aún no está lista">
+    <MarcoAcceso titulo={textos.sinRol}>
       <AvisoPantalla
         icono="pendiente"
         tono="neutro"
-        mensaje="Todavía no tienes un centro ni un rol asignado."
-        detalle="Pide a quien administra la app que te asigne tu rol y tu centro. Después toca «Revisar otra vez»."
+        mensaje={textos.sinRolMensaje}
+        detalle={textos.sinRolDetalle}
         acciones={acciones}
       />
     </MarcoAcceso>

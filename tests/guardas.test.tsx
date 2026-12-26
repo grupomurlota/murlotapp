@@ -253,6 +253,20 @@ describe('Cuenta en pausa', () => {
     expect(screen.queryByLabelText('Contraseña nueva')).toBeNull()
   })
 
+  it.each([
+    ['contrasena_temporal', true, 'Cambie su contraseña'],
+    ['contrasena_temporal', null, 'Cambio de contraseña'],
+    ['desactivada', true, 'Su cuenta está desactivada'],
+    ['desactivada', null, 'Cuenta desactivada'],
+  ])('sin roles, el trato lo dice la base (%s, cliente: %s)', async (estadoAcceso, cliente, titulo) => {
+    localStorage.clear()
+    const falso = crearClienteFalso({ sesion: crearSesionFalsa(), estadoAcceso, tablas: { ...sinRoles, personas: [] } })
+    falso.control.respuestasRpc.soy_cuenta_de_cliente = cliente === null ? { data: null, error: ERROR_SIN_SENAL } : { data: cliente, error: null }
+    montarApp(falso.comoSupabase, '/')
+    expect(await screen.findByRole('heading', { name: titulo })).toBeVisible()
+    expect(document.body.textContent).not.toMatch(/\b(tu|tus|tú|toca|elige|puedes)\b/i)
+  })
+
   it.each(['/sin-acceso', '/cambiar-contrasena'])('%s no se recuerda como destino al entrar', async (ruta) => {
     const { comoSupabase, entrarComo } = crearClienteFalso({ tablas: conRoles })
     const { router } = montarApp(comoSupabase, ruta)
