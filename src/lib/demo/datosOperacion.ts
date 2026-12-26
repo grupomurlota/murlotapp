@@ -19,10 +19,13 @@
  * - R-14 salidas de vehículo en CDMX con kilometraje que siempre sube; catálogo de vehículos.
  * - R-15 entregas y R-16 acopio de cuatro productores inventados (uno con merma que sube).
  * - Caja chica: SOLO en finanzas.movimientos_caja, montos pequeños inventados, de las últimas semanas.
+ * - Pendientes del centro: cinco abiertos y dos cerrados en Veranda, y uno por enviar en CDMX, con su
+ *   historia y sin fotos.
  *
  * Reglas de `datos.ts`: todo inventado; determinista (semillas por texto, ids UUID v5); respeta
  * `ctx.desde`; corre como superusuario con los disparadores apagados.
  */
+import { aplicarCambios, type CambioIncidencia, type Incidencia } from '../dominio/incidencias'
 import { uuidV5 } from '../routines/tareas'
 import { crearAzar, semillaDeTexto, type Azar } from './azar'
 import type { ContextoDemo } from './datos'
@@ -257,6 +260,99 @@ export async function insertarCapturas(ctx: ContextoDemo, plantillas: Plantillas
        where public.capturas.dispositivo = 'celular-demo'`,
   )
   return nuevas.length
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Pendientes del centro
+ * ---------------------------------------------------------------------------------------- */
+
+const COLUMNAS_COMUNES = [['creado_en', 'timestamptz'], ['creado_por', 'uuid'], ['actualizado_en', 'timestamptz'], ['actualizado_por', 'uuid']] as const
+const COLUMNAS_INCIDENCIA = [
+  ['id', 'uuid'], ['centro_id', 'uuid'], ['categoria', 'text'], ['texto', 'text'], ['cantidad', 'text'], ['para_el', 'date'],
+  ['prioridad', 'text'], ['le_toca_a', 'text'], ['estado', 'text'], ['abierta_el', 'date'], ['cerrada_el', 'date'], ...COLUMNAS_COMUNES,
+] as const
+const COLUMNAS_CAMBIO = [
+  ['id', 'uuid'], ['incidencia_id', 'uuid'], ['centro_id', 'uuid'], ['estado', 'text'], ['prioridad', 'text'], ['le_toca_a', 'text'],
+  ['nota', 'text'], ['hecho_en', 'timestamptz'], ...COLUMNAS_COMUNES,
+] as const
+
+/** Un cambio inventado: hace cuántos días, a qué hora y quién. */
+type CambioDemo = Partial<Pick<CambioIncidencia, 'estado' | 'prioridad' | 'le_toca_a' | 'nota'>> & { dias: number; hora: number; quien: string | null }
+
+interface PendienteDemo extends Pick<Incidencia, 'categoria' | 'texto' | 'le_toca_a'> {
+  clave: string
+  centroId: string
+  quien: string | null
+  /** Hace cuántos días se anotó. */
+  dias: number
+  cantidad?: string
+  /** Para cuándo se necesita, en días desde hoy. */
+  paraEl?: number
+  cambios?: CambioDemo[]
+}
+
+/**
+ * Pendientes del centro con su historia. Los disparadores van apagados, así que el estado final se calcula aquí
+ * con la misma regla del celular. Ids fijos, sin fecha: entran una sola vez y lo que la persona les haga se respeta.
+ */
+async function agregarPendientes(ctx: ContextoDemo, ver: string, cdmx: string): Promise<number> {
+  const [compras] = await filas<{ id: string }>(
+    ctx,
+    `select persona_id::text as id from public.membresias where rol = 'compras' and centro_id is null order by persona_id limit 1`,
+  )
+  const responsable = persona(ctx, ver, ['responsable_centro'])
+  const campo = persona(ctx, ver, ['campo'])
+  const deCompras = compras?.id ?? responsable
+  const lista: PendienteDemo[] = [
+    {
+      clave: 'VER|bomba', centroId: ver, categoria: 'equipo', texto: 'La bomba de agua se apaga sola. Estamos llenando los bebederos con cubeta.', le_toca_a: 'centro', quien: campo, dias: 2,
+      cambios: [{ dias: 1, hora: 8, quien: responsable, prioridad: 'urgente', nota: 'Hoy se apagó tres veces. Ya llamé al técnico.' }],
+    },
+    {
+      clave: 'VER|cajas', centroId: ver, categoria: 'abasto', texto: 'Cajas para huevo', cantidad: '4 paquetes', paraEl: 3, le_toca_a: 'compras', quien: responsable, dias: 6,
+      cambios: [{ dias: 2, hora: 11, quien: deCompras, estado: 'en_atencion', nota: 'Salen con la próxima entrega.' }],
+    },
+    { clave: 'VER|charolas', centroId: ver, categoria: 'envio', texto: 'Enviar a CDMX las charolas vacías', cantidad: '10 paquetes', paraEl: -1, le_toca_a: 'logistica', quien: responsable, dias: 4 },
+    {
+      clave: 'VER|malla', centroId: ver, categoria: 'mantenimiento', texto: 'Se soltó la malla del corral de crecimiento', le_toca_a: 'centro', quien: campo, dias: 9,
+      cambios: [{ dias: 8, hora: 9, quien: campo, nota: 'La amarré con alambre mientras se repara.' }],
+    },
+    { clave: 'VER|patas', centroId: ver, categoria: 'sanitaria', texto: 'Dos aves caminan poco. ¿Pueden revisarles las patas?', le_toca_a: 'mvz', quien: campo, dias: 1 },
+    {
+      clave: 'VER|etiquetas', centroId: ver, categoria: 'abasto', texto: 'Etiquetas para las cajas', cantidad: '2 rollos', le_toca_a: 'compras', quien: responsable, dias: 12,
+      cambios: [
+        { dias: 9, hora: 12, quien: deCompras, estado: 'en_atencion' },
+        { dias: 4, hora: 10, quien: responsable, estado: 'resuelta', nota: 'Llegaron completas.' },
+      ],
+    },
+    {
+      clave: 'VER|letreros', centroId: ver, categoria: 'otra', texto: 'Pintar los letreros de las casetas', le_toca_a: 'centro', quien: campo, dias: 11,
+      cambios: [{ dias: 5, hora: 16, quien: responsable, estado: 'cancelada', nota: 'Se van a cambiar por letreros nuevos.' }],
+    },
+    { clave: 'CDMX|cal', centroId: cdmx, categoria: 'envio', texto: 'Enviar cal hidratada a Veranda', cantidad: '3 bultos', paraEl: 2, le_toca_a: 'logistica', quien: persona(ctx, cdmx, ['responsable_centro']), dias: 3 },
+  ]
+
+  const incidencias: Record<string, unknown>[] = []
+  const cambios: Record<string, unknown>[] = []
+  for (const { clave, centroId, quien, dias, paraEl, cantidad, cambios: suyos = [], ...resto } of lista) {
+    const abiertaEl = sumar(ctx.hoy, -dias)
+    const alta: Incidencia = {
+      ...resto, id: id(`pendiente|${clave}`), centro_id: centroId, area_id: null, cantidad: cantidad ?? null, para_el: paraEl === undefined ? null : sumar(ctx.hoy, paraEl),
+      prioridad: 'normal', estado: 'abierta', foto_ruta: null, abierta_el: abiertaEl, cerrada_el: null, creado_por: quien,
+    }
+    const historia = suyos.map((c, i): CambioIncidencia => ({
+      id: id(`pendiente|${clave}|cambio|${i}`), incidencia_id: alta.id, centro_id: centroId, estado: c.estado ?? null, prioridad: c.prioridad ?? null,
+      le_toca_a: c.le_toca_a ?? null, nota: c.nota ?? null, hecho_en: iso(marca(sumar(ctx.hoy, -c.dias), c.hora)), creado_por: c.quien,
+    }))
+    const creadoEn = marca(abiertaEl, 10, 5)
+    // Una nota no cambia el pendiente.
+    const ultimo = historia.filter((c) => c.estado || c.prioridad || c.le_toca_a).at(-1)
+    incidencias.push({ ...aplicarCambios(alta, historia), creado_en: creadoEn, actualizado_en: ultimo?.hecho_en ?? creadoEn, actualizado_por: ultimo?.creado_por ?? quien })
+    for (const c of historia) cambios.push({ ...c, creado_en: c.hecho_en, actualizado_en: c.hecho_en, actualizado_por: c.creado_por })
+  }
+  await insertarFilas(ctx.db, 'public.incidencias', COLUMNAS_INCIDENCIA, incidencias, 'on conflict (id) do nothing')
+  await insertarFilas(ctx.db, 'public.incidencias_cambios', COLUMNAS_CAMBIO, cambios, 'on conflict (id) do nothing')
+  return incidencias.length + cambios.length
 }
 
 /** Días hacia atrás de lo que solo se mira de cerca: la bodega y la caja chica. */
@@ -587,5 +683,5 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
     ['comprobante_ruta', 'text'], ['responsable_id', 'uuid'], ['creado_en', 'timestamptz'], ['creado_por', 'uuid'], ['actualizado_en', 'timestamptz'], ['actualizado_por', 'uuid'],
   ], caja, 'on conflict (id) do nothing')
   await insertarFotos(ctx, comprobantes)
-  return insertadas + caja.length
+  return insertadas + caja.length + (await agregarPendientes(ctx, ver.id, cdmx.id))
 }
