@@ -1490,7 +1490,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ### Cómo probarlo
 
-1. En dos celulares con la misma cuenta de responsable: en uno, envía el informe con un comentario y «No» en la firma; en el otro, abre el informe de esa semana. Hazlo con un centro de prueba, porque queda guardado. En modo demostración no se puede: cada navegador tiene sus propios datos.
+1. Un «No» en la firma ya no se puede enviar con la rutina de hoy: la app pide elegir «Sí». Solo se ve en semanas que se enviaron así con la versión anterior de la rutina. Si hay una, abre ese informe desde un celular que no lo envió. Si no hay, queda en las pruebas automáticas.
 2. El tope de fotos solo está en las pruebas automáticas.
 3. Automáticas: `npx vitest run supabase/tests/permisos.portalPedidos.test.ts supabase/tests/permisos.informe.test.ts tests/centros.informe.test.tsx tests/centros.conteo.test.tsx tests/centros.revisiones.test.tsx tests/captura.formulario.test.tsx`.
 

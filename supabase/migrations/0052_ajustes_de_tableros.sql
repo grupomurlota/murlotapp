@@ -36,7 +36,10 @@ as $$
              where m.persona_id = o.owner
                and m.rol not in ('cliente_admin', 'cliente_usuario')
                and m.desde <= (o.created_at at time zone 'America/Mexico_City')::date
-               and (m.hasta is null or m.hasta >= (o.created_at at time zone 'America/Mexico_City')::date)
+               and (m.hasta is null
+                 or m.hasta >= (o.created_at at time zone 'America/Mexico_City')::date
+                 -- Quitar un rol lo termina con fecha de ayer: las que subió ese día, antes de quitárselo, son del equipo.
+                 or (m.hasta = (o.created_at at time zone 'America/Mexico_City')::date - 1 and m.actualizado_en > o.created_at))
           )
      ) < 60;
 $$;

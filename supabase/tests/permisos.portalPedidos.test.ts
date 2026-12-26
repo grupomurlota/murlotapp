@@ -556,6 +556,18 @@ describe('el tope de fotos y quien cambia de lugar', () => {
     expect(await subirUna()).toBe('42501')
   })
 
+  it('las que subió alguien del equipo siguen sin contar si hoy mismo se le quita el rol', async () => {
+    const { llenar, subirUna } = await organizacionConPedido('Sexta Empresa Inventada')
+    const seVa = await base.crearUsuarioDePrueba('se.va@ejemplo.test', 'comercial', null)
+    await llenar(seVa, 60)
+    // Quitar un rol lo termina con fecha de ayer.
+    await base.db.query('update public.membresias set desde = public.hoy_mx() - 1, hasta = public.hoy_mx() - 1 where persona_id = $1', [seVa])
+    expect(await subirUna()).toBe('ok')
+    // Las que suba después de salir sí cuentan.
+    await llenar(seVa, 60)
+    expect(await subirUna()).toBe('42501')
+  })
+
   it('quitarle a alguien su acceso de cliente no borra las que ya subió', async () => {
     const { org, llenar, subirUna } = await organizacionConPedido('Quinta Empresa Inventada')
     const seFue = await base.crearUsuarioDePrueba('se.fue@ejemplo.test', 'cliente_usuario', null, { organizacionId: org })
