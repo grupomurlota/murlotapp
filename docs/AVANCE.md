@@ -35,8 +35,10 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Parvadas que cuadran (separar, juntar, contar, cerrar y anular): publicadas el 24 de diciembre de 2026, con sus migraciones 0020 a 0022 aplicadas (PR 14; ver «Parvadas · Que las aves cuadren» al final).
 - Captura y alertas (apertura y cierre, días anteriores, vacunas aplazadas, base del nacimiento y caída de postura): publicadas el 24 de diciembre de 2026, con sus migraciones 0023 a 0026 aplicadas (PR 15; ver «Centros y Mando · Captura y alertas» al final).
 - Bodega y alimento (productos de una lista, costales de 40 y 50 kg, conteo en una pantalla y nombres por ligar): **publicado** el 24 de diciembre de 2026, con las migraciones 0027 a 0029 aplicadas (ver «Centros · Bodega y alimento» al final).
-- Informe semanal y tableros de toda la red: **construidos, sin publicar**. Faltan las migraciones 0030 a 0032 y la app (ver «Centros y Mando · Informe semanal y tableros» al final).
-- Arreglos menores de Centros, Mando y Administración, y separaciones que se anulan antes de que llegue una captura: **construidos, sin publicar**. Falta la migración 0033 y la app (ver «Arreglos antes de publicar» al final).
+- Informe semanal y tableros de toda la red: **publicados** el 25 de diciembre de 2026, con las migraciones 0030 a 0032 aplicadas (PR 17; ver «Centros y Mando · Informe semanal y tableros» al final).
+- Arreglos menores de Centros, Mando y Administración, y separaciones que se anulan antes de que llegue una captura: **publicados** el 25 de diciembre de 2026, con la migración 0033 aplicada (PR 17; ver «Arreglos antes de publicar» al final).
+- Pendientes del centro (lo que falta, lo que hay que enviar y lo que hay que arreglar): **construido, sin publicar**. La migración 0034 no está aplicada (ver «Centros y Mando · Pendientes del centro» al final).
+- Avisos dentro de la app y mapa de la red: **construidos, sin publicar**. La migración 0035 no está aplicada (ver «Centros y Mando · Avisos dentro de la app» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -323,7 +325,7 @@ Revisado así en el navegador el 20 de diciembre: Red, Alertas (atender), Indica
 
 ### Supuestos
 
-- Con dos centros, la Red usa tarjetas en lugar del mapa de México.
+- Red lleva el mapa de México (RF-MAN-01) arriba de la lista de centros, dibujado en la app, sin internet. Los puntos salen del estado y municipio de cada centro, que en la semilla son supuestos: falta confirmarlos en Administración → Centros. Solo se conocen los municipios de la semilla; con otro municipio, el punto va al centro de su estado y se dice debajo del mapa.
 - Semáforo: Crítico si hay alertas críticas abiertas; Atención si hay avisos abiertos o ayer faltaron rutinas; si no, Al día.
 - Umbrales provisionales:
 
@@ -709,7 +711,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Centros y Mando · Informe semanal y tableros (25 de diciembre de 2026)
 
-**Construido, sin publicar.** Cubre RF-CEN-15, RF-MAN-03, RF-MAN-09 y RF-MAN-10 en los cinco centros. Cambia la base (0030 y 0032) y la firma del informe: R-21 pasa a la versión 2 (0031). Nada de esto está aplicado en Supabase. Los pasos están en `supabase/APLICAR.md`, sección 16, y las reglas en docs/04, sección 5.2.
+**Publicado el 25 de diciembre de 2026** ([PR 17](https://github.com/grupomurlota/murlotapp/pull/17)). Cubre RF-CEN-15, RF-MAN-03, RF-MAN-09 y RF-MAN-10 en los cinco centros. Cambia la base (0030 y 0032) y la firma del informe: R-21 pasa a la versión 2 (0031). Las tres migraciones están aplicadas. Los pasos están en `supabase/APLICAR.md`, sección 16, y las reglas en docs/04, sección 5.2.
 
 ### Qué quedó
 
@@ -756,17 +758,15 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- Publicar, con el sí de Murlota y en el orden de `supabase/APLICAR.md`, sección 16.
-- Medir el periodo de 26 semanas con la base real (16.2, paso 7).
+- Volver a medir el periodo de 26 semanas (16.2, paso 7) cuando los centros ya capturen. Hoy tarda 70 ms, con la base sin capturas.
 - Probar en un celular de gama de entrada y en un iPhone, también la impresión. Se revisó en Chromium, a 360 px y con letra al 200 %.
 - El recorrido de Mando todavía describe Indicadores como el detalle de los últimos 14 días.
-- Pasar estos cambios de documentos al Brain, que es la fuente de verdad.
 
 ---
 
 ## Arreglos antes de publicar (25 de diciembre de 2026)
 
-**Construido, sin publicar.** Va junto con el informe semanal y los tableros. Cambia la base con la migración 0033, que tampoco está aplicada. El orden es 0030, 0032, 0033, la app y, al final, 0031 (`supabase/APLICAR.md`, secciones 16 y 17).
+**Publicado el 25 de diciembre de 2026** ([PR 17](https://github.com/grupomurlota/murlotapp/pull/17)), junto con el informe semanal y los tableros. Cambia la base con la migración 0033. Se aplicó en este orden: 0030, 0032, 0033, la app y, al final, 0031 (`supabase/APLICAR.md`, secciones 16 y 17).
 
 ### Qué quedó
 
@@ -799,8 +799,104 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- Aplicar 0033, con el sí de Murlota. Antes, la consulta de la sección 17 debe decir 0.
 - Si después de anular la separación ya se contó la parvada de origen, hay que juntar la nueva con la fecha de la separación. El aviso lo dice; la app no lo hace sola.
 - Al firmar encima de un «No» de otro celular no se puede enseñar el comentario anterior; solo se avisa que existe.
 - Probar en un celular de gama de entrada, en Safari y con lector de pantalla.
-- Copiar al Brain los cambios de docs/01 a docs/06.
+
+---
+
+## Centros y Mando · Pendientes del centro (26 de diciembre de 2026)
+
+**Construido, sin publicar.** Cambia la base con la migración 0034, que todavía no se aplica. Va primero la base y después la app (`supabase/APLICAR.md`, sección 18). Cubre RF-CEN-16 y RF-CEN-17, menos el aviso fuera de la app.
+
+### Qué quedó
+
+- **En Centros:** una lista de lo que falta, lo que hay que enviar y lo que hay que arreglar, con foto opcional, urgente o no, a quién le toca y cuántos días lleva abierto. Se agrega y se cambia sin señal.
+- **En Mando → Pendientes:** la lista de todos los centros, con filtros. Compras entra viendo lo suyo. Dirección, MVZ y Compras los cambian; quien administra la app solo los ve.
+- **Historia:** cada cambio y cada nota quedan con quién y cuándo. Nadie edita ni borra. Si dos personas cambian lo mismo sin señal, queda lo último que pasó, llegue en el orden que llegue.
+- **Solicitudes de insumos (R-24):** entran solas a la lista y le tocan a Compras.
+- **Por enviar:** si el servidor rechaza un pendiente, dice por qué y se puede enviar otra vez, enviar sin la foto o descartar.
+- **Demostración y Ayuda:** Veranda trae cinco pendientes abiertos y dos cerrados con historia; CDMX, uno por enviar. Ayuda explica cómo avisar que falta algo y en qué se distingue de «Por enviar».
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Efraín (campo, Veranda). En Más, abre «Pendientes del centro» y agrega uno.
+2. Entra como Noemí (Compras). En Mando → Pendientes, ábrelo y toca «Marcar en camino».
+3. Entra como Graciela (responsable, Veranda): debe decir en camino y mostrar quién lo cambió.
+4. Pruebas de datos y permisos: `npx vitest run supabase/tests/permisos.pendientes.test.ts tests/offline.pendientesCentro.test.ts tests/demo.pendientes.test.ts tests/mando.pendientes.test.tsx`.
+
+### Supuestos
+
+- El personal de campo agrega pendientes y notas, pero no cambia el estado, la prioridad ni a quién le toca.
+- Comercial, Administración y Formación no ven la lista.
+- Compras dice qué va en camino. Logística, solo en los centros que tiene asignados.
+- A quién le toca se propone según el tipo: material a Compras, envíos a Logística, salud de las aves al MVZ y lo demás al centro. Quien lo anota puede cambiarlo.
+- Las solicitudes de insumos que ya existían entran abiertas, porque nadie registró si llegaron.
+- No hay campo de destino en lo que se envía: se escribe en el texto.
+- El exporte nocturno no lleva los pendientes: son texto libre, y el exporte está apagado.
+
+### Preguntas para Murlota
+
+1. **Dirección:** ¿el personal de campo puede agregar pendientes? Hoy sí, sin cambiar el estado.
+2. **Dirección:** ¿quién lleva las cosas al centro? Logística solo ve los centros que tiene asignados.
+3. **Dirección:** ¿Administración y Comercial deben ver la lista? Hoy no.
+4. **Dirección:** ¿basta con verlo en la app? El requisito pide un aviso y todavía no hay correo ni WhatsApp para esto.
+5. **Veranda:** ¿lo que se envía va siempre a CDMX?
+6. **MVZ:** ¿lo de salud de las aves le toca primero? ¿Cómo se le avisa algo urgente? Hoy la app pide llamarle.
+
+### Pendiente
+
+- Aplicar 0034 y publicar la app, con autorización.
+- Aviso por correo o WhatsApp de lo urgente (H-050).
+- Pasar a los originales del Brain los cambios de docs/02, 04, 05 y el backlog.
+- Probar en un celular de gama de entrada: modo avión, letra grande, agregar con foto y volver la señal.
+
+---
+
+## Centros y Mando · Avisos dentro de la app (26 de diciembre de 2026)
+
+**Construido, sin publicar.** Cambia la base con la migración 0035, que todavía no se aplica y va después de la 0034 (`supabase/APLICAR.md`, sección 19). Cubre RF-AVI-01 para el personal; la bandeja de los clientes llega con el portal. En la misma rama va el mapa de la red (RF-MAN-01), que no cambia la base.
+
+### Qué quedó
+
+- **Campana** en la barra de Centros y en el menú de Mando, con el número de avisos nuevos.
+- **Página Avisos** en cada espacio, con Nuevos y Anteriores de los últimos 14 días. Cada renglón lleva a su pantalla, y verla los marca como vistos.
+- **Qué avisa:** alertas abiertas; pendientes urgentes, los que le tocan al rol y lo que otra persona cambió o anotó en uno propio; informe listo para firmar, firmado y sin firmar; datos distintos; nombres de productos por ligar. A cada rol, solo lo suyo (tabla en docs/04, sección 5.4).
+- **No se guardan avisos:** se calculan de lo que ya existe, con los permisos de quien pregunta. Solo se guarda hasta cuándo vio cada quien.
+- **Sin señal,** Centros enseña la última lista y de cuándo es. Lo que se vio sin señal se marca al volver.
+- **Ayuda:** un tema corto en cada espacio. El recorrido no cambia.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Graciela (responsable, Veranda) y toca la campana de Hoy.
+2. Entra como Lucía (Dirección): la campana está en el menú de Mando.
+3. Automáticas: `npx vitest run supabase/tests/permisos.avisos.test.ts tests/avisos.test.tsx tests/demo.mando.test.ts`.
+
+### Supuestos
+
+- Una alerta y un dato distinto también le avisan a quien capturó: los encuentra la app, no son algo que esa persona hizo.
+- Un pendiente que le toca al centro le avisa al responsable, no a campo. Lo urgente le avisa a todos los que ven pendientes.
+- Comercial, Administración, Formación y quien solo administra la app no reciben avisos: no se les pone la campana.
+- Poco alimento avisa una vez al día mientras siga.
+- «Muchos» son más de 3 del mismo tema y centro: van en un renglón.
+- La campana no sale en las pantallas con flecha: ahí el lugar es del título.
+- La lista se vuelve a pedir al abrirla y, al cambiar de pantalla, si tiene más de 5 minutos.
+
+### Lo que todavía no hace
+
+- No avisa por «rutinas sin capturar»: ese cálculo se hace en Mando y no en la base. Sigue en Alertas y en Red.
+- Los datos distintos solo se revisan en Centros, así que un MVZ que solo entra a Mando no los ve en su campana.
+- No manda nada fuera de la app: correo y WhatsApp son RF-AVI-02 y RF-AVI-03.
+
+### Preguntas para Murlota
+
+1. **Dirección:** ¿quiere un aviso cada vez que un centro firma su informe, o solo cuando falta una firma?
+2. **MVZ:** ¿los datos distintos también le deben llegar en Mando?
+3. **Dirección:** ¿campo debe recibir los pendientes que le tocan al centro, o basta con el responsable?
+
+### Pendiente
+
+- Aplicar 0035 después de 0034 y publicar la app, con autorización.
+- Los pendientes en Centros se abren en `/centros/pendientes-centro`, que llega con la otra rama: hay que publicarlas juntas.
+- Revisarlo en un navegador y en un celular de gama de entrada, a 360 px y con letra al 200 %. Hasta ahora solo tiene pruebas automáticas.
+- Pasar a los originales del Brain los cambios de docs/02, 04 y 05.

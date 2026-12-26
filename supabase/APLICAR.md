@@ -36,7 +36,9 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 26. `supabase/migrations/0032_tableros_red.sql`: las cifras de cada centro por semana para Indicadores y Reportes. Necesita 0030. En un proyecto con la app en uso va **antes** que 0031.
 27. `supabase/migrations/0031_plantilla_r21_v2.sql`: versión 2 de la firma del informe (R-21). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0030 y **va después de la app**. Los pasos de las tres están en la [sección 16](#16-informe-semanal-y-tableros-0030-a-0032).
 28. `supabase/migrations/0033_separaciones_en_cualquier_orden.sql`: si llega una captura a una parvada cuya separación ya se había anulado, la separación vuelve a valer y queda el aviso. Corrige también la mortalidad cuando regresan aves que entraron de fuera. Necesita 0021. No depende de 0030 a 0032. Los pasos están en la [sección 17](#17-separaciones-anuladas-0033).
-29. Las migraciones que vengan después, siempre en orden numérico.
+29. `supabase/migrations/0034_pendientes.sql`: los pendientes de cada centro, con su historia, sus permisos y sus fotos, y cada solicitud de insumos (R-24) en esa lista. Solo agrega; redefine una función, `puedo_ver_evidencia`. Necesita 0013. Va **antes** de la app nueva. **Todavía no se aplica.** Los pasos están en la [sección 18](#18-pendientes-del-centro-0034).
+30. `supabase/migrations/0035_avisos.sql`: la bandeja de avisos de cada persona, calculada con sus permisos, y hasta cuándo la vio. Solo agrega. Necesita 0030 y 0034. **Todavía no se aplica.** Los pasos están en la [sección 19](#19-avisos-dentro-de-la-app-0035).
+31. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -1127,7 +1129,7 @@ Regresa solo la parte que falla, con el sí de Murlota.
 
 ## 16. Informe semanal y tableros: 0030 a 0032
 
-> **Estado de `murlotapp-piloto`:** ninguna de las tres está aplicada.
+> **Estado de `murlotapp-piloto`:** las tres se aplicaron el 25 de diciembre de 2026, la 0031 al final. Fueron el mismo día porque todavía no había capturas ni personal con la app.
 
 Con esto, la app arma el informe de cada centro con lo que capturó, el responsable lo firma y la base guarda una copia de lo firmado. En Mando, Indicadores y Reportes muestran las mismas cifras para toda la red. Va en este orden:
 
@@ -1252,9 +1254,9 @@ Regresa solo la parte que falla, con el sí de Murlota, y en este orden si son v
 
 ## 17. Separaciones anuladas: 0033
 
-> **Estado de `murlotapp-piloto`:** sin aplicar.
+> **Estado de `murlotapp-piloto`:** aplicada el 25 de diciembre de 2026. La consulta del paso 1 decía 0.
 
-Hoy, si alguien anula una separación y después llega una captura que otro celular tenía guardada para la parvada nueva, esas aves cuentan dos veces o la parvada queda oculta. Con esta migración la separación vuelve a valer, la captura cuenta y el responsable lo ve en «Datos distintos», con el aviso de juntarla con la de origen si no se separó. Ese movimiento lleva la **fecha de la separación**, no la de hoy: si la de origen se contó después, con otra fecha las aves contarían dos veces. Funciona con la app publicada y se puede aplicar antes o después de publicar la nueva.
+Sin ella, si alguien anula una separación y después llega una captura que otro celular tenía guardada para la parvada nueva, esas aves cuentan dos veces o la parvada queda oculta. Con esta migración la separación vuelve a valer, la captura cuenta y el responsable lo ve en «Datos distintos», con el aviso de juntarla con la de origen si no se separó. Ese movimiento lleva la **fecha de la separación**, no la de hoy: si la de origen se contó después, con otra fecha las aves contarían dos veces. Funciona con la app publicada y se puede aplicar antes o después de publicar la nueva.
 
 Si vas a aplicar también las de la sección 16, el orden es `0030`, `0032`, `0033`, la app nueva y, al final, `0031`.
 
@@ -1292,3 +1294,156 @@ Si vas a aplicar también las de la sección 16, el orden es `0030`, `0032`, `00
 create trigger capturas_recuperar_separacion after insert or update on public.capturas
   for each row execute function public.recuperar_separacion();
 ```
+
+## 18. Pendientes del centro: 0034
+
+> **Estado de `murlotapp-piloto`:** todavía no se aplica.
+
+Con esto, cada centro lleva una lista de lo que falta, lo que hay que enviar y lo que hay que arreglar, y el Mando ve la de todos. Va en este orden:
+
+1. **Migración 0034.** Solo agrega: la app publicada sigue igual. Desde ese momento cada solicitud de insumos (R-24) entra también a la lista.
+2. **La versión nueva de la app.** Si por error sale antes, no se pierde nada: lo que se anote espera en el celular y la lista sale vacía.
+
+### 18.1 Antes de empezar
+
+1. Revisa en qué punto vas. Solo lee; `ya_aplicada` debe decir `false`, y `lista_para_aplicar`, `true`. Si no, detente y pide ayuda.
+
+   ```sql
+   select to_regclass('public.v_incidencias') is not null as ya_aplicada,
+          to_regprocedure('public.exigir_envio(uuid, text)') is not null as lista_para_aplicar;
+   ```
+
+2. Mira cuántas solicitudes de insumos hay. Solo lee. Todas van a entrar **abiertas**, porque nadie registró si llegaron; avisa a los responsables que cierren las que ya recibieron.
+
+   ```sql
+   select ce.codigo, count(*) as solicitudes
+     from public.capturas c join public.centros ce on ce.id = c.centro_id
+    where public.codigo_de_plantilla(c.plantilla_id) = 'R-24' group by 1 order by 1;
+   ```
+
+### 18.2 Migración 0034
+
+1. Aplica `supabase/migrations/0034_pendientes.sql`, como dice la sección 1.
+2. Revisa las tablas y sus permisos. Solo lee; deben salir dos renglones, con `con_rls`, `lee` y `agrega` en `true`, `edita`, `borra` y `visitante` en `false`, y 2 políticas en cada uno:
+
+   ```sql
+   select c.relname, c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c
+    where c.oid in ('public.incidencias'::regclass, 'public.incidencias_cambios'::regclass) order by 1;
+   ```
+
+3. Revisa las políticas. Solo lee; deben ser cuatro: una de `SELECT` y una de `INSERT` por tabla, todas para `authenticated`.
+
+   ```sql
+   select tablename, policyname, cmd, roles from pg_policies
+    where schemaname = 'public' and tablename in ('incidencias', 'incidencias_cambios') order by 1, 2;
+   ```
+
+4. Revisa que cada solicitud de insumos tenga su pendiente. Solo lee; los dos números deben ser iguales:
+
+   ```sql
+   select count(*) as solicitudes, count(i.id) as con_pendiente
+     from public.capturas c left join public.incidencias i on i.id = c.id
+    where public.codigo_de_plantilla(c.plantilla_id) = 'R-24';
+   ```
+
+   Si faltan, corre otra vez solo el bloque de `0034` que está entre `-- relleno: inicio` y `-- relleno: fin`. Se puede repetir sin duplicar.
+
+5. Revisa que las fotos se vean por las dos vías. Solo lee; los dos deben decir `true`:
+
+   ```sql
+   select pg_get_functiondef('public.puedo_ver_evidencia(text)'::regprocedure) like '%public.capturas%' as capturas,
+          pg_get_functiondef('public.puedo_ver_evidencia(text)'::regprocedure) like '%public.incidencias%' as pendientes;
+   ```
+
+6. Revisa quién puede usar las funciones nuevas. Solo lee; `app` debe decir `true` solo en `dias_abierta`, y `visitante`, `false` en todas:
+
+   ```sql
+   select f as nombre, has_function_privilege('authenticated', f, 'execute') as app, has_function_privilege('anon', f, 'execute') as visitante
+     from unnest(array['public.dias_abierta(date, date, date)', 'public.revisar_autor_de_envio()', 'public.validar_incidencia()',
+                       'public.validar_cambio_de_incidencia()', 'public.aplicar_cambio_de_incidencia()',
+                       'public.pedido_a_incidencia()', 'public.pedido_de_captura(jsonb)']) f;
+   ```
+
+7. Con la app publicada y la cuenta de un responsable, comprueba que se puede enviar una captura y que se ven las fotos de una anterior.
+
+### 18.3 La app nueva
+
+1. Publica la versión nueva de la app: se fusiona su pull request en GitHub y Vercel la publica sola.
+2. Con una cuenta de campo, en modo avión, agrega un pendiente que diga «PRUEBA», con foto. Quita el modo avión: debe salir de «Por enviar» solo.
+3. Con la cuenta del responsable del mismo centro, ábrelo, mira la foto y cancélalo con la nota «Prueba».
+4. Con una cuenta de Compras o de Dirección, en Mando → Pendientes, debe verse en «Cerrados».
+
+### 18.4 Para regresar
+
+Con el sí de Murlota:
+
+- **La app: no vuelvas al despliegue anterior** si algún celular ya guardó pendientes. La versión anterior no sabe enviarlos: se quedarían en el celular y gastaría batería intentándolo. Publica una versión nueva que oculte las entradas y conserve la cola de envío. Esto manda sobre lo que dicen las secciones 14 a 16 de volver al despliegue anterior.
+- **La base se queda como está.** No borres las tablas: ahí está lo que anotaron los centros.
+- **Solo si las solicitudes de insumos dejaran de enviarse,** quita el puente con una migración nueva que diga:
+
+  ```sql
+  drop trigger capturas_pedido on public.capturas;
+  ```
+
+  Las solicitudes se siguen guardando, sin entrar a la lista. Para volver a ponerlo, pega esto y después corre el bloque del relleno (paso 18.2.4):
+
+  ```sql
+  create trigger capturas_pedido after insert or update of datos on public.capturas
+    for each row execute function public.pedido_a_incidencia();
+  ```
+
+## 19. Avisos dentro de la app: 0035
+
+> **Estado de `murlotapp-piloto`:** todavía no se aplica.
+
+Con esto, el personal ve una campana con lo nuevo: alertas, pendientes, informes, datos distintos y nombres de productos por ligar. Solo agrega una tabla y tres funciones: la app publicada sigue igual. Va **después de 0034** (sección 18). Da lo mismo aplicarla antes o después de publicar la app nueva: mientras falte, la campana no aparece.
+
+1. Revisa en qué punto vas. Solo lee; `ya_aplicada` debe decir `false`, y `lista_para_aplicar`, `true`. Si no, detente y pide ayuda.
+
+   ```sql
+   select to_regprocedure('public.mis_avisos(uuid)') is not null as ya_aplicada,
+          to_regclass('public.incidencias_cambios') is not null
+            and to_regprocedure('public.corte_informe(date)') is not null as lista_para_aplicar;
+   ```
+
+2. Aplica `supabase/migrations/0035_avisos.sql`, como dice la sección 1.
+3. Revisa la tabla y sus permisos. Solo lee; `con_rls` y `lee` deben decir `true`, los demás `false`, y `politicas`, 1:
+
+   ```sql
+   select c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c where c.oid = 'public.avisos_vistos'::regclass;
+   ```
+
+4. Revisa las funciones. Solo lee; `app` debe decir `true` en las tres y `visitante`, `false`. `con_permisos_de_la_base` debe decir `true` solo en `marcar_avisos_vistos`: si `mis_avisos` dijera `true`, enseñaría de más; detente y pide ayuda.
+
+   ```sql
+   select p.proname as nombre, p.prosecdef as con_permisos_de_la_base,
+          has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.oid in ('public.mis_avisos(uuid)'::regprocedure, 'public.marcar_avisos_vistos(timestamptz, uuid)'::regprocedure,
+                    'public.fecha_corta(date)'::regprocedure) order by 1;
+   ```
+
+5. Con la app nueva publicada, entra con una cuenta de Dirección: la campana debe aparecer en el menú, y la página Avisos no debe decir «Puede faltar algún aviso». Haz lo mismo con el responsable de un centro.
+
+**Para regresar,** con el sí de Murlota: quita la función y la campana desaparece sola, sin publicar otra app. No borres la tabla.
+
+```sql
+drop function public.mis_avisos(uuid);
+```
+
+Para volver a ponerla, corre solo la parte de `0035` que crea `mis_avisos`, y sus permisos del final.

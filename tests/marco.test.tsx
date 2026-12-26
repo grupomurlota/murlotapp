@@ -97,13 +97,14 @@ describe('Rutas', () => {
     }
   })
 
-  it('solo las capturas y el conteo de la bodega quitan la barra de abajo', () => {
+  it('solo las capturas, el conteo de la bodega y agregar un pendiente quitan la barra de abajo', () => {
     expect(espacio('/centros').filter((r) => r.handle.sinBarra).map((r) => r.path)).toEqual([
       'capturar/nueva/:codigo',
       'capturar/:tareaId',
       'capturas/:capturaId',
       'inventario/conteo',
       'informe/:corte/firmar',
+      'pendientes-centro/nuevo',
     ])
   })
 })
@@ -202,6 +203,15 @@ describe('Flecha para volver', () => {
     await m.volver('Hoy')
     expect(m.ruta()).toBe('/centros/hoy')
   })
+
+  it('si un formulario se reemplaza por la pantalla desde donde se abrió, no regresa a ella misma', async () => {
+    const m = montarMarco('/centros/hoy')
+    await m.ir('/centros/parvadas/p1')
+    await m.ir('/centros/parvadas/p1/editar')
+    await m.ir('/centros/parvadas/p1', { replace: true })
+    await m.volver('Hoy')
+    expect(m.ruta()).toBe('/centros/hoy')
+  })
 })
 
 describe('Posición al volver', () => {
@@ -283,6 +293,20 @@ describe('Marco del Mando', () => {
     const menu = await screen.findByRole('navigation', { name: 'Secciones del Mando' })
     expect(await within(menu).findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
     expect(within(menu).queryByRole('link', { name: 'Reportes' })).not.toBeInTheDocument()
+  })
+
+  it('Pendientes va después de Alertas para quien los ve', async () => {
+    abrir('/mando/red', [membresia('admin_app', null)])
+    const menu = await screen.findByRole('navigation', { name: 'Secciones del Mando' })
+    const enlaces = within(menu).getAllByRole('link').map((e) => e.textContent)
+    expect(enlaces.slice(0, 4)).toEqual(['Red', 'Indicadores', 'Alertas', 'Pendientes'])
+  })
+
+  it.each(['comercial', 'administracion'] as const)('Pendientes no existe para %s: ni en el menú ni por la dirección', async (rol) => {
+    abrir('/mando/pendientes', [membresia(rol, null)])
+    const menu = await screen.findByRole('navigation', { name: 'Secciones del Mando' })
+    expect(await within(menu).findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('link', { name: 'Pendientes' })).not.toBeInTheDocument()
   })
 })
 

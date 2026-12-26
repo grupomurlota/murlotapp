@@ -28,6 +28,8 @@ interface Props {
   onCambio: (fotoId: string | null) => void
   datos: DatosFoto
   errores?: string[]
+  /** Mientras la foto se comprime y se guarda: quien la pide como opcional no debe guardar sin ella. */
+  onProcesando?: (procesando: boolean) => void
 }
 
 /**
@@ -36,7 +38,7 @@ interface Props {
  * (`comprimirFoto`), guardado local con fecha, hora y autor (`guardarFoto`), miniatura y «Repetir foto».
  * Sin señal funciona igual: la foto sube sola con la captura.
  */
-export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, onCambio, datos, errores = [] }: Props) {
+export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, onCambio, datos, errores = [], onProcesando }: Props) {
   // La cámara está abierta: la foto que se tome llega a esta página, que no debe recargarse.
   const [tomando, setTomando] = useState(false)
   const [procesando, setProcesando] = useState(false)
@@ -75,6 +77,7 @@ export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, on
     setTomando(false)
     if (!archivo) return
     setProcesando(true)
+    onProcesando?.(true)
     setFallo(null)
     try {
       const comprimida = await comprimirFoto(archivo)
@@ -94,6 +97,7 @@ export function CapturaFoto({ id, etiqueta, guia, ayuda, obligatorio, fotoId, on
       setFallo('No pudimos guardar la foto. Inténtalo de nuevo.')
     } finally {
       setProcesando(false)
+      onProcesando?.(false)
     }
   }
 

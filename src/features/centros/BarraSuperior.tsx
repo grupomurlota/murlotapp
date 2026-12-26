@@ -4,6 +4,7 @@ import { Icono } from '../../components/Icono'
 import type { EstadoCola } from '../../lib/offline/useEstadoCola'
 import type { DatosPantalla } from '../../lib/usePantalla'
 import type { Regreso } from '../../lib/useRegreso'
+import { Campana } from '../avisos/Campana'
 import { SelectorCentro } from './SelectorCentro'
 
 interface Props {
@@ -21,6 +22,7 @@ const COLOR = { neutro: 'text-tinta-2', exito: 'text-exito', error: 'text-error'
 /**
  * La única barra de arriba en Centros, de 56 px (docs/05 §4). Con letra grande crece: si al título le
  * quedarían menos de unas 7 letras de ancho, el estado baja a un segundo renglón, a la derecha.
+ * SUPUESTO: la campana de avisos va en las secciones, no en las pantallas con flecha: ahí el lugar es del título.
  * SUPUESTO: cuando la pantalla pone su estado («Guardado»), ocupa el lugar de «En línea»; sin señal
  * se sigue viendo la franja de abajo.
  */
@@ -54,7 +56,9 @@ export function BarraSuperior({ titulo, regreso, cola, estado, tono = 'neutro' }
               </span>
             ) : null}
           </p>
-        ) : null}
+        ) : (
+          <Campana a="/centros/avisos" className="text-noche focus-visible:outline-tinta" />
+        )}
         {regreso && estado ? null : (
           <EnlaceConexion porEnviar={cola.porEnviar} conError={cola.conError} enviando={cola.enviando} a="/centros/pendientes" />
         )}

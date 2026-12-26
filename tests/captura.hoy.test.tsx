@@ -470,7 +470,11 @@ describe('Varias áreas de limpieza el mismo día', () => {
     expect(await enlaceLimpieza()).toHaveAttribute('href', `/centros/capturar/${idTarea(CENTRO.id, 'R-10', HOY)}`)
     unmount()
     await db.plantillas.put({ ...LIMPIEZA, roles_captura: ['logistica'] })
-    montar('/centros/capturar')
+    const { unmount: quitar } = montar('/centros/capturar')
+    // Pedir insumos lo tienen todos los que agregan pendientes.
+    expect((await screen.findAllByRole('link')).map((e) => e.getAttribute('href'))).toEqual(['/centros/pendientes-centro/nuevo?tipo=abasto'])
+    quitar()
+    montar('/centros/capturar', ['formacion'])
     expect(await screen.findByText('Tu centro no tiene rutinas por evento')).toBeInTheDocument()
   })
 })

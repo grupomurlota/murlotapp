@@ -50,10 +50,22 @@ const TRAZOS = {
       <path d="M8 16v-4M12 16V8M16 16v-6" />
     </>
   ),
+  campana: (
+    <>
+      <path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4l2-2Z" />
+      <path d="M10 21h4M12 4V2.500" />
+    </>
+  ),
   alertas: (
     <>
       <path d="M12 3 2 20h20L12 3Z" />
       <path d="M12 10v4M12 17h0" />
+    </>
+  ),
+  lista: (
+    <>
+      {/* Lista de cosas por hacer: dos hechas y una que falta */}
+      <path d="m3 6 1.5 1.5L7.5 4.5M3 12.5 4.5 14l3-3M4.5 19h1M11 6h10M11 12.5h10M11 19h10" />
     </>
   ),
   abasto: (

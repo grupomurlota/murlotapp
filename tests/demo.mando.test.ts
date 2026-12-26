@@ -4,6 +4,8 @@
  * mortalidad o postura fuera de umbral y los pocos días de alimento de CDMX, y cada persona ve
  * solo lo de sus centros.
  */
+import { idGrupo } from '../src/features/mando/gruposAlertas'
+import type { Bandeja } from '../src/lib/dominio/avisos'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo, type ClienteDemo } from '../src/lib/demo/clienteDemo'
 import { PERSONAS_DEMO } from '../src/lib/demo/personas'
@@ -49,6 +51,19 @@ describe('alertas con el historial inventado', () => {
     expect(alertas.every((a) => a.estado === 'abierta' && a.por_definir)).toBe(true)
     // Claves únicas (una alerta por indicador, lugar y día).
     expect(new Set(alertas.map((a) => a.clave)).size).toBe(alertas.length)
+  })
+
+  it('la bandeja de avisos trae esas alertas, cada una con la liga que abre su renglón en Alertas', async () => {
+    const lucia = await entrarComo('lucia.ortega')
+    const { data, error } = await lucia.rpc('mis_avisos', { p_centro: null })
+    expect(error).toBeNull()
+    const { avisos, faltaron } = data as unknown as Bandeja
+    expect(faltaron).toEqual([])
+    const { data: alertas } = await lucia.from('v_alertas').select('clave, severidad')
+    const grupos = new Set((alertas as { clave: string; severidad: 'aviso' | 'critica' }[]).map(idGrupo))
+    const ligas = avisos.flatMap((a) => (a.tipo.startsWith('alerta') ? (new URL(a.ruta, 'https://ejemplo.test').searchParams.get('alerta') ?? []) : []))
+    expect(ligas.length).toBeGreaterThan(0)
+    expect(ligas.filter((l) => !grupos.has(l))).toEqual([])
   })
 
   it('hay al menos una caída de postura, con el promedio contra el que se compara', async () => {

@@ -66,6 +66,14 @@ export const ROLES_VEN_INSUMOS: readonly RolApp[] = ['direccion', 'admin_app', '
 /** Leen el informe semanal en Reportes (`puedo_ver_informe`, 0030). En Centros lo leen responsable y campo. */
 export const ROLES_REPORTES: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'admin_app']
 
+/**
+ * Ven los pendientes de todos los centros en el Mando (permisos por fila de `incidencias`).
+ * SUPUESTO: Comercial y Administración no los ven.
+ */
+export const ROLES_PENDIENTES_RED: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'admin_app']
+/** Los agregan y los cambian desde el Mando; `admin_app` solo los ve. */
+export const ROLES_CAMBIAN_PENDIENTES_RED: readonly RolApp[] = ['direccion', 'mvz', 'compras']
+
 export const ETIQUETAS_ROL: Record<RolApp, string> = {
   direccion: 'Dirección',
   mvz: 'MVZ',
@@ -99,6 +107,15 @@ export function tieneAlgunRol(roles: readonly RolApp[], buscados: readonly RolAp
 }
 
 export type Espacio = 'centros' | 'mando'
+
+/**
+ * A quién le puede llegar algún aviso (`mis_avisos`, 0035): a los demás no se les pone la campana.
+ * SUPUESTO: Comercial, Administración, Formación y quien solo administra la app no reciben ninguno.
+ */
+export const ROLES_AVISOS: Record<Espacio, readonly RolApp[]> = {
+  centros: ['direccion', 'mvz', 'compras', 'responsable_centro', 'campo', 'logistica'],
+  mando: ['direccion', 'mvz', 'compras'],
+}
 
 /** Espacios a los que puede entrar una persona según sus roles vigentes. */
 export function espaciosPermitidos(roles: readonly RolApp[]): Espacio[] {

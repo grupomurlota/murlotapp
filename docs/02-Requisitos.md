@@ -41,8 +41,8 @@
 | RF-CEN-13 | Recepción de acopio por productor, con clases de huevo y merma. | Debería | 1 |
 | RF-CEN-14 | Caja chica con categoría y foto del comprobante; los montos solo los ven Administración, Dirección y quien capturó. | Debería | 1 |
 | RF-CEN-15 | La app arma el informe semanal del centro, de sábado a viernes, con lo que capturó; el responsable lo revisa, comenta y firma desde el sábado. Si faltaron rutinas, dice cuáles y pide el motivo. Lo firmado se guarda como estaba; lo que cambia después se muestra aparte. Se puede revisar sin señal, firmar después del sábado (queda dicho) e imprimir o guardar en PDF. No lleva montos ni nombres de clientes. | Debe | 1 |
-| RF-CEN-16 | Incidencias internas (sanitaria, equipo, seguridad, abasto) con foto, prioridad y aviso al responsable y al MVZ. | Debe | 1 |
-| RF-CEN-17 | Pedido interno de insumos de un centro a CDMX (vacunas, alimento, etiquetas, cajas) con seguimiento. | Debería | 1 |
+| RF-CEN-16 | Pendientes del centro: lo que falta, lo que hay que enviar y lo que hay que arreglar (material, envíos, equipo, reparaciones, salud de las aves, seguridad y otros), con foto opcional, prioridad, a quién le toca y días abiertos. Se agregan y se cambian sin señal. Cada cambio de estado o nota queda en su historia, con quién y cuándo; para cancelar hay que decir por qué. El personal de campo agrega pendientes y notas, sin cambiar el estado. El Mando ve los de todos los centros. El aviso al responsable y al MVZ, por ahora, es solo dentro de la app. | Debe | 1 |
+| RF-CEN-17 | Pedido interno de insumos de un centro a CDMX (vacunas, alimento, etiquetas, cajas) con seguimiento. Cada solicitud de insumos (R-24) entra sola a los pendientes del centro, le toca a Compras y se sigue ahí: por pedir, en camino y recibido. | Debería | 1 |
 | RF-CEN-18 | Registro de capacitaciones impartidas y visitas de seguimiento a granjas de clientes. | Debería | 2 |
 | RF-CEN-19 | Registro de visitantes y medidas de bioseguridad al entrar al centro. | Podría | 3 |
 
@@ -50,7 +50,7 @@
 
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
-| RF-MAN-01 | Mapa de la red con los cinco centros y un semáforo por centro (captura, alertas, incidencias). | Debe | 1 |
+| RF-MAN-01 | Mapa de la red con los cinco centros y un semáforo por centro (captura y alertas). Cada punto lleva a los indicadores del centro, y la lista de abajo dice lo mismo en texto. Los pendientes de los centros no cambian el semáforo: están en su propia pantalla y en los avisos. | Debe | 1 |
 | RF-MAN-02 | Trentera del mes por centro: 30 días, uno por huevo, coloreados según la captura completa, parcial o faltante. Un día es completo si todo se capturó a tiempo; lo capturado después no falta, pero no sube el porcentaje, y se dice cuántas fueron. | Debe | 1 |
 | RF-MAN-03 | Indicadores por centro y de la red (sección 7.2 del Análisis comercial 2027), con filtro por semana y la fuente de cada número. La semana es la del informe (RF-CEN-15), así que las cifras coinciden. Un porcentaje de la red suma los datos de los centros y luego divide; no promedia porcentajes. Un dato que nadie capturó dice «Sin dato», nunca 0, y lo que todavía no se mide se dice. Reportes abre con la red en una hoja: quién firmó, quién falta y las cifras de la semana. La postura de un centro cuenta cada parvada según sus gallinas. | Debe | 1 |
 | RF-MAN-04 | Alertas configurables por umbral (mortalidad, postura, caída de postura contra los 7 días anteriores de la misma parvada, nacimiento, días de alimento, falta de captura) con aviso al rol que corresponde. | Debe | 1 |
@@ -85,7 +85,7 @@
 
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
-| RF-AVI-01 | Bandeja de avisos dentro de la app para todos. | Debe | 1 |
+| RF-AVI-01 | Bandeja de avisos dentro de la app. Para el personal: una campana con el número de avisos nuevos y una página con lo nuevo y lo anterior de los últimos 14 días, en Centros y en Mando. Cada aviso lleva a su pantalla. Llegan alertas abiertas, pendientes (urgentes, los que le tocan al rol y los cambios en los que uno anotó), informes por firmar, firmados y sin firmar, datos distintos y nombres de productos por ligar. A cada quien, solo lo que su rol puede ver en sus centros; lo que uno mismo hizo no le avisa. En Centros se ve sin señal la última lista. La de clientes llega con el portal. | Debe | 1 |
 | RF-AVI-02 | Avisos por correo: alertas al equipo, informe semanal listo, invitaciones. | Debe | 1 |
 | RF-AVI-03 | Avisos por WhatsApp con plantillas de utilidad aprobadas por Meta: incidencia respondida, solicitud cotizada, entrega programada, vacuna próxima, alerta sanitaria. | Debe | 2 |
 | RF-AVI-04 | Cada persona elige por qué canal recibe cada tipo de aviso; las alertas sanitarias críticas siempre llegan por los dos. | Debería | 2 |
@@ -138,6 +138,7 @@ V = ver, C = crear, E = editar, A = aprobar o firmar, — = sin acceso. "Propio"
 | Bitácoras de producción | V | V E | V C E A (propio) | V C (propio) | — | V | — | — | — | — | — | V (propio) | V |
 | Parvadas y vacunación | V | V C E A | V C E (propio) | V C (propio) | — | V | V | — | V (su granja) | — | V (su programa) | V (propio) | V |
 | Inventario y abasto | V | V | V C E (propio) | V C (propio) | V C | V C E A | — | V | — | — | — | V (propio) | V |
+| Pendientes del centro | V C E | V C E | V C E (propio) | V C (propio; agrega notas) | V C E (propio) | V C E | — | — | — | — | — | — | — |
 | Vehículos y entregas | V | — | V (propio) | — | V C E | — | V | V | — | V (sus entregas) | — | — | V |
 | Acopio | V | — | V (propio) | — | V C E | V | V | V | V (sus entregas) | — | — | — | V |
 | Caja chica y montos | V A | — | V C (propio) | C (sin ver totales) | C | — | — | V C E A | — | — | — | Según acuerdo | — |
@@ -147,5 +148,7 @@ V = ver, C = crear, E = editar, A = aprobar o firmar, — = sin acceso. "Propio"
 | Biblioteca | V C E | V C E | V | V | V | V | V C E | V | V (su tipo) | V (su tipo) | V (su tipo) | V (su tipo) | V |
 | Usuarios y permisos | V A | — | V (propio) | — | — | — | V C (clientes) | — | — | — | — | — | — |
 | Exportes al Brain | V | V | — | — | — | V | — | V (finanzas a 08) | — | — | — | — | V |
+
+En Pendientes del centro, E es cambiar el estado, la prioridad o a quién le toca; el texto no se edita. Quien administra la app (`admin_app`) los ve, sin cambiarlos.
 
 Las celdas "Según acuerdo" dependen de la respuesta a la pregunta abierta sobre lo que ve un socio de CIIDENNA.

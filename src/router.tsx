@@ -6,6 +6,8 @@ import { PantallaSinAcceso } from './features/acceso/PantallaSinAcceso'
 import { RequiereRol } from './features/acceso/RequiereRol'
 import { RedireccionInicio, RequiereEspacio, RequiereSesion } from './features/acceso/guardas'
 import { Salir } from './features/acceso/Salir'
+import { PaginaAvisos } from './features/avisos/PaginaAvisos'
+import { ProveedorAvisos } from './features/avisos/ProveedorAvisos'
 import { PaginaAyuda } from './features/ayuda/PaginaAyuda'
 import { PantallaInstalar } from './features/ayuda/PantallaInstalar'
 import { LayoutCentros } from './features/centros/LayoutCentros'
@@ -21,7 +23,10 @@ import { PaginaInventario } from './features/centros/PaginaInventario'
 import { PaginaMas } from './features/centros/PaginaMas'
 import { PaginaParvadas } from './features/centros/PaginaParvadas'
 import { PaginaPendientes } from './features/centros/PaginaPendientes'
-import { ROLES_CONFLICTOS, ROLES_INVENTARIO, ROLES_VEN_INFORME } from './features/centros/permisosCentros'
+import { FormularioPendiente } from './features/centros/pendientes/FormularioPendiente'
+import { PaginaDetallePendiente } from './features/centros/pendientes/PaginaDetallePendiente'
+import { PaginaPendientesCentro } from './features/centros/pendientes/PaginaPendientesCentro'
+import { ROLES_CONFLICTOS, ROLES_CREAN_PENDIENTES, ROLES_INVENTARIO, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES } from './features/centros/permisosCentros'
 import { PaginaCajaChica } from './features/centros/operacion/PaginaCajaChica'
 import { PaginaConteo } from './features/centros/operacion/PaginaConteo'
 import { PaginaFormularioParvada } from './features/centros/operacion/PaginaFormularioParvada'
@@ -33,9 +38,10 @@ import { PaginaAbasto } from './features/mando/PaginaAbasto'
 import { PaginaAdministracion } from './features/mando/PaginaAdministracion'
 import { PaginaAlertas } from './features/mando/PaginaAlertas'
 import { PaginaIndicadores } from './features/mando/PaginaIndicadores'
+import { PaginaPendientesRed } from './features/mando/PaginaPendientesRed'
 import { PaginaRed } from './features/mando/PaginaRed'
 import { PaginaReportes } from './features/mando/PaginaReportes'
-import { ROLES_ADMINISTRACION, ROLES_REPORTES } from './lib/supabase/roles'
+import { ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES } from './lib/supabase/roles'
 import type { ManejoRuta } from './lib/useTituloRuta'
 import { Raiz } from './Raiz'
 
@@ -43,6 +49,7 @@ const titulo = (t: string, extra: Omit<ManejoRuta, 'titulo'> = {}): ManejoRuta =
 
 // A dónde regresa la flecha si no se sabe de dónde se llegó (useRegreso).
 const A_MAS = { volver: { a: '/centros/mas', nombre: 'Más' } }
+const A_PENDIENTES = { volver: { a: '/centros/pendientes-centro', nombre: 'Pendientes del centro' } }
 const A_PARVADAS = { volver: { a: '/centros/parvadas', nombre: 'Parvadas' } }
 const A_PARVADA = { volver: { a: '/centros/parvadas/:id', nombre: 'Parvada' } }
 
@@ -65,12 +72,15 @@ export const rutas: RouteObject[] = [
             path: '/centros',
             element: (
               <RequiereEspacio espacio="centros">
-                <LayoutCentros />
+                <ProveedorAvisos espacio="centros">
+                  <LayoutCentros />
+                </ProveedorAvisos>
               </RequiereEspacio>
             ),
             children: [
               { index: true, element: <Navigate to="hoy" replace /> },
               { path: 'hoy', element: <PaginaHoy />, handle: titulo('Hoy', { tituloPropio: true }) },
+              { path: 'avisos', element: <PaginaAvisos espacio="centros" />, handle: titulo('Avisos', { volver: { a: '/centros/hoy', nombre: 'Hoy' } }) },
               { path: 'dias-anteriores', element: <PaginaDiasAnteriores />, handle: titulo('Días anteriores', { volver: { a: '/centros/hoy', nombre: 'Hoy' } }) },
               { path: 'capturar', element: <PaginaCapturar />, handle: titulo('Capturar') },
               { path: 'capturar/nueva/:codigo', element: <PaginaCapturaNueva />, handle: titulo('Capturar', { volver: { a: '/centros/capturar', nombre: 'Capturar' }, sinBarra: true }) },
@@ -117,6 +127,33 @@ export const rutas: RouteObject[] = [
               { path: 'mas', element: <PaginaMas />, handle: titulo('Más') },
               { path: 'pendientes', element: <PaginaPendientes />, handle: titulo('Por enviar', A_MAS) },
               {
+                path: 'pendientes-centro',
+                element: (
+                  <RequiereRol roles={ROLES_VEN_PENDIENTES} otraRuta="/centros/mas">
+                    <PaginaPendientesCentro />
+                  </RequiereRol>
+                ),
+                handle: titulo('Pendientes del centro', A_MAS),
+              },
+              {
+                path: 'pendientes-centro/nuevo',
+                element: (
+                  <RequiereRol roles={ROLES_CREAN_PENDIENTES} otraRuta="/centros/pendientes-centro">
+                    <FormularioPendiente />
+                  </RequiereRol>
+                ),
+                handle: titulo('Agregar pendiente', { ...A_PENDIENTES, sinBarra: true }),
+              },
+              {
+                path: 'pendientes-centro/:id',
+                element: (
+                  <RequiereRol roles={ROLES_VEN_PENDIENTES} otraRuta="/centros/mas">
+                    <PaginaDetallePendiente />
+                  </RequiereRol>
+                ),
+                handle: titulo('Pendiente', A_PENDIENTES),
+              },
+              {
                 path: 'choques',
                 element: (
                   <RequiereRol roles={ROLES_CONFLICTOS} otraRuta="/centros/mas">
@@ -133,14 +170,26 @@ export const rutas: RouteObject[] = [
             path: '/mando',
             element: (
               <RequiereEspacio espacio="mando">
-                <LayoutMando />
+                <ProveedorAvisos espacio="mando">
+                  <LayoutMando />
+                </ProveedorAvisos>
               </RequiereEspacio>
             ),
             children: [
               { index: true, element: <Navigate to="red" replace /> },
               { path: 'red', element: <PaginaRed />, handle: titulo('Red', { tituloPropio: true }) },
+              { path: 'avisos', element: <PaginaAvisos espacio="mando" />, handle: titulo('Avisos') },
               { path: 'indicadores', element: <PaginaIndicadores />, handle: titulo('Indicadores') },
               { path: 'alertas', element: <PaginaAlertas />, handle: titulo('Alertas') },
+              {
+                path: 'pendientes',
+                element: (
+                  <RequiereRol roles={ROLES_PENDIENTES_RED} otraRuta="/mando/red">
+                    <PaginaPendientesRed />
+                  </RequiereRol>
+                ),
+                handle: titulo('Pendientes'),
+              },
               { path: 'abasto', element: <PaginaAbasto />, handle: titulo('Abasto') },
               {
                 path: 'reportes',

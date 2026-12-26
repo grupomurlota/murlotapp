@@ -585,6 +585,11 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
     await capturaDe('R-14', { vehiculo: 'Camioneta inventada', km_inicial: 10, km_final: 20 })
     await capturaDe('R-15', { destino: 'Destino inventado' })
     await capturaDe('R-16', { productor: 'Productor inventado', total_piezas: 30 })
+    // Esta solicitud crea su pendiente.
+    await capturaDe('R-24', { descripcion: 'Lona inventada', cantidad: 1, unidad: 'rollo' })
+    await base.db.query(
+      `insert into public.incidencias_cambios (id, incidencia_id, centro_id, nota, hecho_en) select gen_random_uuid(), id, centro_id, 'Nota inventada', now() from public.incidencias`,
+    )
     await base.db.query(
       `insert into public.conflictos_sincronizacion (captura_id, centro_id, campo) select id, centro_id, 'alimento_kg' from public.capturas limit 1`,
     )
@@ -613,6 +618,7 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
     )
     // Lo propio: también se reconoce por persona, no solo por rol.
     await consultar(toda, `insert into public.dispositivos (persona_id, nombre) values ($1, 'Celular inventado')`, [toda])
+    await consultar(toda, 'select public.marcar_avisos_vistos(now())')
     await consultar(
       toda,
       `insert into public.alertas_atencion (clave, centro_id, indicador, estado, accion)
@@ -717,9 +723,14 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
         r[t] = await codigo(consultar(toda, `insert into ${t} (${columnas[t]}) select ${columnas[t]} from jsonb_populate_record(null::${t}, $1::text::jsonb)`, [filas[t]]))
       return r
     }
-    // En estas dos, un disparador responde antes que la política: caja chica se reintenta, y la tarea no
-    // encuentra su rutina, que en pausa tampoco se ve.
-    const antes = { 'finanzas.movimientos_caja': 'PT401', 'public.tareas_rutina': '23503' }
+    // En estas, un disparador responde antes que la política: caja chica y pendientes se reintentan, y la
+    // tarea no encuentra su rutina, que en pausa tampoco se ve.
+    const antes = {
+      'finanzas.movimientos_caja': 'PT401',
+      'public.incidencias': 'PT401',
+      'public.incidencias_cambios': 'PT401',
+      'public.tareas_rutina': '23503',
+    }
     await poner(toda, 'activa')
     expect(await respuestas()).toEqual(Object.fromEntries(tablas.map((t) => [t, '23505'])))
     for (const causa of CAUSAS) {

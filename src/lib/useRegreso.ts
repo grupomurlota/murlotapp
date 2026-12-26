@@ -48,7 +48,12 @@ export function useRegreso(): Regreso | null {
   if (rastro.actual.key !== key) {
     const de = rastro.actual
     if (tipo === 'PUSH') anteriores = { ...anteriores, [key]: origenDe(de, pathname, anteriores) }
-    else if (tipo === 'REPLACE') anteriores = { ...anteriores, [key]: anteriores[de.key] ?? null }
+    else if (tipo === 'REPLACE') {
+      const previa = anteriores[de.key] ?? null
+      // Al guardar, el formulario se reemplaza por la lista desde donde se abrió: cuenta lo que había antes de ella.
+      const antes = previa?.pathname === pathname ? anteriores[previa.key] : null
+      anteriores = { ...anteriores, [key]: previa?.pathname !== pathname ? previa : antes ? { ...antes, saltada: true } : null }
+    }
     setRastro({ actual: { key, pathname, manejo }, anteriores })
   }
   if (!manejo.volver) return null

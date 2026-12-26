@@ -11,6 +11,7 @@ import { PasoCaptura } from '../src/components/PasoCaptura'
 import { BarraInferior } from '../src/features/centros/BarraInferior'
 import { CampoCaptura } from '../src/features/centros/captura/CampoCaptura'
 import { EstadoCapturaGuardada } from '../src/features/centros/captura/ConfirmacionEnvio'
+import { FilaPendiente } from '../src/features/centros/pendientes/FilaPendiente'
 import { FilaVacuna } from '../src/features/centros/operacion/VacunasFilas'
 import type { VacunaCalendario } from '../src/lib/offline/operacion'
 import type { Campo, Plantilla } from '../src/lib/routines/tipos'
@@ -292,6 +293,28 @@ describe('Textos largos con letra grande', () => {
     render(<CampoTexto id="f" etiqueta="Fecha" tipo="fecha" valor="" onCambio={() => undefined} />)
     expect(clases(screen.getByLabelText(/Fecha/))).toEqual(expect.arrayContaining(['px-[min(0.75rem,12px)]!', 'text-[min(1.125rem,9vw)]!']))
   })
+})
+
+it('Renglón de un pendiente con letra grande: las marcas bajan de renglón y nada se corta', () => {
+  render(
+    <MemoryRouter>
+      <FilaPendiente
+        hoy="2026-12-22"
+        sinEnviar
+        pendiente={{
+          id: 'i1', centro_id: 'c1', area_id: null, categoria: 'envio', texto: 'Cajas por mandar (inventado)', cantidad: null, para_el: '2026-12-20', prioridad: 'urgente',
+          le_toca_a: 'logistica', estado: 'abierta', foto_ruta: null, abierta_el: '2026-12-15', cerrada_el: null, creado_por: null,
+        }}
+      />
+    </MemoryRouter>,
+  )
+  const renglon = screen.getByRole('link', { name: /Cajas por mandar/ })
+  const marcas = screen.getByText('Urgente').parentElement!.parentElement!
+  expect(clases(marcas)).toContain('flex-wrap')
+  for (const texto of ['Urgente', 'Era para el 20 dic', 'Por enviar']) expect(marcas).toContainElement(screen.getByText(texto))
+  for (const e of [renglon, ...renglon.querySelectorAll('*')]) {
+    expect(clases(e).some((c) => /^(h-\d|truncate|whitespace-nowrap|line-clamp)/.test(c))).toBe(false)
+  }
 })
 
 describe('Renglón de una vacuna con letra grande', () => {

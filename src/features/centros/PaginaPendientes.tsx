@@ -12,8 +12,9 @@ import { plural } from '../../components/trenteraConteo'
 import { plantillaPorId, type CatalogoCentro } from '../../lib/offline/cache'
 import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../../lib/offline/cola'
 import { conteoContados, listarConteos } from '../../lib/offline/conteos'
-import { db, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal } from '../../lib/offline/db'
-import { esperaParvada, parvadasSinCrear } from '../../lib/offline/dependencias'
+import type { Incidencia } from '../../lib/dominio/incidencias'
+import { db, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal, type PayloadRegistro } from '../../lib/offline/db'
+import { cambiosEnEspera, esperaParvada, parvadasSinCrear } from '../../lib/offline/dependencias'
 import type { MovimientoParvada } from '../../lib/offline/operacion'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { nombreCentro } from '../../lib/nombreCentro'
@@ -22,11 +23,13 @@ import { cuandoFue } from './formatoHora'
 import { useCatalogoCentro } from '../../lib/offline/useCatalogoCentro'
 import { DescartarCaptura } from './captura/DescartarCaptura'
 import { listarCajaSinEnviar } from '../../lib/offline/cajaChica'
+import { listarRegistrosSinEnviar, pendientesDeRegistros } from '../../lib/offline/pendientesCentro'
 import { MovimientoSinEnviar } from './MovimientoSinEnviar'
 import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
 import { DescartarConteo } from './operacion/DescartarConteo'
 import { NOMBRE_MOVIMIENTO } from './operacion/formato'
 import { fechaCorta } from './operacion/textos'
+import { RegistroSinEnviar } from './RegistroSinEnviar'
 
 interface Listas {
   pendientes: CapturaLocal[]
@@ -37,6 +40,12 @@ interface Listas {
   deOtraPersona: CapturaLocal[]
   /** Movimientos de caja chica de la persona, de todos los centros. */
   caja: EnvioCola[]
+  /** Pendientes del centro y sus cambios, de la persona y de todos los centros. */
+  registros: EnvioCola[]
+  /** El pendiente de cada registro. */
+  pendienteDe: Map<string, Incidencia>
+  /** Registros que esperan a que llegue su pendiente. */
+  esperanPendiente: Set<string>
   /** Parvadas nuevas cuya separación no ha llegado al servidor. */
   sinCrear: Set<string>
   /** Nombre de cada centro guardado en el celular. */
@@ -51,12 +60,16 @@ function useSinEnviar(personaId: string | null): Listas | 'error' | null {
     const suscripcion = liveQuery(async () => {
       const pendientes = await listarPendientes()
       const borradores = await listarBorradores()
+      const registros = await listarRegistrosSinEnviar(quien)
       return {
         pendientes: pendientes.filter((c) => esDe(c, quien)),
         borradores: borradores.filter((c) => esDe(c, quien)),
         conteos: (await listarConteos()).filter((c) => esDe(c, quien)),
         deOtraPersona: [...pendientes, ...borradores].filter((c) => !esDe(c, quien)),
         caja: await listarCajaSinEnviar(quien),
+        registros,
+        pendienteDe: await pendientesDeRegistros(registros),
+        esperanPendiente: await cambiosEnEspera(registros),
         sinCrear: await parvadasSinCrear(),
         centros: new Map((await db.centros.toArray()).map((c) => [c.id, c.nombre])),
       }
@@ -126,7 +139,8 @@ function rutaDe(c: CapturaLocal): string {
  * Pendientes por enviar (RF-CEN-04, docs/05 «Confianza sin señal»): lo guardado en el celular que
  * aún no llega al servidor, con su estado, último intento y el botón «Reintentar». Primero lo que tiene
  * error, porque es lo único que necesita que alguien haga algo. Los borradores
- * van aparte (no se envían hasta que los termines). La caja chica se lista completa, de todos los
+ * van aparte (no se envían hasta que los termines). Los pendientes del centro tienen su propia pantalla: aquí solo
+ * salen los que no se han enviado, para resolver los rechazados. La caja chica se lista completa, de todos los
  * centros de la persona, sin el monto: ese solo se ve en Caja chica.
  */
 export function PaginaPendientes() {
@@ -144,7 +158,7 @@ export function PaginaPendientes() {
       </Aviso>
     )
   }
-  const { pendientes, borradores, conteos, deOtraPersona, caja, sinCrear, centros } = listas
+  const { pendientes, borradores, conteos, deOtraPersona, caja, registros, pendienteDe, esperanPendiente, sinCrear, centros } = listas
   const centroDe = (e: EnvioCola) => (e.payload as PayloadCajaLocal).movimiento.centro_id
   const centroEnPalabras = (id: string) => {
     const nombre = centrosDeSesion.find((c) => c.id === id)?.nombre ?? centros.get(id)
@@ -156,7 +170,8 @@ export function PaginaPendientes() {
   const conError = pendientes.filter((c) => c.estado === 'error')
   const porAbrir = conError.filter((c) => !esAnulacion(c))
   const enEspera = pendientes.filter((c) => c.estado !== 'error')
-  const nadaEnEspera = pendientes.length + caja.length === 0
+  const registrosConError = registros.filter((e) => e.estado === 'error')
+  const nadaEnEspera = pendientes.length + caja.length + registros.length === 0
 
   const reintentar = async () => {
     if (reintentando) return
@@ -175,7 +190,7 @@ export function PaginaPendientes() {
           <EstadoVacio
             celebracion
             nota="¡Todo enviado!"
-            detalle="No tienes capturas ni movimientos de caja chica esperando señal en este celular."
+            detalle="No tienes capturas, pendientes del centro ni movimientos de caja chica esperando señal en este celular."
           />
         ) : (
           // Con algo a medias o de otra persona no se celebra: daría a entender que ya no falta nada.
@@ -236,6 +251,31 @@ export function PaginaPendientes() {
                 </li>
               )
             })}
+          </ListaFilas>
+        </Seccion>
+      ) : null}
+
+      {registros.length > 0 ? (
+        <Seccion
+          titulo="Pendientes del centro"
+          detalle={[
+            registrosConError.length > 0 ? `${registrosConError.length} con error` : null,
+            registros.length > registrosConError.length ? `${registros.length - registrosConError.length} por enviar` : null,
+          ]
+            .filter(Boolean)
+            .join(', ')}
+        >
+          <ListaFilas>
+            {[...registrosConError, ...registros.filter((e) => e.estado !== 'error')].map((e) => (
+              <li key={e.id}>
+                <RegistroSinEnviar
+                  envio={e}
+                  centro={centroEnPalabras(String((e.payload as PayloadRegistro).fila.centro_id))}
+                  pendiente={pendienteDe.get(e.id)}
+                  espera={esperanPendiente.has(e.id)}
+                />
+              </li>
+            ))}
           </ListaFilas>
         </Seccion>
       ) : null}

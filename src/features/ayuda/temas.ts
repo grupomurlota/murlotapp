@@ -1,4 +1,4 @@
-import { ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_AVISOS, ROLES_CAMBIAN_PENDIENTES_RED, ROLES_PENDIENTES_RED, ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
 import { ROLES_FIRMAN_INFORME, ROLES_INVENTARIO, ROLES_VEN_INFORME } from '../centros/permisosCentros'
 import { ROLES_ATIENDEN } from '../mando/atencion'
 
@@ -16,6 +16,9 @@ export interface TemaAyuda {
   pregunta: string
   respuesta: string
 }
+
+/** Agregan pendientes en Centros. SUPUESTO: Formación no los ve. */
+const ROLES_PENDIENTES_CENTRO: readonly RolApp[] = ['responsable_centro', 'campo', 'logistica']
 
 const OLVIDE_MI_CONTRASENA = {
   pantalla: 'Tu cuenta',
@@ -39,6 +42,15 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     pantalla: 'Hoy',
     pregunta: 'No me aparece una rutina',
     respuesta: 'Hoy muestra lo que le toca a tu rol en tu centro. Si falta algo, avisa a tu responsable.',
+  },
+  {
+    id: 'avisos-campana',
+    espacio: 'centros',
+    pantalla: 'Avisos',
+    roles: ROLES_AVISOS.centros,
+    pregunta: '¿Qué es la campana?',
+    respuesta:
+      'Dice cuántos avisos nuevos tienes: alertas, pendientes que te tocan, cambios en los que anotaste y otros, según tu rol. Tócala para verlos y toca uno para ir a su pantalla. Al verlos quedan como vistos. Sin señal ves la última lista que se descargó.',
   },
   {
     id: 'capturar-sin-hora',
@@ -80,6 +92,23 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_INVENTARIO,
     pregunta: 'Mi producto no está en la lista',
     respuesta: 'Elige «Otro» y escribe su nombre. Se guarda igual. Avisa a Compras para que lo ligue a un producto de la lista.',
+  },
+  {
+    id: 'pendientes-avisar',
+    espacio: 'centros',
+    pantalla: 'Pendientes del centro',
+    roles: ROLES_PENDIENTES_CENTRO,
+    pregunta: '¿Cómo aviso que falta algo?',
+    respuesta:
+      'En Más, abre «Pendientes del centro» y toca «Agregar pendiente». Di qué falta, qué hay que enviar o qué hay que arreglar; puedes poner una foto. También funciona sin señal. El aviso solo se ve dentro de la app: si es urgente, además llama.',
+  },
+  {
+    id: 'pendientes-o-por-enviar',
+    espacio: 'centros',
+    pantalla: 'Pendientes del centro',
+    roles: ROLES_PENDIENTES_CENTRO,
+    pregunta: '¿Es lo mismo que «Por enviar»?',
+    respuesta: 'No. Pendientes del centro es lo que falta resolver en tu centro. Por enviar es lo que está guardado en tu celular y espera señal.',
   },
   {
     id: 'informe-dias',
@@ -147,12 +176,37 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     respuesta: 'Un huevo por día de los últimos 30: completo, a medias, sin capturar o sin dato. El último es hoy.',
   },
   {
+    id: 'avisos-que-llega',
+    espacio: 'mando',
+    pantalla: 'Avisos',
+    roles: ROLES_AVISOS.mando,
+    pregunta: '¿Qué llega a la campana?',
+    respuesta:
+      'Lo de los últimos 14 días que le toca a tu rol: alertas abiertas, pendientes y, según el rol, informes o nombres de productos por ligar. Lo que tú hiciste no te avisa. Verlo no lo resuelve: cada renglón te lleva a donde se atiende.',
+  },
+  {
     id: 'alertas-atender',
     espacio: 'mando',
     pantalla: 'Alertas',
     roles: ROLES_ATIENDEN,
     pregunta: '¿Cómo atiendo una alerta?',
     respuesta: 'Ábrela, revisa el dato y escribe qué se hizo. Queda con tu nombre y la fecha.',
+  },
+  {
+    id: 'pendientes-atender',
+    espacio: 'mando',
+    pantalla: 'Pendientes',
+    roles: ROLES_CAMBIAN_PENDIENTES_RED,
+    pregunta: '¿Cómo digo que algo ya va en camino?',
+    respuesta: 'Abre el pendiente y toca «Marcar en camino». Cuando llegue, toca «Marcar recibido» o «Marcar entregado». El centro lo ve la próxima vez que abra la app con señal.',
+  },
+  {
+    id: 'pendientes-dias',
+    espacio: 'mando',
+    pantalla: 'Pendientes',
+    roles: ROLES_PENDIENTES_RED,
+    pregunta: '¿Desde cuándo se cuentan los días?',
+    respuesta: 'Desde el día en que se anotó, aunque el celular lo haya enviado después. Los cerrados se ven 14 días más.',
   },
   {
     id: 'indicadores-de-cuando',

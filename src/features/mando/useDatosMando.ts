@@ -12,7 +12,7 @@ import {
 } from '../../lib/mando/cumplimiento'
 import { siExiste } from '../../lib/offline/operacion'
 import { useSesion } from '../../lib/supabase/sesionContexto'
-import { fechaHoyMexico, type CentroResumen } from '../../lib/supabase/tipos'
+import { fechaHoyMexico, type Centro, type CentroResumen } from '../../lib/supabase/tipos'
 import { esIndicadorConocido } from './formatoAlertas'
 
 export type Indicador = 'mortalidad_diaria' | 'postura_minima' | 'caida_postura' | 'nacimiento_minimo' | 'dias_alimento_minimo' | 'falta_captura'
@@ -55,8 +55,11 @@ export interface Umbral {
   notas: string | null
 }
 
+/** Con su estado y municipio, que lo ubican en el mapa de la red. */
+export type CentroRed = CentroResumen & Partial<Pick<Centro, 'estado' | 'municipio'>>
+
 export interface ResumenCentro {
-  centro: CentroResumen
+  centro: CentroRed
   /** Falso si los permisos de la persona no le dejan ver las rutinas de este centro. */
   veRutinas: boolean
   /** Primer día en que se esperan rutinas; nulo si el centro todavía no arranca (o si no las ve). */
@@ -78,7 +81,7 @@ export interface DatosMando {
   /** Los lunes todavía no hay días de esta semana: `porcentajeSemana` es de la semana pasada. */
   semanaPasada: boolean
   /** Centros inactivos que todavía no capturan: «sin usar la app todavía». */
-  sinUsar: CentroResumen[]
+  sinUsar: CentroRed[]
   /** Con lo que se sabe qué rutinas tocaban cada día. */
   catalogo: CatalogoRed
   /** Cuándo se leyeron los datos (marca ISO). */
@@ -88,7 +91,7 @@ export interface DatosMando {
 /** Días hacia atrás en los que se busca falta de captura (sin contar hoy, que sigue en curso). */
 const DIAS_FALTA_CAPTURA = 7
 
-function filas<T>(r: { data: unknown; error: unknown }): T[] {
+export function filas<T>(r: { data: unknown; error: unknown }): T[] {
   if (r.error) throw r.error
   return (r.data ?? []) as T[]
 }
@@ -150,7 +153,7 @@ export function alertasFaltaCaptura(
 /** Los centros, qué rutinas les tocan y desde cuándo. Lo comparten todas las pantallas del Mando. */
 async function leerCentros(cliente: SupabaseClient) {
   const [todos, modulos, areas, parvadas, planSemanal, plantillas, arranques] = await Promise.all([
-    cliente.from('centros').select('id, codigo, nombre, activo').order('codigo').then(filas<CentroResumen>),
+    cliente.from('centros').select('id, codigo, nombre, activo, estado, municipio').order('codigo').then(filas<CentroRed>),
     cliente.from('modulos_centro').select('*').then(filas<CatalogoRed['modulos'][number]>),
     cliente.from('areas').select('*').is('archivado_en', null).then(filas<CatalogoRed['areas'][number]>),
     cliente.from('parvadas').select('*').is('archivado_en', null).then(filas<CatalogoRed['parvadas'][number]>),
@@ -229,7 +232,7 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
   })
   alertas.sort((a, b) => (a.severidad === b.severidad ? b.fecha.localeCompare(a.fecha) : a.severidad === 'critica' ? -1 : 1))
   for (const r of resumenes) r.alertasAbiertas = alertas.filter((a) => a.centro_id === r.centro.id && a.estado === 'abierta')
-  const nombres = await nombresDe(cliente, alertas)
+  const nombres = await nombresDe(cliente, alertas.map((a) => a.atendida_por))
   for (const a of alertas) a.atendio = (a.atendida_por && nombres.get(a.atendida_por)) || null
   // Solo si la persona ve las rutinas de ese centro; si no, no se sabe y no se dice.
   const sinUsar = todosLosCentros.filter((c) => {
@@ -240,13 +243,13 @@ export async function cargarDatosMando(cliente: SupabaseClient, hoy: string = fe
   return { hoy, centros: resumenes, alertas, umbrales: listaUmbrales, semanaPasada, sinUsar, catalogo, leido: new Date().toISOString() }
 }
 
-/** Quién atendió. Es un dato de apoyo: si no se puede leer, la alerta se muestra sin el nombre. */
-async function nombresDe(cliente: SupabaseClient, alertas: readonly Alerta[]): Promise<Map<string, string>> {
-  const ids = [...new Set(alertas.map((a) => a.atendida_por).filter((id): id is string => Boolean(id)))]
+/** Quién lo hizo, por id de persona. Es un dato de apoyo: si no se puede leer, se muestra sin el nombre. */
+export async function nombresDe(cliente: SupabaseClient, personas: readonly (string | null)[]): Promise<Map<string, string>> {
+  const ids = [...new Set(personas.filter((id): id is string => Boolean(id)))]
   if (ids.length === 0) return new Map()
   try {
-    const personas = await cliente.from('personas').select('id, nombre').in('id', ids).then(filas<{ id: string; nombre: string }>)
-    return new Map(personas.map((p) => [p.id, p.nombre]))
+    const filasPersonas = await cliente.from('personas').select('id, nombre').in('id', ids).then(filas<{ id: string; nombre: string }>)
+    return new Map(filasPersonas.map((p) => [p.id, p.nombre]))
   } catch {
     return new Map()
   }
@@ -267,7 +270,7 @@ export const useDatosMando = (): DatosEnPantalla => useLectura(cargarDatosMando)
 export const useDatosReportes = (): DatosEnPantalla<DatosReportes> => useLectura(cargarDatosReportes)
 
 /** Datos del Mando en línea (el Mando es de oficina: no se guarda en el celular). `cargar`: una función fija. */
-function useLectura<T>(cargar: (cliente: SupabaseClient) => Promise<T>): DatosEnPantalla<T> {
+export function useLectura<T>(cargar: (cliente: SupabaseClient) => Promise<T>): DatosEnPantalla<T> {
   const { cliente } = useSesion()
   const [carga, setCarga] = useState<EstadoCarga<T>>({ estado: 'cargando' })
   const [vuelta, setVuelta] = useState(0)

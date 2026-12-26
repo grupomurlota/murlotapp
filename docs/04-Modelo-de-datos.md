@@ -83,7 +83,7 @@ Módulos actuales según CIIDENNAS.xlsx (15 de diciembre de 2026): CDMX con plan
 
 ### 3.1 Las aves de hoy
 
-Están en las migraciones 0020, 0021 y 0033 (esta última, **todavía sin aplicar**: [sección 17](../supabase/APLICAR.md#17-separaciones-anuladas-0033)); los pasos para aplicarlas están en [supabase/APLICAR.md, sección 13](../supabase/APLICAR.md#13-parvadas-que-cuadran-0020-a-0022). No hay una tabla de saldos: las aves se calculan cada vez con las capturas de la parvada, así que una que llega tarde, se corrige o se anula no deja nada por reparar.
+Están en las migraciones 0020, 0021 y 0033 (esta última, aplicada el 25 de diciembre de 2026: [sección 17](../supabase/APLICAR.md#17-separaciones-anuladas-0033)); los pasos para aplicarlas están en [supabase/APLICAR.md, sección 13](../supabase/APLICAR.md#13-parvadas-que-cuadran-0020-a-0022). No hay una tabla de saldos: las aves se calculan cada vez con las capturas de la parvada, así que una que llega tarde, se corrige o se anula no deja nada por reparar.
 
 - **Orden:** por la fecha en que ocurrió cada cosa y, dentro del día, por la hora de su primera captura (`capturas.capturado_inicial_en`, que no cambia al corregir). La bitácora va siempre antes que los movimientos de su día: quien cuenta, cuenta las vivas.
 - **Restan:** las muertas de las bitácoras, las salidas, el descarte, y las aves que se van al separar o juntar. **Suman:** la entrada y las que se reciben al juntar. **Fijan el número:** el conteo, el sexado con hembras y machos, y el cierre (en 0). Mover toda la parvada no cambia el número.
@@ -180,7 +180,7 @@ Están en las migraciones 0024 y 0026, aplicadas el 24 de diciembre de 2026.
 
 ### 5.2 El informe semanal y los tableros
 
-Están en las migraciones 0030 a 0032, **todavía sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 16](../supabase/APLICAR.md#16-informe-semanal-y-tableros-0030-a-0032).
+Están en las migraciones 0030 a 0032, aplicadas el 25 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 16](../supabase/APLICAR.md#16-informe-semanal-y-tableros-0030-a-0032).
 
 - **La semana** va de sábado a viernes. Se nombra por su corte, el sábado siguiente (`corte_informe(fecha)`).
 - **`contenido_informe`** calcula el informe de un centro. Es interna: no revisa permisos y la app no la puede llamar.
@@ -196,6 +196,55 @@ Están en las migraciones 0030 a 0032, **todavía sin aplicar**. Los pasos está
 - **Vacunas de una parvada cerrada:** `vacunas_de_parvadas_cerradas` (0032) trae las que tocaban antes del día del cierre, porque `v_calendario_vacunas` solo tiene las activas. Repite sus reglas; una prueba compara las dos. Las dos funciones son internas.
 - **Sin montos.** La caja chica del tablero se lee aparte, del esquema `finanzas`.
 
+### 5.3 Pendientes del centro
+
+Están en la migración 0034, **construida y sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 18](../supabase/APLICAR.md#18-pendientes-del-centro-0034).
+
+| Tabla, vista o función | Qué guarda o da | Campos clave |
+|---|---|---|
+| `incidencias` | Lo que falta, lo que hay que enviar o lo que hay que arreglar en un centro | centro, área, `categoria` (abasto, envio, equipo, mantenimiento, sanitaria, seguridad, otra), texto, cantidad (texto, nunca un monto), `para_el`, `prioridad` (normal, urgente), `le_toca_a` (centro, compras, logistica, direccion, mvz), `estado` (abierta, en_atencion, resuelta, cancelada), `foto_ruta`, `abierta_el`, `cerrada_el` |
+| `incidencias_cambios` | La historia de cada uno | incidencia, centro, estado, prioridad, a quién le toca, nota, `hecho_en` (hora del celular). Lo que no cambió va nulo |
+| `v_incidencias` | Los pendientes con `dias_abierta` | Los mismos |
+
+- **Nadie edita un pendiente.** Cada cambio es una fila nueva y la base recalcula cómo queda: en cada campo manda el último valor por `hecho_en`. Así da lo mismo en qué orden lleguen los cambios. Con sesión solo se lee y se agrega.
+- **Sin duplicados:** el id lo crea el celular en las dos tablas.
+- **Días abiertos:** desde `abierta_el`, el día en que se anotó y no en que se envió, hasta el cierre o hasta hoy, con la fecha de México. La regla está dos veces, en `dias_abierta` y en `src/lib/dominio/incidencias.ts`; si cambia una, cambia la otra.
+- **Una hora adelantada** se recorta a la del servidor, para que ese celular no gane siempre.
+- **Cancelar** lleva nota.
+- **Fotos:** solo se acepta una que subió la misma persona, en la carpeta de ese centro y fuera de `finanzas`. La ve quien ve el pendiente (`puedo_ver_evidencia`).
+- **Solicitudes de insumos (R-24):** cada una crea un pendiente con **el mismo id que su captura**, de categoría `abasto` y que le toca a Compras. Corregir la solicitud corrige el pendiente mientras siga abierto. Si el pendiente fallara, la captura se guarda igual. Las que ya existían entran abiertas al aplicar la migración.
+- **Quién:** la matriz está en docs/02, sección 9.
+
+### 5.4 Avisos dentro de la app
+
+Están en la migración 0035, **construida y sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 19](../supabase/APLICAR.md#19-avisos-dentro-de-la-app-0035).
+
+| Tabla o función | Qué guarda o da | Campos clave |
+|---|---|---|
+| `mis_avisos(centro)` | Los avisos de quien tiene la sesión, de los últimos 14 días. Con centro, los de Centros; sin centro, los de Mando | `calculado_en`, `visto_hasta`, `faltaron` y `avisos` (id, tipo, si es crítico, título, detalle, centro, fecha y ruta) |
+| `avisos_vistos` | Hasta cuándo vio cada persona cada bandeja | persona, centro (nulo en la de Mando), `visto_hasta` |
+| `marcar_avisos_vistos(hasta, centro)` | Mueve esa marca, solo la propia. Nunca la regresa ni pasa de la hora de la base | |
+
+- **Los avisos no se guardan.** Se calculan de las alertas, los pendientes, las firmas del informe (R-21), los datos distintos y los nombres por ligar. Al resolverse el asunto, el aviso deja de salir.
+- **Permisos:** la función corre con los de quien pregunta, así que no puede traer nada que esa persona no vea. Encima, cada aviso va solo a los roles a los que les toca:
+
+| Aviso | En Centros | En Mando |
+|---|---|---|
+| Alerta abierta | Los roles que recibe cada indicador | Los mismos |
+| Pendiente urgente | Responsable, campo y logística | Dirección, MVZ y Compras |
+| Pendiente que le toca a mi rol | Responsable (los del centro) y logística | Dirección, MVZ y Compras, cada uno los suyos |
+| Cambio o nota de otra persona en uno que anoté | Quien lo anotó | Quien lo anotó |
+| Informe listo para firmar, desde el sábado | Responsable | |
+| Informe firmado | | Dirección y MVZ |
+| Informe sin firmar, desde el martes | | Dirección |
+| Datos distintos por revisar | Responsable y MVZ | |
+| Nombres de productos por ligar | | Compras |
+
+- **La fecha** de un aviso es cuándo lo supo la base, no el día del dato: una captura que llega tarde sí sale como nueva.
+- **Se juntan** más de 3 del mismo tema y centro en un renglón, sin mezclar lo nuevo con lo ya visto.
+- **Si un tema falla,** los demás salen y `faltaron` dice cuál. La app avisa y no marca nada como visto.
+- **Sin montos.**
+
 ## 6. Clientes, programas y portal
 
 | Tabla | Qué guarda | Campos clave |
@@ -210,7 +259,7 @@ Están en las migraciones 0030 a 0032, **todavía sin aplicar**. Los pasos está
 | `solicitudes` | Pedidos de clientes | folio, organización, `estado` (recibida, cotizada, confirmada, programada, entregada, cancelada), fecha deseada, lugar de entrega, notas |
 | `lineas_solicitud` | Productos de la solicitud | solicitud, producto, cantidad, unidad |
 | `cotizaciones` | Cotización de una solicitud (esquema finanzas) | solicitud, montos, vigencia, aceptada por, fecha |
-| `incidencias` | Casos de clientes e internos | folio, organización o centro, granja, `categoria` (sanitaria, produccion, equipo, entrega, calidad, administrativa, seguridad), prioridad, `estado` (abierta, en atención, esperando al cliente, resuelta, cerrada), asignada a, primera respuesta en, cerrada en, calificación |
+| `incidencias` | Los casos de clientes, en la misma tabla de los pendientes del centro (sección 5.3) | La fase 2 agrega: organización, granja, folio, primera respuesta en, calificación, más categorías (produccion, entrega, calidad, administrativa) y el estado «esperando al cliente»; `centro_id` pasa a ser opcional |
 | `mensajes_incidencia` | Conversación | incidencia, autor, texto, adjuntos, interno (sí o no) |
 | `pedidos_huevo` | Pedidos recurrentes de empresas | organización, frecuencia, presentación, cantidad, días de entrega, vigencia |
 | `trazabilidad_lotes` | Origen del huevo entregado | entrega, recepciones de acopio de origen (productoras y comunidades) |
@@ -219,7 +268,7 @@ Están en las migraciones 0030 a 0032, **todavía sin aplicar**. Los pasos está
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `avisos` | Mensajes enviados | persona, `canal` (app, whatsapp, correo), plantilla, datos, estado de envío, costo estimado |
+| `avisos` | Mensajes enviados por correo o WhatsApp (por construir; los de dentro de la app no se guardan, sección 5.4) | persona, `canal` (whatsapp, correo), plantilla, datos, estado de envío, costo estimado |
 | `plantillas_aviso` | Textos aprobados | código, canal, texto, nombre de la plantilla aprobada por Meta |
 | `auditoria` | Registro de cambios | tabla, registro, acción, persona, dispositivo, antes, después, fecha |
 
@@ -242,6 +291,7 @@ Solo Dirección y Administración leen este esquema; quien captura caja chica ve
 | `v_aves_disponibles` | Aves que llegan a 12 semanas por fecha contra lo comprometido | Mando, comercial |
 | `v_cumplimiento_rutinas` | Tareas hechas contra esperadas por centro y día (base de la trentera del mes) | Mando |
 | `v_dias_alimento` | Días de alimento restantes por centro (por etapa, más adelante) | Mando, compras, agentes |
+| `v_incidencias` | Los pendientes de los centros con sus días abiertos (sección 5.3) | Mando |
 | `v_incidencias_tiempos` | Primera respuesta y cierre por categoría | Mando |
 | `v_sobrevivencia_granjas` | Granjas activas a 6 y 12 meses | Mando, portal de programas |
 | `indicadores_red(corte, semanas)` | Función. Las cifras de cada centro por semana, de 1 a 26 semanas (sección 5.2) | Mando: Indicadores y Reportes |

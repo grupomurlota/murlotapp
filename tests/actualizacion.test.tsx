@@ -16,6 +16,8 @@ import { SeccionUsuarios } from '../src/features/admin/SeccionUsuarios'
 import { PaginaCapturaNueva } from '../src/features/centros/PaginaCaptura'
 import { PaginaCajaChica } from '../src/features/centros/operacion/PaginaCajaChica'
 import { PaginaFormularioParvada } from '../src/features/centros/operacion/PaginaFormularioParvada'
+import { FormularioPendiente } from '../src/features/centros/pendientes/FormularioPendiente'
+import { PaginaDetallePendiente } from '../src/features/centros/pendientes/PaginaDetallePendiente'
 import { PaginaAlertas } from '../src/features/mando/PaginaAlertas'
 import * as cola from '../src/lib/offline/cola'
 import { db } from '../src/lib/offline/db'
@@ -71,6 +73,7 @@ function montar(pantalla: ReactElement, tablas: Record<string, unknown[]> = {}, 
     [
       { path: '/', element: pantalla },
       { path: '/capturar/:codigo', element: pantalla },
+      { path: '/pendiente/:id', element: pantalla },
       { path: '/otra', element: <p>Otra pantalla</p> },
     ],
     { initialEntries: [ruta] },
@@ -98,6 +101,20 @@ async function guardarCatalogo() {
   } as unknown as PlantillaRutinaFila)
   await db.sincronizaciones.put({ centroId: CENTRO.id, sincronizadoEn: '2026-12-18T12:00:00.000Z', fechaTareas: '2026-12-18' })
 }
+
+const guardarPendiente = () =>
+  db.pendientesCentro.put({
+    centroId: CENTRO.id,
+    sincronizadoEn: '2026-12-18T12:00:00.000Z',
+    enviadas: [],
+    cambios: [],
+    incidencias: [
+      {
+        id: 'i1', centro_id: CENTRO.id, area_id: null, categoria: 'otra', texto: 'Foco fundido (inventado)', cantidad: null, para_el: null, prioridad: 'normal',
+        le_toca_a: 'centro', estado: 'abierta', foto_ruta: null, abierta_el: '2026-12-18', cerrada_el: null, creado_por: null,
+      },
+    ],
+  })
 
 function fijarEnLinea(valor: boolean) {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => valor })
@@ -271,6 +288,15 @@ const PANTALLAS: [string, () => void | Promise<void>, () => Promise<void>][] = [
     'Nueva parvada, con los botones de más y menos',
     async () => { await guardarCatalogo(); montar(<PaginaFormularioParvada />) },
     async () => userEvent.setup().click(await screen.findByRole('button', { name: 'Sumar 1 a Hembras iniciales' })),
+  ],
+  ['Pendiente del centro', async () => { await guardarCatalogo(); montar(<FormularioPendiente />) }, () => escribir('¿Qué falta o qué pasó?', 'Foco fundido (inventado)')],
+  [
+    'Nota de un pendiente del centro',
+    async () => { await guardarCatalogo(); await guardarPendiente(); montar(<PaginaDetallePendiente />, {}, '/pendiente/i1') },
+    async () => {
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Agregar nota' }))
+      await escribir('Nota', 'Ya se midió (inventado)')
+    },
   ],
   ['Entrar', () => { fijarEnLinea(true); montar(<PantallaEntrar />) }, () => escribir('Correo o usuario', 'ana.prueba')],
   ['Cambiar contraseña', () => void montar(<PantallaCambiarContrasena />), () => escribir('Contraseña nueva', 'inventada')],
