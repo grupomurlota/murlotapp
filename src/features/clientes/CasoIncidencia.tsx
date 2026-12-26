@@ -56,12 +56,21 @@ export function CasoIncidencia({ cliente, caso, bandeja, titulo, conBorrador = f
   }
   const nombre = (persona: string | null) => (persona ? bandeja.personas.get(persona)?.nombre : undefined)
 
+  /** Contestar un caso nuevo lo pasa a «En atención». Si esto falla, enviar otra vez no repite el mensaje. */
+  const contestado = async () => {
+    if (caso.estado === 'abierta') await atenderCaso(cliente, caso.id, { estado: 'en_atencion' })
+    cambio()
+  }
   const responder = async ({ id, texto, fotos }: MensajeNuevo) => {
     const rutas = await subirFotos(cliente, caso.organizacion_id, caso.id, fotos)
     await responderCaso(cliente, { id, incidencia_id: caso.id, texto, fotos: rutas })
-    // Contestar un caso nuevo lo pasa a «En atención». Si esto falla, enviar otra vez no repite el mensaje.
-    if (caso.estado === 'abierta') await atenderCaso(cliente, caso.id, { estado: 'en_atencion' })
-    cambio()
+    await contestado()
+  }
+  const llego = async (id: string) => {
+    const { mensajes } = await cargarCaso(cliente, caso.id, caso.categoria, centroId)
+    const esta = mensajes.some((m) => m.id === id)
+    if (esta) await contestado()
+    return esta
   }
   const anotar = async ({ id, texto }: MensajeNuevo) => {
     await guardarNota(cliente, { id, incidencia_id: caso.id, texto })
@@ -123,6 +132,7 @@ export function CasoIncidencia({ cliente, caso, bandeja, titulo, conBorrador = f
                   exito="Respuesta enviada."
                   clave={conBorrador ? claveBorrador(uid, caso.id) : undefined}
                   enviar={responder}
+                  llego={llego}
                 />
               </Seccion>
               <Atencion

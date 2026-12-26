@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
+import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
 import { CampoTexto } from '../../components/CampoTexto'
 import { MensajeCampo } from '../../components/MensajeCampo'
@@ -28,13 +29,19 @@ interface Props {
   /** Con ella, el texto se guarda en el celular hasta que se envía (`claveBorrador`). */
   clave?: string
   enviar: (mensaje: MensajeNuevo) => Promise<void>
+  /**
+   * Si ese mensaje ya está en la conversación; si está, también la recarga. Se pregunta antes de enviar algo distinto
+   * de un intento que quedó sin respuesta.
+   */
+  llego?: (id: string) => Promise<boolean>
 }
 
 /**
  * Escribir y enviar un mensaje o una nota de un caso. Pide señal: no pasa por la cola de envíos. Si falla, lo escrito y
- * las fotos se quedan; enviar otra vez lo mismo lleva el mismo identificador, y si cambió, uno nuevo.
+ * las fotos se quedan, y enviar otra vez lo mismo lleva el mismo identificador. Si cambió, primero se pregunta si lo
+ * anterior llegó (`llego`): si llegó, no se envía y se dice; si no, lo nuevo ocupa su lugar.
  */
-export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted = false, conFotos = true, variante, clave, enviar }: Props) {
+export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted = false, conFotos = true, variante, clave, enviar, llego }: Props) {
   const id = useId()
   const [guardado] = useState(() => leerBorrador(clave))
   const [texto, setTexto] = useState(guardado?.texto ?? '')
@@ -44,6 +51,8 @@ export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted =
   const [falta, setFalta] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [hecho, setHecho] = useState(false)
+  /** El intento anterior sí llegó: lo escrito no se envió. */
+  const [yaLlego, setYaLlego] = useState(false)
   const [enCelular, setEnCelular] = useState(guardado !== null)
   const intento = useRef<Intento | null>(guardado?.intento ?? null)
   const hayTexto = texto.trim() !== ''
@@ -53,6 +62,7 @@ export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted =
     setTexto(nuevo)
     setFalta(false)
     setHecho(false)
+    setYaLlego(false)
     setEnCelular(guardarBorrador(clave, { texto: nuevo, intento: intento.current }))
   }
 
@@ -61,17 +71,29 @@ export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted =
     if (enviando || procesando) return
     setError(null)
     setHecho(false)
+    setYaLlego(false)
     if (!hayTexto && fotos.length === 0) {
       setFalta(true)
       document.getElementById(`${id}-texto`)?.focus()
       return
     }
     const firma = JSON.stringify([texto.trim(), fotos.map((f) => f.id)])
-    if (intento.current?.firma !== firma) intento.current = { firma, id: nuevoId() }
-    guardarBorrador(clave, { texto, intento: intento.current })
+    const anterior = intento.current
     setEnviando(true)
     try {
-      await enviar({ id: intento.current.id, texto: texto.trim(), fotos })
+      if (llego && anterior && anterior.firma !== firma) {
+        if (await llego(anterior.id)) {
+          intento.current = null
+          guardarBorrador(clave, { texto, intento: null })
+          setYaLlego(true)
+          return
+        }
+        // Mismo identificador: si el anterior llegara tarde, no quedan los dos.
+        intento.current = { firma, id: anterior.id }
+      } else if (anterior?.firma !== firma) intento.current = { firma, id: nuevoId() }
+      const { id: idMensaje } = intento.current!
+      guardarBorrador(clave, { texto, intento: intento.current })
+      await enviar({ id: idMensaje, texto: texto.trim(), fotos })
       intento.current = null
       guardarBorrador(clave, null)
       setTexto('')
@@ -108,6 +130,7 @@ export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted =
               setFotos(cambio)
               setFalta(false)
               setHecho(false)
+              setYaLlego(false)
             }}
             procesando={procesando}
             onProcesando={setProcesando}
@@ -118,6 +141,13 @@ export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted =
         <p className="text-lg leading-snug text-tinta-2">
           Sin enviar. El texto está guardado en tu celular{fotos.length > 0 ? '; las fotos, no' : ''}.
         </p>
+      ) : null}
+      {yaLlego ? (
+        <Aviso tipo="atencion" tamano="captura" anunciar>
+          {usted
+            ? 'Su mensaje anterior sí llegó. Revise la conversación y envíe este solo si hace falta.'
+            : 'Tu respuesta anterior sí llegó. Revisa la conversación y envía esta solo si hace falta.'}
+        </Aviso>
       ) : null}
       <MensajeCampo id={`${id}-error`} tipo="error" mensajes={error ? [error] : []} />
       <Boton type="submit" variante={variante} tamano="captura" ancho ocupado={enviando || procesando} textoOcupado={procesando ? 'Preparando foto…' : conFotos ? 'Enviando…' : 'Guardando…'}>

@@ -1,4 +1,7 @@
-/** Respuestas del equipo escritas y todavía sin enviar, guardadas en ese celular por persona y caso. */
+/**
+ * Respuestas del equipo escritas y todavía sin enviar, guardadas en ese celular por persona y caso. Al salir se quedan
+ * ahí: solo las ve esa persona cuando vuelve a entrar, y no se envían solas.
+ */
 export const PREFIJO_BORRADOR_CASO = 'murlotapp.borradorCaso.'
 
 /** El último intento de envío: si se repite igual, sale con el mismo identificador y no se duplica. */
