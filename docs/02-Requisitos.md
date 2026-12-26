@@ -32,7 +32,7 @@
 | RF-CEN-04 | Cada captura funciona sin conexión y se envía sola al volver la señal; la persona ve cuántos registros faltan por enviar. | Debe | 1 |
 | RF-CEN-05 | Si un registro se editó en dos celulares sin señal, gana el último cambio por campo y queda constancia del conflicto para el responsable. | Debe | 1 |
 | RF-CEN-06 | Las fotos se toman desde la app, se comprimen en el celular y guardan fecha, hora y quién la tomó. | Debe | 1 |
-| RF-CEN-07 | Validaciones de captura: totales calculados, rangos razonables por rutina, kilometraje que no baja, aviso cuando los números son idénticos al día anterior. | Debe | 1 |
+| RF-CEN-07 | Validaciones de captura: totales calculados, rangos razonables por rutina, kilometraje que no baja, aviso cuando los números son idénticos al día anterior. **Datos por revisar:** la app busca, en los últimos 14 días, tres o más bitácoras seguidas con los mismos números, bitácoras sin aves, sin alimento o incompletas, y kilometraje que no cuadra. No son alertas ni regaños: no detienen la captura, no entran a los avisos y no dicen quién capturó. Quien los revisa toca «Está bien así», dice por qué y no vuelven a salir; también sin señal. | Debe | 1 |
 | RF-CEN-08 | Parvadas: alta, edad calculada, corral, línea genética, hembras y machos, movimientos y su historia. Los movimientos son: mover toda la parvada, separar aves en otra parvada, juntar con otra, entrada o reposición, salida a cliente, salida a otro centro, descarte, sexado, conteo y cierre. Las aves de hoy se calculan por sexo; el conteo físico fija el número y la diferencia queda a la vista. Un movimiento con más aves que las calculadas se guarda y se avisa. Un movimiento equivocado se anula con motivo y sigue en la historia. Cerrar una parvada no borra nada ni cambia el cumplimiento de los días anteriores. Comercial ve solo las aves de hoy. | Debe | 1 |
 | RF-CEN-09 | Calendario de vacunación por parvada según el plan del MVZ, con avisos de vacunas próximas y registro de aplicación con foto del frasco y lote. Una parvada separada conserva las vacunas que ya traía. Una vacuna aplicada tarde cuenta para su dosis. El responsable o el MVZ puede aplazar una dosis, con nueva fecha y motivo, o decir que ya se aplicó; lo declarado se distingue de lo registrado con foto. El personal de campo ve las vacunas, sin registrarlas. | Debe | 1 |
 | RF-CEN-10 | Inventario de alimento e insumos: entradas, salidas, conteo físico semanal y días de alimento restantes según la tabla de consumo por etapa. El producto se elige de una lista y se reconoce también por otros nombres; se captura en kilos, bultos de 20, 25, 40 o 50 kg, litros, frascos o piezas, y lo que se lleva en unidades distintas no se suma. El conteo es de toda la bodega en una pantalla, el día que tiene cada centro, y guarda la diferencia contra lo esperado solo cuando se puede calcular completa. Compras y quien administra la app mantienen los productos y ligan los nombres que no se reconocen; Dirección los ve. En el piloto los días de alimento salen del consumo de las bitácoras, no de una tabla. | Debe | 1 |
@@ -44,7 +44,7 @@
 | RF-CEN-16 | Pendientes del centro: lo que falta, lo que hay que enviar y lo que hay que arreglar (material, envíos, equipo, reparaciones, salud de las aves, seguridad y otros), con foto opcional, prioridad, a quién le toca y días abiertos. Se agregan y se cambian sin señal. Cada cambio de estado o nota queda en su historia, con quién y cuándo; para cancelar hay que decir por qué. El personal de campo agrega pendientes y notas, sin cambiar el estado. El Mando ve los de todos los centros. El aviso al responsable y al MVZ, por ahora, es solo dentro de la app. | Debe | 1 |
 | RF-CEN-17 | Pedido interno de insumos de un centro a CDMX (vacunas, alimento, etiquetas, cajas) con seguimiento. Cada solicitud de insumos (R-24) entra sola a los pendientes del centro, le toca a Compras y se sigue ahí: por pedir, en camino y recibido. | Debería | 1 |
 | RF-CEN-18 | Registro de capacitaciones impartidas y visitas de seguimiento a granjas de clientes. Las registran Comercial, el MVZ y quien administra la app, en Mando → Clientes; el cliente lee el tema y las recomendaciones, y el número de aves es solo para el equipo. | Debería | 2 |
-| RF-CEN-19 | Registro de visitantes y medidas de bioseguridad al entrar al centro. | Podría | 3 |
+| RF-CEN-19 | Registro de visitantes y medidas de bioseguridad al entrar al centro: nombre, de dónde viene, si estuvo en otra granja con aves y cuándo, si se desinfectó, y sus horas de entrada y salida. Sin teléfono, identificación, placas ni foto. Funciona sin señal. La app dice el dato sin juzgarlo; solo avisa si pasaron menos días de los que pide el MVZ, que empiezan sin definir. | Podría | 3 |
 
 ## 3. Mando
 
@@ -139,6 +139,8 @@ V = ver, C = crear, E = editar, A = aprobar o firmar, — = sin acceso. "Propio"
 | Parvadas y vacunación | V | V C E A | V C E (propio) | V C (propio) | — | V | V | — | V (su granja) | — | V (su programa) | V (propio) | V |
 | Inventario y abasto | V | V | V C E (propio) | V C (propio) | V C | V C E A | — | V | — | — | — | V (propio) | V |
 | Pendientes del centro | V C E | V C E | V C E (propio) | V C (propio; agrega notas) | V C E (propio) | V C E | — | — | — | — | — | — | — |
+| Datos por revisar | V A | V A (menos kilometraje) | V A (propio) | — | V A (solo kilometraje, propio) | — | — | — | — | — | — | — | — |
+| Visitantes del centro | V | V | V C (propio) | — | — | — | — | — | — | — | — | — | — |
 | Vehículos y entregas | V | — | V (propio) | — | V C E | — | V | V | — | V (sus entregas) | — | — | V |
 | Acopio | V | — | V (propio) | — | V C E | V | V | V | V (sus entregas) | — | — | — | V |
 | Caja chica y montos | V A | — | V C (propio) | C (sin ver totales) | C | — | — | V C E A | — | — | — | Según acuerdo | — |
@@ -157,6 +159,8 @@ V = ver, C = crear, E = editar, A = aprobar o firmar, — = sin acceso. "Propio"
 | Exportes al Brain | V | V | — | — | — | V | — | V (finanzas a 08) | — | — | — | — | V |
 
 En Pendientes del centro, E es cambiar el estado, la prioridad o a quién le toca; el texto no se edita. Quien administra la app (`admin_app`) los ve, sin cambiarlos.
+
+En Datos por revisar, A es decir por qué el dato está bien; el número se corrige en su captura. En Visitantes del centro, C es anotar la entrada y la salida, y nadie las edita. Los días que deben pasar desde otra granja los cambian el MVZ y `admin_app`; Dirección los ve.
 
 En Inventario y abasto, la pantalla Abasto del Mando la ven Dirección, MVZ, Compras, Administración y `admin_app`. C, E y A de Compras son ajustar cuánto pedir, anotar y marcar lo que va en camino; el MVZ cambia ahí solo los frascos y la nota de las vacunas. Administración ve la propuesta sin el alimento, porque no ve las bitácoras, y tampoco las vacunas ni lo que piden los centros. El MVZ no ve lo que aceptaron los clientes.
 
