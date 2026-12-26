@@ -12,10 +12,16 @@
 import type { CodigoCentro } from '../routines/tipos'
 import { ETIQUETAS_ROL, type RolApp } from '../supabase/roles'
 
+/** Las organizaciones de clientes inventadas (`datosClientes.ts`). */
+export const ORGANIZACION_PRODUCTORA_DEMO = 'de000000-0000-4000-8000-000000000701'
+export const ORGANIZACION_SOCIA_DEMO = 'de000000-0000-4000-8000-000000000702'
+
 export interface RolDemo {
   rol: RolApp
   /** Código del centro (`VER`, `CDMX`); nulo = rol de red (toda la red). */
   centroCodigo: CodigoCentro | null
+  /** Solo en roles de cliente: su organización (`datosClientes.ts`). */
+  organizacionId?: string
 }
 
 export interface PersonaDemo {
@@ -133,14 +139,28 @@ export const PERSONAS_DEMO: readonly PersonaDemo[] = [
     roles: [{ rol: 'compras', centroCodigo: null }],
     descripcion: 'Revisas la bodega, los días de alimento y el acopio de toda la red.',
   },
+  {
+    id: 'd0000000-0000-4000-8000-000000000015',
+    email: 'teresa.olvera@ejemplo.test',
+    nombre: 'Teresa Olvera Quiroz',
+    roles: [{ rol: 'cliente_admin', centroCodigo: null, organizacionId: ORGANIZACION_PRODUCTORA_DEMO }],
+    descripcion: 'Entras al portal como productora: aceptas el aviso de privacidad y ves tu granja.',
+  },
+  {
+    id: 'd0000000-0000-4000-8000-000000000016',
+    email: 'beatriz.landa@ejemplo.test',
+    nombre: 'Beatriz Landa Moreno',
+    roles: [{ rol: 'cliente_admin', centroCodigo: null, organizacionId: ORGANIZACION_SOCIA_DEMO }],
+    descripcion: 'Entras al portal como socia de un CIIDENNA: por ahora ves un saludo y tu cuenta.',
+  },
 ]
 
 const NOMBRE_CENTRO: Record<CodigoCentro, string> = { VER: 'Veranda', CDMX: 'CDMX', VCZ: 'Veracruz', TET: 'Tetela', COL: 'Colmena' }
 
-/** «Responsable de centro, Veranda», «MVZ, toda la red». Varios roles se separan con «; ». */
+/** «Responsable de centro, Veranda», «MVZ, toda la red», «Cliente (administrador), portal». Varios roles se separan con «; ». */
 export function rolesYCentroDemo(persona: Pick<PersonaDemo, 'roles'>): string {
   return persona.roles
-    .map((r) => `${ETIQUETAS_ROL[r.rol]}, ${r.centroCodigo ? NOMBRE_CENTRO[r.centroCodigo] : 'toda la red'}`)
+    .map((r) => `${ETIQUETAS_ROL[r.rol]}, ${r.organizacionId ? 'portal' : r.centroCodigo ? NOMBRE_CENTRO[r.centroCodigo] : 'toda la red'}`)
     .join('; ')
 }
 

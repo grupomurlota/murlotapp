@@ -10,6 +10,8 @@ import { montarApp } from './apoyo/montar'
 /** Datos inventados para pruebas (nunca centros ni personas reales). */
 const ANA = '00000000-0000-4000-8000-0000000000a1'
 const LUCIA = '00000000-0000-4000-8000-0000000000a2'
+const CLIENTE = '00000000-0000-4000-8000-0000000000a3'
+const SIN_ROL = '00000000-0000-4000-8000-0000000000a4'
 const VERANDA = '00000000-0000-4000-8000-0000000000c1'
 const INACTIVO = '00000000-0000-4000-8000-0000000000c2'
 const ORGANIZACION = '00000000-0000-4000-8000-0000000000b1'
@@ -200,6 +202,21 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     await montar()
     const roles = within(enAna().getByRole('list', { name: 'Roles de Ana Prueba' })).getAllByRole('listitem')
     expect(roles.map((r) => r.textContent)).toEqual(['Personal de campo, Veranda', 'Acopio y logística, Centro Viejo (inactivo)', 'Cliente'])
+  })
+
+  it('quien solo es cliente no sale en la lista; quien además es del equipo, sí', async () => {
+    const falso = crearCliente([
+      fila_(LUCIA, 'cliente_admin', null, { organizacion_id: ORGANIZACION }),
+      fila_(CLIENTE, 'cliente_admin', null, { organizacion_id: ORGANIZACION }),
+      fila_(CLIENTE, 'campo', VERANDA, { hasta: '2026-01-31' }),
+    ])
+    falso.tablas.personas!.push(persona(CLIENTE, 'Cliente Prueba', 'cliente'), persona(SIN_ROL, 'Sin Rol Prueba', 'sinrol'))
+    render(<SeccionUsuarios cliente={falso.cliente} puedeEditar puedeReservados={false} miId={UID_PRUEBA} />)
+    await screen.findByText('Lucía Prueba')
+    expect(screen.queryByText('Cliente Prueba')).toBeNull()
+    expect(screen.getByText('Sin Rol Prueba')).toBeInTheDocument()
+    expect(screen.getByText('4 cuentas')).toBeInTheDocument()
+    expect(screen.getByText(/Las cuentas de clientes están en Clientes/)).toBeInTheDocument()
   })
 
   it('quitar un rol conserva los demás', async () => {

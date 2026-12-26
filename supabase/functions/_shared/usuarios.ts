@@ -11,7 +11,7 @@
 
 export const DOMINIO_USUARIOS = 'equipo.grupomurlota.com'
 
-/** Roles que se pueden dar en el piloto (personal interno; los de cliente llegan con el portal). */
+/** Roles del equipo. Los de cliente van ligados a su organización: ver ROLES_CLIENTE. */
 export const ROLES_INTERNOS = [
   'direccion',
   'mvz',
@@ -25,6 +25,10 @@ export const ROLES_INTERNOS = [
   'admin_app',
 ] as const
 export type RolInterno = (typeof ROLES_INTERNOS)[number]
+
+/** Roles de una cuenta de cliente (RF-POR-02). */
+export const ROLES_CLIENTE = ['cliente_admin', 'cliente_usuario'] as const
+export type RolCliente = (typeof ROLES_CLIENTE)[number]
 
 /** Igual que public.es_rol_de_red: pueden ir sin centro (toda la red). */
 export const ROLES_DE_RED: readonly string[] = ['direccion', 'mvz', 'compras', 'comercial', 'administracion', 'admin_app']
@@ -40,6 +44,8 @@ export interface MembresiaPedida {
 
 export type SolicitudUsuarios =
   | { accion: 'crear'; usuario: string; nombre: string; membresias: MembresiaPedida[] }
+  /** Cuenta de un cliente: correo completo y un rol en su organización (RF-POR-02). */
+  | { accion: 'crear_cliente'; usuario: string; nombre: string; organizacion_id: string; rol: RolCliente }
   /** `mostradas`: los roles que la pantalla tenía al empezar a editar. Nulo = versión anterior de la app. */
   | { accion: 'membresias'; persona_id: string; membresias: MembresiaPedida[]; mostradas: MembresiaPedida[] | null }
   | { accion: 'desactivar'; persona_id: string }
@@ -103,6 +109,20 @@ function validarId(valor: unknown): string {
   return valor
 }
 
+function validarNombre(valor: unknown): string {
+  const nombre = String(valor ?? '').trim().replace(/\s+/g, ' ')
+  if (nombre.length < 3) throw new ErrorSolicitud('Escribe el nombre completo.')
+  return nombre
+}
+
+/** El correo de un cliente, en minúsculas y sin espacios; nulo si le falta algo o es del equipo. No se completa. */
+export function correoDeCliente(texto: string): string | null {
+  const correo = (texto ?? '').replace(/\s+/g, '').toLowerCase()
+  if (!RE_CORREO.test(correo) || correo.endsWith('.')) return null
+  return correo.endsWith(`@${DOMINIO_USUARIOS}`) ? null : correo
+}
+export const CORREO_DE_CLIENTE = 'Escribe el correo completo del cliente. No puede ser uno del equipo.'
+
 /** Revisa y normaliza lo que manda la pantalla. Lanza ErrorSolicitud con un mensaje para la persona. */
 export function validarSolicitud(cuerpo: unknown): SolicitudUsuarios {
   const c = (cuerpo ?? {}) as Record<string, unknown>
@@ -110,9 +130,16 @@ export function validarSolicitud(cuerpo: unknown): SolicitudUsuarios {
     case 'crear': {
       const correo = normalizarUsuario(String(c.usuario ?? ''))
       if (!RE_CORREO.test(correo)) throw new ErrorSolicitud('Escribe un correo o un usuario como maria.veranda.')
-      const nombre = String(c.nombre ?? '').trim().replace(/\s+/g, ' ')
-      if (nombre.length < 3) throw new ErrorSolicitud('Escribe el nombre completo.')
-      return { accion: 'crear', usuario: correo, nombre, membresias: validarMembresias(c.membresias) }
+      return { accion: 'crear', usuario: correo, nombre: validarNombre(c.nombre), membresias: validarMembresias(c.membresias) }
+    }
+    case 'crear_cliente': {
+      const correo = correoDeCliente(String(c.usuario ?? ''))
+      if (!correo) throw new ErrorSolicitud(CORREO_DE_CLIENTE)
+      const nombre = validarNombre(c.nombre)
+      if (typeof c.organizacion_id !== 'string' || !RE_UUID.test(c.organizacion_id)) throw new ErrorSolicitud('Falta la organización.')
+      const rol = ROLES_CLIENTE.find((r) => r === c.rol)
+      if (!rol) throw new ErrorSolicitud('Elige qué puede hacer en el portal.')
+      return { accion: 'crear_cliente', usuario: correo, nombre, organizacion_id: c.organizacion_id, rol }
     }
     case 'membresias':
       return {
@@ -218,6 +245,14 @@ export async function exigirPoderAdministrar(cliente: ClienteRpc, personaId: str
   if (!(await preguntarALaBase(cliente, 'puedo_administrar_cuenta', { persona: personaId }))) throw new ErrorSolicitud(SIN_PERMISO, 403)
 }
 
+export const SIN_ALTA_DE_CLIENTES =
+  'Todavía no se pueden dar cuentas en esta organización. Revisa que el aviso de privacidad esté publicado y que la organización siga activa.'
+
+/** Antes de crear la cuenta de un cliente: la base también lo impide, pero ya con la cuenta creada. */
+export async function exigirPoderCrearCliente(cliente: ClienteRpc, organizacionId: string): Promise<void> {
+  if (!(await preguntarALaBase(cliente, 'puedo_crear_cliente', { p_org: organizacionId }))) throw new ErrorSolicitud(SIN_ALTA_DE_CLIENTES, 403)
+}
+
 /** Lo que se responde cuando la contraseña ya cambió y no se entrega. */
 const SIN_ENTREGA = {
   restablecer: {
@@ -273,7 +308,8 @@ export async function exigirMarcaTemporal(
 /**
  * Se llama después de marcar la contraseña como temporal y antes de entregarla: se vuelve a preguntar,
  * y si no se pudo preguntar, una vez más. Con «no» (403) o sin respuesta (500), `anular` pone otra
- * contraseña, que no se devuelve, y sale el error. `alta` son los roles de una cuenta recién creada:
+ * contraseña, que no se devuelve, y sale el error. `alta` son los roles internos de una cuenta recién
+ * creada (vacía si es de un cliente):
  * si hay uno reservado se repite la pregunta que permitió crearla, porque `puedo_administrar_cuenta`
  * pide además que Dirección no tenga fecha de fin.
  */
@@ -313,6 +349,12 @@ export async function guardarMembresias(
   mostradas: readonly MembresiaPedida[] | null,
 ): Promise<void> {
   const { error } = await cliente.rpc('guardar_membresias', { persona: personaId, membresias: pedidas, mostradas })
+  if (error) throw errorDeBase(error)
+}
+
+/** Da a la persona su rol de cliente, también con el cliente de quien administra: la base revisa y audita. */
+export async function guardarMembresiaCliente(cliente: ClientePersonas, personaId: string, organizacionId: string, rol: RolCliente): Promise<void> {
+  const { error } = await cliente.from('membresias').insert([{ persona_id: personaId, organizacion_id: organizacionId, rol }])
   if (error) throw errorDeBase(error)
 }
 

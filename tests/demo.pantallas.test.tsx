@@ -248,6 +248,7 @@ describe('Reiniciar datos de demostración', () => {
     localStorage.setItem('murlotapp.centroActivo', 'centro-prueba')
     localStorage.setItem('murlotapp.centroActivo.persona-prueba', 'centro-prueba')
     localStorage.setItem(`murlotapp.recorrido.${UID_PRUEBA}`, '{}')
+    localStorage.setItem(`murlotapp.portal.${UID_PRUEBA}`, '{}')
     localStorage.setItem('otra.llave', 'se queda')
     await baseApp.sincronizaciones.put({ centroId: 'centro-prueba', sincronizadoEn: '2026-12-18T08:00:00Z', fechaTareas: '2026-12-18' })
     expect(await baseApp.sincronizaciones.count()).toBe(1)
@@ -263,6 +264,7 @@ describe('Reiniciar datos de demostración', () => {
     expect(localStorage.getItem('murlotapp.centroActivo')).toBeNull()
     expect(localStorage.getItem('murlotapp.centroActivo.persona-prueba')).toBeNull()
     expect(localStorage.getItem(`murlotapp.recorrido.${UID_PRUEBA}`)).toBeNull()
+    expect(localStorage.getItem(`murlotapp.portal.${UID_PRUEBA}`)).toBeNull()
     expect(localStorage.getItem('otra.llave')).toBe('se queda')
     expect(await baseApp.sincronizaciones.count()).toBe(0)
   })
@@ -340,9 +342,9 @@ describe('Generador pseudoaleatorio', () => {
  * Datos de demostración sobre la base de prueba (PGlite)
  * ---------------------------------------------------------------------------------------- */
 
-/** Carga las personas de demostración como lo hace la base local (superusuario). */
+/** Carga al equipo de demostración como lo hace la base local (superusuario). Los clientes no capturan: aquí no van. */
 async function cargarPersonas(base: BaseDePrueba): Promise<void> {
-  for (const p of PERSONAS_DEMO) {
+  for (const p of PERSONAS_DEMO.filter((x) => x.roles.every((r) => !r.organizacionId))) {
     await base.db.query(`insert into auth.users (id, email, raw_app_meta_data) values ($1, $2, $3::jsonb)`, [
       p.id,
       p.email,

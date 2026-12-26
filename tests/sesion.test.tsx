@@ -1226,6 +1226,7 @@ describe('Cambio de contraseña con la señal lenta', () => {
         const enPausa = servidor.temporal && !llave.includes(UID_B)
         return Response.json(respuestaEstado(enPausa ? 'contrasena_temporal' : 'activa').data)
       }
+      if (ruta.includes('/rpc/soy_cuenta_de_cliente')) return Response.json(false)
       const tabla = /\/rest\/v1\/(\w+)/.exec(ruta)?.[1]
       return tabla ? Response.json(tablas[tabla] ?? []) : undefined
     }
@@ -1338,7 +1339,7 @@ describe('Cambio de contraseña con la señal lenta', () => {
 
   it('si sale mientras el token se renueva para guardar, la contraseña de quien entra no se toca', async () => {
     const app = conServidor()
-    await screen.findByLabelText('Contraseña nueva')
+    await screen.findByLabelText('Escríbela otra vez')
     // Al token le queda un minuto: supabase-js lo renueva antes de guardar.
     localStorage.setItem(CLAVE_SESION, JSON.stringify({ ...app.guardadaAhora(), expires_at: Math.floor(Date.now() / 1000) + 60 }))
     const renovacion = pendiente<Response>()

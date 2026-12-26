@@ -9,8 +9,10 @@ import { useSinGuardar } from '../../lib/useSinGuardar'
 import { AvisoPantalla } from './AvisoPantalla'
 import { CampoContrasena } from './CampoContrasena'
 import { fechaYHora } from '../centros/formatoHora'
-import { MENSAJES_CONTRASENA, esErrorDeRed, mensajeErrorContrasena } from './erroresAcceso'
+import { MENSAJES_CONTRASENA, MENSAJES_CONTRASENA_NEUTROS, claveErrorContrasena, esErrorDeRed, type ClaveContrasena } from './erroresAcceso'
 import { MarcoAcceso } from './MarcoAcceso'
+import { TEXTOS_CONTRASENA } from './textosTrato'
+import { useTrato } from './useTrato'
 
 export const LONGITUD_MINIMA_CONTRASENA = 10
 
@@ -38,17 +40,21 @@ function rutaDeOrigen(estado: unknown): string | null {
  * Antes de cada paso se revisa que siga dentro la misma persona: supabase-js usa la sesión que encuentre
  * guardada en ese momento.
  * Una contraseña temporal vencida ya no se puede cambiar: hay que pedir otra.
+ * Al equipo le habla de «tú» y a los clientes de «usted» (`useTrato`).
  */
 export function PantallaCambiarContrasena() {
   const { cliente, sesion, mustChangePassword, estadoAcceso, refrescarSesion, revisarAcceso, roles } = useSesion()
   const location = useLocation()
+  const trato = useTrato()
+  const textos = TEXTOS_CONTRASENA[trato ?? 'neutro']
+  const mensajes = trato === 'tu' ? MENSAJES_CONTRASENA : MENSAJES_CONTRASENA_NEUTROS
   // Cambio voluntario: «Volver» regresa a donde estaba (la app instalada no tiene botón de atrás).
   const rutaVolver = rutaDeOrigen(location.state) ?? rutaInicio(roles)
   const [nueva, setNueva] = useState('')
   const [confirmacion, setConfirmacion] = useState('')
-  const [errorNueva, setErrorNueva] = useState<string | undefined>()
-  const [errorConfirmacion, setErrorConfirmacion] = useState<string | undefined>()
-  const [error, setError] = useState<string | null>(null)
+  const [errorNueva, setErrorNueva] = useState<ClaveContrasena | undefined>()
+  const [errorConfirmacion, setErrorConfirmacion] = useState<ClaveContrasena | undefined>()
+  const [error, setError] = useState<ClaveContrasena | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [tocado, setTocado] = useState(false)
   useSinGuardar(tocado)
@@ -80,8 +86,8 @@ export function PantallaCambiarContrasena() {
     evento.preventDefault()
     const corta = !contrasenaGuardada && nueva.length < LONGITUD_MINIMA_CONTRASENA
     const distinta = !contrasenaGuardada && nueva !== confirmacion
-    setErrorNueva(corta ? MENSAJES_CONTRASENA.corta : undefined)
-    setErrorConfirmacion(!corta && distinta ? MENSAJES_CONTRASENA.noCoinciden : undefined)
+    setErrorNueva(corta ? 'corta' : undefined)
+    setErrorConfirmacion(!corta && distinta ? 'noCoinciden' : undefined)
     if (corta || distinta) {
       setError(null)
       // El foco va al campo por corregir; con el foco, el lector de pantalla lee su mensaje.
@@ -91,7 +97,7 @@ export function PantallaCambiarContrasena() {
     }
     if (!cliente) return
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setError(MENSAJES_CONTRASENA.sinSenal)
+      setError('sinSenal')
       return
     }
     const uid = sesion?.user.id
@@ -132,8 +138,8 @@ export function PantallaCambiarContrasena() {
       const codigo = (e as { code?: unknown } | null)?.code
       if (codigo === 'MU001' || codigo === 'MU002') guardada = false
       if (codigo === 'MU002') setVencidaAl(venceEn)
-      const texto = e instanceof SesionCerrada ? MENSAJES_CONTRASENA.sesionCerrada : mensajeErrorContrasena(e)
-      setError(guardada && texto === MENSAJES_CONTRASENA.otro ? MENSAJES_CONTRASENA.sinTerminar : texto)
+      const clave = e instanceof SesionCerrada ? 'sesionCerrada' : claveErrorContrasena(e)
+      setError(guardada && clave === 'otro' ? 'sinTerminar' : clave)
     } finally {
       setContrasenaGuardada(guardada)
       setEnviando(false)
@@ -142,12 +148,9 @@ export function PantallaCambiarContrasena() {
 
   if (temporalVencida) {
     return (
-      <MarcoAcceso titulo="Pide otra contraseña temporal">
+      <MarcoAcceso titulo={textos.vencida}>
         <div role="alert">
-          <AvisoPantalla
-            mensaje={MENSAJES_CONTRASENA.temporalVencida}
-            detalle="Cuando la tengas, sal y vuelve a entrar con ella. Lo que ya guardaste sigue en tu celular."
-          />
+          <AvisoPantalla mensaje={mensajes.temporalVencida} detalle={textos.vencidaDetalle} />
         </div>
         <EnlaceBoton to="/salir" variante="secundario" tamano="captura" ancho>
           Salir
@@ -157,13 +160,9 @@ export function PantallaCambiarContrasena() {
   }
 
   // Ya se guardó, pero la revisión no llegó: la app todavía cree que la contraseña es la temporal.
-  const mensaje = error ?? (listo ? MENSAJES_CONTRASENA.sinRevisar : null)
-  const pideSalir = mensaje === MENSAJES_CONTRASENA.vencida || mensaje === MENSAJES_CONTRASENA.sesionCerrada
-  const mensajeTarda = mustChangePassword
-    ? MENSAJES_CONTRASENA.tardaTemporal
-    : contrasenaGuardada
-      ? MENSAJES_CONTRASENA.tardaGuardada
-      : MENSAJES_CONTRASENA.tarda
+  const mensaje = error ?? (listo ? 'sinRevisar' : null)
+  const pideSalir = mensaje === 'vencida' || mensaje === 'sesionCerrada'
+  const mensajeTarda = mensajes[mustChangePassword ? 'tardaTemporal' : contrasenaGuardada ? 'tardaGuardada' : 'tarda']
   const sinDejar = enviando && !tarda
   const propsEnlace = {
     variante: 'secundario',
@@ -177,17 +176,16 @@ export function PantallaCambiarContrasena() {
   } as const
 
   return (
-    <MarcoAcceso titulo={mustChangePassword ? 'Cambia tu contraseña' : 'Cambiar contraseña'}>
+    <MarcoAcceso titulo={mustChangePassword ? textos.titulo : 'Cambiar contraseña'}>
       <p className="text-lg leading-snug text-tinta">
-        {mustChangePassword
-          ? 'Tu contraseña es temporal. Elige una nueva que solo tú conozcas.'
-          : 'Elige una contraseña nueva que solo tú conozcas.'}
+        {mustChangePassword ? textos.temporal : textos.elegir}
       </p>
-      {mustChangePassword && vence ? <p className="text-lg leading-snug font-bold text-tinta">Cámbiala antes del {vence}.</p> : null}
+      {mustChangePassword && vence ? <p className="text-lg leading-snug font-bold text-tinta">{textos.vence(vence)}</p> : null}
       <form onSubmit={guardar} onChange={() => setTocado(true)} noValidate className="flex flex-col gap-5">
         {contrasenaGuardada ? (
           <Aviso tipo="exito">
-            Tu contraseña nueva ya quedó guardada.{enviando ? '' : ' Toca «Guardar contraseña» para terminar.'}
+            {textos.guardada}
+            {enviando ? '' : ` ${textos.terminar}`}
           </Aviso>
         ) : (
           <>
@@ -203,11 +201,11 @@ export function PantallaCambiarContrasena() {
                 setErrorConfirmacion(undefined)
               }}
               ayuda={`Mínimo ${LONGITUD_MINIMA_CONTRASENA} caracteres.`}
-              error={errorNueva}
+              error={errorNueva && mensajes[errorNueva]}
             />
             <CampoContrasena
               ref={campoConfirmacion}
-              etiqueta="Escríbela otra vez"
+              etiqueta={textos.repetir}
               name="confirmacion"
               autoComplete="new-password"
               value={confirmacion}
@@ -215,7 +213,7 @@ export function PantallaCambiarContrasena() {
                 setConfirmacion(e.target.value)
                 setErrorConfirmacion(undefined)
               }}
-              error={errorConfirmacion}
+              error={errorConfirmacion && mensajes[errorConfirmacion]}
             />
           </>
         )}
@@ -223,7 +221,7 @@ export function PantallaCambiarContrasena() {
         {mensaje ? (
           <Aviso
             tipo="error"
-            icono={mensaje === MENSAJES_CONTRASENA.sinSenal ? 'sinSenal' : undefined}
+            icono={mensaje === 'sinSenal' ? 'sinSenal' : undefined}
             accion={
               // En el cambio voluntario no hay botón «Salir» abajo.
               pideSalir && !mustChangePassword ? (
@@ -233,7 +231,7 @@ export function PantallaCambiarContrasena() {
               ) : null
             }
           >
-            {mensaje}
+            {mensajes[mensaje]}
           </Aviso>
         ) : null}
 

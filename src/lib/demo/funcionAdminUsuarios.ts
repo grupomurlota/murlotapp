@@ -9,8 +9,10 @@ import {
   ErrorSolicitud,
   exigirMarcaTemporal,
   exigirPoderAdministrar,
+  exigirPoderCrearCliente,
   exigirPoderEntregar,
   generarContrasenaTemporal,
+  guardarMembresiaCliente,
   guardarMembresias,
   guardarPersona,
   preguntarALaBase,
@@ -57,8 +59,10 @@ async function atender(
   }
 
   switch (s.accion) {
-    case 'crear': {
-      revisarRolesPedidos(await preguntarALaBase(comoPersona, 'tengo_rol_de_red', { roles: ['direccion'] }), s.membresias)
+    case 'crear':
+    case 'crear_cliente': {
+      if (s.accion === 'crear_cliente') await exigirPoderCrearCliente(comoPersona, s.organizacion_id)
+      else revisarRolesPedidos(await preguntarALaBase(comoPersona, 'tengo_rol_de_red', { roles: ['direccion'] }), s.membresias)
       const id = globalThis.crypto.randomUUID()
       const contrasena = temporal()
       await comoServicio(async (db) => {
@@ -73,7 +77,8 @@ async function atender(
       }).catch(enDuda('crear'))
       try {
         await guardarPersona(comoPersona, { id, nombre: s.nombre, correo: s.usuario, activa: true }, true)
-        await guardarMembresias(comoPersona, id, s.membresias, [])
+        if (s.accion === 'crear_cliente') await guardarMembresiaCliente(comoPersona, id, s.organizacion_id, s.rol)
+        else await guardarMembresias(comoPersona, id, s.membresias, [])
       } catch (e) {
         await comoServicio(async (db) => {
           await db.query('select public.deshacer_alta($1::uuid)', [id])
@@ -82,7 +87,7 @@ async function atender(
         throw e
       }
       await exigirMarcaTemporal(id, marcarTemporal(id), anularContrasena(id), 'crear')
-      await exigirPoderEntregar(comoPersona, id, anularContrasena(id), s.membresias)
+      await exigirPoderEntregar(comoPersona, id, anularContrasena(id), s.accion === 'crear' ? s.membresias : [])
       return { persona_id: id, usuario: s.usuario, contrasena_temporal: contrasena }
     }
     case 'membresias':

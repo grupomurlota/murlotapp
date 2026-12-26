@@ -53,7 +53,7 @@ export function RequiereEspacio({ espacio, children }: { espacio: Espacio; child
   return children
 }
 
-/** `/`: roles de red → Mando; el resto → Centros. */
+/** `/`: roles de red → Mando; de centro → Centros; clientes → portal. */
 export function RedireccionInicio() {
   const { roles } = useSesion()
   return <Navigate to={rutaInicio(roles)} replace />

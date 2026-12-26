@@ -8,7 +8,7 @@ import { vi } from 'vitest'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo, type ClienteDemo } from '../src/lib/demo/clienteDemo'
 import { PERSONAS_DEMO } from '../src/lib/demo/personas'
-import { generarContrasenaTemporal, normalizarUsuario, validarSolicitud } from '../supabase/functions/_shared/usuarios'
+import { generarContrasenaTemporal, normalizarUsuario, SIN_ALTA_DE_CLIENTES, validarSolicitud } from '../supabase/functions/_shared/usuarios'
 import { normalizarUsuario as normalizarEnEntrar } from '../src/features/acceso/normalizarUsuario'
 
 const estado = (e: unknown) => (e as { context?: { status?: number } } | null)?.context?.status
@@ -45,6 +45,17 @@ describe('reglas compartidas', () => {
       usuario: 'x.y@equipo.grupomurlota.com',
     })
     expect(() => validarSolicitud({ accion: 'crear', usuario: 'x.y', nombre: 'P', membresias: [{ rol: 'cliente_admin', centro_id: null }] })).toThrow()
+  })
+
+  it('la cuenta de un cliente lleva su correo completo, su organización y un rol de cliente', () => {
+    const buena = { accion: 'crear_cliente', usuario: ' Rosa@Ejemplo.test ', nombre: ' Rosa  Prueba ', organizacion_id: '00000000-0000-4000-8000-0000000000b1', rol: 'cliente_admin' }
+    expect(validarSolicitud(buena)).toEqual({ ...buena, usuario: 'rosa@ejemplo.test', nombre: 'Rosa Prueba' })
+    for (const usuario of ['rosa.prueba', 'rosa@equipo.grupomurlota.com', 'rosa@EQUIPO.grupomurlota.com', 'rosa@equipo.grupomurlota.com.', '']) {
+      expect(() => validarSolicitud({ ...buena, usuario }), usuario).toThrow(/correo completo/)
+    }
+    for (const mala of [{ organizacion_id: null }, { rol: 'direccion' }, { rol: undefined }, { nombre: 'P' }]) {
+      expect(() => validarSolicitud({ ...buena, ...mala }), JSON.stringify(mala)).toThrow()
+    }
   })
 
   it('la contraseña temporal tiene 12 caracteres con minúscula, mayúscula y número', () => {
@@ -456,6 +467,64 @@ describe('la base decide quién administra cada cuenta', () => {
       expect(await activa(lucia)).toBe(true)
       expect((await invocar(jefa, { accion: 'restablecer', persona_id: lucia })).error).toBeNull()
       expect((await invocar(jefa, alta('otra.jefa@ejemplo.test', 'direccion'))).error).toBeNull()
+    })
+  })
+})
+
+describe('cuentas de clientes (RF-POR-02)', () => {
+  let ernesto: ClienteDemo
+  let org = ''
+  const MURLOTA = '00000000-0000-4000-8000-000000000001'
+  const crear = (cliente: ClienteDemo, organizacion_id: string, usuario = 'cliente.prueba@ejemplo.test') =>
+    cliente.functions.invoke('admin-usuarios', {
+      body: { accion: 'crear_cliente', usuario, nombre: 'Cliente Prueba Inventado', organizacion_id, rol: 'cliente_admin' },
+    })
+  const existe = async (correo = 'cliente.prueba@ejemplo.test') =>
+    (await base.db.query('select 1 from auth.users where email = $1 union all select 1 from public.personas where correo = $1', [correo])).rows.length > 0
+
+  beforeAll(async () => {
+    ernesto = await entrarComo('ernesto.salinas')
+    org = (await base.db.query<{ id: string }>(`insert into public.organizaciones (nombre, tipo) values ('Granja Inventada', 'productor') returning id`)).rows[0]!.id
+  })
+
+  it('sin aviso de privacidad publicado, responde 403 y no crea nada', async () => {
+    // La demostración trae uno de ejemplo.
+    await base.db.query('delete from public.avisos_privacidad where true')
+    const r = await crear(ernesto, org)
+    expect([estado(r.error), await mensaje(r.error)]).toEqual([403, SIN_ALTA_DE_CLIENTES])
+    expect(await existe()).toBe(false)
+  })
+
+  describe('con el aviso publicado', () => {
+    beforeAll(() => base.db.query('insert into public.avisos_privacidad (texto) values ($1)', ['Aviso inventado para pruebas. '.repeat(10)]))
+
+    it('en Grupo Murlota, o si la pide quien no administra la app, responde 403', async () => {
+      expect(estado((await crear(ernesto, MURLOTA)).error)).toBe(403)
+      expect(estado((await crear(await entrarComo('lucia.ortega'), org)).error)).toBe(403)
+      expect(await existe()).toBe(false)
+    })
+
+    it('si la base rechaza el rol después de crear la cuenta, el alta se deshace', async () => {
+      await base.db.exec(`
+        create function public.prueba_rol() returns trigger language plpgsql as $f$ begin raise exception 'falla de prueba'; end $f$;
+        create trigger prueba_rol before insert on public.membresias for each row execute function public.prueba_rol();`)
+      try {
+        expect(estado((await crear(ernesto, org)).error)).toBe(500)
+      } finally {
+        await base.db.exec('drop trigger prueba_rol on public.membresias; drop function public.prueba_rol();')
+      }
+      expect(await existe()).toBe(false)
+    })
+
+    it('crea la cuenta sin centro y con contraseña temporal; repetirla responde 409', async () => {
+      const r = await crear(ernesto, org)
+      expect(r.error).toBeNull()
+      const { persona_id, contrasena_temporal } = r.data as { persona_id: string; contrasena_temporal: string }
+      const m = await base.db.query('select rol::text, centro_id, organizacion_id from public.membresias where persona_id = $1', [persona_id])
+      expect(m.rows).toEqual([{ rol: 'cliente_admin', centro_id: null, organizacion_id: org }])
+      const { data } = await (await entrarComo('cliente.prueba@ejemplo.test', contrasena_temporal)).auth.getSession()
+      expect(data.session?.user.app_metadata?.must_change_password).toBe(true)
+      expect(estado((await crear(ernesto, org)).error)).toBe(409)
     })
   })
 })

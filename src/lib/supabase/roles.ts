@@ -125,13 +125,21 @@ export function espaciosPermitidos(roles: readonly RolApp[]): Espacio[] {
   return espacios
 }
 
+const ROLES_DE_CLIENTE: readonly RolApp[] = ['cliente_admin', 'cliente_usuario']
+
+/** Tiene un rol de cliente y ninguno interno: usa el portal. Con uno interno, gana lo interno. */
+export function esSoloCliente(roles: readonly RolApp[]): boolean {
+  return tieneAlgunRol(roles, ROLES_DE_CLIENTE) && espaciosPermitidos(roles).length === 0
+}
+
 /**
- * Ruta de inicio tras entrar: roles de red → Mando; el resto → Centros (docs/TECNICO-PILOTO.md, sección 4).
- * Sin un rol interno vigente → pantalla "sin acceso".
+ * Ruta de inicio tras entrar: roles de red → Mando; de centro → Centros (docs/TECNICO-PILOTO.md, sección 4);
+ * clientes → portal. Sin un rol vigente → pantalla "sin acceso".
  */
 export function rutaInicio(roles: readonly RolApp[]): string {
   const espacios = espaciosPermitidos(roles)
   if (espacios.includes('mando')) return '/mando/red'
   if (espacios.includes('centros')) return '/centros/hoy'
+  if (esSoloCliente(roles)) return '/portal'
   return '/sin-acceso'
 }

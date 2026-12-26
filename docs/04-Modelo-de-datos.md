@@ -9,7 +9,7 @@ Este documento describe las tablas principales en lenguaje sencillo. Quien const
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
 | `organizaciones` | Murlota y cada cliente o aliado | nombre, `tipo` (murlota, productor, empresa, gobierno, fundación, socio_ciidenna), RFC opcional, municipio, estado, contacto principal, activa |
-| `personas` | Perfil de cada usuario, ligado a su acceso | nombre, celular, correo, idioma, preferencias de aviso, aceptó aviso de privacidad (fecha) |
+| `personas` | Perfil de cada usuario, ligado a su acceso | nombre, celular, correo, idioma, preferencias de aviso. La aceptación del aviso de privacidad no va aquí: está en `aceptaciones_aviso` (sección 6.1) |
 | `membresias` | En qué organización o centro está cada persona y con qué rol | persona, organización o centro, `rol` (direccion, mvz, responsable_centro, campo, logistica, compras, comercial, administracion, formacion, admin_app, cliente_admin, cliente_usuario, agente), desde, hasta |
 | `dispositivos` | Celulares con sesión abierta | persona, nombre, última conexión, cerrar a distancia |
 | `contrasenas_temporales` | Quién tiene una contraseña temporal por cambiar | persona, huella (para comprobar que de verdad se cambió; nunca la contraseña), desde cuándo. Nadie la lee desde la app |
@@ -198,7 +198,7 @@ Están en las migraciones 0030 a 0032, aplicadas el 25 de diciembre de 2026. Los
 
 ### 5.3 Pendientes del centro
 
-Están en la migración 0034, **construida y sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 18](../supabase/APLICAR.md#18-pendientes-del-centro-0034).
+Están en la migración 0034, aplicada el 26 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 18](../supabase/APLICAR.md#18-pendientes-del-centro-0034).
 
 | Tabla, vista o función | Qué guarda o da | Campos clave |
 |---|---|---|
@@ -217,7 +217,7 @@ Están en la migración 0034, **construida y sin aplicar**. Los pasos están en 
 
 ### 5.4 Avisos dentro de la app
 
-Están en la migración 0035, **construida y sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 19](../supabase/APLICAR.md#19-avisos-dentro-de-la-app-0035).
+Están en la migración 0035, aplicada el 26 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 19](../supabase/APLICAR.md#19-avisos-dentro-de-la-app-0035).
 
 | Tabla o función | Qué guarda o da | Campos clave |
 |---|---|---|
@@ -247,20 +247,48 @@ Están en la migración 0035, **construida y sin aplicar**. Los pasos están en 
 
 ## 6. Clientes, programas y portal
 
+### 6.1 El portal: quién entra y Mi granja
+
+Están en las migraciones 0036 y 0037, **construidas y sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 20](../supabase/APLICAR.md#20-portal-de-clientes-0036-y-0037).
+
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `granjas_cliente` | Cada granja entregada | organización (productor), `paquete` (autoconsumo, microempresarial, miniempresarial, empresarial), aves entregadas, fecha de entrega, centro que atiende, municipio, estado, `estado_granja` (activa, en riesgo, inactiva) |
+| `portal_config` | Los interruptores generales. Una sola fila | `abierto`, `vacunas_aprobadas`, quién lo cambió y cuándo |
+| `clientes_portal` | El interruptor de cada organización. Sin fila, está cerrada | organización, `abierto`, `bloques_centro` (aves, postura, incubacion, sanidad, bitacoras: qué partes de su centro ve un socio) |
+| `avisos_privacidad` | Las versiones del aviso. Vale la última; no se editan ni se borran | versión, texto (200 letras o más), publicado en y por |
+| `aceptaciones_aviso` | Qué versión aceptó cada persona | persona, versión, cuándo |
+| `granjas_cliente` | Cada granja de un cliente | organización (no cambia), nombre, `paquete` (autoconsumo, microempresarial, miniempresarial, empresarial), aves entregadas, fecha de entrega, `fecha_nacimiento_aves`, centro que atiende, municipio, estado, `estado_granja` (activa, en_riesgo, inactiva; solo para el equipo) |
+| `seguimientos_granja` | Visitas y capacitaciones, juntas | granja, `tipo` (visita, capacitacion), fecha, `modalidad` (remota, presencial; solo en visitas), tema, aves vivas y en postura (solo para el equipo), recomendaciones (las lee el cliente) |
+
+| Función | Qué hace | Quién |
+|---|---|---|
+| `portal_inicio()` | `estado` (cerrado, aviso, abierto), sus organizaciones abiertas y el aviso vigente | Cualquier cuenta con sesión |
+| `portal_aceptar_aviso(version)` | Guarda que aceptó la última versión | Un cliente con el portal abierto |
+| `portal_mi_granja(organización)` | Sus granjas con edad en semanas, centro, visitas, capacitaciones y próximas vacunas | Un cliente de esa organización |
+| `soy_cuenta_de_cliente()` | Sí o no, para elegir entre «tú» y «usted». No da permisos | Cualquier cuenta con sesión |
+| `publicar_aviso_privacidad(texto)`, `cambiar_portal(abrir)`, `abrir_cliente(organización, abierto, bloques)` | Publicar el aviso, y abrir o cerrar | Dirección de toda la red |
+| `aprobar_vacunas_portal(sí o no)` | Deja que los clientes vean sus próximas vacunas | MVZ de toda la red |
+| `puedo_crear_cliente(organización)` | Si quien pregunta puede dar una cuenta de cliente ahí | Quien administra la app |
+
+- **Un cliente no lee ninguna tabla del portal.** Recibe una lista cerrada de datos por las funciones `portal_*`.
+- **La puerta es `es_cliente_de(organización)`:** cuenta activa y sin contraseña temporal, rol de cliente vigente en esa organización, ningún rol interno vigente, portal y organización abiertos, y último aviso aceptado. Las funciones `portal_*` que dan datos empiezan con `exigir_cliente`, y las pruebas lo revisan una por una.
+- **Una membresía de cliente** lleva organización y nunca centro. Darla o alargarla pide un aviso publicado; terminarla siempre se puede.
+- **Granjas, visitas y capacitaciones** piden un aviso publicado y no se borran.
+- **La edad** son semanas cumplidas desde el nacimiento. Sin esa fecha no hay edad ni vacunas.
+
+### 6.2 Lo que falta por construir
+
+| Tabla | Qué guarda | Campos clave |
+|---|---|---|
 | `programas` | Programas de gobierno o fundación | organización, nombre, convenio, municipios, metas, fechas |
 | `beneficiarios` | Participantes de un programa | programa, persona (datos mínimos que permita el convenio), granja |
-| `capacitaciones` | Cursos impartidos | centro, fecha, tipo (introducción a la avicultura, seguimiento), programa o cliente, asistentes, evaluación |
-| `visitas_seguimiento` | Asistencia técnica | granja, fecha, modalidad (remota o presencial), aves vivas, aves en postura, observaciones, fotos, recomendaciones |
 | `documentos_biblioteca` | Lo publicado en el portal | título, `tipo` (manual, carpeta, formato, sop_cliente, video, faq), audiencia (tipos de cliente y paquetes), versión, archivo, id del archivo en Drive, publicado en |
 | `productos_catalogo` | Lo que se puede solicitar | nombre, categoría (aves, insumo, aminoácido, empaque, equipo, capacitación, huevo), unidad, visible para (tipos de cliente), vende Murlota (sí o no), proveedor recomendado |
 | `solicitudes` | Pedidos de clientes | folio, organización, `estado` (recibida, cotizada, confirmada, programada, entregada, cancelada), fecha deseada, lugar de entrega, notas |
 | `lineas_solicitud` | Productos de la solicitud | solicitud, producto, cantidad, unidad |
 | `cotizaciones` | Cotización de una solicitud (esquema finanzas) | solicitud, montos, vigencia, aceptada por, fecha |
-| `incidencias` | Los casos de clientes, en la misma tabla de los pendientes del centro (sección 5.3) | La fase 2 agrega: organización, granja, folio, primera respuesta en, calificación, más categorías (produccion, entrega, calidad, administrativa) y el estado «esperando al cliente»; `centro_id` pasa a ser opcional |
-| `mensajes_incidencia` | Conversación | incidencia, autor, texto, adjuntos, interno (sí o no) |
+| `incidencias_cliente` | Los casos de clientes. Van aparte: `incidencias` (sección 5.3) es solo de los centros | organización, granja, folio, categoría, urgencia, estado, primera respuesta en, calificación |
+| `mensajes_incidencia` | Conversación con el cliente. Las notas internas van en su propia tabla, `notas_incidencia` | incidencia, autor, texto, adjuntos |
 | `pedidos_huevo` | Pedidos recurrentes de empresas | organización, frecuencia, presentación, cantidad, días de entrega, vigencia |
 | `trazabilidad_lotes` | Origen del huevo entregado | entrega, recepciones de acopio de origen (productoras y comunidades) |
 

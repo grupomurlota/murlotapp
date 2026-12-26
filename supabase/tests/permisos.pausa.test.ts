@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { sembrarTodasLasTablas } from './datosDeTodas'
 import { crearBaseDePrueba, type BaseDePrueba, type CodigoCentro, type RolApp } from './harness'
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
@@ -567,66 +568,7 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
     await base.agregarMembresia(toda, 'admin_app', null)
     await base.agregarMembresia(toda, 'responsable_centro', 'VER')
 
-    // Datos inventados para que ninguna tabla ni vista quede vacía.
-    const capturaDe = (codigoRutina: string, datos: Record<string, unknown>) =>
-      base.db.query(
-        `insert into public.capturas (id, centro_id, plantilla_id, plantilla_version, parvada_id, fecha, datos, capturado_en)
-         select gen_random_uuid(), $1, id, version, case when codigo = 'R-01' then $4::uuid end, public.hoy_mx(), $3::text::jsonb, now()
-           from public.plantillas_rutina where vigente and codigo = $2`,
-        [VER, codigoRutina, JSON.stringify(datos), PARVADA_VER],
-      )
-    await capturaDe('R-08', { producto: 'Alimento postura', tipo_movimiento: 'conteo', cantidad: 100, unidad: 'kg', cantidad_kg: 100 })
-    await capturaDe('R-08', { producto: 'Producto Inventado', tipo_movimiento: 'entrada', cantidad: 1, unidad: 'kg' })
-    await base.db.query(`insert into public.insumos_nombres (nombre, insumo_id) select 'Otro Nombre Inventado', id from public.insumos limit 1`)
-    await capturaDe('R-01', { hembras_presentes: 400, machos_presentes: 40, mortalidad_hembras: 40, mortalidad_machos: 0, alimento_kg: 40 })
-    await capturaDe('R-04', { huevos_ingresados: 100, huevos_a_nacedora: 100, nacidos_vivos: 90, porcentaje_nacimiento: 90 })
-    await capturaDe('R-05', { parvada: PARVADA_VER, vacuna: 'marek', aves_vacunadas: 10 })
-    await capturaDe('R-07', { parvada: PARVADA_VER, tipo: 'descarte', aves: 1 })
-    await capturaDe('R-14', { vehiculo: 'Camioneta inventada', km_inicial: 10, km_final: 20 })
-    await capturaDe('R-15', { destino: 'Destino inventado' })
-    await capturaDe('R-16', { productor: 'Productor inventado', total_piezas: 30 })
-    // Esta solicitud crea su pendiente.
-    await capturaDe('R-24', { descripcion: 'Lona inventada', cantidad: 1, unidad: 'rollo' })
-    await base.db.query(
-      `insert into public.incidencias_cambios (id, incidencia_id, centro_id, nota, hecho_en) select gen_random_uuid(), id, centro_id, 'Nota inventada', now() from public.incidencias`,
-    )
-    await base.db.query(
-      `insert into public.conflictos_sincronizacion (captura_id, centro_id, campo) select id, centro_id, 'alimento_kg' from public.capturas limit 1`,
-    )
-    await base.db.query(`insert into public.vehiculos (centro_id, nombre) values ($1, 'Camioneta inventada')`, [VER])
-    await base.db.query(
-      `insert into public.tareas_rutina (id, centro_id, plantilla_id, plantilla_version, fecha, parvada_id)
-       values (public.id_tarea($1, 'R-01', public.hoy_mx(), $4), $1, $2, $3, public.hoy_mx(), $4)`,
-      [VER, plantilla.id, plantilla.version, PARVADA_VER],
-    )
-    // Y una de hace dos días que se capturó hoy.
-    await base.db.query(
-      `with tarea as (
-         insert into public.tareas_rutina (id, centro_id, plantilla_id, plantilla_version, fecha, parvada_id)
-         values (public.id_tarea($1, 'R-01', public.hoy_mx() - 2, $4), $1, $2, $3, public.hoy_mx() - 2, $4)
-         returning id, fecha
-       )
-       insert into public.capturas (id, tarea_id, centro_id, plantilla_id, plantilla_version, parvada_id, fecha, datos, capturado_en)
-       select gen_random_uuid(), id, $1, $2, $3, $4, fecha, '{}'::jsonb, now() from tarea`,
-      [VER, plantilla.id, plantilla.version, PARVADA_VER],
-    )
-    // Otro celular la capturó un minuto antes: también es tardía.
-    await base.db.query(
-      `insert into public.capturas_hora_temprana (captura_id, capturado_en)
-       select id, capturado_inicial_en - interval '1 minute' from public.capturas where fecha = public.hoy_mx() - 2 and plantilla_id = $1`,
-      [plantilla.id],
-    )
-    // Lo propio: también se reconoce por persona, no solo por rol.
-    await consultar(toda, `insert into public.dispositivos (persona_id, nombre) values ($1, 'Celular inventado')`, [toda])
-    await consultar(toda, 'select public.marcar_avisos_vistos(now())')
-    await consultar(
-      toda,
-      `insert into public.alertas_atencion (clave, centro_id, indicador, estado, accion)
-       values ('mortalidad_diaria:' || $1::text || ':2026-12-01', $1::uuid, 'mortalidad_diaria', 'atendida', 'Acción inventada')`,
-      [VER],
-    )
-    await caja(toda)
-    await foto(toda)
+    await sembrarTodasLasTablas(base, toda)
   })
 
   /** Tablas y vistas (para escribir, las que se pueden) de public y finanzas sobre las que la sesión tiene ese permiso en alguna columna. */
@@ -653,7 +595,7 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
     expect(tablas.length).toBeGreaterThan(35)
     await poner(toda, 'activa')
     const activa = await leidas(toda, tablas)
-    // Si falla con una tabla o vista nueva: agrega arriba un dato que esta cuenta vea.
+    // Si falla con una tabla o vista nueva: agrega en datosDeTodas.ts un dato que esta cuenta vea.
     expect(tablas.filter((t) => !activa[t])).toEqual([])
 
     for (const causa of CAUSAS) {

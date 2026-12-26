@@ -38,7 +38,9 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 28. `supabase/migrations/0033_separaciones_en_cualquier_orden.sql`: si llega una captura a una parvada cuya separación ya se había anulado, la separación vuelve a valer y queda el aviso. Corrige también la mortalidad cuando regresan aves que entraron de fuera. Necesita 0021. No depende de 0030 a 0032. Los pasos están en la [sección 17](#17-separaciones-anuladas-0033).
 29. `supabase/migrations/0034_pendientes.sql`: los pendientes de cada centro, con su historia, sus permisos y sus fotos, y cada solicitud de insumos (R-24) en esa lista. Solo agrega; redefine una función, `puedo_ver_evidencia`. Necesita 0013. Va **antes** de la app nueva. **Todavía no se aplica.** Los pasos están en la [sección 18](#18-pendientes-del-centro-0034).
 30. `supabase/migrations/0035_avisos.sql`: la bandeja de avisos de cada persona, calculada con sus permisos, y hasta cuándo la vio. Solo agrega. Necesita 0030 y 0034. **Todavía no se aplica.** Los pasos están en la [sección 19](#19-avisos-dentro-de-la-app-0035).
-31. Las migraciones que vengan después, siempre en orden numérico.
+31. `supabase/migrations/0036_portal_cimientos.sql`: la base de permisos del portal de clientes, el aviso de privacidad, los interruptores para abrirlo y las reglas de las cuentas de cliente. El portal queda **cerrado**. Necesita 0035. **Todavía no se aplica.**
+32. `supabase/migrations/0037_portal_granjas.sql`: las granjas de clientes, sus visitas y capacitaciones, y lo que cada cliente ve en «Mi granja». Necesita 0036. **Todavía no se aplica.** Los pasos de las dos están en la [sección 20](#20-portal-de-clientes-0036-y-0037).
+33. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -46,7 +48,7 @@ Reglas:
 
 - Cada migración se aplica **una sola vez**. Si aparece un error de SQL, no se aplicó nada de ese archivo: corrige la causa y vuelve a pegar el archivo **completo**. Si lo que falla es la conexión, primero revisa si sus tablas o funciones ya existen.
 - No dejes texto seleccionado al presionar **Run**: el editor ejecuta solo la selección.
-- En `0003`, `0007`, `0012`, `0013` y `0014` el editor puede avisar «This query includes destructive operations». Es esperado: presiona **Run query**.
+- En `0003`, `0007`, `0012`, `0013`, `0014`, `0036` y `0037` el editor puede avisar «This query includes destructive operations». Es esperado: presiona **Run query**.
 - Nunca se edita una migración ya aplicada; los cambios van en una migración nueva.
 
 ## 2. Datos base (seed)
@@ -356,6 +358,7 @@ Reglas para cambiar cuentas:
 - Lo recomendable es que al menos dos personas tengan `admin_app` y Dirección de toda la red.
 - **Dirección, Administración y Administrador de la app son roles reservados.** Solo los da o los quita quien tiene `admin_app` **y** Dirección de toda la red. Las cuentas que ya tienen uno solo las cambia, desactiva o restablece alguien con esos dos roles y sin fecha de fin.
 - **Antes de dar un rol reservado a una cuenta que ya existe:** (1) Dirección toca «Nueva contraseña temporal» en esa cuenta y se la entrega a la persona; (2) espera a que la persona entre y la cambie; (3) entonces le da el rol. Así, la persona estrena el rol con una contraseña que solo ella conoce. Si das el rol antes del cambio, la app responde «Primero debe cambiar su contraseña temporal».
+- **Las cuentas de clientes** se dan de alta en **Clientes**, en la ficha de cada uno, con su correo completo. Piden un aviso de privacidad publicado y una versión de la función que las conozca (sección 20.3).
 - Si no hay nadie que pueda hacerlo, usa [«Poner otra contraseña temporal desde Supabase»](#poner-otra-contraseña-temporal-desde-supabase) (sección 6).
 
 Para desplegarla con la CLI:
@@ -1297,7 +1300,7 @@ create trigger capturas_recuperar_separacion after insert or update on public.ca
 
 ## 18. Pendientes del centro: 0034
 
-> **Estado de `murlotapp-piloto`:** todavía no se aplica.
+> **Estado de `murlotapp-piloto`:** aplicada el 26 de diciembre de 2026 y comparada con la de las pruebas: igual. No la vuelvas a aplicar en ese proyecto.
 
 Con esto, cada centro lleva una lista de lo que falta, lo que hay que enviar y lo que hay que arreglar, y el Mando ve la de todos. Va en este orden:
 
@@ -1401,7 +1404,7 @@ Con el sí de Murlota:
 
 ## 19. Avisos dentro de la app: 0035
 
-> **Estado de `murlotapp-piloto`:** todavía no se aplica.
+> **Estado de `murlotapp-piloto`:** aplicada el 26 de diciembre de 2026 y comparada con la de las pruebas: igual. No la vuelvas a aplicar en ese proyecto.
 
 Con esto, el personal ve una campana con lo nuevo: alertas, pendientes, informes, datos distintos y nombres de productos por ligar. Solo agrega una tabla y tres funciones: la app publicada sigue igual. Va **después de 0034** (sección 18). Da lo mismo aplicarla antes o después de publicar la app nueva: mientras falte, la campana no aparece.
 
@@ -1447,3 +1450,96 @@ drop function public.mis_avisos(uuid);
 ```
 
 Para volver a ponerla, corre solo la parte de `0035` que crea `mis_avisos`, y sus permisos del final.
+
+## 20. Portal de clientes: 0036 y 0037
+
+> **Estado de `murlotapp-piloto`:** todavía no se aplica.
+
+Con esto, el Mando tiene la sección **Clientes** y un cliente puede entrar a su propio espacio. **Todo se publica con el portal cerrado:** no entra ningún cliente hasta que Dirección publique el aviso de privacidad y lo abra. Va después de 0034 y 0035 (secciones 18 y 19), en este orden: las dos migraciones, la función `admin-usuarios` y la app.
+
+### 20.1 Antes de empezar
+
+1. Busca cuentas de cliente con centro o ligadas a Grupo Murlota. Solo lee; debe decir `0`. Si no, detente y pide ayuda: con una que tenga centro, aunque ya haya terminado, 0036 no se aplica.
+
+   ```sql
+   select count(*)
+     from public.membresias m left join public.organizaciones o on o.id = m.organizacion_id
+    where m.rol in ('cliente_admin', 'cliente_usuario') and (m.centro_id is not null or o.tipo = 'murlota');
+   ```
+
+2. Revisa en qué punto vas. Solo lee; `ya_aplicada` debe decir `false`, y `lista_para_aplicar`, `true`. Si no, detente y pide ayuda.
+
+   ```sql
+   select to_regclass('public.portal_config') is not null as ya_aplicada,
+          to_regprocedure('public.mis_avisos(uuid)') is not null as lista_para_aplicar;
+   ```
+
+### 20.2 Las dos migraciones
+
+1. Aplica `supabase/migrations/0036_portal_cimientos.sql` y después `supabase/migrations/0037_portal_granjas.sql`, como dice la sección 1.
+2. Revisa las tablas y sus permisos. Solo lee; deben salir seis renglones, con `con_rls` y `lee` en `true`, y `borra` y `visitante` en `false`. `agrega` y `edita` deben decir `true` solo en `granjas_cliente` y `seguimientos_granja`, que llevan 3 políticas; las demás llevan 1:
+
+   ```sql
+   select c.relname, c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c
+    where c.oid in ('public.portal_config'::regclass, 'public.clientes_portal'::regclass, 'public.avisos_privacidad'::regclass,
+                    'public.aceptaciones_aviso'::regclass, 'public.granjas_cliente'::regclass, 'public.seguimientos_granja'::regclass)
+    order by 1;
+   ```
+
+3. Revisa quién puede usar las funciones. Solo lee; deben salir 14 renglones. `visitante` debe decir `false` en todas, y `app`, `false` solo en `exigir_cliente`, `granja_no_cambia_de_organizacion`, `membresia_cliente` y `revisar_membresia_de_cliente`:
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('membresia_cliente', 'es_cliente_de', 'exigir_cliente', 'portal_inicio', 'portal_aceptar_aviso',
+                        'soy_cuenta_de_cliente', 'publicar_aviso_privacidad', 'cambiar_portal', 'abrir_cliente', 'aprobar_vacunas_portal',
+                        'puedo_crear_cliente', 'revisar_membresia_de_cliente', 'granja_no_cambia_de_organizacion', 'portal_mi_granja')
+    order by 1;
+   ```
+
+4. Revisa que el portal quedó cerrado. Solo lee; `abierto` y `vacunas_aprobadas` deben decir `false`, y los otros dos, `0`:
+
+   ```sql
+   select abierto, vacunas_aprobadas, (select count(*) from public.avisos_privacidad) as avisos,
+          (select count(*) from public.clientes_portal where abierto) as clientes_abiertos
+     from public.portal_config;
+   ```
+
+5. Con la app publicada y la cuenta de un responsable, comprueba que se ven las fotos de una captura anterior; con la de quien captura caja chica, que ve sus movimientos.
+
+### 20.3 La función y la app
+
+1. Vuelve a desplegar `admin-usuarios`, como dice la [sección 9](#9-función-admin-usuarios-alta-de-cuentas-desde-el-mando). La versión nueva también atiende a la app anterior.
+2. En Mando → Administración → Usuarios, comprueba que la lista abre igual que antes.
+3. Publica la versión nueva de la app.
+4. Con una cuenta de Dirección, abre Mando → Clientes: debe decir «Falta publicar el aviso de privacidad», y en «Apertura del portal», «Cerrado».
+
+### 20.4 Para abrir el portal
+
+Solo con el sí de Murlota, y cuando ya estén el aviso de privacidad aprobado, los planes de pago de Supabase y Vercel (docs/07) y alguien a cargo de contestar a los clientes.
+
+1. Dirección: Mando → Clientes → Apertura del portal. Pega el texto aprobado, revísalo y publícalo. Un aviso publicado no se corrige: se publica otra versión y todos la aceptan de nuevo.
+2. Comercial o quien administra la app da de alta **un** cliente de prueba con su granja. Quien administra la app le crea su cuenta en la misma ficha.
+3. Dirección abre el portal y a ese cliente. Entra con esa cuenta: pide cambiar la contraseña, aceptar el aviso y muestra su inicio.
+4. Si todo está bien, abre a los demás, de uno en uno.
+
+### 20.5 Para cerrar o regresar
+
+- **Cerrar** es inmediato: Mando → Clientes → Apertura del portal → «Cerrar el portal». Si la app no abre, pega esto:
+
+  ```sql
+  update public.portal_config set abierto = false, cambiado_en = now() where id;
+  ```
+
+  Lo que un cliente ya tenía guardado en su celular (el nombre de su organización y el aviso) se borra cuando abra la app con señal o salga de su cuenta.
+- **La app:** cierra primero el portal. Después puedes volver al despliegue anterior: funciona con la base nueva. Con ella, un cliente ve que su cuenta aún no está lista.
+- **La base se queda como está.** No borres las tablas: ahí están los clientes y quién aceptó cada aviso.

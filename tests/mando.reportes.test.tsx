@@ -174,10 +174,10 @@ describe('Reportes: la red en una hoja', () => {
     const { user } = abrir('/mando/reportes')
     expect(enPapel(await hoja())).toBe(true)
     expect([...document.querySelectorAll('nav, aside, button, select, fieldset, h1, main a')].filter(enPapel)).toEqual([])
-    expect(nombreDelPdf()).toBe('Informe de la red, 2026-12-19')
+    await waitFor(() => expect(nombreDelPdf()).toBe('Informe de la red, 2026-12-19'))
     await user.click(screen.getByRole('link', { name: 'Ver su informe de Demo' }))
     await semana(DEL_12)
-    expect(nombreDelPdf()).toBe('Informe semanal, CIIDENNA Demo, 2026-12-19')
+    await waitFor(() => expect(nombreDelPdf()).toBe('Informe semanal, CIIDENNA Demo, 2026-12-19'))
   })
 })
 

@@ -68,26 +68,48 @@ export const MENSAJES_CONTRASENA = {
   otro: 'No pudimos guardar tu contraseña. Intenta de nuevo en un momento.',
 } as const
 
-export function mensajeErrorContrasena(error: unknown): string {
+export type ClaveContrasena = keyof typeof MENSAJES_CONTRASENA
+
+/** Los mismos, sin «tú» ni «usted»: para clientes y para cuando no se sabe de quién es la cuenta. */
+export const MENSAJES_CONTRASENA_NEUTROS: Record<ClaveContrasena, string> = {
+  corta: 'Mínimo 10 caracteres.',
+  noCoinciden: 'Las dos contraseñas no coinciden.',
+  igual: 'La contraseña nueva debe ser distinta a la actual.',
+  debil: 'Esa contraseña es fácil de adivinar. Funciona mejor una más larga o con varias palabras.',
+  sinSenal: 'No hay señal. Se necesita internet para cambiar la contraseña.',
+  vencida: 'La sesión venció. Hay que salir y volver a entrar.',
+  sesionCerrada: 'La sesión ya no está abierta. Hay que salir y volver a entrar.',
+  sigueTemporal: 'La contraseña sigue siendo la temporal. Hay que escribir una nueva y guardarla otra vez.',
+  temporalVencida: 'La contraseña temporal ya venció. Hay que pedir otra a Grupo Murlota.',
+  sinRevisar: 'No pudimos revisar la cuenta. Puede ser la señal: falta tocar «Guardar contraseña» otra vez.',
+  tarda: 'Está tardando. Al volver antes de que termine, quizá la contraseña nueva no quede guardada.',
+  tardaTemporal: 'Está tardando. Al salir antes de que termine, la que sirve puede ser la contraseña nueva o la temporal.',
+  sinTerminar: 'No pudimos terminar el cambio. Se puede intentar de nuevo en un momento.',
+  tardaGuardada: 'Está tardando, pero la contraseña nueva ya quedó guardada.',
+  otro: 'No pudimos guardar la contraseña. Se puede intentar de nuevo en un momento.',
+}
+
+/** Qué mensaje toca: el texto depende de cómo se le habla a la persona. */
+export function claveErrorContrasena(error: unknown): ClaveContrasena {
   const e = comoError(error)
-  if (esErrorDeRed(error)) return MENSAJES_CONTRASENA.sinSenal
+  if (esErrorDeRed(error)) return 'sinSenal'
   switch (e.code) {
     case 'same_password':
-      return MENSAJES_CONTRASENA.igual
+      return 'igual'
     // La base revisa que la contraseña ya no sea la temporal (0003_cuentas.sql).
     case 'MU001':
-      return MENSAJES_CONTRASENA.sigueTemporal
+      return 'sigueTemporal'
     // La contraseña temporal ya venció: hace falta otra.
     case 'MU002':
-      return MENSAJES_CONTRASENA.temporalVencida
+      return 'temporalVencida'
     case 'weak_password':
-      return MENSAJES_CONTRASENA.debil
+      return 'debil'
     case 'session_expired':
     case 'session_not_found':
     case 'refresh_token_not_found':
     case 'reauthentication_needed':
     case 'bad_jwt':
-      return MENSAJES_CONTRASENA.vencida
+      return 'vencida'
   }
-  return MENSAJES_CONTRASENA.otro
+  return 'otro'
 }

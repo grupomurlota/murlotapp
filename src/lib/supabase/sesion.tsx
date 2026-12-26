@@ -13,6 +13,8 @@ export const PREFIJO_CENTRO_ACTIVO = 'murlotapp.centroActivo.'
 /** Llave de versiones anteriores, sin persona: pasa una sola vez a quien tenía la sesión al abrir la app. */
 export const CLAVE_CENTRO_ANTERIOR = 'murlotapp.centroActivo'
 export const PREFIJO_PERFIL = 'murlotapp.perfil.'
+/** Lo último que contestó el portal a cada cliente (`usePortal.ts`). */
+export const PREFIJO_PORTAL = 'murlotapp.portal.'
 
 interface Perfil {
   persona: Persona | null
@@ -451,7 +453,10 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
   const salir = useCallback(async () => {
     // Desde aquí, una carga que siga en camino ya no aplica nada ni vuelve a guardar el perfil.
     uidActual.current = null
-    if (uid) escribirLocal(PREFIJO_PERFIL + uid, null)
+    if (uid) {
+      escribirLocal(PREFIJO_PERFIL + uid, null)
+      escribirLocal(PREFIJO_PORTAL + uid, null)
+    }
     const entradasAntes = entradas.current
     if (cliente) {
       // Con el token vencido, supabase-js primero intenta renovarlo: tarda hasta 30 s y al terminar cierra

@@ -81,7 +81,18 @@ Las funciones están en [docs/04, sección 1.1](04-Modelo-de-datos.md#11-reglas-
 - **En iPhone, los pasos para instalar no salen si hay algo por enviar:** lo guardado en Safari no pasa a la app instalada. Primero se envía. Si solo hay capturas a medias, la app avisa y deja ver los pasos.
 - Quien solo administra cuentas ve el recorrido de Red.
 
-## 8. Orden de construcción
+## 8. Cuentas de clientes
+
+- **Quién las crea:** quien administra la app, en Mando → Clientes, en la ficha de cada cliente. Pide correo completo, que no sea del equipo, y un aviso de privacidad publicado. No se manda correo: la contraseña temporal se ve una vez y se entrega en persona.
+- **Dos roles:** administrador y usuario de su organización. Nunca llevan centro.
+- **Alguien con varias organizaciones** usa la misma cuenta y cambia entre ellas en Cuenta. Quitarlo de una le pone fecha de fin; no borra nada ni cambia las demás.
+- **Un rol interno manda:** quien es del equipo entra a Centros o a Mando, no al portal.
+- **Primera entrada:** cambia su contraseña, acepta el aviso de privacidad y llega a su inicio. Cada versión nueva del aviso se acepta otra vez.
+- **«Usted» para clientes y «tú» para el equipo,** también con contraseña temporal o cuenta desactivada. Si la base no contesta quién es, el texto va sin ninguno de los dos.
+- **Sin señal** el portal abre con lo último que se supo; con señal, la respuesta nueva manda. Al salir se borra lo guardado en ese celular.
+- **La pantalla Entrar** es la misma para todos.
+
+## 9. Orden de construcción
 
 | Etapa | Incluye |
 |---|---|
@@ -90,6 +101,8 @@ Las funciones están en [docs/04, sección 1.1](04-Modelo-de-datos.md#11-reglas-
 | 3. Cuentas | Sección 5 |
 | 4. Segundo paso | Sección 6 |
 | 5. Recorrido y ayuda | Sección 7 |
+
+Las cuentas de clientes (sección 8) van con el portal, aparte de estas etapas.
 
 Cada etapa se publica por separado, con pruebas y una rama propia. El personal entra cuando las cinco estén publicadas, para que todos tengan recorrido desde su primer día.
 
