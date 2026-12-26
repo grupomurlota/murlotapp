@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { Icono, type NombreIcono } from '../../components/Icono'
 import { useAvisos } from '../../lib/offline/avisos'
-import { ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_ABASTO, ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useMargenBarra } from '../../lib/useMargenBarra'
 import { Campana } from '../avisos/Campana'
@@ -13,8 +13,6 @@ interface Seccion {
   a: string
   etiqueta: string
   icono: NombreIcono
-  /** Todavía no está lista: se dice en el menú, antes de entrar. */
-  enPreparacion?: boolean
   /** Si se indica, solo la ven estos roles (la base de datos vuelve a revisar). */
   soloRoles?: readonly RolApp[]
 }
@@ -25,7 +23,7 @@ const SECCIONES: Seccion[] = [
   { a: '/mando/alertas', etiqueta: 'Alertas', icono: 'alertas' },
   { a: '/mando/pendientes', etiqueta: 'Pendientes', icono: 'lista', soloRoles: ROLES_PENDIENTES_RED },
   { a: '/mando/clientes', etiqueta: 'Clientes', icono: 'cuenta' },
-  { a: '/mando/abasto', etiqueta: 'Abasto', icono: 'abasto', enPreparacion: true },
+  { a: '/mando/abasto', etiqueta: 'Abasto', icono: 'abasto', soloRoles: ROLES_ABASTO },
   { a: '/mando/reportes', etiqueta: 'Reportes', icono: 'reportes', soloRoles: ROLES_REPORTES },
   { a: '/mando/administracion', etiqueta: 'Administración', icono: 'administracion', soloRoles: ROLES_ADMINISTRACION },
 ]
@@ -74,10 +72,7 @@ function ListaMenu({ id }: { id?: string }) {
           <li key={s.a}>
             <NavLink to={s.a} data-recorrido={`menu-${s.icono}`} className={({ isActive }) => (isActive ? CLASE_ACTIVA : CLASE_NOCHE)}>
               <Icono nombre={s.icono} className="size-6 shrink-0" />
-              <span>
-                {s.etiqueta}
-                {s.enPreparacion ? <span className="block text-base font-normal">En preparación</span> : null}
-              </span>
+              <span>{s.etiqueta}</span>
             </NavLink>
           </li>
         ))}

@@ -1,4 +1,4 @@
-import { ROLES_AVISOS, ROLES_CAMBIAN_PENDIENTES_RED, ROLES_PENDIENTES_RED, ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_ABASTO, ROLES_AVISOS, ROLES_CAMBIAN_ABASTO, ROLES_CAMBIAN_PENDIENTES_RED, ROLES_PENDIENTES_RED, ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
 import { ROLES_FIRMAN_INFORME, ROLES_INVENTARIO, ROLES_VEN_INFORME } from '../centros/permisosCentros'
 import { ROLES_ATIENDEN } from '../mando/atencion'
 
@@ -215,6 +215,31 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_PENDIENTES_RED,
     pregunta: '¿Desde cuándo se cuentan los días?',
     respuesta: 'Desde el día en que se anotó, aunque el celular lo haya enviado después. Los cerrados se ven 14 días más.',
+  },
+  {
+    id: 'abasto-propuesta',
+    espacio: 'mando',
+    pantalla: 'Abasto',
+    roles: ROLES_ABASTO,
+    pregunta: '¿De dónde sale la cantidad a pedir?',
+    respuesta:
+      'De lo que cada centro registró: el alimento, de sus bitácoras; lo demás, de la diferencia entre sus conteos. Es lo que usa en cuatro semanas, menos lo que tiene y lo que va en camino. Al abrir un producto dice cuántos días tenían dato.',
+  },
+  {
+    id: 'abasto-faltan-datos',
+    espacio: 'mando',
+    pantalla: 'Abasto',
+    roles: ROLES_ABASTO,
+    pregunta: '¿Por qué dice «Faltan datos»?',
+    respuesta: 'Porque con lo registrado no se puede calcular, y la app no inventa la cantidad. Cada renglón dice qué falta. Compras puede escribir cuánto pedir.',
+  },
+  {
+    id: 'abasto-en-camino',
+    espacio: 'mando',
+    pantalla: 'Abasto',
+    roles: ROLES_CAMBIAN_ABASTO,
+    pregunta: '¿Qué pasa cuando llega lo que pedí?',
+    respuesta: 'Cuando el centro registra la entrada en Inventario, se descuenta solo de lo que va en camino. Si no la registró, toca «Ya llegó».',
   },
   {
     id: 'indicadores-de-cuando',

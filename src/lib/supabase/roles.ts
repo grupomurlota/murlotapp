@@ -74,6 +74,13 @@ export const ROLES_PENDIENTES_RED: readonly RolApp[] = ['direccion', 'mvz', 'com
 /** Los agregan y los cambian desde el Mando; `admin_app` solo los ve. */
 export const ROLES_CAMBIAN_PENDIENTES_RED: readonly RolApp[] = ['direccion', 'mvz', 'compras']
 
+/** Ven Abasto en el Mando (`abasto_de_la_red`, 0047). SUPUESTO: Comercial no (matriz de docs/02 §9). */
+export const ROLES_ABASTO: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'administracion', 'admin_app']
+/** Cambian cuánto pedir, la nota y lo que va en camino. */
+export const ROLES_CAMBIAN_ABASTO: readonly RolApp[] = ['compras']
+/** De las vacunas, los frascos y la nota (`guardar_abasto`): también el MVZ. */
+export const ROLES_CAMBIAN_FRASCOS: readonly RolApp[] = ['compras', 'mvz']
+
 export const ETIQUETAS_ROL: Record<RolApp, string> = {
   direccion: 'Dirección',
   mvz: 'MVZ',

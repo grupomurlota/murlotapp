@@ -56,7 +56,7 @@ import { PaginaIncidencias } from './features/portal/PaginaIncidencias'
 import { PaginaInicioPortal } from './features/portal/PaginaInicioPortal'
 import { PaginaSolicitudes } from './features/portal/PaginaSolicitudes'
 import { RequierePortal } from './features/portal/RequierePortal'
-import { ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES } from './lib/supabase/roles'
+import { ROLES_ABASTO, ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES } from './lib/supabase/roles'
 import type { ManejoRuta } from './lib/useTituloRuta'
 import { Raiz } from './Raiz'
 
@@ -235,7 +235,15 @@ export const rutas: RouteObject[] = [
                 handle: titulo('Pendientes'),
               },
               { path: 'clientes', element: <PaginaClientes />, handle: titulo('Clientes') },
-              { path: 'abasto', element: <PaginaAbasto />, handle: titulo('Abasto') },
+              {
+                path: 'abasto',
+                element: (
+                  <RequiereRol roles={ROLES_ABASTO} otraRuta="/mando/red">
+                    <PaginaAbasto />
+                  </RequiereRol>
+                ),
+                handle: titulo('Abasto', { tituloPropio: true }),
+              },
               {
                 path: 'reportes',
                 element: (
