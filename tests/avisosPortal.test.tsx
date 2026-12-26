@@ -75,6 +75,32 @@ it('al cambiar de organización enseña solo los de esa', async () => {
   expect(screen.queryByText(/I-UNO/)).not.toBeInTheDocument()
 })
 
+it('con dos organizaciones, la barra lleva a cambiar, y se dice cuál de las otras tiene avisos nuevos', async () => {
+  const { user, router } = abrir('/portal', {
+    [GRANJA.id]: bien(bandeja({ avisos: [] })),
+    [EMPRESA.id]: bien(bandeja()),
+  })
+  expect(await screen.findByText('Hay avisos nuevos en Empresa Inventada')).toBeVisible()
+  await user.click(screen.getByRole('link', { name: 'Granja Inventada Cambiar de organización' }))
+  expect(router.state.location.pathname).toBe('/portal/cuenta')
+  expect(await screen.findByRole('radio', { name: /Empresa Inventada.*Tiene avisos nuevos/ })).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: 'Granja Inventada' })).toBeChecked()
+
+  await act(() => router.navigate('/portal'))
+  await user.click(await screen.findByRole('button', { name: 'Cambiar a Empresa Inventada' }))
+  expect(await screen.findByRole('link', { name: 'Avisos: 2 nuevos' })).toBeInTheDocument()
+  expect(screen.queryByText(/^Hay avisos nuevos en/)).toBeNull()
+  expect(document.getElementById('contenido')).toHaveFocus()
+})
+
+it('lo ya visto de la otra organización no se anuncia, y si falla tampoco', async () => {
+  const { llamadas } = abrir('/portal', { [GRANJA.id]: bien(bandeja()), [EMPRESA.id]: { data: null, error: { code: 'XX000', message: 'falla inventada' } } })
+  expect(await screen.findByRole('link', { name: 'Avisos: 2 nuevos' })).toBeInTheDocument()
+  await waitFor(() => expect(llamadas('portal_avisos')).toContainEqual({ p_org: EMPRESA.id }))
+  expect(screen.queryByText(/^Hay avisos nuevos en/)).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it('si la base todavía no tiene la función, no hay campana ni error, y la página regresa a Inicio', async () => {
   const { llamadas, router } = abrir('/portal/avisos', RESPUESTA_SIN_FUNCION)
   await waitFor(() => expect(router.state.location.pathname).toBe('/portal'))

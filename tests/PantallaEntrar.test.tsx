@@ -107,7 +107,12 @@ describe('Pantalla Entrar', () => {
     montarApp(comoSupabase, '/entrar')
     await screen.findByRole('heading', { name: 'Entrar a MurlotApp' })
     expect(screen.queryByText(/regístrate|crear cuenta|olvidé/i)).not.toBeInTheDocument()
-    expect(screen.getByText('Las cuentas las crea quien administra la app. Si se olvidó la contraseña, hay que pedirle una nueva.')).toBeInTheDocument()
+    // Vale para el equipo y para un cliente, que no sabe quién administra la app.
+    expect(
+      screen.getByText(
+        'Las cuentas las crea quien administra la app. Si se olvidó la contraseña, hay que pedir una nueva: el equipo, a quien administra la app; los clientes, a su contacto en Grupo Murlota.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('el botón Mostrar deja ver la contraseña', async () => {

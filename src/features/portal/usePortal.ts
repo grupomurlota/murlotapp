@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { borrarLocales } from '../../lib/borrarLocales'
-import { PREFIJO_PORTAL, PREFIJO_PORTAL_BORRADOR } from '../../lib/supabase/sesion'
+import { PREFIJO_PORTAL } from '../../lib/supabase/sesion'
 import { claveReporte } from './borradorReporte'
 import { borrarGuardados, revisarGuardados } from './guardados'
 import type { InicioPortal } from './tiposPortal'
@@ -29,6 +29,15 @@ function guardar(uid: string, valor: Guardado | null): void {
   } catch {
     // Almacenamiento lleno o bloqueado: el portal funciona igual con señal.
   }
+}
+
+/** Según lo último que se supo en este celular, esa organización tiene abierto el portal. */
+export const estaAbierta = (uid: string, org: string) => leerGuardado(uid)?.inicio.organizaciones.some((o) => o.id === org) ?? false
+
+/** Desde fuera del portal: al volver a abrirlo, enseña esa organización. */
+export function dejarElegida(uid: string, org: string): void {
+  const guardado = leerGuardado(uid)
+  if (guardado) guardar(uid, { ...guardado, elegida: org })
 }
 
 function esInicio(valor: unknown): valor is InicioPortal {
@@ -61,10 +70,10 @@ export function useInicioPortal(cliente: SupabaseClient, uid: string) {
       respondida.current = numero
       guardar(uid, data.estado === 'abierto' ? { inicio: data, elegida: leerGuardado(uid)?.elegida ?? null } : null)
       // Lo demás guardado en el celular sigue lo que diga la base. Con un aviso por aceptar, espera.
-      const suyas = data.organizaciones.map((o) => o.id)
-      if (data.estado !== 'aviso') borrarLocales([`${PREFIJO_PORTAL_BORRADOR}${uid}.`], suyas.map((org) => claveReporte(uid, org)))
-      if (data.estado === 'abierto') void revisarGuardados(cliente, uid, suyas)
+      if (data.estado === 'abierto') void revisarGuardados(cliente, uid, data.organizaciones.map((o) => o.id))
       else if (data.estado === 'cerrado') void borrarGuardados(uid)
+      // Un reporte sin enviar se queda aunque se cierre el portal: solo se borra el de una organización que ya no es suya.
+      if (data.suyas) borrarLocales([claveReporte(uid, '')], data.suyas.map((org) => claveReporte(uid, org)))
       setInicio(data)
       setFallo(false)
       return true

@@ -102,7 +102,7 @@ describe('el teléfono de atención', () => {
     await base.db.exec('update public.portal_config set abierto = true, telefono_atencion = null where id')
   })
 
-  it('lo ve el cliente con acceso o con el aviso por aceptar; cerrado, no', async () => {
+  it('lo ve el cliente con acceso, con el aviso por aceptar o cerrado (0051); quien no es cliente o está en pausa, no', async () => {
     const con = `update public.portal_config set telefono_atencion = '${TELEFONO}', horario_atencion = 'De 9 a 5' where id;`
     const inicio = (cambio: string, yo = cliente.productor) => pedir<{ estado: string; contacto: unknown }>(yo, 'select public.portal_inicio() as r', [], cambio)
     const acepta = `insert into public.aceptaciones_aviso (persona_id, version) select '${cliente.productor}', max(version) from public.avisos_privacidad;`
@@ -110,9 +110,14 @@ describe('el teléfono de atención', () => {
     expect(await inicio(acepta)).toMatchObject({ estado: 'abierto', contacto: null })
     expect(await inicio(con + acepta)).toMatchObject({ estado: 'abierto', contacto })
     expect(await inicio(con)).toMatchObject({ estado: 'aviso', contacto })
-    expect(await inicio(`${con}${acepta}update public.portal_config set abierto = false where id;`)).toMatchObject({ estado: 'cerrado', contacto: null })
-    expect(await inicio(`${con}${acepta}update public.clientes_portal set abierto = false where organizacion_id = '${org.productor}';`)).toMatchObject({ estado: 'cerrado', contacto: null })
+    expect(await inicio(`${con}${acepta}update public.portal_config set abierto = false where id;`)).toMatchObject({ estado: 'cerrado', aviso: null, contacto })
+    expect(await inicio(`${con}${acepta}update public.clientes_portal set abierto = false where organizacion_id = '${org.productor}';`)).toMatchObject({ estado: 'cerrado', aviso: null, contacto })
     expect(await inicio(con, u.direccion)).toMatchObject({ estado: 'cerrado', contacto: null })
+    for (const deja of [
+      `update public.membresias set desde = public.hoy_mx() - 2, hasta = public.hoy_mx() - 1 where persona_id = '${cliente.productor}';`,
+      `update public.organizaciones set activa = false where id = '${org.productor}';`,
+      `select public.exigir_cambio_de_contrasena('${cliente.productor}');`,
+    ]) expect(await inicio(con + acepta + deja), deja).toMatchObject({ estado: 'cerrado', contacto: null })
   })
 })
 

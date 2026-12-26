@@ -210,7 +210,7 @@ describe('funciones portal_*', () => {
 describe('la puerta', () => {
   const entra = async (cambio: string, yo: string, org: string) =>
     (await ensayo<{ r: boolean }>(cambio, yo, { sql: 'select public.es_cliente_de($1) as r', params: [org] }))[0]!.r
-  interface Inicio { estado: string; organizaciones: { id: string }[]; aviso: { version: number; texto: string } | null; contacto: unknown }
+  interface Inicio { estado: string; organizaciones: { id: string }[]; suyas: string[] | null; aviso: { version: number; texto: string } | null; contacto: unknown }
   const inicio = async (cambio: string, yo: string) =>
     (await ensayo<{ r: Inicio }>(cambio, yo, { sql: 'select public.portal_inicio() as r' }))[0]!.r
 
@@ -222,6 +222,7 @@ describe('la puerta', () => {
     expect(await inicio('', e.cliente)).toEqual({
       estado: 'abierto',
       organizaciones: [{ id: e.org, nombre: 'Granja Inventada', tipo: 'productor', rol: 'cliente_admin' }],
+      suyas: [e.org],
       aviso: { version: expect.any(Number), texto: AVISO },
       contacto: null,
     })
@@ -234,7 +235,9 @@ describe('la puerta', () => {
     const visto = await inicio(cambio, e.cliente)
     if (causa === 'versión del aviso sin aceptar') expect(visto).toMatchObject({ estado: 'aviso', organizaciones: [{ id: e.org }], aviso: { texto: AVISO } })
     else {
-      expect(visto).toEqual({ estado: 'cerrado', organizaciones: [], aviso: null, contacto: null })
+      // Cerrada sigue siendo suya; en pausa no se sabe; lo demás ya no lo es (0051).
+      const suyas = causa === 'portal cerrado' || causa === 'organización cerrada' ? [e.org] : causa === 'cuenta desactivada' || causa === 'contraseña temporal' ? null : []
+      expect(visto).toEqual({ estado: 'cerrado', organizaciones: [], suyas, aviso: null, contacto: null })
       expect(await codigo(ensayo(cambio, e.cliente, { sql: 'select public.portal_aceptar_aviso($1)', params: [vigente] }))).toBe('42501')
     }
   })

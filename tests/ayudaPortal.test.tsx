@@ -82,6 +82,10 @@ it('dice cómo pedir ver, corregir o borrar los datos, a cualquier cliente', () 
   for (const tipo of TIPOS) expect(temasPortal(tipo).find((t) => t.pregunta === '¿Cómo pido ver, corregir o borrar mis datos?')?.respuesta).toMatch(/aviso de privacidad/)
 })
 
+it('dice cómo cambiar de organización, a cualquier cliente', () => {
+  for (const tipo of TIPOS) expect(temasPortal(tipo).find((t) => t.pregunta === '¿Cómo cambio de organización?')?.respuesta).toMatch(/toque «Cambiar»/)
+})
+
 it('«Hablar con nosotros» sale solo si hay teléfono', () => {
   montar('empresa', { telefono: '5500000000', horario: null })
   const seccion = within(screen.getByRole('region', { name: 'Hablar con nosotros' }))

@@ -68,6 +68,12 @@ const TEMAS_PORTAL: TemaPortal[] = [
     respuesta: 'Pida una contraseña temporal a su contacto en Grupo Murlota.',
   },
   {
+    id: 'cuenta-organizaciones',
+    pantalla: 'Su cuenta',
+    pregunta: '¿Cómo cambio de organización?',
+    respuesta: 'Si su cuenta entra a más de una, toque «Cambiar» arriba, junto al nombre, y elija cuál quiere ver. Inicio le dice si hay avisos nuevos en otra.',
+  },
+  {
     id: 'cuenta-datos',
     pantalla: 'Su cuenta',
     pregunta: '¿Cómo pido ver, corregir o borrar mis datos?',

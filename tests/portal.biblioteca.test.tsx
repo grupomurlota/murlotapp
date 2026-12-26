@@ -148,7 +148,7 @@ describe('Biblioteca del portal', () => {
     await waitFor(() => expect(celular.pdf()).toHaveLength(1))
     control.respuestasRpc.portal_inicio = bien({ estado: 'cerrado', organizaciones: [], aviso: null })
     await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
-    expect(await screen.findByRole('heading', { name: /todavía no está abierto/ })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: /no está abierto/ })).toBeVisible()
     await waitFor(() => expect(celular.cajas.size).toBe(0))
   })
 

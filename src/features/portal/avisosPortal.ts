@@ -1,11 +1,11 @@
-import { useCallback, useState } from 'react'
+import { createContext, useCallback, useContext, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esNuevo, masReciente, type Bandeja } from '../../lib/dominio/avisos'
 import type { EstadoAvisos } from '../../lib/offline/avisos'
 import { siExiste } from '../../lib/offline/operacion'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useAlVolver } from '../casos/useAlVolver'
-import { usePortal } from './contextoPortal'
+import { usePortal, type OrganizacionPortal } from './contextoPortal'
 import { pedirPortal, usePedidoPortal } from './usePedidoPortal'
 
 /**
@@ -55,3 +55,32 @@ export function useBandejaPortal(): EstadoAvisos {
     marcarVistos,
   }
 }
+
+/**
+ * Las demás organizaciones de la persona que tienen avisos nuevos. Se vuelven a pedir cuando el portal se revisa (al
+ * volver a la app o a la señal) y al cambiar de organización. Con una sola no pide nada. Lo llama una vez `LayoutPortal`.
+ */
+export function useOtrasConAvisos(): OrganizacionPortal[] {
+  const { organizacion, organizaciones } = usePortal()
+  const pedir = useCallback(
+    async (c: SupabaseClient) => {
+      const revisadas = await Promise.all(
+        organizaciones
+          .filter((o) => o.id !== organizacion.id)
+          .map(async (o) => {
+            // Si una falla, esa no se marca; las demás sí.
+            const suya = await pedirPortal<Bandeja | null>(c, 'portal_avisos', { p_org: o.id }).catch(() => null)
+            return suya?.avisos?.some((a) => esNuevo(a, suya.visto_hasta)) ? [o] : []
+          }),
+      )
+      return revisadas.flat()
+    },
+    [organizacion.id, organizaciones],
+  )
+  const { datos } = usePedidoPortal(pedir)
+  return (datos ?? []).filter((o) => o.id !== organizacion.id)
+}
+
+/** Las da `LayoutPortal` a Inicio y a Cuenta. */
+export const ContextoOtrasConAvisos = createContext<OrganizacionPortal[]>([])
+export const useOtras = () => useContext(ContextoOtrasConAvisos)

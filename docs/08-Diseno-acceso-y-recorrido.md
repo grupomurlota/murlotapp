@@ -91,8 +91,10 @@ Las funciones están en [docs/04, sección 1.1](04-Modelo-de-datos.md#11-reglas-
 - **Primera entrada:** cambia su contraseña, acepta el aviso de privacidad y llega a su inicio. Cada versión nueva del aviso se acepta otra vez.
 - **«Usted» para clientes y «tú» para el equipo,** también con contraseña temporal o cuenta desactivada. Si la base no contesta quién es, el texto va sin ninguno de los dos. Tampoco lo llevan Entrar ni las pantallas de error, que usan los dos.
 - **Recorrido y Ayuda del portal:** la primera vez que abre Inicio, de 4 a 5 pasos según el tipo de cliente señalan las secciones y la Ayuda, con las mismas reglas de la sección 7. La Ayuda se abre desde Inicio: repetir el recorrido, dudas según el tipo de cliente e instalar la app.
-- **Sin señal** el portal abre con lo último que se supo; con señal, la respuesta nueva manda. Los documentos que la persona guardó se leen sin señal, y Mi granja enseña lo último que se vio, con su fecha. Un reporte sin enviar se queda en el celular, también si la sesión vence sola. Al salir se borra todo lo guardado en ese celular, y al cerrarse el portal, en cuanto la app se abre con señal.
-- **La pantalla Entrar** es la misma para todos.
+- **Sin señal** el portal abre con lo último que se supo; con señal, la respuesta nueva manda. Los documentos que la persona guardó se leen sin señal, y Mi granja enseña lo último que se vio, con su fecha. Al cerrarse el portal, eso se borra en cuanto la app se abre con señal. Un reporte sin enviar se queda en el celular, también si se cierra el portal o la sesión vence sola; se borra si la organización deja de ser suya. Al salir se borra todo lo guardado en ese celular; si hay un reporte sin enviar, antes se dice.
+- **Portal cerrado:** la pantalla vale para quien nunca ha entrado y para quien ya lo usaba, y dice a dónde llamar si Dirección puso un teléfono.
+- **Con varias organizaciones** se cambia de una a otra desde el nombre, arriba. Inicio y Cuenta dicen cuál de las otras tiene avisos nuevos.
+- **La pantalla Entrar** es la misma para todos. Dice a quién pedirle otra contraseña: el equipo, a quien administra la app; los clientes, a su contacto en Grupo Murlota.
 
 ## 9. Orden de construcción
 

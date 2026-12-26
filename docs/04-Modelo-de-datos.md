@@ -162,6 +162,8 @@ Está en las migraciones 0027 y 0028, aplicadas el 24 de diciembre de 2026. Los 
 | `capturas_hora_temprana` | Hora más temprana de una captura cuyo primer envío traía una posterior. La escribe la base; la ve quien ve la captura | captura, capturado en |
 | `conflictos_sincronizacion` | Choques entre capturas sin señal | registro, campo, valor A, valor B, valor que quedó, revisado por |
 
+**Quién lee una captura** lo dice `puedo_ver_captura(centro, plantilla)`. Desde 0051 la política `capturas_ver` lo pregunta una vez por centro y rutina, con `rutinas_que_veo()`, y no en cada captura: la espera ya no crece con el historial. Cada rol ve lo mismo que antes.
+
 ### 5.1 Lo capturado después y las alertas
 
 Están en las migraciones 0024 y 0026, aplicadas el 24 de diciembre de 2026.
@@ -336,7 +338,7 @@ Están en las migraciones 0036 y 0037, aplicadas el 26 de diciembre de 2026, con
 
 | Función | Qué hace | Quién |
 |---|---|---|
-| `portal_inicio()` | `estado` (cerrado, aviso, abierto), sus organizaciones abiertas, el aviso vigente y, desde 0048, `contacto` (teléfono y horario; vacío si no hay o si está cerrado) | Cualquier cuenta con sesión |
+| `portal_inicio()` | `estado` (cerrado, aviso, abierto), sus organizaciones abiertas, el aviso vigente y `contacto` (0048: teléfono y horario; vacío si no hay). Desde 0051, `contacto` llega también con el portal cerrado, y `suyas` trae los ids de todas sus organizaciones, abiertas o no (nulo con la cuenta en pausa) | Cualquier cuenta con sesión |
 | `portal_aceptar_aviso(version)` | Guarda que aceptó la última versión | Un cliente con el portal abierto |
 | `portal_mi_granja(organización)` | Sus granjas con edad en semanas, centro, visitas, capacitaciones y próximas vacunas. Desde 0043, a un gobierno o una fundación le contesta una lista vacía | Un cliente de esa organización |
 | `soy_cuenta_de_cliente()` | Sí o no, para elegir entre «tú» y «usted». No da permisos | Cualquier cuenta con sesión |

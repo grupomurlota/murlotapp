@@ -86,7 +86,7 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 3. Quien la atiende ve el aviso en su campana y contesta en la app. El portal le dice al cliente "Le respondieron" y se lo avisa en su campana (5.8). WhatsApp y correo van después (RF-AVI-03).
 4. Al quedar resuelta, el cliente la cierra y puede calificarla; si contesta, vuelve a estar en atención. Después alimentará los indicadores y, si aplica, una mejora de SOP.
 5. Si el cliente llamó, escribió por fuera o recibió una visita, quien atiende esa categoría registra el caso en el Mando con `registrar_incidencia`. Sigue el mismo camino: el primer mensaje cuenta como del cliente, así que corre el reloj y sale en la campana. El cliente ve que se registró a su petición, sin el nombre de quien lo hizo.
-6. Mientras el cliente no envía su reporte, lo escrito queda en su celular, sin las fotos y con los identificadores del último intento: si se pierde la respuesta y lo manda otra vez, no se abre otro caso. No se envía solo. Se borra al enviarse, al salir y al cerrarse el portal.
+6. Mientras el cliente no envía su reporte, lo escrito queda en su celular, sin las fotos y con los identificadores del último intento: si se pierde la respuesta y lo manda otra vez, no se abre otro caso. No se envía solo. Se borra al enviarse, al salir (antes se le dice) y cuando la organización deja de ser suya. Si se cierra el portal, se queda.
 
 ### 5.3 Solicitud de insumos o aves
 
@@ -153,7 +153,7 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 
 1. `preparacion_del_portal()` calcula al momento qué tiene ya cada cliente y en qué va cada una de sus cuentas, con las mismas reglas que usa el portal. No lleva nombres, correos ni montos.
 2. La app lo dice en palabras: «Listo para abrir» o «Le falta: …». Solo informa: Dirección decide y abre. Si no se pudo leer, lo dice y deja reintentar.
-3. El teléfono de atención lo escribe Dirección con `fijar_contacto_portal()`. Llega al cliente en `portal_inicio()`, solo si su portal está abierto. Sin teléfono, la app no manda llamar a ningún número.
+3. El teléfono de atención lo escribe Dirección con `fijar_contacto_portal()`. Llega al cliente en `portal_inicio()`, también con su portal cerrado (0051), para que sepa a quién preguntarle. A quien ya no es cliente, o tiene la cuenta en pausa, no. Sin teléfono, la app no manda llamar a ningún número.
 
 ### 5.11 Datos por revisar
 
