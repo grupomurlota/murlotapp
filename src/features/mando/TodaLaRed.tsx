@@ -10,6 +10,7 @@ import { Seccion } from '../../components/Seccion'
 import { Selector } from '../../components/Selector'
 import { enLista, plural } from '../../components/trenteraConteo'
 import { fechaCorta } from '../../lib/dominio/fechas'
+import { descargarCsv } from '../../lib/mando/csv'
 import {
   INDICADORES,
   cifraDeLaRed,
@@ -185,7 +186,7 @@ function Tablero({ datos, lectura, corte, controles, children }: PropsTablero) {
       </Plegable>
       {arrancados.length > 0 ? (
         <div className="flex flex-col items-start gap-2">
-          <Boton variante="secundario" onClick={() => descargar(csvDelTablero(red, rutinas), nombreDelCsv(red))}>
+          <Boton variante="secundario" onClick={() => descargarCsv(csvDelTablero(red, rutinas), nombreDelCsv(red))}>
             Descargar tabla
           </Boton>
           <p className="max-w-prose text-base text-tinta-2">
@@ -204,18 +205,6 @@ function frase(red: IndicadoresRed, semana: SemanaRed, alertas: readonly Alerta[
   // Sin permiso de producción, «no hay datos» sería falso.
   if (arrancados.every((c) => c.sin_permiso.includes('produccion'))) return `Semana del ${textoCorte(semana.corte)}.`
   return fraseDeCriticas(red, semana, alertas) ?? fraseDeLaRed(red, semana.corte)
-}
-
-function descargar(texto: string, nombre: string) {
-  const url = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' }))
-  const enlace = document.createElement('a')
-  enlace.href = url
-  enlace.download = nombre
-  document.body.append(enlace)
-  enlace.click()
-  enlace.remove()
-  // Safari todavía lo está leyendo al terminar el toque.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 const REJILLA = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-x-5 gap-y-4'

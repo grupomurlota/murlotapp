@@ -8,6 +8,7 @@
  */
 import { fechaCorta, sumarDiasFecha } from '../dominio/fechas'
 import type { CentroResumen } from '../supabase/tipos'
+import { textoCsv, type CeldaCsv } from './csv'
 import { cumplimientoDelPeriodo, type CatalogoRed, type TareaServidor } from './cumplimiento'
 
 /* ------------------------------------------------------------------------------------------
@@ -490,14 +491,6 @@ export const NOMBRE_BLOQUE: Record<BloqueRed, string> = {
   informe: 'informe',
 }
 
-/** Una celda. Un texto que empieza como fórmula se guarda como texto: la hoja no debe calcularlo. */
-function celda(valor: string | number | null): string {
-  if (valor === null) return ''
-  if (typeof valor === 'number') return String(valor)
-  const texto = /^[=+\-@\t\r]/.test(valor) ? `'${valor}` : valor
-  return /[",\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto
-}
-
 /**
  * La tabla para la hoja de cálculo (RF-MAN-09): un renglón por semana y centro, y uno de toda la red.
  * Un dato que falta va vacío, nunca en cero. Sin montos: la caja chica no pasa por aquí.
@@ -513,7 +506,7 @@ export function csvDelTablero(red: IndicadoresRed, rutinas?: RutinasRed, cortes:
       const m = medidaDe(clave)
       return INDICADORES[clave].tipo === 'cuenta' ? [valorDe(clave, m), m?.den ?? null] : [valorDe(clave, m)]
     })
-  const filas: (string | number | null)[][] = [['Desde', 'Hasta', 'Semana', 'Centro', ...columnas, 'Días con bitácora', 'Días que tocaban', 'Notas']]
+  const filas: CeldaCsv[][] = [['Desde', 'Hasta', 'Semana', 'Centro', ...columnas, 'Días con bitácora', 'Días que tocaban', 'Notas']]
   for (const s of red.semanas.filter((x) => cortes.includes(x.corte))) {
     const estado = s.en_curso ? `En curso, día ${s.dias} de 7` : 'Completa'
     for (const c of red.centros) {
@@ -538,8 +531,7 @@ export function csvDelTablero(red: IndicadoresRed, rutinas?: RutinasRed, cortes:
       hayProduccion ? dias.dias : null, hayProduccion ? dias.posibles : null, incompleta ? 'Solo suma lo que tu rol puede ver' : '',
     ])
   }
-  // La marca del principio (BOM) hace que Excel lea bien los acentos.
-  return `\uFEFF${filas.map((f) => f.map(celda).join(',')).join('\r\n')}\r\n`
+  return textoCsv(filas)
 }
 
 /** «Indicadores de la red, 5 dic a 11 dic.csv». */
