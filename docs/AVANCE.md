@@ -45,6 +45,8 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Portal de clientes, cuarta parte (avisos del cliente, entregas sin señal en Centros, recorrido y Ayuda del portal): **construida, sin publicar**. Falta aplicar 0045 y después publicar la app (ver «Portal de clientes · Cuarta parte» al final).
 - Atención a clientes que llaman o escriben (registrar casos y solicitudes a su petición, y cotizaciones vencidas): **construida, sin publicar**. Falta aplicar 0046, después de 0045 y antes de la app (ver «Clientes · Atención a quien llama o escribe» al final).
 - Abasto (qué pedir para cuatro semanas): **construido, sin publicar**. Falta aplicar 0047 y después publicar la app (ver «Mando · Abasto» al final).
+- Teléfono de atención, qué le falta a cada cliente y lo que el portal guarda en el celular: **construido, sin publicar**. Falta aplicar 0048 y después publicar la app (ver «Clientes · Antes de abrir el portal» al final). **El portal sigue cerrado.**
+- Datos por revisar y visitas al centro: **construidos, sin publicar**. Falta aplicar 0049 y después publicar la app (ver «Centros · Datos por revisar y visitas» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -1245,4 +1247,102 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **Aplicar 0047 y publicar la app** (`supabase/APLICAR.md`, sección 25).
 - **Comparar la propuesta con los conteos a mano** de Veranda y CDMX antes de comprar con ella.
 - **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande, y en papel. Hasta ahora solo tiene pruebas automáticas.
+- Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04 y 05.
+
+---
+
+## Clientes · Antes de abrir el portal (26 de diciembre de 2026)
+
+**Construido, sin publicar.** Primero se aplica la migración 0048 y después se publica la app (`supabase/APLICAR.md`, sección 26); si la app sale antes, no enseña el teléfono ni lo que falta, y lo demás funciona. Ninguna función del servidor cambia. Completa partes de RF-POR-01, RF-POR-02, RF-POR-04 y RF-POR-09. **Nada de esto abre el portal.**
+
+### Qué quedó
+
+- **Qué le falta a cada cliente** (Mando → Clientes → Apertura del portal): cada uno dice «Listo para abrir» o «Le falta: …», y la confirmación lo repite. No impide abrirle.
+- **En qué va cada cuenta de cliente:** si falta cambiar la contraseña temporal y cuándo vence, si ya venció, o si falta aceptar el aviso.
+- **Teléfono de atención y horario:** los pone Dirección y empiezan vacíos. El cliente los ve en un reporte urgente, en Ayuda y en la pantalla del aviso de privacidad. Sin teléfono, un reporte urgente le pide llamar a su contacto en Grupo Murlota.
+- **Un reporte sin enviar se queda en el celular del cliente,** sin las fotos. Inicio e Incidencias se lo recuerdan. Si se pierde la respuesta y lo manda otra vez, no se abre otro caso.
+- **Mi granja sin señal:** enseña lo último que se vio, con su fecha.
+- **Al salir se borra todo eso del celular.** También cuando se cierra el portal o la organización deja de ser suya.
+- **Ayuda del portal:** cómo pedir ver, corregir o borrar sus datos.
+- **Demostración:** un teléfono inventado y una fundación recién dada de alta, sin cuenta ni programa.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Lucía (Dirección) y abre Clientes → Apertura del portal: la fundación dice lo que le falta. Cambia el teléfono de atención y luego quítalo.
+2. Abre la ficha de un cliente: junto a su cuenta dice en qué va.
+3. Entra como Teresa (productora) y acepta el aviso. En «Algo pasa con mis aves», escribe algo, cierra la pestaña y vuelve a abrir la app: Inicio dice «Tiene un reporte sin enviar».
+4. Con Teresa, abre Mi granja, quita la señal y vuelve a abrirla: dice de cuándo es lo que ves.
+5. Automáticas: `npx vitest run supabase/tests/permisos.apertura.test.ts tests/clientes.test.tsx tests/clientes.cuentas.test.tsx tests/incidencias.clientes.test.tsx tests/portal.inicio.test.tsx tests/ayudaPortal.test.tsx tests/demo.clientes.test.ts`.
+
+### Supuestos
+
+- **Que falte algo no impide abrir a un cliente.** Con un documento y un producto que pueda ver, ya no se le marca como faltante.
+- **El reporte sin enviar no se envía solo:** el cliente lo revisa y toca «Enviar». Si su sesión vence sola, se queda; si toca Salir, se borra.
+- **El teléfono se ve también en el aviso por aceptar,** por si alguien no lo entiende y quiere preguntar.
+- **Comercial y quien administra la app** ven en qué va cada cuenta, pero no la lista de lo que falta ni el teléfono, porque no entran a Apertura.
+
+### Preguntas para Murlota
+
+- **P-068 · Dirección:** ¿qué teléfono y qué horario van? ¿Ese número atiende también una emergencia fuera de horario?
+- **P-069 · Dirección:** ¿quién atiende a quien pide ver, corregir o borrar sus datos, y por qué medio? El aviso de privacidad debe decirlo.
+- **P-070 · Dirección:** ¿está bien que el celular del cliente guarde lo último de su granja y un reporte sin enviar hasta que toque Salir?
+- **P-071 · Dirección:** ¿se le puede abrir a un cliente al que todavía le falta algo? ¿Qué documentos y productos debe tener como mínimo?
+- **P-072 · Dirección:** ¿Comercial y quien administra la app deben ver también lo que le falta a cada cliente y el teléfono?
+
+### Pendiente
+
+- **Aplicar 0048 y publicar la app** (`supabase/APLICAR.md`, sección 26).
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: el enlace del teléfono, el reporte sin enviar y los renglones de Apertura. Hasta ahora solo tiene pruebas automáticas.
+- Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04, 05 y 08.
+
+---
+
+## Centros · Datos por revisar y visitas (26 de diciembre de 2026)
+
+**Construido, sin publicar.** Primero se aplica la migración 0049 y después se publica la app (`supabase/APLICAR.md`, sección 27); si la app sale antes, los datos por revisar salen vacíos y las visitas esperan en el celular. Ninguna función del servidor cambia. Cubre lo que faltaba de RF-CEN-07 y RF-CEN-19.
+
+### Qué quedó
+
+- **Datos por revisar** (Centros → Más, y un renglón neutro en Hoy): tres o más bitácoras seguidas con los mismos números, bitácoras sin aves, sin alimento o incompletas, y kilometraje que no cuadra, de los últimos 14 días. Nunca dice quién capturó.
+- **«Está bien así»:** pide por qué, y ese dato no vuelve a salir. Si hay que corregir, «Abrir captura» sale en el celular que la tiene. «Datos distintos» quedó en la misma pantalla, abajo.
+- **Visitas al centro** (Centros → Más y Capturar): nombre, de dónde viene, si estuvo en otra granja con aves y cuándo, si se desinfectó, y sus horas de entrada y salida. Sin teléfono, identificación ni foto.
+- **Las dos cosas funcionan sin señal,** salen solas al volver y no se duplican.
+- **En Mando:** los datos por revisar van plegados al final de Alertas, con los ya aclarados. Las visitas de los últimos 30 días, y las más antiguas, van en Indicadores de cada centro, para el MVZ y Dirección.
+- **«Días desde otra granja»** (Mando → Administración → Umbrales): lo pone el MVZ y empieza sin definir. Mientras tanto la app solo dice hace cuántos días fue.
+- **Demostración:** una racha en Veranda, un salto de kilometraje en CDMX y dos visitas en Veranda.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Graciela (responsable de Veranda). En Hoy, abre el renglón de datos por revisar, toca «Está bien así» y escribe por qué.
+2. En Más → Visitas al centro mira las dos de ejemplo. Registra otra, con otra granja hace 2 días, y después su salida. Repítelo sin señal y mira «Por enviar»: dice la hora, no el nombre.
+3. Entra como Adriana (responsable de CDMX) o Rocío (logística): ven el kilometraje que salta.
+4. Entra como Ramiro (MVZ): en Alertas abre «Datos por revisar», y en Indicadores de Veranda, «Visitas al centro». En Umbrales, pon un número en «Días desde otra granja». Vuelve como Graciela, registra una visita que estuvo antes en otra granja y mira el aviso.
+5. Entra como Efraín (campo): no ve ninguna de las dos cosas.
+6. Automáticas: `npx vitest run supabase/tests/permisos.revisiones.test.ts supabase/tests/permisos.visitas.test.ts tests/offline.visitas.test.ts tests/centros.revisiones.test.tsx tests/mando.revisiones.test.tsx tests/demo.pendientes.test.ts src/lib/dominio/datosPorRevisar.test.ts src/lib/dominio/visitasCentro.test.ts`.
+
+### Supuestos
+
+- **Cuándo sale un dato:** 3 bitácoras seguidas iguales y más de 1,500 km de un jalón. Con huevo, mortalidad y agua en 0, repetirse no cuenta.
+- **El personal de campo no ve los datos por revisar,** para que no se lean como un regaño.
+- **Solo el responsable registra visitas.** Los nombres los ven él, el MVZ y Dirección. No van a la auditoría, al exporte ni a los reportes.
+- **Una entrada de otro día sin salida** se queda como «Sin salida anotada»: ponerla después sería inventar la hora.
+
+### Lo que todavía no hace
+
+- Corregir una captura ya enviada desde otro celular: solo se puede en el que la tiene.
+- Borrar los nombres de los visitantes después de un tiempo, ni corregir una visita ya guardada.
+
+### Preguntas para Murlota
+
+- **P-073 · MVZ y Dirección:** ¿3 bitácoras iguales seguidas y 1,500 km son los puntos correctos para pedir que alguien revise?
+- **P-074 · MVZ:** ¿cuántos días deben pasar desde que alguien estuvo en otra granja con aves, y qué se hace si fueron menos?
+- **P-075 · Dirección:** ¿está bien que el personal de campo no vea los datos por revisar?
+- **P-076 · Dirección:** ¿qué aviso de privacidad se pone en la entrada, cuánto tiempo se guardan los nombres y quién los borra? La propuesta es 12 meses. Hace falta decidirlo antes de registrar la primera visita real.
+- **P-077 · Dirección:** ¿solo el responsable registra visitas, o también alguien más del centro?
+
+### Pendiente
+
+- **Aplicar 0049 y publicar la app** (`supabase/APLICAR.md`, sección 27).
+- **Resolver P-076** antes de usar las visitas con personas reales.
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: Datos por revisar, el formulario de visitas y su lista. Hasta ahora solo tiene pruebas automáticas.
 - Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04 y 05.

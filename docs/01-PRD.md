@@ -72,6 +72,8 @@ Asistentes que leen datos con permisos limitados para preparar el borrador del i
 - **Funciona sin señal:** guarda en el celular y envía cuando vuelve la conexión, con un aviso claro de qué falta por enviar.
 - **Fotos obligatorias** donde el SOP lo pide: limpieza, comprobantes, entregas, frasco de vacuna, odómetro.
 - **Validaciones al capturar:** el kilometraje no puede bajar; los totales se suman solos; si un día repite exactamente los números del anterior, la app pide confirmarlo.
+- **Datos por revisar:** la app junta los números que se repiten varios días o que no cuadran, sin regañar ni decir quién los capturó. Quien los revisa dice por qué están bien, o se corrigen.
+- **Visitas al centro:** quién entra, de dónde viene, si estuvo en otra granja con aves y si se desinfectó. Solo lo mínimo, sin identificación ni teléfono.
 - **Parvadas:** cada parvada con su corral, línea genética, edad, vacunas aplicadas y por aplicar, y movimientos.
 - **Inventario:** entradas, salidas y conteo de alimento e insumos, con aviso de días de alimento restantes.
 - **Informe semanal:** la app lo arma el sábado con los datos de la semana; el responsable lo revisa, comenta y firma.
@@ -84,7 +86,7 @@ Asistentes que leen datos con permisos limitados para preparar el borrador del i
 - **Alertas** cuando la mortalidad o la postura cruzan el umbral que fije el MVZ, o cuando un centro no captura.
 - **Incidencias y solicitudes de clientes** con folio, responsable y tiempo de respuesta. Si un cliente llama, escribe o recibe una visita, el equipo registra lo que pide y el cliente lo ve en su portal.
 - **Abasto:** existencias por centro, pedidos internos y propuesta de compra consolidada, calculada con lo que cada centro registró. Donde faltan datos lo dice, sin inventar una cantidad.
-- **Clientes y programas:** granjas entregadas, seguimiento, sobrevivencia a 6 y 12 meses, capacitaciones.
+- **Clientes y programas:** granjas entregadas, seguimiento, sobrevivencia a 6 y 12 meses, capacitaciones. Antes de abrirle el portal a un cliente, la app dice qué le falta.
 - **Resumen semanal para la dirección** preparado por un agente y revisado por una persona.
 - **Copia al Brain:** los registros se exportan a hojas de Google Drive para que el Brain y los agentes los lean.
 
@@ -92,7 +94,7 @@ Asistentes que leen datos con permisos limitados para preparar el borrador del i
 
 - **Inicio según el tipo de cliente:** Mi granja, Mis pedidos, Mi programa o Mi centro.
 - **Biblioteca:** Carpeta Murlota, Introducción a la avicultura, formatos, SOPs para clientes, videos y preguntas frecuentes. Se puede descargar para leer sin señal.
-- **Incidencias:** "Algo pasa con mis aves", "Mi pedido llegó mal", etc. Se abren en tres pasos con fotos; el cliente ve el estado y conversa con quien lo atiende.
+- **Incidencias:** "Algo pasa con mis aves", "Mi pedido llegó mal", etc. Se abren en tres pasos con fotos; el cliente ve el estado y conversa con quien lo atiende. Si es urgente, la app le pide llamar también. Lo que escribe no se pierde si no hay señal.
 - **Solicitudes:** nueva parvada de aves de 12 semanas, insumos y aminoácidos, cajas y empaque, equipo, capacitación o, para empresas, huevo. Flujo: recibida → cotizada → confirmada → programada → entregada. Sin pago en línea en la primera versión.
 - **Avisos** por WhatsApp y correo: incidencia respondida, solicitud cotizada, entrega programada, vacuna próxima.
 - **Documentos:** convenios, expedientes de beneficiarios, informes de impacto y constancias, según el tipo de cliente.

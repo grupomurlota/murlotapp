@@ -282,7 +282,7 @@ Está en la migración 0047, por aplicar en el piloto. Los pasos están en [supa
 
 ### 5.6 Datos por revisar
 
-Está en la migración 0049, por aplicar en el piloto.
+Está en la migración 0049, por aplicar en el piloto (`supabase/APLICAR.md`, sección 27).
 
 | Tabla o vista | Qué guarda o da | Campos clave |
 |---|---|---|
@@ -303,7 +303,7 @@ Está en la migración 0049, por aplicar en el piloto.
 
 ### 5.7 Visitas al centro
 
-Está en la migración 0049, por aplicar en el piloto. Es la rutina R-13 del catálogo, con tablas propias: no se captura como las demás rutinas.
+Está en la migración 0049, por aplicar en el piloto (`supabase/APLICAR.md`, sección 27). Es la rutina R-13 del catálogo, con tablas propias: no se captura como las demás rutinas.
 
 | Tabla o vista | Qué guarda o da | Campos clave |
 |---|---|---|
