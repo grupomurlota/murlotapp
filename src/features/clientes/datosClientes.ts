@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { RolApp } from '../../lib/supabase/roles'
 import type {
+  BloqueCentro,
   AvisoPrivacidad as FilaAviso,
   ClientePortal,
   EstadoGranja,
@@ -21,7 +22,7 @@ import { siExiste } from '../../lib/offline/operacion'
 import { exigirCambio, filas } from '../admin/datosCatalogos'
 import { mensajeErrorCatalogo } from '../admin/errores'
 import { ROLES_VEN_CASOS } from './datosCasos'
-import type { BloqueCentro, ContactoPortal } from '../portal/tiposPortal'
+import type { ContactoPortal } from '../portal/tiposPortal'
 
 /**
  * Consultas de Mando → Clientes: organizaciones, granjas, visitas y capacitaciones, y la apertura del portal.
