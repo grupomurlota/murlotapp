@@ -19,6 +19,7 @@ import { subirPdf, rutaPdf } from '../src/features/clientes/datosBiblioteca'
 import { cargarPlanPortal } from '../src/features/clientes/datosClientes'
 import { bajarPdf } from '../src/features/portal/guardados'
 import type { MisPedidosPortal } from '../src/features/portal/MisPedidos'
+import type { AbastoRed } from '../src/lib/mando/abasto'
 import type { ProgramaPortal } from '../src/features/portal/programasPortal'
 import { sumarDiasFecha } from '../src/lib/dominio/fechas'
 import { fechaHoyMexico } from '../src/lib/supabase/tipos'
@@ -66,21 +67,41 @@ it('la productora ve su biblioteca, sus casos, el catálogo y su cotización vig
   lugares.forEach((lugar, i) => expect(texto.slice(lugar)).toMatch(new RegExp(`^${i + 1} 0 obj\n`)))
   expect(texto.slice(Number(/startxref\n(\d+)/.exec(texto)![1]))).toMatch(/^xref\n/)
 
-  const casos = await pedir<{ folio: string; estado: string; ultimo_del_equipo: boolean }[]>(teresa, 'portal_incidencias', { p_org: PRODUCTORA })
-  expect(casos.map((c) => [c.estado, c.ultimo_del_equipo])).toEqual([['abierta', false], ['en_atencion', true], ['resuelta', true]])
-  expect(new Set(casos.map((c) => c.folio)).size).toBe(3)
+  const casos = await pedir<{ folio: string; estado: string; ultimo_del_equipo: boolean; medio: string | null }[]>(teresa, 'portal_incidencias', { p_org: PRODUCTORA })
+  expect(casos.map((c) => [c.estado, c.ultimo_del_equipo, c.medio])).toEqual([['abierta', false, null], ['en_atencion', true, null], ['en_atencion', true, 'llamada'], ['resuelta', true, null]])
+  expect(new Set(casos.map((c) => c.folio)).size).toBe(4)
 
   const catalogo = await pedir<{ vende_murlota: boolean; proveedor_recomendado: string | null }[]>(teresa, 'portal_catalogo', { p_org: PRODUCTORA })
   expect(catalogo).toHaveLength(4)
   expect(catalogo.filter((p) => !p.vende_murlota)).toMatchObject([{ proveedor_recomendado: expect.stringContaining('Inventado') as string }])
 
-  const [solicitud] = await pedir<{ id: string; estado: string }[]>(teresa, 'portal_solicitudes', { p_org: PRODUCTORA })
-  expect(solicitud!.estado).toBe('cotizada')
+  const solicitudes = await pedir<{ id: string; estado: string; cotizacion: string | null }[]>(teresa, 'portal_solicitudes', { p_org: PRODUCTORA })
+  expect(solicitudes.map((s) => [s.estado, s.cotizacion])).toEqual([['cotizada', 'vigente'], ['confirmada', null]])
+  const [solicitud] = solicitudes
   expect(await pedir(teresa, 'portal_solicitud', { p_id: solicitud!.id })).toMatchObject({ granja: 'Los Mezquites' })
   const cotizacion = await pedir<{ id: string; conceptos: { importe: number }[]; total: number }>(teresa, 'portal_cotizacion', { p_solicitud: solicitud!.id })
   expect(cotizacion.conceptos.reduce((suma, c) => suma + c.importe, 0)).toBe(Number(cotizacion.total))
   // Vigente de verdad: se puede aceptar.
   await pedir(teresa, 'portal_aceptar_cotizacion', { p_cotizacion: cotizacion.id })
+})
+
+it('la socia ve vencida la cotización de lo que pidió por WhatsApp; pide otra y Comercial lo ve en la lista', async () => {
+  const beatriz = await entrarAlPortal('beatriz.landa')
+  const [solicitud, ...otras] = await pedir<{ id: string }[]>(beatriz, 'portal_solicitudes', { p_org: SOCIA })
+  expect(otras).toEqual([])
+  expect(solicitud).toMatchObject({ estado: 'cotizada', medio: 'whatsapp', cotizacion: 'vencida' })
+  const { avisos } = await pedir<Bandeja>(beatriz, 'portal_avisos', { p_org: SOCIA })
+  expect(avisos.filter((a) => a.tipo === 'solicitud').map((a) => a.id)).toEqual([`solicitud:${solicitud!.id}:vencida`, `solicitud:${solicitud!.id}:registrada`])
+
+  expect(await pedir(await entrar('paulina.cervantes'), 'cotizaciones_por_renovar')).toEqual([{ solicitud_id: solicitud!.id, estado: 'vencida' }])
+  await pedir(await entrar('beatriz.landa'), 'portal_pedir_cotizacion_nueva', { p_solicitud: solicitud!.id })
+  expect(await pedir(await entrar('paulina.cervantes'), 'cotizaciones_por_renovar')).toEqual([{ solicitud_id: solicitud!.id, estado: 'nueva_pedida' }])
+})
+
+it('Compras ve en Abasto lo que aceptó la productora, sin decir quién es', async () => {
+  const { clientes } = await pedir<AbastoRed>(await entrar('noemi.fuentes'), 'abasto_de_la_red')
+  expect(clientes).toContainEqual(expect.objectContaining({ folio: 'S-DE000755', estado: 'confirmada', producto: 'Alimento de ejemplo', cantidad: 3 }))
+  expect(JSON.stringify(clientes)).not.toMatch(/Mezquites|Teresa/)
 })
 
 it('la socia ve semanas firmadas y una sin firmar, el catálogo y la biblioteca, y nada de la productora', async () => {
@@ -187,7 +208,7 @@ it('el equipo ve el borrador y el retirado, y a Comercial le avisa del caso sin 
   expect(avisos.find((a) => a.tipo === 'casos_clientes')).toMatchObject({ titulo: '1 caso de cliente sin contestar', detalle: 'Es urgente.', ruta: '/mando/clientes?parte=incidencias' })
   // Los montos, solo en finanzas y solo para quien los puede leer.
   expect((await paulina.schema('finanzas').from('cotizaciones').select('id')).data ?? []).toEqual([])
-  expect((await (await entrar('hector.villasenor')).schema('finanzas').from('cotizaciones').select('id')).data).toHaveLength(1)
+  expect((await (await entrar('hector.villasenor')).schema('finanzas').from('cotizaciones').select('id')).data).toHaveLength(3)
 })
 
 it('cada cliente de la demostración tiene avisos, y al equipo que entrega le avisa de las entregas por registrar', async () => {

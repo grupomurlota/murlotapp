@@ -59,7 +59,7 @@ const TEMAS_PORTAL: TemaPortal[] = [
     pantalla: 'Solicitudes',
     tipos: ['productor', 'empresa', 'socio_ciidenna'],
     pregunta: '¿Quién acepta la cotización?',
-    respuesta: 'El administrador de su organización. Aceptarla confirma la solicitud; no se paga aquí.',
+    respuesta: 'El administrador de su organización. Aceptarla confirma la solicitud; no se paga aquí. Si ya no está vigente, puede pedir una nueva en la misma solicitud.',
   },
   {
     id: 'cuenta-contrasena',

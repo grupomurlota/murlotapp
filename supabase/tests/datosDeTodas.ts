@@ -65,6 +65,10 @@ export async function sembrarTodasLasTablas(base: BaseDePrueba, toda: string): P
      select id, capturado_inicial_en - interval '1 minute' from public.capturas where fecha = public.hoy_mx() - 2 and plantilla_id = $1`,
     [plantilla.id],
   )
+  await base.db.query(
+    `insert into public.abasto_ajustes (centro_id, insumo_id, nota) select $1, id, 'Nota inventada ${MARCA_INTERNA}' from public.insumos where nombre = 'Alimento postura'`,
+    [VER],
+  )
   // Lo propio: también se reconoce por persona, no solo por rol.
   await consultar(toda, `insert into public.dispositivos (persona_id, nombre) values ($1, 'Celular inventado')`, [toda])
   await consultar(toda, 'select public.marcar_avisos_vistos(now())')

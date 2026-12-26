@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { leerTodo } from '../../../supabase/functions/_shared/paginas'
 import { fechaCorta } from '../../lib/dominio/fechas'
+import type { Medio } from '../../lib/dominio/medios'
 import { NOMBRE_ESTADO_SOLICITUD, type CategoriaCatalogo, type ConceptoCotizacion, type EstadoSolicitud } from '../../lib/dominio/solicitudes'
 import type { RolApp } from '../../lib/supabase/roles'
 import { fechaHoyMexico, type Membresia, type TipoCliente } from '../../lib/supabase/tipos'
@@ -20,6 +21,8 @@ export function permisosSolicitudes(membresias: readonly Pick<Membresia, 'rol' |
     ver: deRed('direccion', 'compras', 'comercial', 'administracion', 'admin_app') || delCentro('responsable_centro', 'logistica'),
     /** Programar, marcar como entregada y cancelar. */
     avanzar: deRed('comercial', 'compras') || delCentro('logistica'),
+    /** A petición de un cliente. */
+    registrar: deRed('comercial', 'compras'),
     verMontos: deRed('direccion', 'administracion'),
     cotizar: deRed('administracion'),
     editarCatalogo: deRed('comercial', 'admin_app'),
@@ -39,6 +42,8 @@ interface Solicitud {
   lugar_entrega: string | null
   notas_cliente: string | null
   creado_en: string
+  /** Cómo llegó, si la registró el equipo; nulo, la hizo el cliente en su portal. */
+  medio: Medio | null
 }
 
 export interface LineaSolicitud {
@@ -68,7 +73,7 @@ export async function cargarSolicitudes(cliente: SupabaseClient, centroId?: stri
     leerTodo<Solicitud>((de, a) =>
       cliente
         .from('solicitudes')
-        .select('id, folio, organizacion_id, granja_id, estado, fecha_deseada, fecha_programada, lugar_entrega, notas_cliente, creado_en')
+        .select('id, folio, organizacion_id, granja_id, estado, fecha_deseada, fecha_programada, lugar_entrega, notas_cliente, creado_en, medio')
         .order('creado_en')
         .order('id')
         .range(de, a),
@@ -98,6 +103,15 @@ export async function cargarSolicitudes(cliente: SupabaseClient, centroId?: stri
     }))
 }
 
+/** La cotización ya no está vigente, o además el cliente ya pidió otra. */
+export type PorRenovar = 'vencida' | 'nueva_pedida'
+
+/** Las solicitudes que esperan una cotización nueva, sin montos ni fechas. */
+export async function cotizacionesPorRenovar(cliente: SupabaseClient): Promise<Map<string, PorRenovar>> {
+  const lista = filas<{ solicitud_id: string; estado: PorRenovar }>(await cliente.rpc('cotizaciones_por_renovar'))
+  return new Map(lista.map((c) => [c.solicitud_id, c.estado]))
+}
+
 export async function avanzarSolicitud(cliente: SupabaseClient, id: string, estado: 'programada' | 'entregada' | 'cancelada', fecha: string | null = null) {
   const { error } = await cliente.rpc('avanzar_solicitud', { p_id: id, p_estado: estado, p_fecha: fecha })
   if (error) throw error
@@ -110,6 +124,9 @@ export function cuandoEs(s: SolicitudEquipo): string {
   if (s.fecha_deseada) return `La quiere para el ${fechaCorta(s.fecha_deseada)}`
   return `Llegó el ${fechaCorta(fechaHoyMexico(new Date(s.creado_en)))}`
 }
+
+/** «Murlota no lo vende. Le recomendamos: …» */
+export const noLoVende = (proveedor: string | null) => `Murlota no lo vende${proveedor ? `. Le recomendamos: ${proveedor}` : ''}`
 
 /** Lo que pasó con un cambio. La pantalla lo dice arriba y vuelve a leer. */
 export interface AvisoCambio {

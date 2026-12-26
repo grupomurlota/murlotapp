@@ -278,12 +278,12 @@ describe('usePantalla', () => {
 })
 
 describe('Marco del Mando', () => {
-  it('pone el título en el contenido y dice en el menú lo que está en preparación', async () => {
+  it('pone el título en el contenido y marca en el menú dónde estás', async () => {
     abrir('/mando/alertas', [membresia('direccion', null)])
     expect(await screen.findByRole('heading', { level: 1, name: 'Alertas' })).toBeInTheDocument()
     const menu = screen.getByRole('navigation', { name: 'Secciones del Mando' })
     expect(within(menu).getByRole('link', { name: 'Alertas', current: 'page' })).toBeInTheDocument()
-    expect(within(menu).getByRole('link', { name: /^Abasto\s*En preparación$/ })).toBeInTheDocument()
+    expect(within(menu).getByRole('link', { name: 'Abasto' })).toBeInTheDocument()
     expect(within(menu).getByRole('link', { name: 'Reportes' })).toBeInTheDocument()
     expect(within(menu).getByRole('link', { name: 'Salir' })).toBeInTheDocument()
   })
@@ -293,6 +293,13 @@ describe('Marco del Mando', () => {
     const menu = await screen.findByRole('navigation', { name: 'Secciones del Mando' })
     expect(await within(menu).findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
     expect(within(menu).queryByRole('link', { name: 'Reportes' })).not.toBeInTheDocument()
+  })
+
+  it('Abasto no existe para Comercial: ni en el menú ni por la dirección', async () => {
+    abrir('/mando/abasto', [membresia('comercial', null)])
+    const menu = await screen.findByRole('navigation', { name: 'Secciones del Mando' })
+    expect(await within(menu).findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('link', { name: 'Abasto' })).not.toBeInTheDocument()
   })
 
   it('Pendientes va después de Alertas para quien los ve', async () => {

@@ -82,8 +82,8 @@ Asistentes que leen datos con permisos limitados para preparar el borrador del i
 - **La red en una pantalla:** mapa de los cinco centros con semáforo y la "trentera del mes" de cada uno: 30 huevos, uno por día, que se llenan según lo capturado.
 - **Indicadores** de la sección 7.2 del Análisis comercial 2027: postura, huevo incubable, nacimientos, mortalidad a 12 semanas, aves disponibles contra comprometidas, consumo real contra estándar, vacunación al día, reporte a tiempo, merma de acopio, entregas completas.
 - **Alertas** cuando la mortalidad o la postura cruzan el umbral que fije el MVZ, o cuando un centro no captura.
-- **Incidencias y solicitudes de clientes** con folio, responsable y tiempo de respuesta.
-- **Abasto:** existencias por centro, pedidos internos y propuesta de compra consolidada.
+- **Incidencias y solicitudes de clientes** con folio, responsable y tiempo de respuesta. Si un cliente llama, escribe o recibe una visita, el equipo registra lo que pide y el cliente lo ve en su portal.
+- **Abasto:** existencias por centro, pedidos internos y propuesta de compra consolidada, calculada con lo que cada centro registró. Donde faltan datos lo dice, sin inventar una cantidad.
 - **Clientes y programas:** granjas entregadas, seguimiento, sobrevivencia a 6 y 12 meses, capacitaciones.
 - **Resumen semanal para la dirección** preparado por un agente y revisado por una persona.
 - **Copia al Brain:** los registros se exportan a hojas de Google Drive para que el Brain y los agentes los lean.

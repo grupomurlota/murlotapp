@@ -27,7 +27,7 @@ interface Props {
   puedeRegistrar: boolean
   /** Guarda lo registrado: el Mando, directo en la base; Centros, en el celular. */
   guardar: (entrega: Entrega, cambio: CambioEntrega, nuevas: FotoNueva[]) => Promise<void>
-  /** Se agrega a lo que se dice al guardar. */
+  /** Se agrega a lo que se dice al guardar, mientras esa entrega espera a enviarse. */
   notaExito?: string
   /** Se guardó un cambio, o la base lo rechazó porque ya no estaba así: hay que volver a leer. */
   alCambiar?: () => void
@@ -44,7 +44,9 @@ async function paraRegistrar({ envio, ...enLaBase }: EntregaLocal): Promise<{ en
   const suyo = envio.payload as PayloadEntrega
   const entrega = envio.estado === 'error' ? enLaBase : suyo.entrega
   const fotos = entrega.fotos.filter((f) => suyo.p.fotos.includes(f) || !suyo.entrega.fotos.includes(f))
-  return { entrega, previo: { p: { ...suyo.p, fotos }, fotos: await fotosDeEntrega(envio) } }
+  // Si el envío sí llegó y se perdió la respuesta, la foto del celular ya está en la base: no se agrega otra vez.
+  const nuevas = (await fotosDeEntrega(envio)).filter(({ id }) => !fotos.some((ruta) => ruta.endsWith(`/${id}.jpg`)))
+  return { entrega, previo: { p: { ...suyo.p, fotos }, fotos: nuevas } }
 }
 
 /** Las entregas de los pedidos: atrasadas, de hoy, próximas y ya resueltas. La usan el Mando y Centros. */
@@ -53,7 +55,12 @@ export function EntregasPedidos({ cliente, entregas, puedeRegistrar, guardar, no
   /** Una a la vez: un solo botón amarillo. */
   const [abierta, setAbierta] = useState<string | null>(null)
   const [registrando, setRegistrando] = useState<{ entrega: Entrega; previo?: Previo } | null>(null)
-  const [exito, setExito] = useState<string | null>(null)
+  /** Lo que se dijo al guardar y de qué entrega. */
+  const [exito, setExito] = useState<{ texto: string; clave: string } | null>(null)
+  const [conNota, setConNota] = useState(false)
+  // Ya hubo señal: si se vuelve a ir, la nota no regresa.
+  if (conNota && !notaExito) setConNota(false)
+  const enEspera = entregas.some((e) => e.envio && e.envio.estado !== 'error' && claveEntrega(e) === exito?.clave)
   const [error, setError] = useState<string | null>(null)
   const disparador = useRef<HTMLElement | null>(null)
   // Al terminar, el renglón cambia de lugar: el foco sube a donde dice qué pasó.
@@ -142,7 +149,8 @@ export function EntregasPedidos({ cliente, entregas, puedeRegistrar, guardar, no
           alTerminar={(texto) => {
             setRegistrando(null)
             setAbierta(null)
-            setExito(notaExito ? `${texto} ${notaExito}` : texto)
+            setExito({ texto, clave: claveEntrega(registrando.entrega) })
+            setConNota(notaExito !== undefined)
             alCambiar?.()
           }}
           alCancelar={() => setRegistrando(null)}
@@ -152,7 +160,7 @@ export function EntregasPedidos({ cliente, entregas, puedeRegistrar, guardar, no
       <div hidden={registrando !== null}>
         <div className="flex flex-col gap-6">
           <div ref={arriba} tabIndex={-1} className="scroll-mt-20 focus:outline-none empty:absolute">
-            <AvisosGuardado error={error} exito={exito} />
+            <AvisosGuardado error={error} exito={exito && (conNota && enEspera ? `${exito.texto} ${notaExito}` : exito.texto)} />
           </div>
           {porHacer.length + sinEnviar.length === 0 ? (
             <EstadoVacio nota="No hay entregas por hacer" detalle={`Aquí verás las atrasadas, las de hoy y las de los próximos ${DIAS_ADELANTE} días.`} />

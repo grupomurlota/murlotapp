@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext } from 'react'
 import type { CategoriaCaso, EstadoCaso, MensajeCaso, UrgenciaCaso } from '../../lib/dominio/casos'
+import type { Medio } from '../../lib/dominio/medios'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useCarga } from '../admin/useCarga'
@@ -19,6 +20,8 @@ export interface CasoPortal {
   abierta_en: string
   ultimo_en: string
   ultimo_del_equipo: boolean
+  /** Cómo llegó, si lo registró Murlota a petición del cliente. No viene si la base es anterior a la app. */
+  medio?: Medio | null
 }
 
 /** Lo que contesta `portal_incidencia(p_id)`. */

@@ -9,6 +9,7 @@ import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { vi, type MockInstance } from 'vitest'
 import { BandejaSolicitudes } from '../src/features/clientes/BandejaSolicitudes'
+import type { Cliente } from '../src/features/clientes/datosClientes'
 import { CatalogoProductos } from '../src/features/clientes/CatalogoProductos'
 import { SolicitudesCentro } from '../src/features/clientes/SolicitudesCentro'
 import { ContextoPortal, type OrganizacionPortal } from '../src/features/portal/contextoPortal'
@@ -18,7 +19,7 @@ import { PaginaSolicitudes } from '../src/features/portal/PaginaSolicitudes'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
 import { dobleToque } from '../src/lib/dobleToque'
-import { sumarDiasFecha } from '../src/lib/dominio/fechas'
+import { fechaConAnio, sumarDiasFecha } from '../src/lib/dominio/fechas'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../src/lib/supabase/tipos'
 import { membresia } from './apoyo/clienteFalso'
@@ -175,8 +176,15 @@ it('el cliente pide; si se pierde la respuesta no se duplica ni se da por guarda
   expect((await una('select count(*)::int as n from public.solicitudes where organizacion_id = $1', [ORG])).n).toBe(1)
 })
 
+const CLIENTES: Cliente[] = [
+  { id: ORG, nombre: 'Cliente Inventado', tipo: 'productor', municipio: null, estado: null, contacto_principal: null, activa: true },
+  { id: '00000000-0000-4000-8000-0000000000a2', nombre: 'Fundación Inventada', tipo: 'fundacion', municipio: null, estado: null, contacto_principal: null, activa: true },
+  { id: '00000000-0000-4000-8000-0000000000a3', nombre: 'Cliente Inactivo', tipo: 'productor', municipio: null, estado: null, contacto_principal: null, activa: false },
+]
+const bandeja = (c: SupabaseClient, hayAviso = true) => <BandejaSolicitudes cliente={c} organizaciones={CLIENTES} hayAviso={hayAviso} />
+
 const abrirEnBandeja = async (correo: string, rol: string) => {
-  const montado = await montarEquipo(correo, rol, (c) => <BandejaSolicitudes cliente={c} />)
+  const montado = await montarEquipo(correo, rol, (c) => bandeja(c))
   await montado.user.click(await screen.findByRole('link', { name: /Cliente Inventado/ }))
   await screen.findByRole('heading', { name: 'Cliente Inventado' })
   return montado
@@ -261,6 +269,124 @@ it('en el centro, el responsable la ve y logística la programa y la entrega, si
   expect((await una('select estado from public.solicitudes where organizacion_id = $1', [ORG])).estado).toBe('entregada')
   expect(schema).not.toHaveBeenCalled()
   expect(document.body.textContent).not.toContain('$')
+})
+
+describe('una solicitud a petición del cliente', () => {
+  const boton = () => screen.queryByRole('button', { name: 'Registrar una solicitud' })
+
+  it('solo la registran Comercial y Compras, con el aviso de privacidad publicado', async () => {
+    for (const [correo, rol] of [['comercial', 'comercial'], ['noemi.fuentes', 'compras'], ['hector.villasenor', 'administracion']] as const) {
+      await montarEquipo(correo, rol, (c) => bandeja(c))
+      await screen.findByRole('button', { name: /^Entregadas y canceladas/ })
+      expect(boton() !== null, rol).toBe(rol !== 'administracion')
+      cleanup()
+    }
+    await montarEquipo('comercial', 'comercial', (c) => bandeja(c, false))
+    expect(await screen.findByText('Para registrar solicitudes, falta que Dirección publique el aviso de privacidad.')).toBeVisible()
+    expect(boton()).toBeNull()
+  })
+
+  it('Comercial la registra y el cliente la ve como suya; si se pierde la respuesta, abre la que sí llegó', async () => {
+    const { user, rpc, schema } = await montarEquipo('comercial', 'comercial', (c) => bandeja(c))
+    await user.click(await screen.findByRole('button', { name: 'Registrar una solicitud' }))
+    // La lista se esconde y queda un solo botón amarillo.
+    expect(amarillos().map((b) => b.textContent)).toEqual(['Registrar la solicitud'])
+    const cliente = screen.getByLabelText('Cliente')
+    expect(within(cliente).getAllByRole('option').map((o) => o.textContent)).toEqual(['Elige un cliente', 'Cliente Inventado', 'Fundación Inventada'])
+    await user.click(screen.getByRole('button', { name: 'Registrar la solicitud' }))
+    for (const falta of ['Elige el cliente.', 'Elige cómo llegó.']) expect(screen.getByText(falta)).toBeVisible()
+
+    await user.selectOptions(cliente, 'Fundación Inventada')
+    expect(await screen.findByText('No hay productos para este tipo de cliente')).toBeVisible()
+    await user.selectOptions(cliente, 'Cliente Inventado')
+    await user.click(await screen.findByRole('checkbox', { name: /Báscula Prueba/ }))
+    expect(screen.getByText('Murlota no lo vende. Le recomendamos: Proveedor Inventado')).toBeVisible()
+    await user.type(screen.getByLabelText('Cantidad de Báscula Prueba'), '1')
+    await user.click(screen.getByRole('radio', { name: 'Llamada' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar la solicitud' }))
+    expect(screen.getByText('Elige también al menos un producto que venda Murlota.')).toBeVisible()
+    await user.click(screen.getByRole('checkbox', { name: 'Alimento Prueba' }))
+    await user.type(screen.getByLabelText('Cantidad de Alimento Prueba'), '2')
+    await user.selectOptions(await screen.findByLabelText(/^Granja/), 'Corral Inventado')
+
+    await perderRespuesta(rpc, 'comercial')
+    await user.click(screen.getByRole('button', { name: 'Registrar la solicitud' }))
+    expect(await screen.findByText(/No hay conexión/)).toBeVisible()
+    await user.type(screen.getByLabelText(/^Notas del cliente/), 'Llegar temprano')
+    await user.click(screen.getByRole('button', { name: 'Registrar la solicitud' }))
+    expect(await screen.findByRole('heading', { name: 'Cliente Inventado' })).toBeVisible()
+    expect(screen.getByText('Tu primer envío sí llegó, sin tus últimos cambios.')).toBeVisible()
+    expect(screen.getByText('Llegó el').nextSibling).toHaveTextContent(/, por teléfono$/)
+    expect(schema).not.toHaveBeenCalled()
+    expect(await una("select count(*)::int as n, min(g.nombre) as granja from public.solicitudes s join public.granjas_cliente g on g.id = s.granja_id where s.medio = 'llamada'")).toEqual({ n: 1, granja: 'Corral Inventado' })
+
+    cleanup()
+    const portal = await montarPortal('usuario-cliente', 'cliente_usuario')
+    const fila = await screen.findByRole('link', { name: /Registrada por Murlota a su petición/ })
+    await portal.user.click(fila)
+    expect((await screen.findByText('La registramos a su petición')).nextSibling).toHaveTextContent(/^por teléfono, el \d/)
+    expect(screen.queryByText('La envió el')).toBeNull()
+    expect(document.body).not.toHaveTextContent('comercial')
+  })
+
+  it('al terminar la abre y dice qué falta', async () => {
+    const { user } = await montarEquipo('noemi.fuentes', 'compras', (c) => bandeja(c))
+    await user.click(await screen.findByRole('button', { name: 'Registrar una solicitud' }))
+    await user.selectOptions(screen.getByLabelText('Cliente'), 'Cliente Inventado')
+    await user.click(screen.getByRole('radio', { name: 'Correo' }))
+    await user.click(await screen.findByRole('checkbox', { name: 'Alimento Prueba' }))
+    await user.type(screen.getByLabelText('Cantidad de Alimento Prueba'), '5')
+    await user.click(screen.getByRole('button', { name: 'Registrar la solicitud' }))
+    expect(await screen.findByRole('heading', { name: 'Cliente Inventado' })).toBeVisible()
+    expect(screen.getByText(/^Registramos la solicitud S-[0-9A-F]{8}\. Falta que Administración mande la cotización\.$/)).toBeVisible()
+    expect(boton()).toBeNull()
+  })
+})
+
+it('la cotización que venció se dice en las dos pantallas; el administrador del cliente pide otra y el equipo lo ve', async () => {
+  const { id, folio } = await una("select id, folio from public.solicitudes where medio = 'llamada'")
+  const cotizar = await entrar('hector.villasenor')
+  const p = { id: crypto.randomUUID(), solicitud_id: id, conceptos: [{ descripcion: 'Alimento Prueba', cantidad: 2, unidad: 'piezas', importe: 1 }], total: 1, vigente_hasta: EN_TRES_DIAS, nota_interna: null }
+  expect((await cotizar.rpc('enviar_cotizacion', { p })).error).toBeNull()
+  await base.db.query('update finanzas.cotizaciones set vigente_hasta = public.hoy_mx() - 1 where id = $1', [p.id])
+  const ayer = fechaConAnio(sumarDiasFecha(fechaHoyMexico(), -1))
+  const fila = () => screen.findByRole('link', { name: new RegExp(String(folio)) })
+
+  await montarEquipo('comercial', 'comercial', (c) => bandeja(c))
+  expect(within(await screen.findByRole('region', { name: /^Esperan al cliente/ })).getByRole('link', { name: new RegExp(String(folio)) })).toHaveTextContent('La cotización venció')
+
+  cleanup()
+  await montarPortal('usuario-cliente', 'cliente_usuario', `/portal/solicitudes/${id}`)
+  expect(await screen.findByText('La cotización ya no está vigente. El administrador de su organización puede pedir una nueva.')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /cotización/ })).toBeNull()
+
+  cleanup()
+  const { user } = await montarPortal('admin-cliente', 'cliente_admin')
+  expect(await fila()).toHaveTextContent('La cotización ya no está vigente. Puede pedir una nueva.')
+  await user.click(await fila())
+  expect(await screen.findByText(`Esta cotización estuvo vigente hasta el ${ayer}.`)).toBeVisible()
+  expect(amarillos().map((b) => b.textContent)).toEqual(['Pedir una cotización nueva'])
+  await user.click(screen.getByRole('button', { name: 'Pedir una cotización nueva' }))
+  expect(await screen.findByText('Anotamos que quiere una cotización nueva.')).toBeVisible()
+  expect(await screen.findByText('Pidió una cotización nueva. Aquí la verá cuando esté lista.')).toBeVisible()
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Pedir una cotización nueva' })).toBeNull())
+
+  cleanup()
+  const equipo = await montarEquipo('comercial', 'comercial', (c) => bandeja(c))
+  expect(await fila()).toHaveTextContent('El cliente pide una cotización nueva')
+  await equipo.user.click(await fila())
+  expect(await screen.findByText('Administración la retira y manda otra.')).toBeVisible()
+  expect(screen.getByText('El cliente la acepta en su portal.')).toBeVisible()
+  expect(document.body.textContent).not.toContain('$')
+
+  // Es solo una marca: si no se puede leer, la lista sale sin ella.
+  cleanup()
+  await montarEquipo('comercial', 'comercial', (c) => {
+    const rpc = c.rpc.bind(c)
+    vi.spyOn(c, 'rpc').mockImplementation(((f: string, a: never) => (f === 'cotizaciones_por_renovar' ? Promise.resolve(PERDIDA) : rpc(f, a))) as never)
+    return bandeja(c)
+  })
+  expect(await fila()).not.toHaveTextContent('El cliente pide')
 })
 
 it('la solicitud dice de qué granja es, y si no viene no sale', async () => {

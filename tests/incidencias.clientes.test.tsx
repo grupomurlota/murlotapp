@@ -16,6 +16,7 @@ const PERSONAS = [
   { id: id(11), email: 'direccion@ejemplo.test', nombre: 'Dirección Prueba', roles: [{ rol: 'direccion' as const, centroCodigo: RED }] },
   { id: id(12), email: 'comercial@ejemplo.test', nombre: 'Comercial Prueba', roles: [{ rol: 'comercial' as const, centroCodigo: RED }] },
   { id: id(13), email: 'responsable@ejemplo.test', nombre: 'Responsable Prueba', roles: [{ rol: 'responsable_centro' as const, centroCodigo: 'VER' as const }] },
+  { id: id(18), email: 'mvz@ejemplo.test', nombre: 'MVZ Prueba', roles: [{ rol: 'mvz' as const, centroCodigo: RED }] },
   { id: id(14), email: 'logistica@ejemplo.test', nombre: 'Logística Prueba', roles: [{ rol: 'logistica' as const, centroCodigo: 'VER' as const }] },
 ]
 let base: BaseDemo
@@ -404,4 +405,69 @@ describe('Contestar con señal que va y viene', () => {
 it('una dirección de caso mal copiada dice que no se encontró', async () => {
   await abrir('rosa', '/portal/incidencias/no-existe')
   expect(await screen.findByText('No encontramos este caso')).toBeVisible()
+})
+
+describe('Un caso a petición del cliente', () => {
+  const BANDEJA = '/mando/clientes?parte=incidencias'
+  const llenar = async (user: ReturnType<typeof userEvent.setup>, texto: string) => {
+    await user.selectOptions(await screen.findByLabelText('Cliente'), 'Productor Inventado')
+    await user.selectOptions(await screen.findByLabelText(/^Granja/), 'El Tejocote')
+    await user.click(screen.getByRole('radio', { name: 'Llamada' }))
+    await user.selectOptions(screen.getByLabelText('¿De qué se trata?'), 'Salud de las aves')
+    await user.type(screen.getByLabelText('¿Qué contó el cliente?'), texto)
+  }
+
+  it('Dirección no lo registra; el MVZ, solo de lo que atiende', async () => {
+    await abrir('direccion', BANDEJA)
+    await screen.findByRole('list', { name: 'Casos' })
+    expect(screen.queryByRole('button', { name: 'Registrar un caso' })).toBeNull()
+
+    const { user } = await abrir('mvz', BANDEJA)
+    await user.click(await boton('Registrar un caso'))
+    expect(within(screen.getByLabelText('¿De qué se trata?')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Elige una opción', 'Salud de las aves', 'Producción de huevo'])
+    expect(screen.getByText('Solo puedes registrar lo que tú atiendes. Lo demás lo registra Comercial.')).toBeVisible()
+    await user.click(await boton('Cancelar'))
+    expect(await boton('Registrar un caso')).toHaveFocus()
+  })
+
+  it('se registra, se abre, y el cliente lo lee como suyo sin el nombre de quien lo anotó', async () => {
+    const { user, donde } = await abrir('comercial', BANDEJA)
+    await user.click(await boton('Registrar un caso'))
+    expect(screen.queryByRole('list', { name: 'Casos' })).toBeNull()
+    await user.click(await boton('Registrar el caso'))
+    for (const falta of ['Elige el cliente.', 'Elige cómo llegó.', 'Elige de qué se trata.', 'Escribe qué contó el cliente.']) expect(screen.getByText(falta)).toBeVisible()
+    await llenar(user, 'Contó que no comen')
+    expect(screen.getAllByRole('button').filter((b) => b.className.includes('bg-yema '))).toHaveLength(1)
+    await user.click(await boton('Registrar el caso'))
+    expect(await screen.findByText(/^Registramos el caso I-[0-9A-F]{8}\. Falta contestarlo\.$/)).toBeVisible()
+    expect(await screen.findByText('por teléfono, lo registró Comercial Prueba')).toBeVisible()
+    expect(await screen.findByText('Cliente, por teléfono')).toBeVisible()
+    const [caso] = await mensajes('Contó que no comen')
+    expect(donde()).toBe(`${BANDEJA}&caso=${caso!.incidencia_id}`)
+
+    const portal = await abrir('rosa', '/portal/incidencias')
+    await portal.user.click(await screen.findByRole('link', { name: /Registrado por Murlota a su petición/ }))
+    expect(await screen.findByText(/^Lo registramos a su petición, por teléfono, hoy a las/)).toBeVisible()
+    expect(screen.getByText('Lo que nos contó')).toBeVisible()
+    await portal.user.type(screen.getByLabelText(/^Su mensaje/), 'Ya comen')
+    await portal.user.click(await boton('Enviar mensaje'))
+    // Lo que escribe el cliente se firma como siempre.
+    expect(await screen.findByText('Ya comen')).toBeVisible()
+    expect(screen.getAllByText('Lo que nos contó')).toHaveLength(1)
+    expect(document.body).not.toHaveTextContent('Comercial')
+  })
+
+  it('si se perdió la respuesta y cambió algo, abre el que sí llegó en lugar de crear otro', async () => {
+    const { user } = await abrir('comercial', BANDEJA, { registrar_incidencia: [{ error: SIN_SENAL, guarda: true }] })
+    await user.click(await boton('Registrar un caso'))
+    await llenar(user, 'Dos aves cojean')
+    await user.click(await boton('Registrar el caso'))
+    expect(await screen.findByText(/No hay conexión/)).toBeVisible()
+    expect(screen.getByLabelText('¿Qué contó el cliente?')).toHaveValue('Dos aves cojean')
+    await user.click(screen.getByRole('radio', { name: 'Sí' }))
+    await user.click(await boton('Registrar el caso'))
+    expect(await screen.findByText('Tu primer envío sí llegó, sin tus últimos cambios.')).toBeVisible()
+    expect(await screen.findByText('Dos aves cojean')).toBeVisible()
+    expect(await mensajes('Dos aves cojean')).toHaveLength(1)
+  })
 })

@@ -1,15 +1,16 @@
 /**
  * Lo que los clientes INVENTADOS de la demostración (`datosClientes.ts`) ya tienen en el portal: la
- * biblioteca, tres casos, el catálogo y una solicitud con su cotización.
+ * biblioteca, cuatro casos (uno lo registró Comercial por teléfono), el catálogo y tres solicitudes: una por aceptar,
+ * una confirmada y una que registró Comercial y cuya cotización ya venció.
  *
  * Se siembra una sola vez, al construir la base y después de las personas. Va sin disparadores, para que
  * cada cosa tenga su fecha y no la de la carga: por eso las columnas de quién y cuándo se escriben aquí.
- * Los importes son inventados a propósito (1,111 y 222) y viven solo en `finanzas`.
+ * Los importes son inventados a propósito (1,111, 222 y 333) y viven solo en `finanzas`.
  */
 import type { EjecutorSql } from './baseLocal'
 import { GRANJA_DEMO } from './datosClientes'
 import { insertarFilas } from './datosInsertar'
-import { ORGANIZACION_PRODUCTORA_DEMO, PERSONAS_DEMO } from './personas'
+import { ORGANIZACION_PRODUCTORA_DEMO, ORGANIZACION_SOCIA_DEMO, PERSONAS_DEMO } from './personas'
 
 /** El folio sale de los primeros 8 caracteres del id: por eso cada uno empieza distinto. */
 export const conFolio = (n: number) => `de000${n}-0000-4000-8000-000000000${n}`
@@ -17,9 +18,9 @@ export const fijo = (n: number) => `de000000-0000-4000-8000-000000000${n}`
 
 const DOCUMENTO_PDF = fijo(721)
 const PRODUCTO = { alimento: fijo(731), cajas: fijo(732), capacitacion: fijo(733), bebedero: fijo(734) }
-const CASO = { sinContestar: conFolio(741), contestado: conFolio(742), resuelto: conFolio(743) }
-const SOLICITUD = conFolio(751)
-const COTIZACION = conFolio(752)
+const CASO = { sinContestar: conFolio(741), contestado: conFolio(742), resuelto: conFolio(743), registrado: conFolio(744) }
+const SOLICITUD = { cotizada: conFolio(751), vencida: conFolio(753), confirmada: conFolio(755) }
+const COTIZACION = { cotizada: conFolio(752), vencida: conFolio(754), confirmada: conFolio(756) }
 
 const PARA_LOS_DOS = ['productor', 'socio_ciidenna']
 const CON_AVES = [...PARA_LOS_DOS, 'gobierno', 'fundacion']
@@ -126,13 +127,13 @@ export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<v
       '4. Si algo le preocupa, repórtelo desde Incidencias.',
     ])
 
-    // Casos de la productora: uno sin contestar, uno contestado y uno resuelto que todavía no cierra.
-    const caso = { organizacion_id: ORGANIZACION_PRODUCTORA_DEMO, granja_id: GRANJA_DEMO, urgencia: 'normal', asignada_a: null, primera_respuesta_en: null, resuelta_en: null }
+    // Casos de la productora: uno sin contestar, uno contestado, uno resuelto que todavía no cierra y uno que contó por teléfono.
+    const caso = { organizacion_id: ORGANIZACION_PRODUCTORA_DEMO, granja_id: GRANJA_DEMO, urgencia: 'normal', medio: null, asignada_a: null, primera_respuesta_en: null, resuelta_en: null }
     await insertarFilas(
       db,
       'public.incidencias_cliente',
       [
-        ['id', 'uuid'], ['organizacion_id', 'uuid'], ['granja_id', 'uuid'], ['categoria', 'text'], ['urgencia', 'text'], ['estado', 'text'],
+        ['id', 'uuid'], ['organizacion_id', 'uuid'], ['granja_id', 'uuid'], ['categoria', 'text'], ['urgencia', 'text'], ['medio', 'text'], ['estado', 'text'],
         ['asignada_a', 'uuid'], ['primera_respuesta_en', 'timestamptz'], ['resuelta_en', 'timestamptz'], ...QUIEN_Y_CUANDO,
       ],
       [
@@ -145,10 +146,14 @@ export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<v
           ...caso, id: CASO.resuelto, categoria: 'administrativa', estado: 'resuelta', asignada_a: administracion, primera_respuesta_en: cuando(-11, '10:30'),
           resuelta_en: cuando(-10, '09:15'), ...firmado(productora, cuando(-12, '13:40'), cuando(-10, '09:15')),
         },
+        {
+          ...caso, id: CASO.registrado, categoria: 'administrativa', medio: 'llamada', estado: 'en_atencion', asignada_a: comercial,
+          primera_respuesta_en: cuando(-6, '16:30'), ...firmado(comercial, cuando(-6, '11:15'), cuando(-6, '16:30')),
+        },
       ],
     )
-    const mensaje = (n: number, incidencia_id: string, quien: string, en: string, texto: string) => ({
-      id: fijo(n), incidencia_id, del_cliente: quien === productora, texto, ...firmado(quien, en),
+    const mensaje = (n: number, incidencia_id: string, quien: string, en: string, texto: string, del_cliente = quien === productora) => ({
+      id: fijo(n), incidencia_id, del_cliente, texto, ...firmado(quien, en),
     })
     await insertarFilas(
       db,
@@ -160,6 +165,9 @@ export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<v
         mensaje(763, CASO.contestado, comercial, cuando(-3, '12:10'), 'Gracias por avisarnos. ¿Nos manda una foto de la conexión, por favor?'),
         mensaje(764, CASO.resuelto, productora, cuando(-12, '13:40'), '¿Me ayudan a corregir el municipio de mi granja? (Caso inventado)'),
         mensaje(765, CASO.resuelto, administracion, cuando(-11, '10:30'), 'Claro. Ya quedó corregido. Si ve otro dato mal, escríbanos aquí mismo.'),
+        // Lo escribió Comercial, pero es lo que contó la clienta.
+        mensaje(767, CASO.registrado, comercial, cuando(-6, '11:15'), 'Pide cambiar el día de la próxima visita a su granja. (Caso inventado)', true),
+        mensaje(768, CASO.registrado, comercial, cuando(-6, '16:30'), 'Con gusto. ¿Qué día de la semana le conviene más?'),
       ],
     )
     await insertarFilas(
@@ -169,7 +177,7 @@ export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<v
       [{ id: fijo(766), incidencia_id: CASO.contestado, texto: 'Nota inventada: si manda la foto, revisar si es el empaque.', ...firmado(comercial, cuando(-3, '12:15')) }],
     )
 
-    // Catálogo, sin precio, y una solicitud ya cotizada.
+    // Catálogo, sin precio, y tres solicitudes: por aceptar, confirmada (sale en Abasto) y con la cotización vencida.
     const producto = { visible_para: PARA_LOS_DOS, vende_murlota: true, proveedor_recomendado: null, activo: true, ...firmado(comercial, cuando(-45, '10:00')) }
     const alimento = { nombre: 'Alimento de ejemplo', unidad: 'costales de 40 kg' }
     const cajas = { nombre: 'Cajas de ejemplo para huevo', unidad: 'paquetes de 50 cajas' }
@@ -195,13 +203,21 @@ export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<v
       'public.solicitudes',
       [
         ['id', 'uuid'], ['organizacion_id', 'uuid'], ['granja_id', 'uuid'], ['estado', 'text'], ['fecha_deseada', 'date'], ['lugar_entrega', 'text'],
-        ['notas_cliente', 'text'], ...QUIEN_Y_CUANDO,
+        ['notas_cliente', 'text'], ['medio', 'text'], ...QUIEN_Y_CUANDO,
       ],
       [
         {
-          id: SOLICITUD, organizacion_id: ORGANIZACION_PRODUCTORA_DEMO, granja_id: GRANJA_DEMO, estado: 'cotizada', fecha_deseada: dia(hoy, 12),
+          id: SOLICITUD.cotizada, organizacion_id: ORGANIZACION_PRODUCTORA_DEMO, granja_id: GRANJA_DEMO, estado: 'cotizada', fecha_deseada: dia(hoy, 12),
           lugar_entrega: 'Los Mezquites, Municipio Ejemplo', notas_cliente: 'Solicitud inventada. De preferencia por la mañana.',
           ...firmado(productora, cuando(-3, '09:10'), cuando(-2, '13:00')),
+        },
+        {
+          id: SOLICITUD.confirmada, organizacion_id: ORGANIZACION_PRODUCTORA_DEMO, granja_id: GRANJA_DEMO, estado: 'confirmada', fecha_deseada: dia(hoy, 7),
+          lugar_entrega: 'Los Mezquites, Municipio Ejemplo', ...firmado(productora, cuando(-9, '08:30'), cuando(-7, '18:20')),
+        },
+        {
+          id: SOLICITUD.vencida, organizacion_id: ORGANIZACION_SOCIA_DEMO, estado: 'cotizada', medio: 'whatsapp',
+          notas_cliente: 'Solicitud inventada. La pidió por WhatsApp.', ...firmado(comercial, cuando(-22, '12:00'), cuando(-20, '10:00')),
         },
       ],
     )
@@ -210,8 +226,10 @@ export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<v
       'public.lineas_solicitud',
       [['solicitud_id', 'uuid'], ['producto_id', 'uuid'], ['nombre', 'text'], ['cantidad', 'numeric'], ['unidad', 'text'], ['vende_murlota', 'boolean']],
       [
-        { ...alimento, solicitud_id: SOLICITUD, producto_id: PRODUCTO.alimento, cantidad: 5, vende_murlota: true },
-        { ...cajas, solicitud_id: SOLICITUD, producto_id: PRODUCTO.cajas, cantidad: 2, vende_murlota: true },
+        { ...alimento, solicitud_id: SOLICITUD.cotizada, producto_id: PRODUCTO.alimento, cantidad: 5, vende_murlota: true },
+        { ...cajas, solicitud_id: SOLICITUD.cotizada, producto_id: PRODUCTO.cajas, cantidad: 2, vende_murlota: true },
+        { ...alimento, solicitud_id: SOLICITUD.confirmada, producto_id: PRODUCTO.alimento, cantidad: 3, vende_murlota: true },
+        { ...cajas, solicitud_id: SOLICITUD.vencida, producto_id: PRODUCTO.cajas, cantidad: 4, vende_murlota: true },
       ],
     )
     await insertarFilas(
@@ -219,16 +237,26 @@ export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<v
       'finanzas.cotizaciones',
       [
         ['id', 'uuid'], ['solicitud_id', 'uuid'], ['conceptos', 'jsonb'], ['total', 'numeric'], ['vigente_hasta', 'date'], ['nota_interna', 'text'],
-        ['enviada_en', 'timestamptz'], ...QUIEN_Y_CUANDO,
+        ['enviada_en', 'timestamptz'], ['aceptada_por', 'uuid'], ['aceptada_en', 'timestamptz'], ...QUIEN_Y_CUANDO,
       ],
       [
         {
-          id: COTIZACION, solicitud_id: SOLICITUD, total: 1333, vigente_hasta: dia(hoy, 60), nota_interna: 'Importes inventados para la demostración.',
+          id: COTIZACION.cotizada, solicitud_id: SOLICITUD.cotizada, total: 1333, vigente_hasta: dia(hoy, 60), nota_interna: 'Importes inventados para la demostración.',
           conceptos: [
             { descripcion: 'Alimento de ejemplo (importe inventado)', cantidad: 5, unidad: alimento.unidad, importe: 1111 },
             { descripcion: 'Cajas de ejemplo para huevo (importe inventado)', cantidad: 2, unidad: cajas.unidad, importe: 222 },
           ],
           enviada_en: cuando(-2, '13:00'), ...firmado(administracion, cuando(-2, '13:00')),
+        },
+        {
+          id: COTIZACION.confirmada, solicitud_id: SOLICITUD.confirmada, total: 333, vigente_hasta: dia(hoy, 20), nota_interna: null,
+          conceptos: [{ descripcion: 'Alimento de ejemplo (importe inventado)', cantidad: 3, unidad: alimento.unidad, importe: 333 }],
+          enviada_en: cuando(-8, '11:00'), aceptada_por: productora, aceptada_en: cuando(-7, '18:20'), ...firmado(administracion, cuando(-8, '11:00'), cuando(-7, '18:20')),
+        },
+        {
+          id: COTIZACION.vencida, solicitud_id: SOLICITUD.vencida, total: 222, vigente_hasta: dia(hoy, -3), nota_interna: null,
+          conceptos: [{ descripcion: 'Cajas de ejemplo para huevo (importe inventado)', cantidad: 4, unidad: cajas.unidad, importe: 222 }],
+          enviada_en: cuando(-20, '10:00'), ...firmado(administracion, cuando(-20, '10:00')),
         },
       ],
     )

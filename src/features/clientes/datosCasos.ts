@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { leerTodo } from '../../../supabase/functions/_shared/paginas'
-import type { CategoriaCaso, EstadoCaso, MensajeCaso, UrgenciaCaso } from '../../lib/dominio/casos'
+import { CATEGORIAS_CASO, type CategoriaCaso, type EstadoCaso, type MensajeCaso, type UrgenciaCaso } from '../../lib/dominio/casos'
+import type { Medio } from '../../lib/dominio/medios'
 import type { RolApp } from '../../lib/supabase/roles'
 import { esMembresiaVigente } from '../../lib/supabase/tipos'
 import { filas } from '../admin/datosCatalogos'
@@ -26,6 +27,9 @@ export interface Caso {
   cerrada_en: string | null
   calificacion: number | null
   creado_en: string
+  /** Cómo llegó, si lo registró el equipo; nulo, lo abrió el cliente en su portal. */
+  medio: Medio | null
+  creado_por: string | null
   /** Lo último que se escribió es del cliente. */
   espera_respuesta: boolean
   /** Hora de ese último mensaje. */
@@ -73,7 +77,7 @@ export interface DetalleCaso {
 
 export const CERRADOS_QUE_SE_VEN = 50
 const COLUMNAS_CASO =
-  'id, folio, organizacion_id, granja_id, categoria, urgencia, estado, asignada_a, primera_respuesta_en, cerrada_en, calificacion, creado_en'
+  'id, folio, organizacion_id, granja_id, categoria, urgencia, estado, asignada_a, primera_respuesta_en, cerrada_en, calificacion, creado_en, medio, creado_por'
 
 type CasoBase = Omit<Caso, 'espera_respuesta' | 'ultimo_en'>
 
@@ -128,7 +132,6 @@ export async function cargarBandeja(cliente: SupabaseClient): Promise<Bandeja> {
 }
 
 interface MembresiaLeida {
-  persona_id: string
   rol: RolApp
   centro_id: string | null
   desde: string
@@ -143,6 +146,9 @@ function atiende(m: MembresiaLeida, categoria: CategoriaCaso, centroId: string |
   if (m.rol === 'mvz') return categoria === 'sanitaria' || categoria === 'produccion'
   return m.rol === 'comercial' || (m.rol === 'administracion' && categoria === 'administrativa')
 }
+
+/** Las que esta persona puede registrar a petición de un cliente: las que atiende en toda la red (`registrar_incidencia`, 0046). */
+export const categoriasQueRegistra = (membresias: readonly MembresiaLeida[]) => CATEGORIAS_CASO.filter((c) => membresias.some((m) => atiende(m, c, null)))
 
 export async function cargarCaso(cliente: SupabaseClient, casoId: string, categoria: CategoriaCaso, centroId: string | null): Promise<DetalleCaso> {
   const [permiso, mensajes, notas, membresias] = await Promise.all([
@@ -159,7 +165,7 @@ export async function cargarCaso(cliente: SupabaseClient, casoId: string, catego
     leerTodo<NotaCaso>((de, a) =>
       cliente.from('notas_incidencia').select('id, texto, creado_en, creado_por').eq('incidencia_id', casoId).order('creado_en').order('id').range(de, a),
     ),
-    leerTodo<MembresiaLeida>((de, a) => cliente.from('membresias').select('persona_id, rol, centro_id, desde, hasta').order('id').range(de, a)),
+    leerTodo<MembresiaLeida & { persona_id: string }>((de, a) => cliente.from('membresias').select('persona_id, rol, centro_id, desde, hasta').order('id').range(de, a)),
   ])
   if (permiso.error) throw permiso.error
   return {
