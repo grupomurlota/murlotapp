@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { MemoryRouter } from 'react-router'
@@ -220,5 +220,14 @@ describe('Mando · Clientes', () => {
     expect(base.llamadas).toEqual([])
     await usuario.click(screen.getByRole('button', { name: 'Sí, cerrar' }))
     await waitFor(() => expect(base.llamadas).toEqual([['abrir_cliente', { p_org: ORG, p_abierto: false, p_bloques: ['aves'] }]]))
+  })
+
+  it('en la lista, un cliente abierto dice cerrado mientras el portal esté cerrado', async () => {
+    const clientes_portal = [{ organizacion_id: ORG, abierto: true, bloques_centro: [] }]
+    montar('direccion', crearBase({ clientes_portal }))
+    expect(await screen.findByText('Portal cerrado')).toBeInTheDocument()
+    cleanup()
+    montar('direccion', crearBase({ clientes_portal, portal_config: [{ abierto: true }] }))
+    expect(await screen.findByText('Portal abierto')).toBeInTheDocument()
   })
 })

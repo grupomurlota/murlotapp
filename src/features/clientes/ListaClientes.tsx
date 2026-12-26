@@ -26,8 +26,8 @@ export function ListaClientes({ cliente, datos, puedeAgregar, alCrear }: Props) 
   const [agregando, setAgregando] = useState(false)
   const [busca, setBusca] = useState('')
   const disparador = useRef<HTMLButtonElement>(null)
-  const { clientes, aperturas } = datos
-  const abiertos = new Set(aperturas.filter((a) => a.abierto).map((a) => a.organizacion_id))
+  const { clientes, aperturas, portalAbierto } = datos
+  const abiertos = new Set(aperturas.filter((a) => portalAbierto && a.abierto).map((a) => a.organizacion_id))
   const vistos = clientes.filter((c) => simple(`${c.nombre} ${c.municipio ?? ''} ${TIPOS_CLIENTE[c.tipo]}`).includes(simple(busca)))
 
   return (
