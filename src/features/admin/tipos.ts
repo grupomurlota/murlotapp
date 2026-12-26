@@ -78,6 +78,8 @@ export interface CentroCatalogo {
   fecha_arranque: string | null
   /** Qué día se cuenta la bodega (0 domingo … 6 sábado). Falta si la base todavía no lo guarda. */
   dia_conteo?: number
+  /** La organización que ve este centro en su portal. Solo la cambia Dirección de red (0041). */
+  socio_id: string | null
   archivado_en: string | null
 }
 
@@ -124,7 +126,16 @@ export interface DatosArea {
 
 export type DatosLinea = Omit<LineaGenetica, 'id'>
 
-export type DatosCentro = Pick<CentroCatalogo, 'nombre' | 'estado' | 'municipio' | 'activo' | 'fecha_arranque' | 'dia_conteo'>
+/** `socio_id` va solo si cambió: a quien no es de Dirección, la base le rechaza ese cambio. */
+export type DatosCentro = Pick<CentroCatalogo, 'nombre' | 'estado' | 'municipio' | 'activo' | 'fecha_arranque' | 'dia_conteo'> &
+  Partial<Pick<CentroCatalogo, 'socio_id'>>
+
+/** Una organización que puede ser el socio de un centro. */
+export interface SocioCentro {
+  id: string
+  nombre: string
+  activa: boolean
+}
 
 export function esTipoArea(valor: unknown): valor is TipoArea {
   return typeof valor === 'string' && (TIPOS_AREA as readonly string[]).includes(valor)

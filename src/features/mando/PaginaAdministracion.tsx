@@ -93,7 +93,7 @@ export function PaginaAdministracion() {
       {!cliente ? (
         <EstadoVacio nota="Falta configurar la conexión" detalle="Sin conexión con la base no se puede ver ni cambiar la administración." />
       ) : abierta === 'centros' || abierta === 'lineas' ? (
-        <SeccionCatalogos cliente={cliente} />
+        <SeccionCatalogos cliente={cliente} puedeSocio={membresias.some((m) => m.rol === 'direccion' && !m.centro_id)} />
       ) : abierta === 'productos' ? (
         <SeccionProductos cliente={cliente} puedeEditar={tieneAlgunRol(roles, ROLES_INSUMOS)} />
       ) : abierta === 'usuarios' ? (

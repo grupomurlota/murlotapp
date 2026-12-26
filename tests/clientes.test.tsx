@@ -219,7 +219,34 @@ describe('Mando · Clientes', () => {
     await usuario.click(await screen.findByRole('button', { name: 'Cerrar a Granja Prueba Uno' }))
     expect(base.llamadas).toEqual([])
     await usuario.click(screen.getByRole('button', { name: 'Sí, cerrar' }))
-    await waitFor(() => expect(base.llamadas).toEqual([['abrir_cliente', { p_org: ORG, p_abierto: false, p_bloques: ['aves'] }]]))
+    await waitFor(() => expect(base.llamadas).toEqual([['abrir_cliente', { p_org: ORG, p_abierto: false, p_bloques: null }]]))
+  })
+
+  it('Dirección elige qué ve un socio de su centro; si falla, lo marcado se queda, y su portal sigue como estaba', async () => {
+    const base = crearBase({
+      organizaciones: [{ ...organizacion, nombre: 'Socia Prueba', tipo: 'socio_ciidenna' }],
+      clientes_portal: [{ organizacion_id: ORG, abierto: false, bloques_centro: ['aves'] }],
+    })
+    const usuario = montar('direccion', base, APERTURA)
+    expect(await screen.findByText('De su centro ve aves')).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Qué ve Socia Prueba de su centro' }))
+    const formulario = screen.getByRole('form', { name: 'Qué ve Socia Prueba de su centro' })
+    expect(within(formulario).getByRole('checkbox', { name: /^Aves/ })).toBeChecked()
+    await usuario.click(within(formulario).getByRole('checkbox', { name: 'Bitácoras hechas' }))
+    await usuario.click(within(formulario).getByRole('checkbox', { name: 'Postura' }))
+
+    const { rpc } = base.cliente
+    base.cliente.rpc = (async () => ({ data: null, error: { status: 0, message: 'Failed to fetch' } })) as unknown as typeof rpc
+    await usuario.click(within(formulario).getByRole('button', { name: 'Guardar lo que ve' }))
+    expect(await within(formulario).findByText(/No hay conexión/)).toBeInTheDocument()
+    expect(within(formulario).getByRole('checkbox', { name: 'Postura' })).toBeChecked()
+
+    base.cliente.rpc = rpc
+    // Mientras tanto alguien más lo abrió: guardar los datos no lo vuelve a cerrar.
+    base.tablas.clientes_portal[0].abierto = true
+    await usuario.click(within(formulario).getByRole('button', { name: 'Guardar lo que ve' }))
+    expect(await screen.findByText('Guardamos lo que Socia Prueba ve de su centro.')).toBeInTheDocument()
+    expect(base.llamadas).toEqual([['abrir_cliente', { p_org: ORG, p_abierto: true, p_bloques: ['aves', 'postura', 'bitacoras'] }]])
   })
 
   it('en la lista, un cliente abierto dice cerrado mientras el portal esté cerrado', async () => {
