@@ -50,7 +50,7 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_AVISOS.centros,
     pregunta: '¿Qué es la campana?',
     respuesta:
-      'Dice cuántos avisos nuevos tienes: alertas, pendientes que te tocan, cambios en los que anotaste y otros, según tu rol. Tócala para verlos y toca uno para ir a su pantalla. Al verlos quedan como vistos. Sin señal ves la última lista que se descargó.',
+      'Dice cuántos avisos nuevos tienes: alertas, pendientes que te tocan, cambios en los que anotaste, casos y solicitudes de clientes y otros, según tu rol. Tócala para verlos y toca uno para ir a su pantalla. Al verlos quedan como vistos. Sin señal ves la última lista que se descargó.',
   },
   {
     id: 'capturar-sin-hora',
@@ -182,7 +182,7 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_AVISOS.mando,
     pregunta: '¿Qué llega a la campana?',
     respuesta:
-      'Lo de los últimos 14 días que le toca a tu rol: alertas abiertas, pendientes y, según el rol, informes o nombres de productos por ligar. Lo que tú hiciste no te avisa. Verlo no lo resuelve: cada renglón te lleva a donde se atiende.',
+      'Lo de los últimos 14 días que le toca a tu rol: alertas abiertas, pendientes y, según el rol, informes, nombres de productos por ligar o casos y solicitudes de clientes. Lo que tú hiciste no te avisa. Verlo no lo resuelve: cada renglón te lleva a donde se atiende.',
   },
   {
     id: 'alertas-atender',
