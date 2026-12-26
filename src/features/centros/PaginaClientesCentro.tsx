@@ -5,6 +5,7 @@ import { EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { ListaFilas } from '../../components/FilaLista'
+import { Seccion } from '../../components/Seccion'
 import { SeccionPlegada } from '../../components/SeccionPlegada'
 import { plural } from '../../components/trenteraConteo'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
@@ -18,24 +19,32 @@ import { useAlVolver } from '../casos/useAlVolver'
 import { CasoIncidencia } from '../clientes/CasoIncidencia'
 import { cargarBandeja, type Caso } from '../clientes/datosCasos'
 import { FilaCaso } from '../clientes/FilaCaso'
+import { SolicitudesCentro } from '../clientes/SolicitudesCentro'
 
 /**
- * Centros → Más → Clientes: los casos de las granjas que atiende el centro. Logística contesta los de entregas; el
- * responsable solo los ve. Va en dos rutas, la lista y `/:id`.
+ * Centros → Más → Clientes: los casos y las solicitudes de las granjas que atiende el centro. Logística contesta los
+ * casos de entregas; el responsable solo los ve. Va en dos rutas, la lista y `/:id`, que abre un caso.
  *
  * SUPUESTO: pide señal, porque contestar no es una captura. La respuesta escrita se guarda en el celular y se envía con
  * un toque cuando vuelve.
  */
 export function PaginaClientesCentro() {
   const { cliente, centroActivo } = useSesion()
+  const { id } = useParams()
   if (!cliente || !centroActivo) {
     return <EstadoVacio nota="Aún no tienes un centro asignado" detalle="Pide a quien administra la app que te asigne a tu centro." />
   }
-  return <Casos key={centroActivo.id} cliente={cliente} centro={centroActivo} />
+  const casos = <Casos key={centroActivo.id} cliente={cliente} centro={centroActivo} id={id} />
+  if (id) return casos
+  return (
+    <div className="flex flex-col gap-8">
+      <Seccion titulo="Casos">{casos}</Seccion>
+      <SolicitudesCentro />
+    </div>
+  )
 }
 
-function Casos({ cliente, centro }: { cliente: SupabaseClient; centro: CentroResumen }) {
-  const { id } = useParams()
+function Casos({ cliente, centro, id }: { cliente: SupabaseClient; centro: CentroResumen; id: string | undefined }) {
   const { sesion } = useSesion()
   const enLinea = useEnLinea()
   // Al volver la señal se pide otra vez.
@@ -92,7 +101,7 @@ function Casos({ cliente, centro }: { cliente: SupabaseClient; centro: CentroRes
     <div className="flex flex-col gap-5">
       {fallo}
       {abiertos.length > 0 ? (
-        <ListaFilas fuerte aria-label="Casos abiertos">
+        <ListaFilas aria-label="Casos abiertos">
           {abiertos.map(fila)}
         </ListaFilas>
       ) : (

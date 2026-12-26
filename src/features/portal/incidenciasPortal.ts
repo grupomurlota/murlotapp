@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { createContext, useCallback, useContext } from 'react'
 import type { CategoriaCaso, EstadoCaso, MensajeCaso, UrgenciaCaso } from '../../lib/dominio/casos'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
@@ -40,6 +40,7 @@ export const ESTADO_PARA_CLIENTE: Record<EstadoCaso, string> = {
 /**
  * Los casos de la organización que se está viendo. Se vuelven a pedir al regresar a la app y al volver la señal.
  * `nuevas`: a cuántos les respondió el equipo y todavía no los abre en este celular.
+ * Lo llama una sola vez `LayoutPortal`; las pantallas usan `useIncidencias`.
  */
 export function useIncidenciasPortal() {
   const { cliente, sesion } = useSesion()
@@ -62,4 +63,13 @@ export function useIncidenciasPortal() {
   const casos = datos?.de === organizacion.id ? datos.casos : null
   const nuevas = new Set((casos ?? []).filter((c) => sinLeer(c, vistos)).map((c) => c.id))
   return { casos, nuevas, error, recargar, enLinea }
+}
+
+/** Los da `LayoutPortal` a la barra, a Inicio y a la lista. */
+export const ContextoIncidencias = createContext<ReturnType<typeof useIncidenciasPortal> | null>(null)
+
+export function useIncidencias() {
+  const valor = useContext(ContextoIncidencias)
+  if (!valor) throw new Error('useIncidencias debe usarse dentro de <LayoutPortal>.')
+  return valor
 }

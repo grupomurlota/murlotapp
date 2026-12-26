@@ -172,7 +172,7 @@ it('el cliente pide; si se pierde la respuesta no se duplica ni se da por guarda
   expect(await screen.findByText(/Su primer envío sí llegó, sin sus últimos cambios/)).toBeInTheDocument()
   expect(await screen.findByText('Recibida. Falta la cotización.')).toBeInTheDocument()
   expect(screen.queryByText('Tocar el timbre')).toBeNull()
-  expect((await una('select count(*)::int as n from public.solicitudes')).n).toBe(1)
+  expect((await una('select count(*)::int as n from public.solicitudes where organizacion_id = $1', [ORG])).n).toBe(1)
 })
 
 const abrirEnBandeja = async (correo: string, rol: string) => {
@@ -219,7 +219,7 @@ it('Administración cotiza lo que Murlota vende, con el total sumado; Comercial 
   await user.click(screen.getByRole('button', { name: 'Mandar la cotización' }))
   expect(await screen.findByText(/El cliente ya la puede ver/)).toBeInTheDocument()
   expect(await screen.findByRole('button', { name: 'Retirar para corregirla' })).toBeInTheDocument()
-  expect(await una('select total::text, jsonb_array_length(conceptos) as n from finanzas.cotizaciones where retirada_en is null')).toEqual({ total: '3.00', n: 2 })
+  expect(await una('select total::text, jsonb_array_length(conceptos) as n from finanzas.cotizaciones where retirada_en is null and solicitud_id in (select id from public.solicitudes where organizacion_id = $1)', [ORG])).toEqual({ total: '3.00', n: 2 })
 })
 
 it('el usuario del cliente no ve montos; su administrador la acepta', async () => {
@@ -258,7 +258,7 @@ it('en el centro, el responsable la ve y logística la programa y la entrega, si
   const pregunta = within(screen.getByRole('alertdialog'))
   await user.click(pregunta.getByRole('button', { name: 'Sí, ya se entregó' }))
   expect(await screen.findByRole('button', { name: 'Entregadas y canceladas (1)' })).toBeInTheDocument()
-  expect((await una('select estado from public.solicitudes')).estado).toBe('entregada')
+  expect((await una('select estado from public.solicitudes where organizacion_id = $1', [ORG])).estado).toBe('entregada')
   expect(schema).not.toHaveBeenCalled()
   expect(document.body.textContent).not.toContain('$')
 })

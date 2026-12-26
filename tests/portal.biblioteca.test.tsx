@@ -1,12 +1,9 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Blob as BlobDeNode } from 'node:buffer'
-import { Navigate, createMemoryRouter, type RouteObject } from 'react-router'
+import { createMemoryRouter } from 'react-router'
 import { vi } from 'vitest'
 import { App } from '../src/App'
-import { LayoutPortal } from '../src/features/portal/LayoutPortal'
-import { PaginaBiblioteca } from '../src/features/portal/PaginaBiblioteca'
-import { RequierePortal } from '../src/features/portal/RequierePortal'
 import { rutas, type RouterApp } from '../src/router'
 import { crearCachesFalsas } from './apoyo/cachesFalsas'
 import { UID_PRUEBA, crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
@@ -21,22 +18,6 @@ const pregunta = { ...base, id: 'a0000000-0000-4000-8000-000000000002', titulo: 
 const video = { ...base, id: 'a0000000-0000-4000-8000-000000000003', titulo: 'Video inventado', tipo: 'video', enlace: 'https://videos.ejemplo.test/1' }
 const bien = (data: unknown) => ({ data, error: null })
 const inicio = bien({ estado: 'abierto', organizaciones: [GRANJA], aviso: { version: 1, texto: 'Inventado.' } })
-
-const portal: RouteObject = {
-  path: '/portal',
-  element: (
-    <RequierePortal>
-      <LayoutPortal />
-    </RequierePortal>
-  ),
-  children: [
-    { path: 'biblioteca', element: <PaginaBiblioteca />, handle: { titulo: 'Biblioteca' } },
-    { path: '*', element: <Navigate to="/portal/biblioteca" replace /> },
-  ],
-}
-const conPortal = rutas.map((raiz): RouteObject =>
-  raiz.index ? raiz : { ...raiz, children: raiz.children?.map((r): RouteObject => (r.children && !r.index ? { ...r, children: [...r.children, portal] } : r)) },
-)
 
 let celular: ReturnType<typeof crearCachesFalsas>
 const descargar = vi.fn(async (_ruta: string): Promise<{ data: unknown; error: unknown }> => bien(new BlobDeNode(['%PDF-inventado'])))
@@ -53,7 +34,7 @@ function montar(documentos: unknown[] = [manual, pregunta, video]) {
   Object.assign(falso.cliente, { storage: { from: () => ({ download: descargar }) } })
   falso.control.respuestasRpc.portal_inicio = inicio
   falso.control.respuestasRpc.portal_biblioteca = bien(documentos)
-  const router = createMemoryRouter(conPortal, { initialEntries: ['/portal/biblioteca'] }) as unknown as RouterApp
+  const router = createMemoryRouter(rutas, { initialEntries: ['/portal/biblioteca'] }) as unknown as RouterApp
   const app = render(<App cliente={falso.comoSupabase} router={router} />)
   return { ...falso, ...app, router, user: userEvent.setup() }
 }

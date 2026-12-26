@@ -4,15 +4,8 @@
  */
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, type RouteObject } from 'react-router'
+import { createMemoryRouter } from 'react-router'
 import { App } from '../src/App'
-import { PaginaClientesCentro } from '../src/features/centros/PaginaClientesCentro'
-import { BandejaIncidencias } from '../src/features/clientes/BandejaIncidencias'
-import { DetalleIncidencia } from '../src/features/portal/DetalleIncidencia'
-import { LayoutPortal } from '../src/features/portal/LayoutPortal'
-import { NuevaIncidencia } from '../src/features/portal/NuevaIncidencia'
-import { PaginaIncidencias } from '../src/features/portal/PaginaIncidencias'
-import { RequierePortal } from '../src/features/portal/RequierePortal'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
 import { rutas, type RouterApp } from '../src/router'
@@ -34,7 +27,7 @@ const mensajes = (texto: string) => sql<{ id: string; incidencia_id: string; fot
 
 beforeAll(async () => {
   base = await abrirBaseDemo({ enMemoria: true, personas: PERSONAS, generarDatos: async () => undefined })
-  await sql('insert into public.avisos_privacidad (texto) values ($1)', ['Aviso inventado para pruebas. '.repeat(10)])
+  const { version } = (await sql<{ version: number }>('insert into public.avisos_privacidad (texto) values ($1) returning version', ['Aviso inventado para pruebas. '.repeat(10)]))[0]!
   org = (await sql<{ id: string }>(`insert into public.organizaciones (nombre, tipo) values ('Productor Inventado', 'productor') returning id`))[0]!.id
   await sql('insert into public.granjas_cliente (organizacion_id, nombre, paquete, centro_id) select $1, n, $2, (select id from public.centros where codigo = $3) from unnest($4::text[]) n', [
     org, 'autoconsumo', 'VER', ['Los Mezquites', 'El Tejocote'],
@@ -46,7 +39,7 @@ beforeAll(async () => {
   for (const { error } of [await direccion.rpc('cambiar_portal', { p_abrir: true }), await direccion.rpc('abrir_cliente', { p_org: org, p_abierto: true, p_bloques: null })])
     if (error) throw new Error(error.message)
   const rosa = await entrar('rosa')
-  const { error } = await rosa.rpc('portal_aceptar_aviso', { p_version: 1 })
+  const { error } = await rosa.rpc('portal_aceptar_aviso', { p_version: version })
   if (error) throw new Error(error.message)
 })
 afterAll(async () => {
@@ -78,7 +71,7 @@ async function entrar(quien: string): Promise<Demo> {
   return cliente
 }
 
-/** La app completa con las pantallas de los casos. `fallas`: qué contesta una función en lugar de la base, una vez cada una. */
+/** La app completa. `fallas`: qué contesta una función en lugar de la base, una vez cada una. */
 async function abrir(quien: string, ruta: string, fallas: Record<string, { error: unknown; guarda?: boolean }[]> = {}) {
   cleanup()
   const cliente = await entrar(quien)
@@ -89,28 +82,7 @@ async function abrir(quien: string, ruta: string, fallas: Record<string, { error
     if (falla.guarda) await rpc(nombre, args)
     return { data: null, error: falla.error }
   }) as unknown as Demo['rpc']
-  const extras: RouteObject[] = [
-    {
-      path: '/portal',
-      element: (
-        <RequierePortal>
-          <LayoutPortal />
-        </RequierePortal>
-      ),
-      children: [
-        { path: 'incidencias', element: <PaginaIncidencias />, handle: { titulo: 'Incidencias' } },
-        { path: 'incidencias/nueva', element: <NuevaIncidencia />, handle: { titulo: 'Reportar un problema', volver: { a: '/portal/incidencias', nombre: 'Incidencias' }, sinBarra: true } },
-        { path: 'incidencias/:id', element: <DetalleIncidencia />, handle: { titulo: 'Caso', volver: { a: '/portal/incidencias', nombre: 'Incidencias' } } },
-      ],
-    },
-    { path: '/prueba/bandeja', element: <BandejaIncidencias cliente={cliente as never} organizaciones={[{ id: org, nombre: 'Productor Inventado' }]} /> },
-    { path: '/centros/clientes', element: <PaginaClientesCentro /> },
-    { path: '/centros/clientes/:id', element: <PaginaClientesCentro /> },
-  ]
-  const conCasos = rutas.map((raiz): RouteObject =>
-    raiz.index ? raiz : { ...raiz, children: raiz.children?.map((r): RouteObject => (r.children && !r.index ? { ...r, children: [...extras, ...r.children] } : r)) },
-  )
-  const router = createMemoryRouter(conCasos, { initialEntries: [ruta] }) as unknown as RouterApp
+  const router = createMemoryRouter(rutas, { initialEntries: [ruta] }) as unknown as RouterApp
   render(<App cliente={cliente as never} router={router} />)
   return { user: userEvent.setup({ applyAccept: false }), router, donde: () => router.state.location.pathname + router.state.location.search }
 }
@@ -146,7 +118,7 @@ describe('El cliente reporta un problema', () => {
     expect(guardados).toHaveLength(1)
     expect(guardados[0]!.fotos).toEqual([expect.stringMatching(new RegExp(`^${org}/${guardados[0]!.incidencia_id}/[0-9a-f-]+\\.jpg$`))])
     expect(donde()).toBe(`/portal/incidencias/${guardados[0]!.incidencia_id}`)
-    expect(await sql('select urgencia, categoria from public.incidencias_cliente')).toEqual([{ urgencia: 'urgente', categoria: 'sanitaria' }])
+    expect(await sql('select urgencia, categoria from public.incidencias_cliente where organizacion_id = $1', [org])).toEqual([{ urgencia: 'urgente', categoria: 'sanitaria' }])
   })
 
   it('si el folio ya se usó, se intenta con otro identificador', async () => {
@@ -177,9 +149,9 @@ describe('El cliente reporta un problema', () => {
 
 describe('El equipo contesta', () => {
   it('en el Mando: respuesta sin repetir, pasa a «En atención», nota interna y resuelto', async () => {
-    const { user } = await abrir('comercial', '/prueba/bandeja?parte=incidencias', { responder_incidencia: [{ error: SIN_SENAL, guarda: true }] })
+    const { user } = await abrir('comercial', '/mando/clientes?parte=incidencias', { responder_incidencia: [{ error: SIN_SENAL, guarda: true }] })
     const lista = await screen.findByRole('list', { name: 'Casos' })
-    const filas = within(lista).getAllByRole('link')
+    const filas = within(lista).getAllByRole('link', { name: /Productor Inventado/ })
     expect(filas).toHaveLength(2)
     // Los dos esperan respuesta: va primero el urgente.
     expect(filas[0]).toHaveTextContent(/Salud de las aves.*Urgente.*Por contestar/)
@@ -201,7 +173,7 @@ describe('El equipo contesta', () => {
     await user.selectOptions(screen.getByLabelText(/^Lo atiende/), 'Comercial Prueba (tú)')
     await user.click(await boton('Guardar cambios'))
     expect(await screen.findByText('Cambios guardados.')).toBeVisible()
-    expect(await sql(`select estado, asignada_a from public.incidencias_cliente where categoria = 'sanitaria'`)).toEqual([{ estado: 'resuelta', asignada_a: id(12) }])
+    expect(await sql(`select estado, asignada_a from public.incidencias_cliente where categoria = 'sanitaria' and organizacion_id = $1`, [org])).toEqual([{ estado: 'resuelta', asignada_a: id(12) }])
   })
 
   it('en Centros: Logística contesta entregas y lo escrito se queda en el celular; el responsable solo ve', async () => {
@@ -209,6 +181,8 @@ describe('El equipo contesta', () => {
     const primera = await abrir('logistica', '/centros/clientes')
     const fila = await screen.findByRole('link', { name: /El Tejocote/ })
     expect(screen.queryByRole('link', { name: /Los Mezquites/ })).toBeNull()
+    // Las solicitudes de esas granjas van en la misma página.
+    expect(screen.getByRole('region', { name: 'Solicitudes' })).toBeVisible()
     await primera.user.click(fila)
     await primera.user.type(await screen.findByLabelText(/^Respuesta/), 'Sale el jueves')
 
@@ -227,7 +201,7 @@ describe('El equipo contesta', () => {
   })
 
   it('Dirección pone los tiempos objetivo y no contesta', async () => {
-    const { user } = await abrir('direccion', '/prueba/bandeja')
+    const { user } = await abrir('direccion', '/mando/clientes?parte=incidencias')
     await user.click(await screen.findByText('Tiempo objetivo'))
     await user.type(screen.getByLabelText(/Entrega/), '24')
     await user.click(await boton('Guardar tiempos'))
@@ -239,7 +213,10 @@ describe('El equipo contesta', () => {
 })
 
 it('el cliente ve que le respondieron, y al quedar resuelto lo califica y lo cierra', async () => {
-  const { user } = await abrir('rosa', '/portal/incidencias')
+  const { user } = await abrir('rosa', '/portal')
+  const barra = within(await screen.findByRole('navigation', { name: 'Secciones del portal' }))
+  expect(await screen.findByText('2 casos con respuesta nueva')).toBeVisible()
+  await user.click(barra.getByRole('link', { name: 'Incidencias. Le respondieron' }))
   const fila = await screen.findByRole('link', { name: /Salud de las aves/ })
   expect(fila).toHaveTextContent(/Le respondieron.*Resuelto/)
   await user.click(fila)
@@ -249,7 +226,11 @@ it('el cliente ve que le respondieron, y al quedar resuelto lo califica y lo cie
   await user.click(await boton('Sí, cerrar el caso'))
   expect(await screen.findByText('Gracias. Este caso quedó cerrado.')).toBeVisible()
   expect(screen.queryByLabelText(/Su mensaje/)).toBeNull()
-  expect(await sql(`select estado, calificacion from public.incidencias_cliente where categoria = 'sanitaria'`)).toEqual([{ estado: 'cerrada', calificacion: 5 }])
+  // Al regresar a la lista ya sale cerrado, sin recargar la app.
+  await user.click(screen.getByRole('link', { name: 'Volver a Incidencias' }))
+  await user.click(await screen.findByText('Cerrados'))
+  expect(screen.getByRole('link', { name: /Salud de las aves/ })).toHaveTextContent('Cerrado')
+  expect(await sql(`select estado, calificacion from public.incidencias_cliente where categoria = 'sanitaria' and organizacion_id = $1`, [org])).toEqual([{ estado: 'cerrada', calificacion: 5 }])
 
   // Ya lo leyó: el otro caso sigue marcado, este no.
   await abrir('rosa', '/portal/incidencias')

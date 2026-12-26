@@ -488,6 +488,7 @@ it('Más: renglones con palabras simples, sin anuncios de lo que falta', async (
   expect(screen.getByRole('link', { name: /Datos distintos/ })).toHaveAttribute('href', '/centros/choques')
   expect(screen.getByRole('link', { name: 'Salir' })).toHaveAttribute('href', '/salir')
   expect(screen.getByRole('link', { name: /^Pendientes del centro/ })).toHaveTextContent('Lo que falta, lo que hay que enviar y lo que hay que arreglar')
+  expect(screen.getByRole('link', { name: /^Clientes/ })).toHaveAttribute('href', '/centros/clientes')
   expect(screen.queryByText(/muy pronto/)).not.toBeInTheDocument()
 })
 

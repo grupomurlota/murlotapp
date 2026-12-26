@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent } from 'react'
 import { Aviso } from '../../components/Aviso'
 import { Boton, EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
@@ -9,12 +10,17 @@ import { SeccionPlegada } from '../../components/SeccionPlegada'
 import { plural } from '../../components/trenteraConteo'
 import { NOMBRE_CATEGORIA_CASO } from '../../lib/dominio/casos'
 import { cuandoFue } from '../centros/formatoHora'
-import { ESTADO_PARA_CLIENTE, useIncidenciasPortal, type CasoPortal } from './incidenciasPortal'
+import { ESTADO_PARA_CLIENTE, useIncidencias, type CasoPortal } from './incidenciasPortal'
 import { InsigniaEstadoCaso } from '../casos/InsigniaEstadoCaso'
 
 /** Incidencias del cliente (RF-POR-04): reportar un problema y ver en qué va cada caso. */
 export function PaginaIncidencias() {
-  const { casos, nuevas, error, recargar, enLinea } = useIncidenciasPortal()
+  const { casos, nuevas, error, recargar, enLinea } = useIncidencias()
+  // La lista llega con el portal: al volver aquí se pide otra vez, por si se acaba de reportar o cerrar un caso.
+  const alEntrar = useEffectEvent(() => {
+    if (casos || error) recargar()
+  })
+  useEffect(() => alEntrar(), [])
   const abiertos = casos?.filter((c) => c.estado !== 'cerrada') ?? []
   const cerrados = casos?.filter((c) => c.estado === 'cerrada') ?? []
   const fila = (c: CasoPortal) => <FilaCaso key={c.id} caso={c} nueva={nuevas.has(c.id)} />
