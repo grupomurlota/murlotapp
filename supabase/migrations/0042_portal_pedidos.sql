@@ -14,7 +14,8 @@
 --   - El centro ve el nombre del lugar que recibe, no el de la organización.
 --   - Los días que un pedido estuvo en pausa no dejan entregas atrasadas. Al cambiar sus días, la cuenta de
 --     lo atrasado empieza de nuevo.
---   - Una entregada se corrige hasta 7 días después de registrarla.
+--   - Una entregada se corrige hasta 7 días después de registrarla. Ya no se cancela ni se cambia de fecha.
+--   - Una entrega se cambia a un día de los próximos 14: es lo que muestra la lista del equipo.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -40,7 +41,8 @@ create table public.pedidos_huevo (
   lugar_entrega    text check (length(lugar_entrega) <= 200),
   -- Las lee el cliente.
   indicaciones     text check (length(indicaciones) <= 2000),
-  -- Días en que no se calculan entregas: pausas y lo anterior a un cambio de días. Lo lleva guardar_pedido().
+  -- Días sin entregas por hacer: pausas, y lo anterior a un cambio de días o a alargar el fin. Lo lleva
+  -- guardar_pedido().
   sin_entregas     datemultirange not null default '{}',
   creado_en        timestamptz not null default now(),
   creado_por       uuid default auth.uid(),
@@ -312,7 +314,8 @@ as $$
 $$;
 
 -- Entregas guardadas y calculadas de un pedido, sin repetir, con fecha efectiva de p_desde a p_hasta. Las
--- calculadas no tienen id. Las que siguen por entregarse no salen si el pedido ya no está activo.
+-- calculadas no tienen id. Las que siguen por entregarse no salen en un día sin entregas, ni si tocaban después
+-- del fin.
 create function public.agenda_de_pedido(p_pedido public.pedidos_huevo, p_desde date, p_hasta date)
 returns table (entrega_id uuid, fecha date, fecha_efectiva date, estado text)
 language sql
@@ -323,7 +326,7 @@ as $$
     from public.entregas_pedido e
    where e.pedido_id = p_pedido.id
      and e.fecha_efectiva between p_desde and p_hasta
-     and (e.estado <> 'programada' or p_pedido.estado = 'activo' or e.fecha_efectiva <= public.hoy_mx())
+     and (e.estado <> 'programada' or (not e.fecha_efectiva <@ p_pedido.sin_entregas and e.fecha <= coalesce(p_pedido.fin, 'infinity')))
   union all
   select null, f, f, 'programada'
     from public.fechas_de_pedido(p_pedido, p_desde, p_hasta) f
@@ -407,6 +410,9 @@ begin
     v_sin := v_antes.sin_entregas;
     if (v_antes.frecuencia, v_antes.dias, v_antes.inicio) is distinct from (v_frecuencia, v_dias, v_inicio) then
       v_sin := v_sin + datemultirange(daterange(null, public.hoy_mx()));
+    end if;
+    if v_antes.fin < public.hoy_mx() and v_antes.fin < coalesce((p ->> 'fin')::date, 'infinity') then
+      v_sin := v_sin + datemultirange(daterange(v_antes.fin + 1, public.hoy_mx()));
     end if;
     if v_estado = 'activo' and v_antes.estado <> 'activo' then
       v_sin := v_sin - datemultirange(daterange(public.hoy_mx(), null));
@@ -538,6 +544,12 @@ begin
   end if;
   if v_estado = 'entregada' and v_efectiva > public.hoy_mx() then
     raise exception 'Una entrega no se registra con fecha futura.' using errcode = '22023';
+  end if;
+  if v_antes.estado = 'entregada' and v_estado <> 'entregada' then
+    raise exception 'Alguien más ya registró esta entrega. Vuelve a cargar la lista.' using errcode = '22023';
+  end if;
+  if v_estado = 'programada' and v_efectiva > public.hoy_mx() + 14 then
+    raise exception 'Elige un día de los próximos 14.' using errcode = '22023';
   end if;
   if v_estado = 'entregada' and coalesce(p -> 'lineas', '[]') in ('[]', 'null') then
     raise exception 'Anota lo que se entregó.' using errcode = '22023';

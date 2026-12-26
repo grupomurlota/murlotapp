@@ -9,7 +9,7 @@ import { FotoEvidencia } from '../../components/FotoEvidencia'
 import { Icono } from '../../components/Icono'
 import { Seccion } from '../../components/Seccion'
 import { BUCKET_PORTAL } from '../../lib/dominio/casos'
-import { fechaCorta, fechaLarga } from '../../lib/dominio/fechas'
+import { fechaCorta, fechaLarga, sumarDiasFecha } from '../../lib/dominio/fechas'
 import type { EstadoEntrega } from '../../lib/dominio/pedidos'
 import { cantidadConUnidad, conDosDecimales } from '../../lib/dominio/solicitudes'
 import { aNumero } from '../../lib/routines/calcular'
@@ -21,7 +21,7 @@ import type { FotoNueva } from '../casos/enviar'
 import { FotosMensaje } from '../casos/FotosMensaje'
 import { nuevoId } from '../centros/captura/logica'
 import { fechaMal } from './datosClientes'
-import { cargarRecepciones, opcionesDeEntrega, registrarEntrega, type Entrega, type Origen, type Recepcion } from './datosPedidos'
+import { cargarRecepciones, DIAS_ADELANTE, opcionesDeEntrega, registrarEntrega, type Entrega, type Origen, type Recepcion } from './datosPedidos'
 import { MarcoFormulario } from './MarcoFormulario'
 
 const OPCIONES: Record<EstadoEntrega, { etiqueta: string; detalle?: string }> = {
@@ -55,6 +55,7 @@ interface Props {
 export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, disparador }: Props) {
   const id = useId()
   const hoy = fechaHoyMexico()
+  const ultimoDia = sumarDiasFecha(hoy, DIAS_ADELANTE)
   const opciones = opcionesDeEntrega(e)
   const yaEntregada = e.estado === 'entregada'
   // Lo que pide el pedido, y lo que se entregó aunque ya no esté en él.
@@ -92,7 +93,7 @@ export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, 
         for (const [campo] of CAMPOS_ORIGEN) if (o[campo].trim() === '') mal.push([`${o.clave}-${campo}`, 'Falta este dato. Si no lo sabes, quita este origen.'])
       }
     }
-    if (estado === 'programada' && (otroDia === '' || fechaMal(formulario, 'otroDia'))) mal.push(['otroDia', 'Escribe la fecha completa. No puede ser antes de hoy.'])
+    if (estado === 'programada' && (otroDia === '' || fechaMal(formulario, 'otroDia'))) mal.push(['otroDia', `Escribe la fecha completa, de hoy al ${fechaLarga(ultimoDia)}.`])
     setErrores(Object.fromEntries(mal))
     if (mal[0] || !estado) {
       document.getElementById(`${id}-${mal[0]?.[0]}`)?.focus()
@@ -103,7 +104,8 @@ export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, 
       estado,
       fecha_efectiva: seEntrego ? entregadaEl : estado === 'programada' ? otroDia : e.fecha_efectiva,
       lineas: seEntrego ? entregadas.filter((l) => l.cantidad > 0) : [],
-      nota_cliente: textoONulo(notaCliente),
+      // El cliente no la recibe mientras la entrega está por hacerse.
+      nota_cliente: estado === 'programada' ? null : textoONulo(notaCliente),
       nota_interna: textoONulo(notaInterna),
       fotos: seEntrego ? guardadas : [],
       origenes: seEntrego
@@ -200,6 +202,7 @@ export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, 
           tipo="fecha"
           obligatorio
           min={hoy}
+          max={ultimoDia}
           valor={otroDia}
           onCambio={setOtroDia}
           errores={deCampo('otroDia')}
@@ -207,16 +210,18 @@ export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, 
       ) : null}
       {estado ? (
         <>
-          <CampoTexto
-            id={`${id}-nota-cliente`}
-            etiqueta="Nota para el cliente"
-            tipo="multilinea"
-            renglones={2}
-            maxLength={LARGO_NOTA}
-            ayuda="La lee tal como la escribas. Sin nombres de productores."
-            valor={notaCliente}
-            onCambio={setNotaCliente}
-          />
+          {estado === 'programada' ? null : (
+            <CampoTexto
+              id={`${id}-nota-cliente`}
+              etiqueta="Nota para el cliente"
+              tipo="multilinea"
+              renglones={2}
+              maxLength={LARGO_NOTA}
+              ayuda="La lee tal como la escribas. Sin nombres de productores."
+              valor={notaCliente}
+              onCambio={setNotaCliente}
+            />
+          )}
           <CampoTexto
             id={`${id}-nota-interna`}
             etiqueta="Nota interna"

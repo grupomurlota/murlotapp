@@ -223,19 +223,27 @@ describe('Centros: entregas', () => {
   })
 
   it('cambiar de fecha no manda cantidades; el responsable solo mira', async () => {
-    const respuestas = { entregas_del_equipo: bien([entrega(dia(3))]), registrar_entrega: bien({ id: 'x' }) }
+    const respuestas = { entregas_del_equipo: bien([entrega(dia(3), { nota_cliente: 'Nota anterior' })]), registrar_entrega: bien({ id: 'x' }) }
     const { user, enviado } = montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], respuestas)
     await user.click(await screen.findByRole('button', { name: /Cocina Inventada/ }))
     await user.click(screen.getByRole('button', { name: 'Registrar o cambiar' }))
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
     expect(screen.getByText('Elige qué pasó con esta entrega.')).toBeVisible()
     await user.click(screen.getByRole('radio', { name: 'Será otro día' }))
+    // El cliente solo recibe la nota de una entregada o cancelada.
+    expect(screen.queryByLabelText(/Nota para el cliente/)).toBeNull()
     const campo = screen.getByLabelText('¿Qué día se entregará?')
+    await user.clear(campo)
+    // Más lejos, saldría de la lista y ya nadie podría corregirla.
+    await user.type(campo, dia(15))
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(screen.getByText(`Escribe la fecha completa, de hoy al ${fechaLarga(dia(14))}.`)).toBeVisible()
+    expect(enviado('registrar_entrega')).toEqual([])
     await user.clear(campo)
     await user.type(campo, dia(5))
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
     expect(await screen.findByText(`La entrega de Cocina Inventada quedó para el ${fechaLarga(dia(5))}.`)).toBeVisible()
-    expect(enviado('registrar_entrega')[0]).toMatchObject({ estado: 'programada', fecha: dia(3), fecha_efectiva: dia(5), lineas: [], fotos: [], origenes: [] })
+    expect(enviado('registrar_entrega')[0]).toMatchObject({ estado: 'programada', fecha: dia(3), fecha_efectiva: dia(5), nota_cliente: null, lineas: [], fotos: [], origenes: [] })
 
     cleanup()
     const mira = montar(() => <EntregasCentro />, [membresia('responsable_centro', CENTRO)], respuestas)

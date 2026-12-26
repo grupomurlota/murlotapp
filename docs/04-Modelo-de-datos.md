@@ -357,7 +357,7 @@ Están en la migración 0042, **construida y sin aplicar** al 26 de diciembre de
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `pedidos_huevo` | Cada pedido recurrente, **sin montos** | `folio` (`P-` y los primeros 8 caracteres del id), organización, nombre del lugar que recibe, centro que entrega (opcional), `frecuencia` (semanal, quincenal, mensual), `dias` (1 lunes a 7 domingo; vacío si es mensual), inicio, fin, `estado` (activo, pausado, terminado), lugar de entrega, indicaciones, `sin_entregas` (días que no dejan entregas atrasadas) |
+| `pedidos_huevo` | Cada pedido recurrente, **sin montos** | `folio` (`P-` y los primeros 8 caracteres del id), organización, nombre del lugar que recibe, centro que entrega (opcional), `frecuencia` (semanal, quincenal, mensual), `dias` (1 lunes a 7 domingo; vacío si es mensual), inicio, fin, `estado` (activo, pausado, terminado), lugar de entrega, indicaciones, `sin_entregas` (días sin entregas por hacer: pausas, y lo anterior a un cambio de días o a alargar el fin) |
 | `lineas_pedido` | Qué huevo y cuánto en cada entrega | pedido, producto del catálogo con categoría huevo, cantidad y **copias** del nombre y la unidad |
 | `entregas_pedido` | Solo las entregas que alguien tocó. Una por pedido y fecha | pedido, `fecha` (la que tocaba), `fecha_efectiva`, `estado` (programada, entregada, cancelada), `entregada_en`, `lineas` (lo entregado), nota para el cliente, nota interna, `fotos` (hasta 3) |
 | `origenes_entrega` | De dónde viene el huevo de cada entrega | entrega, captura R-16 (opcional), productor, comunidad, municipio, estado |
@@ -367,7 +367,7 @@ Están en la migración 0042, **construida y sin aplicar** al 26 de diciembre de
 | `portal_mis_pedidos(organización)` | Pedidos, próximas entregas y las entregadas o canceladas, con fotos y origen. Sin el productor, la nota interna ni quién la registró | Un cliente de esa organización |
 | `guardar_pedido` | Crea o cambia un pedido con sus productos | Comercial de toda la red y quien administra la app |
 | `entregas_del_equipo(centro, desde, hasta)` | Las entregas guardadas y las calculadas | Los roles de red que ven pedidos; responsable y logística, las de su centro |
-| `registrar_entrega` | Entregar, cambiar de fecha o cancelar. Una entregada se corrige hasta 7 días después de registrarla | Comercial y Compras de toda la red; logística del centro que entrega |
+| `registrar_entrega` | Entregar, cambiar de fecha o cancelar. Se cambia a un día de los próximos 14. Una entregada se corrige hasta 7 días después de registrarla; ya no se cancela ni se cambia de fecha | Comercial y Compras de toda la red; logística del centro que entrega |
 | `recepciones_para_origen(pedido)` | Las recepciones de acopio de las que puede venir el huevo | Quien puede registrar esa entrega |
 
 - **Leen los pedidos:** Dirección, Compras, Comercial, Administración y quien administra la app, de toda la red; responsable y logística, los de su centro. El centro ve el nombre del lugar, no el de la organización.

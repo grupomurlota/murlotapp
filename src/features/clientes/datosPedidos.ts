@@ -85,7 +85,10 @@ export async function guardarPedido(
 
 // Entregas ------------------------------------------------------------------------
 
-/** Cuánto se ve hacia atrás y hacia adelante. La base contesta hasta 92 días. */
+/**
+ * Cuánto se ve hacia atrás y hacia adelante. La base contesta hasta 92 días, y no deja cambiar una entrega a un día
+ * más lejano que `DIAS_ADELANTE`: saldría de la lista.
+ */
 export const DIAS_ATRAS = 60
 export const DIAS_ADELANTE = 14
 /** La base deja corregir una entrega registrada durante estos días. */

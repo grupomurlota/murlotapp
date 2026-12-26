@@ -242,6 +242,33 @@ describe('fechas', () => {
     expect(await salen()).toEqual([0].map(dia))
     expect((await base.db.query('select 1 from public.entregas_pedido where id = $1', [movida])).rows).toHaveLength(1)
   })
+
+  it('una movida a un día en pausa o ya terminado no sale al llegar ese día; lo atrasado de antes se queda', async () => {
+    for (const estado of ['pausado', 'terminado']) {
+      const p = pedido({ inicio: dia(-9) })
+      await guardar(u.comercial!, p)
+      for (const [fecha, nueva] of [[-9, -8], [-3, -2], [-1, 0]] as const) await registrar(u.comercial!, entrega(p.id, { fecha: dia(fecha), estado: 'programada', fecha_efectiva: dia(nueva) }))
+      await guardar(u.comercial!, { ...p, estado })
+      // Como si el cambio hubiera sido hace cinco días.
+      await base.db.query('update public.pedidos_huevo set sin_entregas = datemultirange(daterange(public.hoy_mx() - 4, null)) where id = $1', [p.id])
+      expect((await agenda(u.compras!, p.id)).filter((e) => e.entrega_id).map((e) => e.fecha_efectiva), estado).toEqual([dia(-8)])
+      expect((await mios(u.cliente!)).proximas.filter((x) => x.pedido_id === p.id), estado).toEqual([])
+    }
+  })
+
+  it('acortar el fin quita también la movida que tocaba después; alargarlo no inventa atrasadas', async () => {
+    const p = pedido()
+    await guardar(u.comercial!, p)
+    await registrar(u.comercial!, entrega(p.id, { fecha: dia(1), estado: 'programada', fecha_efectiva: dia(2) }))
+    await registrar(u.comercial!, entrega(p.id, { fecha: dia(3), estado: 'programada', fecha_efectiva: dia(4) }))
+    await guardar(u.comercial!, { ...p, fin: dia(1) })
+    expect((await agenda(u.compras!, p.id, hoy, dia(10))).map((e) => e.fecha_efectiva)).toEqual([0, 2].map(dia))
+
+    const viejo = pedido({ inicio: dia(-30), fin: dia(-20) })
+    await guardar(u.comercial!, viejo)
+    await guardar(u.comercial!, { ...viejo, fin: dia(30) })
+    expect((await agenda(u.compras!, viejo.id, dia(-60), dia(1))).map((e) => e.fecha)).toEqual([...Array.from({ length: 11 }, (_, n) => n - 30), 0, 1].map(dia))
+  })
 })
 
 describe('registrar una entrega', () => {
@@ -275,6 +302,18 @@ describe('registrar una entrega', () => {
     expect(await codigo(registrar(u.logistica!, { ...p, pedido_id: await nuevo() }))).toBe('42501')
   })
 
+  it('lo ya entregado no se cancela ni se cambia de fecha desde una lista vieja', async () => {
+    const id = await nuevo()
+    // Quien la abrió antes de guardarse trae otro id; quien la abrió ya cambiada de fecha, el mismo.
+    const suya = await registrar(u.comercial!, entrega(id, { estado: 'programada' }))
+    const foto = ruta(empresa, id)
+    await subir(u.logistica!, foto)
+    await registrar(u.logistica!, entrega(id, { fotos: [foto], origenes: [{ comunidad: 'Comunidad Inventada' }] }))
+    for (const cambios of [{}, { id: suya }])
+      for (const estado of ['cancelada', 'programada']) expect(await codigo(registrar(u.comercial!, entrega(id, { ...cambios, estado, lineas: [] }))), estado).toBe('22023')
+    expect((await agenda(u.compras!, id, hoy, hoy))[0]).toMatchObject({ entrega_id: suya, estado: 'entregada', lineas: [LINEA], fotos: [foto], origenes: [{ comunidad: 'Comunidad Inventada' }] })
+  })
+
   it('la fecha es del plan, no se entrega a futuro, y lo entregado se corrige 7 días', async () => {
     const id = await nuevo({ inicio: dia(-3), fin: dia(5) })
     const casos: [string, Datos, string][] = [
@@ -282,6 +321,7 @@ describe('registrar una entrega', () => {
       ['después de terminar', { fecha: dia(6), estado: 'cancelada' }, '22023'],
       ['sin fecha', { fecha: null }, '22023'],
       ['a futuro', { fecha: dia(1), fecha_efectiva: dia(1) }, '22023'],
+      ['cambiada a más de 14 días', { estado: 'programada', fecha_efectiva: dia(15) }, '22023'],
       ['sin líneas', { lineas: [] }, '22023'],
       ['con otra clave', { lineas: [{ ...LINEA, nota: 'x' }] }, '23514'],
       ['línea en cero', { lineas: [{ ...LINEA, cantidad: 0 }] }, '23514'],
@@ -341,8 +381,6 @@ describe('fotos', () => {
     expect(await ven(foto)).toEqual([...LEEN, 'cliente'])
     // Otra persona la conserva al corregir.
     expect(await codigo(registrar(u.comercial!, p))).toBe('ok')
-    await registrar(u.comercial!, { ...p, estado: 'cancelada' })
-    expect(await ven(foto)).toEqual(LEEN)
   })
 
   it('una entrega solo lleva fotos de su carpeta, ya subidas y de quien la manda; hasta 3', async () => {

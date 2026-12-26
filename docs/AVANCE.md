@@ -1041,10 +1041,10 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 ### Supuestos
 
 - **Pedidos:** los crean Comercial y quien administra la app. Para cambiar uno, el cliente abre un caso administrativo.
-- **Entregas:** las fechas se calculan al leer. Los días en pausa no dejan entregas atrasadas, y al cambiar los días de un pedido la cuenta de lo atrasado empieza de nuevo. Una entregada se corrige hasta 7 días después de registrarla.
+- **Entregas:** las fechas se calculan al leer. Los días en pausa no dejan entregas atrasadas, y al cambiar los días de un pedido la cuenta de lo atrasado empieza de nuevo. Una entrega se cambia a un día de los próximos 14, los que muestra la lista. Una entregada se corrige hasta 7 días después de registrarla; ya no se cancela ni se cambia de fecha.
 - **Origen:** la empresa ve comunidad, municipio y estado. El nombre de la productora es solo para el equipo.
 - **Registrar una entrega pide señal,** porque no es una captura de rutina.
-- **Beneficiarios:** solo clave del padrón, municipio y granja. Uno dado de baja no cuenta en ninguna cifra.
+- **Beneficiarios:** solo clave del padrón, municipio y granja. Uno dado de baja no cuenta en ninguna cifra. Su granja se da de alta en la ficha del gobierno o la fundación, sin nombres de personas, porque ese cliente ve el nombre al reportar un problema.
 - **6 y 12 meses:** cuenta la visita con aves contadas más cercana, de 1 mes antes a 2 después, presencial o remota. En el portal, la cifra sale con 5 granjas medidas o más, y los municipios con menos de 3 beneficiarios van juntos.
 
 ### Lo que todavía no hace
