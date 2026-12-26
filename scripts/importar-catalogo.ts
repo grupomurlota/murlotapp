@@ -111,6 +111,24 @@ export function sqlPlantilla(p: Plantilla): string {
   return lineas.join('\n')
 }
 
+/**
+ * Alto al inicio: si una de estas rutinas ya se cambió en la app (versión 101 o más), aplicar la migración desharía ese
+ * cambio sin avisar.
+ */
+export function sqlAlto(plantillas: readonly Plantilla[]): string {
+  return [
+    'do $$',
+    'declare',
+    '  v_codigo text;',
+    'begin',
+    `  select codigo into v_codigo from public.plantillas_rutina where vigente and version > 100 and codigo in (${plantillas.map((p) => sqlTexto(p.codigo)).join(', ')}) order by codigo limit 1;`,
+    '  if v_codigo is not null then',
+    "    raise exception 'Esta rutina se cambió en la app. Junta los cambios antes de aplicar. (%)', v_codigo;",
+    '  end if;',
+    'end $$;',
+  ].join('\n')
+}
+
 export function generarSql(plantillas: Plantilla[], nombreArchivo: string): string {
   const encabezado = [
     '-- =============================================================================',
@@ -130,7 +148,7 @@ export function generarSql(plantillas: Plantilla[], nombreArchivo: string): stri
     '-- =============================================================================',
     '',
   ]
-  return `${encabezado.join('\n')}\n${plantillas.map(sqlPlantilla).join('\n\n')}\n`
+  return `${encabezado.join('\n')}\n${[sqlAlto(plantillas), ...plantillas.map(sqlPlantilla)].join('\n\n')}\n`
 }
 
 /* ------------------------------------------------------------------------------------------

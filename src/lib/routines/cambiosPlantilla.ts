@@ -151,6 +151,11 @@ export function contenidoParaRegresar(base: VersionEditable, elegida: VersionEdi
   return { ...deElegida, campos }
 }
 
+/** Regresar entra hoy si no cambian los días ni los centros contra la versión que se usa hoy (`publicar_plantilla`). */
+export function entraHoy(enUso: VersionEditable, nueva: VersionEditable): boolean {
+  return enUso.frecuencia.tipo === nueva.frecuencia.tipo && textoDias(enUso.frecuencia) === textoDias(nueva.frecuencia) && [...enUso.centros].sort().join() === [...nueva.centros].sort().join()
+}
+
 /** Una línea por cambio entre dos versiones, en palabras. `centros` da el nombre de cada código. */
 export function frasesDeCambio(antes: VersionEditable, ahora: VersionEditable, centros: ReadonlyMap<string, string> = new Map()): string[] {
   const frases: string[] = []
