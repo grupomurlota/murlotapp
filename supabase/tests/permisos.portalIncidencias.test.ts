@@ -313,8 +313,8 @@ describe('fotos', () => {
     const id = randomUUID()
     const llenar = (cuantas: number, hace: string) =>
       base.db.query(
-        `insert into storage.objects (bucket_id, name, created_at) select 'portal', $1 || '/' || $2 || '/' || gen_random_uuid() || '.jpg', now() - $3::interval from generate_series(1, $4)`,
-        [otra, id, hace, cuantas],
+        `insert into storage.objects (bucket_id, name, created_at, owner) select 'portal', $1 || '/' || $2 || '/' || gen_random_uuid() || '.jpg', now() - $3::interval, $5::uuid from generate_series(1, $4)`,
+        [otra, id, hace, cuantas, u.ajeno],
       )
     await llenar(60, '25 hours')
     await llenar(59, '1 hour')

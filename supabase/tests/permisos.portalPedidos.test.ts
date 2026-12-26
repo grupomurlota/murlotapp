@@ -398,6 +398,33 @@ describe('fotos', () => {
   })
 })
 
+describe('el tope de fotos del cliente', () => {
+  it('cuenta las 60 de las personas de esa organización, juntas y aunque ya no estén; las del equipo no', async () => {
+    const org = (await base.db.query<{ id: string }>(`insert into public.organizaciones (nombre, tipo) values ('Tercera Empresa Inventada', 'empresa') returning id`)).rows[0]!.id
+    await llamar(u.direccion!, 'abrir_cliente', org, true, null)
+    const persona = (nombre: string) => base.crearUsuarioDePrueba(`${nombre}@ejemplo.test`, 'cliente_usuario', null, { organizacionId: org })
+    const [yo, companero] = [await persona('yo'), await persona('companero')]
+    await llamar(yo, 'portal_aceptar_aviso', (await base.db.query<{ v: number }>('select max(version) as v from public.avisos_privacidad')).rows[0]!.v)
+    const id = await nuevo({ organizacion_id: org })
+    const llenar = (dueno: string, cuantas: number) =>
+      base.db.query(
+        `insert into storage.objects (bucket_id, name, owner) select 'portal', $1 || '/' || $2 || '/' || gen_random_uuid() || '.jpg', $3::uuid from generate_series(1, $4::integer)`,
+        [org, id, dueno, cuantas],
+      )
+    await llenar(u.logistica!, 60)
+    await llenar(u.comercial!, 5)
+    expect(await codigo(subir(yo, ruta(org, id)))).toBe('ok')
+    await llenar(companero, 58)
+    // Quien ya salió de la organización sigue contando.
+    await base.db.query(`update public.membresias set desde = public.hoy_mx() - 5, hasta = public.hoy_mx() - 1 where persona_id = $1`, [companero])
+    expect(await codigo(subir(yo, ruta(org, id)))).toBe('ok')
+    expect(await codigo(subir(yo, ruta(org, id)))).toBe('42501')
+    expect(await codigo(subir(u.logistica!, ruta(org, id)))).toBe('ok')
+    // Cada organización lleva su cuenta.
+    expect(await codigo(subir(u.cliente!, ruta(empresa, randomUUID())))).toBe('ok')
+  })
+})
+
 describe('lo que recibe el cliente', () => {
   it('sus pedidos, próximas y entregas, sin productor, nota interna, centro ni lo de otra organización', async () => {
     // Una organización aparte, para ver la respuesta completa.

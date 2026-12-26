@@ -5,7 +5,8 @@
 --   - entregas_pedido: solo se guarda una entrega cuando alguien la entrega, la cambia de fecha o la cancela.
 --     Las demás se calculan al leer, con fechas_de_pedido().
 --   - origenes_entrega: de dónde viene el huevo de cada entrega.
---   - Las fotos van en el bucket «portal», «organización/pedido/uuid.jpg».
+--   - Las fotos van en el bucket «portal», «organización/pedido/uuid.jpg». El tope diario de cada organización
+--     cuenta las que suben sus personas; las del equipo van aparte.
 -- Se escribe solo con funciones. El cliente lee con portal_mis_pedidos().
 --
 -- Decisiones (SUPUESTO):
@@ -271,6 +272,32 @@ as $$
           and e.estado = 'entregada'
           and p_ruta = any (e.fotos)
      );
+$$;
+
+-- Como en 0039: el tope de 60 fotos en 24 horas es de toda la organización. Cuenta las que subieron las personas
+-- que son o fueron sus clientes; las del equipo no.
+create or replace function public.portal_puede_subir_foto(p_ruta text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select public.es_cliente_de((public.carpeta_de_foto_portal(p_ruta))[1])
+     and (
+       select count(*)
+         from storage.objects o
+        where o.bucket_id = 'portal'
+          and starts_with(o.name, split_part(p_ruta, '/', 1) || '/')
+          and o.created_at > now() - interval '24 hours'
+          and exists (
+            select 1
+              from public.membresias m
+             where m.persona_id = o.owner
+               and m.organizacion_id = (public.carpeta_de_foto_portal(p_ruta))[1]
+               and m.rol in ('cliente_admin', 'cliente_usuario')
+          )
+     ) < 60;
 $$;
 
 -- El case fija el orden: las funciones solo corren con las fotos de este bucket.
@@ -766,7 +793,7 @@ grant select on table public.pedidos_huevo, public.lineas_pedido, public.entrega
   to authenticated, service_role;
 
 revoke all on function
-  public.lineas_entrega_validas(jsonb),
+  public.lineas_entrega_validas(jsonb), public.portal_puede_subir_foto(text),
   public.puedo_ver_pedido(uuid), public.puedo_registrar_entrega(uuid),
   public.puedo_subir_foto_de_entrega(text), public.puedo_ver_foto_de_entrega(text), public.portal_puede_ver_foto_entrega(text),
   public.fechas_de_pedido(public.pedidos_huevo, date, date), public.agenda_de_pedido(public.pedidos_huevo, date, date),
@@ -778,6 +805,7 @@ from public, anon, authenticated;
 -- lineas_entrega_validas(), fechas_de_pedido(), agenda_de_pedido() y lineas_de_pedido() solo las usan otras
 -- funciones y la tabla.
 grant execute on function
+  public.portal_puede_subir_foto(text),
   public.puedo_ver_pedido(uuid), public.puedo_registrar_entrega(uuid),
   public.puedo_subir_foto_de_entrega(text), public.puedo_ver_foto_de_entrega(text), public.portal_puede_ver_foto_entrega(text),
   public.guardar_pedido(jsonb), public.entregas_del_equipo(uuid, date, date), public.registrar_entrega(jsonb),
