@@ -99,7 +99,7 @@ const HOY = fechaHoyMexico()
 const comoApp = (cliente: ClienteDemo) => cliente as unknown as SupabaseClient
 
 it('la empresa ve sus pedidos; logística de CDMX registra la atrasada con su origen y la empresa la ve sin el productor', async () => {
-  const ofelia = await entrarAlPortal('ofelia.zarate')
+  let ofelia = await entrarAlPortal('ofelia.zarate')
   const antes = await pedir<MisPedidosPortal>(ofelia, 'portal_mis_pedidos', { p_org: EMPRESA })
   expect(antes.pedidos.map((p) => [p.nombre, p.frecuencia, p.lineas.length])).toEqual([['Cocina Ejemplo Sur', 'mensual', 1], ['Comedor Ejemplo Norte', 'semanal', 2]])
   expect(antes.proximas[0]).toMatchObject({ nombre: 'Comedor Ejemplo Norte', fecha: HOY, cambio_de: null })
@@ -119,13 +119,16 @@ it('la empresa ve sus pedidos; logística de CDMX registra la atrasada con su or
   const foto = { id: crypto.randomUUID(), blob: new Blob(['foto inventada'], { type: 'image/jpeg' }) }
   await registrarEntrega(rocio, crypto.randomUUID(), atrasada, cambio, [foto] as Parameters<typeof registrarEntrega>[4])
 
+  // Recién registrada, se puede corregir; y Comercial ve los dos pedidos en el Mando.
+  expect((await cargarEntregas(rocio, cdmx!.id as string)).find((e) => e.fecha === atrasada.fecha)?.entregada_en).toEqual(expect.any(String))
+  expect((await cargarPedidos(comoApp(await entrar('paulina.cervantes')))).map((p) => p.lineas.length)).toEqual([1, 2])
+
+  // La sesión es una por navegador: vuelve a entrar.
+  ofelia = await entrar('ofelia.zarate')
   const { entregas: ya } = await pedir<MisPedidosPortal>(ofelia, 'portal_mis_pedidos', { p_org: EMPRESA })
   expect(ya[0]).toMatchObject({ estado: 'entregada', fecha: HOY, origen: [{ comunidad: 'San Ejemplo' }], fotos: [expect.stringMatching(new RegExp(`^${EMPRESA}/`))] })
   expect(JSON.stringify(ya)).not.toMatch(/Mezquite|Nota inventada/)
   expect((await ofelia.storage.from('portal').download(ya[0]!.fotos![0]!)).error).toBeNull()
-  // Recién registrada, se puede corregir; y Comercial la ve en el Mando con sus dos pedidos.
-  expect((await cargarEntregas(rocio, cdmx!.id as string)).find((e) => e.fecha === atrasada.fecha)?.entregada_en).toEqual(expect.any(String))
-  expect((await cargarPedidos(comoApp(await entrar('paulina.cervantes')))).map((p) => p.lineas.length)).toEqual([1, 2])
   expect((await ofelia.rpc('portal_mis_pedidos', { p_org: PRODUCTORA })).error?.code).toBe('42501')
 })
 
