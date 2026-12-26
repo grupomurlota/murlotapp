@@ -33,7 +33,7 @@ function renglones({ porEnviar, conError, borradores }: Conteo): Renglon[] {
 /** Lo mismo en una sola frase, para anunciarlo a los lectores de pantalla. */
 function resumen(conteo: Conteo): string {
   const textos = renglones(conteo).map((r) => r.texto)
-  return textos.length > 0 ? `Guardado en tu celular: ${textos.join(', ')}.` : 'Revisado: no tienes nada pendiente.'
+  return textos.length > 0 ? `Guardado en tu celular: ${textos.join(', ')}.` : 'Revisado: no tienes nada por enviar.'
 }
 
 /**
@@ -117,7 +117,7 @@ export function Salir() {
         {cola.errorLectura ? null : !cola.contado ? (
           <p>Revisando lo guardado en tu celular…</p>
         ) : lista.length === 0 ? (
-          <p>No tienes nada pendiente.</p>
+          <p>No tienes nada por enviar.</p>
         ) : (
           <ListaFilas fuerte>
             {lista.map((r) => (

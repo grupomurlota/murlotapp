@@ -11,6 +11,17 @@ import { crearClienteFalso, crearSesionFalsa, membresia, UID_PRUEBA } from './ap
 import { montarApp } from './apoyo/montar'
 
 /* Pendientes del centro sin señal (RF-CEN-16, RF-CEN-17): lista, formulario, detalle, Más, Hoy y Capturar. Datos INVENTADOS. */
+/** Con esto puesto, la foto se queda «procesando» hasta soltarla. */
+const camara = vi.hoisted(() => ({ lenta: false, soltar: () => {} }))
+vi.mock('../src/lib/offline/fotos', async (original) => {
+  const real = await original<typeof import('../src/lib/offline/fotos')>()
+  return {
+    ...real,
+    comprimirFoto: (archivo: File) =>
+      camara.lenta ? new Promise<Blob>((listo) => { camara.soltar = () => listo(new Blob(['x'], { type: 'image/jpeg' })) }) : real.comprimirFoto(archivo),
+  }
+})
+
 const VER = { id: 'c0000000-0000-4000-8000-000000000001', codigo: 'VER', nombre: 'Prueba', activo: true }
 const CDMX = { id: 'c0000000-0000-4000-8000-000000000002', codigo: 'CDMX', nombre: 'Prueba Dos', activo: true }
 const HOY = '2026-12-22'
@@ -57,6 +68,26 @@ afterEach(() => {
 })
 
 describe('Agregar un pendiente', () => {
+  it('no guarda sin la foto que se está procesando', async () => {
+    camara.lenta = true
+    await guardar()
+    abrir(NUEVO, 'campo')
+    const user = userEvent.setup()
+    await user.type(await campoTexto(), 'Foco fundido (inventado)')
+    await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, new File(['x'], 'f.jpg', { type: 'image/jpeg' }))
+    const boton = document.querySelector<HTMLButtonElement>('button[type=submit]')!
+    await waitFor(() => expect(boton).toHaveTextContent('Guardando foto…'))
+    await user.click(boton)
+    expect(await enCola(TIPO_INCIDENCIA)).toHaveLength(0)
+    camara.soltar()
+    await waitFor(() => expect(boton).toHaveTextContent('Guardar pendiente'))
+    await user.click(boton)
+    await screen.findByText('Pendiente guardado')
+    const [envio] = (await db.cola.toArray()).filter((e) => e.tipo === TIPO_INCIDENCIA)
+    expect((envio!.payload as PayloadRegistro).fotoId).toEqual(expect.any(String))
+    camara.lenta = false
+  })
+
   it('sin señal basta con decir qué falta: regresa a la lista, dice «Por enviar» y deja agregar otro', async () => {
     await guardar()
     const { router } = abrir(LISTA, 'campo')

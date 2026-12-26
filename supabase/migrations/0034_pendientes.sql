@@ -106,9 +106,8 @@ security definer
 set search_path = ''
 as $$
 begin
-  if new.abierta_el > public.hoy_mx() + 1 then
-    raise exception 'La fecha del pendiente no puede ser de días que no han llegado.' using errcode = '22023';
-  end if;
+  -- Un celular con la fecha adelantada: rechazarlo lo dejaría atorado, porque al reenviar lleva la misma.
+  new.abierta_el := least(new.abierta_el, public.hoy_mx());
   -- Desde la app siempre nace abierto: se cierra con un cambio, que dice quién y cuándo.
   if auth.uid() is not null then
     new.estado := 'abierta';
@@ -322,6 +321,7 @@ $$;
 --     se recupera corriendo otra vez el relleno de abajo.
 --   - Al corregir va un «update» y no «on conflict do update»: el disparador de autor corre antes de
 --     saber que ya existe y rechazaría la corrección de otra persona.
+--   - Solo se corrige el que nació de esa solicitud: mismo autor y tipo.
 --   - Solo se corrige mientras está abierto; uno ya atendido se queda como se atendió.
 create function public.pedido_a_incidencia()
 returns trigger
@@ -346,6 +346,8 @@ begin
         from public.pedido_de_captura(new.datos) p
        where i.id = new.id
          and i.centro_id = new.centro_id
+         and i.categoria = 'abasto'
+         and i.creado_por is not distinct from new.creado_por
          and i.estado = 'abierta'
          and (i.texto, i.cantidad, i.para_el) is distinct from (p.texto, p.cantidad, p.para_el);
     end if;

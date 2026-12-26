@@ -50,6 +50,7 @@ function Formulario({ centro, areas }: { centro: CentroResumen; areas: CatalogoC
   const [categoria, setCategoria] = useState<CategoriaIncidencia | null>(tipo)
   const [urgente, setUrgente] = useState(false)
   const [fotoId, setFotoId] = useState<string | null>(null)
+  const [fotoEnProceso, setFotoEnProceso] = useState(false)
   const [cantidad, setCantidad] = useState('')
   const [areaId, setAreaId] = useState('')
   const [paraEl, setParaEl] = useState('')
@@ -71,7 +72,8 @@ function Formulario({ centro, areas }: { centro: CentroResumen; areas: CatalogoC
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault()
-    if (guardando) return
+    // Guardar ahora dejaría fuera la foto que se acaba de tomar.
+    if (guardando || fotoEnProceso) return
     setIntentado(true)
     setFallo(false)
     if (!texto.trim()) {
@@ -124,15 +126,6 @@ function Formulario({ centro, areas }: { centro: CentroResumen; areas: CatalogoC
         onCambio={setTexto}
         errores={intentado && !texto.trim() ? ['Escribe qué falta o qué pasó.'] : []}
       />
-      <CampoEleccion
-        id={`${base}-tipo`}
-        etiqueta="Tipo"
-        modo="una"
-        opciones={CATEGORIAS.map((c) => ({ valor: c, etiqueta: NOMBRE_CATEGORIA[c] }))}
-        valor={categoria}
-        onCambio={(v) => setCategoria(v as CategoriaIncidencia)}
-        avisos={categoria === 'envio' ? ['Las aves se registran en Movimientos.'] : []}
-      />
       <div className="flex flex-col gap-2">
         <CampoEleccion
           id={`${base}-urgente`}
@@ -156,12 +149,22 @@ function Formulario({ centro, areas }: { centro: CentroResumen; areas: CatalogoC
           ) : null}
         </div>
       </div>
+      <CampoEleccion
+        id={`${base}-tipo`}
+        etiqueta="Tipo"
+        modo="una"
+        opciones={CATEGORIAS.map((c) => ({ valor: c, etiqueta: NOMBRE_CATEGORIA[c] }))}
+        valor={categoria}
+        onCambio={(v) => setCategoria(v as CategoriaIncidencia)}
+        avisos={categoria === 'envio' ? ['Las aves se registran en Movimientos.'] : []}
+      />
       <CapturaFoto
         id={`${base}-foto`}
         etiqueta="Foto"
         guia="Que se vea lo que falta o lo que pasó."
         fotoId={fotoId}
         onCambio={setFotoId}
+        onProcesando={setFotoEnProceso}
         datos={{ centroId: centro.id, tomadaPor: autorId, campoId: 'pendiente' }}
       />
       <SeccionPlegada titulo="Más datos" detalle={`Le toca a: ${NOMBRE_LE_TOCA[leToca]}. También cantidad, área y para cuándo.`}>
@@ -191,7 +194,7 @@ function Formulario({ centro, areas }: { centro: CentroResumen; areas: CatalogoC
       <div ref={pie} className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-linea bg-costal pb-[env(safe-area-inset-bottom)] data-alta:static data-alta:-mx-4">
         <div className="mx-auto flex max-w-xl flex-col gap-2 px-4 pt-3 pb-4">
           <MensajeCampo id={`${base}-fallo`} tipo="error" mensajes={fallo ? ['No se pudo guardar en tu celular. Inténtalo de nuevo.'] : []} />
-          <Boton type="submit" tamano="captura" ancho ocupado={guardando} textoOcupado="Guardando…">
+          <Boton type="submit" tamano="captura" ancho ocupado={guardando || fotoEnProceso} textoOcupado={fotoEnProceso ? 'Guardando foto…' : 'Guardando…'}>
             Guardar pendiente
           </Boton>
         </div>

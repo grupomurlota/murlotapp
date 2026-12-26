@@ -245,9 +245,9 @@ describe('estado y fechas', () => {
     expect(await leer(id)).toMatchObject({ estado: 'abierta', cerrada_el: null })
   })
 
-  it('el alta no puede venir ya cerrada ni con fecha de días que no han llegado', async () => {
+  it('el alta no puede venir ya cerrada y una fecha adelantada se recorta a hoy', async () => {
     expect(await leer(await agregar(u.respVer, { estado: 'resuelta', cerrada_el: HOY }))).toMatchObject({ estado: 'abierta', cerrada_el: null })
-    expect(await codigo(agregar(u.respVer, { abierta_el: dia(2) }))).toBe('22023')
+    expect(await leer(await agregar(u.respVer, { abierta_el: dia(2) }))).toMatchObject({ abierta_el: HOY, estado: 'abierta' })
     // Una fecha sin fin rompería la cuenta de días de toda la lista.
     expect(await codigo(agregar(u.respVer, { abierta_el: '-infinity' }))).toBe('23514')
   })
@@ -327,6 +327,13 @@ describe('solicitudes de insumos (R-24)', () => {
     await capturar(u.respVer, 'R-24', id, pedido())
     await capturar(otra, 'R-24', id, pedido({ cantidad: 3 }), 1)
     expect(await leer(id)).toMatchObject({ cantidad: '3 rollos', creado_por: u.respVer, actualizado_por: otra })
+  })
+
+  it('una solicitud con el id de un pendiente ajeno no le cambia el texto', async () => {
+    const id = await agregar(u.campoVer, { categoria: 'abasto', texto: 'Malla (inventado)' })
+    await capturar(u.respVer, 'R-24', id, pedido())
+    await capturar(u.respVer, 'R-24', id, pedido({ descripcion: 'Otra cosa (inventado)' }), 1)
+    expect(await leer(id)).toMatchObject({ texto: 'Malla (inventado)', creado_por: u.campoVer })
   })
 
   it('otras rutinas no crean pendientes', async () => {

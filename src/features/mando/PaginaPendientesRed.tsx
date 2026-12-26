@@ -84,6 +84,12 @@ function Pendientes({ datos, recargar }: { datos: DatosPendientesRed; recargar: 
   // Lo recién guardado se ve desde ya; al llegar datos nuevos mandan esos.
   const [recientes, setRecientes] = useState<{ de: DatosPendientesRed; altas: Incidencia[]; cambios: CambioIncidencia[] }>({ de: datos, altas: [], cambios: [] })
   const enfocar = useRef<string | null>(null)
+  /** Hora del último cambio de cada pendiente, leído o guardado aquí. */
+  const ultimos = useRef(new Map<string, string>())
+  const anotarUltimo = (id: string, hechoEn: string) => {
+    const previo = ultimos.current.get(id)
+    if (!previo || Date.parse(hechoEn) > Date.parse(previo)) ultimos.current.set(id, hechoEn)
+  }
   // Un guardado termina cuando termina: para entonces la pantalla pudo cambiar.
   const ahora = useRef({ datos, abierto })
   useLayoutEffect(() => {
@@ -211,7 +217,7 @@ function Pendientes({ datos, recargar }: { datos: DatosPendientesRed; recargar: 
         limite={dias === 0 && !cerrado ? null : dias === 1 ? 'día' : 'días'}
       >
         <div className="flex flex-col gap-5">
-          <DetallePendiente pendiente={p} area={p.area_id ? areas.get(p.area_id) : undefined} textoCompleto={p.texto.length > LARGO_TITULO} recientes={cambios} version={datos.leido} />
+          <DetallePendiente pendiente={p} area={p.area_id ? areas.get(p.area_id) : undefined} textoCompleto={p.texto.length > LARGO_TITULO} recientes={cambios} version={datos.leido} alLeerUltimo={(h) => anotarUltimo(p.id, h)} />
           {puedeCambiar ? (
             <AtenderPendiente
               id={`${base}-nota-${p.id}`}
@@ -220,7 +226,11 @@ function Pendientes({ datos, recargar }: { datos: DatosPendientesRed; recargar: 
               onBorrador={(b) => setBorradores((previos) => ({ ...previos, [p.id]: b }))}
               envio={envios[p.id] ?? SIN_ENVIO}
               onEnvio={(envio) => setEnvios((e) => ({ ...e, [p.id]: envio }))}
-              alGuardar={(c) => alCambiar(p, c)}
+              ultimoCambio={() => ultimos.current.get(p.id) ?? null}
+              alGuardar={(c) => {
+                anotarUltimo(p.id, c.hecho_en)
+                alCambiar(p, c)
+              }}
             />
           ) : null}
         </div>

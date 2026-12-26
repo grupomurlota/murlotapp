@@ -18,11 +18,13 @@ interface Props {
   onBorrador: (borrador: BorradorCambio) => void
   envio: EnvioPendiente
   onEnvio: (envio: EnvioPendiente) => void
+  /** Hora del último cambio conocido; nulo si no hay. */
+  ultimoCambio: () => string | null
   alGuardar: (cambio: NuevoCambio) => void
 }
 
 /** Cambiar un pendiente: en qué va, a quién le toca, si urge y una nota. Todo sale en un solo cambio. */
-export function AtenderPendiente({ id, pendiente: p, borrador, onBorrador, envio, onEnvio, alGuardar }: Props) {
+export function AtenderPendiente({ id, pendiente: p, borrador, onBorrador, envio, onEnvio, ultimoCambio, alGuardar }: Props) {
   const { cliente } = useSesion()
   const [falta, setFalta] = useState<string | null>(null)
   const cerrada = estaCerrada(p.estado)
@@ -53,7 +55,10 @@ export function AtenderPendiente({ id, pendiente: p, borrador, onBorrador, envio
     }
     if (!cliente || ocupado) return
     const firma = JSON.stringify(datos)
-    const intento = envio.intento?.firma === firma ? envio.intento : { firma, id: nuevoId(), hecho_en: new Date().toISOString() }
+    // Con el reloj de la computadora atrasado, lo que se hace ahora sigue siendo lo último.
+    const ultimo = ultimoCambio()
+    const hecho_en = new Date(Math.max(Date.now(), ultimo ? Date.parse(ultimo) + 1 : 0)).toISOString()
+    const intento = envio.intento?.firma === firma ? envio.intento : { firma, id: nuevoId(), hecho_en }
     const cambio: NuevoCambio = { id: intento.id, incidencia_id: p.id, centro_id: p.centro_id, ...datos, hecho_en: intento.hecho_en }
     onEnvio({ guardando: estado ?? 'datos', error: null, intento })
     const error = await registrarCambio(cliente, cambio)

@@ -111,6 +111,17 @@ describe('Pendientes de la red', () => {
     expect(insert.mock.calls[1]).toEqual(insert.mock.calls[0])
   })
 
+  it('con el reloj de la computadora atrasado, el cambio queda después del último', async () => {
+    const adelante = new Date(Date.now() + 600_000).toISOString()
+    const cambio: CambioIncidencia = { id: 'h1', incidencia_id: 'p1', centro_id: 'c2', estado: null, prioridad: null, le_toca_a: null, nota: 'Se midió otra vez', hecho_en: adelante, creado_por: null }
+    const { user, insert } = abrir('/mando/pendientes', { cambios: [cambio] })
+    await user.click(await fila(/Malla para corral/))
+    await screen.findByText(/Se midió otra vez/)
+    await user.click(screen.getByRole('button', { name: 'Marcar en camino' }))
+    await screen.findByText('Malla para corral (inventado): en camino.')
+    expect(Date.parse(String(insert.mock.calls[0]![1].hecho_en))).toBeGreaterThan(Date.parse(adelante))
+  })
+
   it('cancelar pide el motivo', async () => {
     const { user, insert } = abrir('/mando/pendientes')
     await user.click(await fila(/Foco fundido/))

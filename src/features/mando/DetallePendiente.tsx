@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { FotoEvidencia } from '../../components/FotoEvidencia'
 import { SinCortar } from '../../components/SinCortar'
 import { fechaCorta } from '../../lib/dominio/fechas'
@@ -18,13 +18,16 @@ interface Props {
   recientes: CambioIncidencia[]
   /** Cambia con cada lectura de la página: la historia se lee otra vez. */
   version: string
+  /** Hora del último cambio que ya está en el servidor. */
+  alLeerUltimo: (hechoEn: string) => void
 }
 
 /** Lo que se sabe de un pendiente: sus datos, la foto y lo que se ha hecho. */
-export function DetallePendiente({ pendiente: p, area, textoCompleto, recientes, version }: Props) {
+export function DetallePendiente({ pendiente: p, area, textoCompleto, recientes, version, alLeerUltimo }: Props) {
   const { cliente } = useSesion()
   const [historia, setHistoria] = useState<CambioConNombre[] | null>(null)
   const [fallo, setFallo] = useState(false)
+  const avisarUltimo = useEffectEvent(alLeerUltimo)
   useEffect(() => {
     if (!cliente) return
     let vigente = true
@@ -32,6 +35,7 @@ export function DetallePendiente({ pendiente: p, area, textoCompleto, recientes,
       (h) => {
         if (!vigente) return
         setHistoria(h)
+        if (h[0]) avisarUltimo(h[0].hecho_en)
         setFallo(false)
       },
       () => {
