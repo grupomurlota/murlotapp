@@ -1,3 +1,4 @@
+import { t } from '../lib/idioma/idioma'
 import { Icono } from './Icono'
 import type { TamanoCampo } from './estilosCampo'
 
@@ -28,7 +29,7 @@ export function MensajeCampo({ id, tipo, mensajes, tamano = 'captura' }: Props) 
       <div className="min-w-0">
         {mensajes.map((m, i) => (
           <p key={m}>
-            {i > 0 ? null : <span className={esError ? 'sr-only' : 'font-bold'}>{esError ? 'Error:' : 'Revisa:'}</span>} {m}
+            {i > 0 ? null : <span className={esError ? 'sr-only' : 'font-bold'}>{esError ? t('Error:') : t('Revisa:')}</span>} {m}
           </p>
         ))}
       </div>

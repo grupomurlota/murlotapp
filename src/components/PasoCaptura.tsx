@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { t } from '../lib/idioma/idioma'
 import { PARTE_MAXIMA } from '../lib/useMargenBarra'
 import { Boton } from './Boton'
 import { Huevo } from './Huevo'
@@ -82,12 +83,12 @@ export function PasoCaptura({ numero, total, titulo, refTitulo, avisos, children
             className="scroll-mt-2 text-[min(1.75rem,12vw)] leading-[1.1] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
           >
             <span className="sr-only">
-              Paso {numero} de {total}:
+              {t('Paso {numero} de {total}:', { numero, total })}
             </span>{' '}
             {titulo}
           </h2>
           <p className="text-lg text-tinta-2">
-            Paso {numero} de {total}
+            {t('Paso {numero} de {total}', { numero, total })}
           </p>
         </div>
       </div>
@@ -107,7 +108,7 @@ export function PasoCaptura({ numero, total, titulo, refTitulo, avisos, children
           {onAtras ? (
             <Boton variante="secundario" tamano="captura" onClick={onAtras} className="max-w-full shrink-0 px-3!">
               <Icono nombre="atras" className="size-6" />
-              Atrás
+              {t('Atrás')}
             </Boton>
           ) : null}
           <div data-accion-paso className="flex min-w-0 grow basis-[min-content] flex-col [&>*]:px-1">

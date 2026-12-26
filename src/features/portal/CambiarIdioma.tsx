@@ -6,7 +6,7 @@ let recienTocado = false
 
 /**
  * Cambia el portal entre español e inglés. Siempre dice el otro idioma en ese idioma, para que lo encuentre quien no lee
- * el de la pantalla. Va en Cuenta y en las pantallas de antes de entrar.
+ * el de la pantalla. Va en Cuenta, al final de Inicio y en las pantallas de antes de entrar.
  */
 export function CambiarIdioma({ className = '' }: { className?: string }) {
   const boton = useRef<HTMLButtonElement>(null)

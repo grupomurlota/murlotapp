@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Boton } from '../../../components/Boton'
 import { ListaFilas } from '../../../components/FilaLista'
+import { t } from '../../../lib/idioma/idioma'
 
 interface Props {
   /** Los renglones (`FilaLista`), del más reciente al más viejo. */
@@ -26,7 +27,7 @@ export function ListaCorta({ filas, nombre, visibles = 5, enPapel = false }: Pro
         <div className={`border-t-2 border-linea pt-1 ${enPapel ? 'print:hidden' : ''}`.trim()}>
           <Boton variante="enlace" aria-expanded={todas} onClick={() => setTodas(!todas)}>
             {/* El espacio va fuera del texto oculto: adentro se pierde al leerlo. */}
-            {todas ? 'Ver menos' : `Ver ${ocultas} más`}{' '}
+            {todas ? t('Ver menos') : t('Ver {n} más', { n: ocultas })}{' '}
             <span className="sr-only">{nombre}</span>
           </Boton>
         </div>

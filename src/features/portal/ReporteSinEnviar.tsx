@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { Aviso } from '../../components/Aviso'
 import { clasesBoton } from '../../components/estilosBoton'
+import { t } from '../../lib/idioma/idioma'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { leerReporte } from './borradorReporte'
 import { usePortal } from './contextoPortal'
@@ -14,10 +15,10 @@ export function ReporteSinEnviar() {
     <Aviso
       tipo="atencion"
       className="print:hidden"
-      titulo="Tiene un reporte sin enviar"
+      titulo={t('Tiene un reporte sin enviar')}
       accion={
         <Link to="/portal/incidencias/nueva" className={clasesBoton({ variante: 'enlace' })}>
-          Seguir con el reporte
+          {t('Seguir con el reporte')}
         </Link>
       }
     />

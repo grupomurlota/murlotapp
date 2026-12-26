@@ -72,6 +72,8 @@ Arriba hay una sola barra de 56 px: sello, centro, campana de avisos y estado de
 
 Son cuatro para que los nombres quepan enteros en un celular angosto. **Cuenta** y **Ayuda** se abren desde el final de Inicio. Incidencias lleva un punto cuando hay una respuesta sin abrir, y el lector de pantalla oye "Le respondieron"; Inicio lo dice arriba, con cuántos casos son. Arriba van el sello, el nombre de la organización y la campana de avisos; en Cuenta se cambia de organización, si tiene varias, y se cambia la contraseña, se lee el aviso aceptado y se sale. Ayuda trae "Repetir recorrido" (el botón amarillo), "Hablar con nosotros" con el teléfono de atención, si lo hay, dudas según el tipo de cliente y cómo instalar la app. El recorrido inicial es de 4 o 5 pasos según el tipo de cliente y señala las secciones y la Ayuda.
 
+**Idioma:** "View in English" cambia todo el portal a inglés y "Ver en español" lo regresa. Es un enlace, nunca el botón amarillo, y siempre está escrito en el otro idioma; va en Cuenta, al final de Inicio, en el aviso de privacidad y en Portal cerrado.
+
 El Inicio cambia según el tipo de cliente:
 
 | Tipo | Inicio |

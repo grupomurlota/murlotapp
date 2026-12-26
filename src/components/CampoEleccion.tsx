@@ -1,3 +1,4 @@
+import { t } from '../lib/idioma/idioma'
 import { Icono } from './Icono'
 import { MensajeCampo } from './MensajeCampo'
 import { SinCortar } from './SinCortar'
@@ -79,8 +80,8 @@ export function CampoEleccion({
     <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby={describirCon(idAyuda, idError, idAviso)}>
       <legend className="mb-2 text-lg font-bold leading-snug">
         {etiqueta}
-        {obligatorio ? null : <span className="font-normal text-tinta-2"> (opcional)</span>}
-        {modo === 'varias' ? <span className="block font-normal text-tinta-2">Puedes marcar varias.</span> : null}
+        {obligatorio ? null : <span className="font-normal text-tinta-2">{` ${t('(opcional)')}`}</span>}
+        {modo === 'varias' ? <span className="block font-normal text-tinta-2">{t('Puedes marcar varias.')}</span> : null}
       </legend>
       {ayuda ? (
         <p id={idAyuda ?? undefined} className="text-lg leading-snug text-tinta-2">

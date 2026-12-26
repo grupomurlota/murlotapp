@@ -1,5 +1,6 @@
 import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
+import { t } from '../../lib/idioma/idioma'
 
 /**
  * Resultado de guardar. Las dos regiones existen desde antes, vacías, para que el lector de pantalla
@@ -25,8 +26,8 @@ export function ErrorCarga({ mensaje, ocupado, alReintentar }: { mensaje: string
       tipo="error"
       titulo={mensaje}
       accion={
-        <Boton variante="enlace" ocupado={ocupado} textoOcupado="Cargando…" onClick={alReintentar}>
-          Volver a cargar
+        <Boton variante="enlace" ocupado={ocupado} textoOcupado={t('Cargando…')} onClick={alReintentar}>
+          {t('Volver a cargar')}
         </Boton>
       }
     />

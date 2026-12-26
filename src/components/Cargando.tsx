@@ -1,3 +1,4 @@
+import { t } from '../lib/idioma/idioma'
 import { Giro } from './Giro'
 
 interface Props {
@@ -6,7 +7,7 @@ interface Props {
   pantallaCompleta?: boolean
 }
 
-export function Cargando({ texto = 'Cargando…', pantallaCompleta = false }: Props) {
+export function Cargando({ texto = t('Cargando…'), pantallaCompleta = false }: Props) {
   return (
     <div
       role="status"

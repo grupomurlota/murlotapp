@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { m, t } from '../lib/idioma/idioma'
 import { Icono, type NombreIcono } from './Icono'
 import type { TamanoCampo } from './estilosCampo'
 
@@ -6,11 +7,11 @@ export type TipoAviso = 'error' | 'atencion' | 'exito' | 'info'
 
 /** El color nunca va solo: cada tipo lleva su ícono y una palabra para el lector de pantalla. */
 const ESTILOS: Record<TipoAviso, { icono: NombreIcono; palabra: string; borde: string; texto: string }> = {
-  error: { icono: 'error', palabra: 'Error', borde: 'border-error', texto: 'text-error' },
+  error: { icono: 'error', palabra: m('Error'), borde: 'border-error', texto: 'text-error' },
   // Sin yema: el amarillo es solo del botón principal (docs/05 §3).
-  atencion: { icono: 'alertas', palabra: 'Atención', borde: 'border-tinta', texto: 'text-tinta' },
-  exito: { icono: 'completo', palabra: 'Listo', borde: 'border-exito', texto: 'text-exito' },
-  info: { icono: 'informacion', palabra: 'Información', borde: 'border-noche', texto: 'text-noche' },
+  atencion: { icono: 'alertas', palabra: m('Atención'), borde: 'border-tinta', texto: 'text-tinta' },
+  exito: { icono: 'completo', palabra: m('Listo'), borde: 'border-exito', texto: 'text-exito' },
+  info: { icono: 'informacion', palabra: m('Información'), borde: 'border-noche', texto: 'text-noche' },
 }
 
 interface Props {
@@ -50,7 +51,7 @@ export function Aviso({ tipo, titulo, children, accion, onCerrar, anunciar, icon
     >
       <Icono nombre={icono ?? e.icono} className={`size-[min(1.5rem,28px)] shrink-0 ${e.texto}`} />
       <div className="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
-        <span className="sr-only">{`${e.palabra}: `}</span>
+        <span className="sr-only">{`${t(e.palabra)}: `}</span>
         {titulo ? <p className={`font-bold ${e.texto}`}>{titulo}</p> : null}
         {children ? <div>{children}</div> : null}
         {accion ? <div className="flex flex-wrap gap-x-4 gap-y-2">{accion}</div> : null}
@@ -62,7 +63,7 @@ export function Aviso({ tipo, titulo, children, accion, onCerrar, anunciar, icon
           className="-m-[min(0.75rem,12px)] inline-flex size-[min(3rem,48px)] shrink-0 items-center justify-center text-tinta focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-tinta"
         >
           <Icono nombre="cerrar" className="size-6" />
-          <span className="sr-only">Cerrar aviso</span>
+          <span className="sr-only">{t('Cerrar aviso')}</span>
         </button>
       ) : null}
     </div>

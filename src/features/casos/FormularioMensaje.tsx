@@ -5,6 +5,7 @@ import { CampoTexto } from '../../components/CampoTexto'
 import { MensajeCampo } from '../../components/MensajeCampo'
 import type { VarianteBoton } from '../../components/estilosBoton'
 import { LARGO_MENSAJE } from '../../lib/dominio/casos'
+import { t } from '../../lib/idioma/idioma'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { nuevoId } from '../centros/captura/logica'
 import { guardarBorrador, leerBorrador, type Intento } from './borradores'
@@ -113,7 +114,7 @@ export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted =
     }
   }
 
-  const queFalta = !conFotos ? 'Escribe la nota.' : usted ? 'Escriba un mensaje o agregue una foto.' : 'Escribe un mensaje o agrega una foto.'
+  const queFalta = !conFotos ? 'Escribe la nota.' : usted ? t('Escriba un mensaje o agregue una foto.') : 'Escribe un mensaje o agrega una foto.'
   return (
     <form noValidate onSubmit={(e) => void alEnviar(e)} className="flex flex-col gap-4">
       <fieldset disabled={enviando} className="flex min-w-0 flex-col gap-4">
@@ -153,12 +154,12 @@ export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted =
           {!conFotos
             ? 'Tu nota anterior sí se guardó. Revísala arriba y guarda esta solo si hace falta.'
             : usted
-              ? 'Su mensaje anterior sí llegó. Revise la conversación y envíe este solo si hace falta.'
+              ? t('Su mensaje anterior sí llegó. Revise la conversación y envíe este solo si hace falta.')
               : 'Tu respuesta anterior sí llegó. Revisa la conversación y envía esta solo si hace falta.'}
         </Aviso>
       ) : null}
       <MensajeCampo id={`${id}-error`} tipo="error" mensajes={error ? [error] : []} />
-      <Boton type="submit" variante={variante} tamano="captura" ancho ocupado={enviando || procesando} textoOcupado={procesando ? 'Preparando foto…' : conFotos ? 'Enviando…' : 'Guardando…'}>
+      <Boton type="submit" variante={variante} tamano="captura" ancho ocupado={enviando || procesando} textoOcupado={procesando ? t('Preparando foto…') : conFotos ? t('Enviando…') : 'Guardando…'}>
         {textoEnviar}
       </Boton>
       <p role="status" className="text-lg leading-snug font-bold text-exito empty:hidden">

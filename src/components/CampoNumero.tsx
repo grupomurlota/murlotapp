@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties } from 'react'
+import { t } from '../lib/idioma/idioma'
 import { aNumero } from '../lib/routines/calcular'
 import { Boton } from './Boton'
 import { Icono } from './Icono'
@@ -107,8 +108,9 @@ export function CampoNumero({
   }
 
   const ayer = sugerido ?? null
+  const deAyer = ayer === null ? '' : `${formato.format(ayer)}${unidadSugerido ? ` ${unidadSugerido}` : ''}`
   const ofrece = ofrecerIgual && ayer !== null && valor.trim() === ''
-  const toque = ofrece && ayer !== null ? { texto: `Usar ${formato.format(ayer)}, como ${deOtroDia ? 'el día anterior' : 'ayer'}`, valor: ayer } : valor.trim() === '' ? atajo : null
+  const toque = ofrece && ayer !== null ? { texto: deOtroDia ? t('Usar {n}, como el día anterior', { n: formato.format(ayer) }) : t('Usar {n}, como ayer', { n: formato.format(ayer) }), valor: ayer } : valor.trim() === '' ? atajo : null
   const unidadCorta = unidad !== undefined && unidad.length <= UNIDAD_CORTA
   const conError = errores.length > 0
   // Lugar que el cuadro guarda para el número: sus cifras, y al menos tres mientras está vacío.
@@ -136,7 +138,7 @@ export function CampoNumero({
         ayer !== null ? (
           // Mientras se ofrece «Usar 388, como ayer», aquí sobraría: solo lo dice el lector de pantalla.
           <p id={`${id}-ayer`} className={ofrece ? 'sr-only' : 'text-base text-tinta-2'}>
-            {`${deOtroDia ? 'Día anterior:' : 'Ayer'} ${formato.format(ayer)}${unidadSugerido ? ` ${unidadSugerido}` : ''}`}
+            {deOtroDia ? t('Día anterior: {n}', { n: deAyer }) : t('Ayer {n}', { n: deAyer })}
           </p>
         ) : undefined
       }
@@ -144,14 +146,14 @@ export function CampoNumero({
         toque ? (
           <Boton variante="enlace" tamano="captura" onClick={usarAtajo} className="self-start">
             {toque.texto}
-            <span className="sr-only">{`, en ${etiqueta}`}</span>
+            <span className="sr-only">{t(', en {campo}', { campo: etiqueta })}</span>
           </Boton>
         ) : null
       }
     >
       {unidad && !unidadCorta ? (
         <p className="text-lg leading-snug text-tinta-2">
-          En <span id={`${id}-unidad`}>{unidad}</span>
+          {t('En')} <span id={`${id}-unidad`}>{unidad}</span>
         </p>
       ) : null}
       <div
@@ -159,7 +161,7 @@ export function CampoNumero({
           conError ? 'border-error' : 'border-noche'
         }`}
       >
-        <button type="button" onClick={() => mover(-1)} disabled={!puedeRestar} aria-label={`Restar 1 a ${etiqueta}`} className={CLASE_BOTON}>
+        <button type="button" onClick={() => mover(-1)} disabled={!puedeRestar} aria-label={t('Restar 1 a {campo}', { campo: etiqueta })} className={CLASE_BOTON}>
           <Icono nombre="restar" className={`${CLASE_SIGNO} ${puedeRestar ? '' : 'opacity-40'}`} />
         </button>
         {/* El número y su unidad: juntos si caben; si no, la unidad baja y el número se queda entero. */}
@@ -190,7 +192,7 @@ export function CampoNumero({
           type="button"
           onClick={() => mover(1)}
           disabled={!puedeSumar}
-          aria-label={`Sumar 1 a ${etiqueta}`}
+          aria-label={t('Sumar 1 a {campo}', { campo: etiqueta })}
           className={CLASE_BOTON}
         >
           <Icono nombre="sumar" className={`${CLASE_SIGNO} ${puedeSumar ? '' : 'opacity-40'}`} />

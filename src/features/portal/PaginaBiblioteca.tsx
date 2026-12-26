@@ -11,6 +11,7 @@ import { Insignia } from '../../components/Insignia'
 import { MensajeCampo } from '../../components/MensajeCampo'
 import { clasesBoton } from '../../components/estilosBoton'
 import { fechaConAnio } from '../../lib/dominio/fechas'
+import { idiomaActual, m, t } from '../../lib/idioma/idioma'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
@@ -20,7 +21,7 @@ import { TIPOS_DOCUMENTO, type DocumentoPortal } from './tiposPortal'
 
 /** Con menos, se encuentran de un vistazo. */
 const MINIMO_PARA_BUSCAR = 8
-const simple = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+const simple = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
 /** Biblioteca del cliente: lo publicado para su organización, y lo que guardó para leer sin señal. Sin botón amarillo. */
 export function PaginaBiblioteca() {
@@ -89,7 +90,7 @@ function Biblioteca(props: Props) {
   const documentos = biblioteca?.documentos?.filter((d) => !soloGuardado || d.texto || (d.archivo && biblioteca.pdf.includes(d.archivo)))
   const hay = documentos !== undefined && documentos.length > 0
   const conBuscador = busca !== '' || (documentos?.length ?? 0) >= MINIMO_PARA_BUSCAR
-  const vistos = documentos?.filter((d) => simple(`${d.titulo} ${d.resumen ?? ''} ${TIPOS_DOCUMENTO[d.tipo] ?? ''}`).includes(simple(busca))) ?? []
+  const vistos = documentos?.filter((d) => simple(`${d.titulo} ${d.resumen ?? ''} ${t(TIPOS_DOCUMENTO[d.tipo] ?? '')}`).includes(simple(busca))) ?? []
 
   if (!biblioteca || (estado === 'cargando' && !hay)) return <Cargando />
   return (
@@ -99,30 +100,32 @@ function Biblioteca(props: Props) {
           tipo="error"
           accion={
             <Boton variante="enlace" onClick={recargar}>
-              Intentar otra vez
+              {t('Intentar otra vez')}
             </Boton>
           }
         >
-          No pudimos traer su biblioteca.{hay ? ' Mientras, aquí está lo que puede leer sin señal.' : ''}
+          {t('No pudimos traer su biblioteca.')}
+          {hay ? ` ${t('Mientras, aquí está lo que puede leer sin señal.')}` : ''}
         </Aviso>
       ) : sinSenal && !hay ? (
         <Aviso tipo="info" icono="sinSenal">
-          No tiene documentos guardados en este celular. Su biblioteca aparece cuando vuelva la señal.
+          {t('No tiene documentos guardados en este celular. Su biblioteca aparece cuando vuelva la señal.')}
         </Aviso>
       ) : hay ? (
         sinSenal || documentos.some((d) => d.archivo) ? (
-          <p className="text-lg leading-snug">{sinSenal ? 'Esto es lo que puede leer sin señal.' : 'Guarde los que quiera leer sin señal.'}</p>
+          <p className="text-lg leading-snug">{sinSenal ? t('Esto es lo que puede leer sin señal.') : t('Guarde los que quiera leer sin señal.')}</p>
         ) : null
       ) : (
-        <EstadoVacio vacia nota="Aún no hay documentos" detalle="Cuando publiquemos uno para usted, lo verá aquí." />
+        <EstadoVacio vacia nota={t('Aún no hay documentos')} detalle={t('Cuando publiquemos uno para usted, lo verá aquí.')} />
       )}
+      {hay && idiomaActual() === 'en' ? <p className="text-lg leading-snug">{t('Cada documento está en el idioma en que se escribió.')}</p> : null}
       {hay && conBuscador ? (
-        <CampoTexto id="buscar-documento" etiqueta="Buscar un documento" tipo="busqueda" obligatorio valor={busca} onCambio={setBusca} autoComplete="off" />
+        <CampoTexto id="buscar-documento" etiqueta={t('Buscar un documento')} tipo="busqueda" obligatorio valor={busca} onCambio={setBusca} autoComplete="off" />
       ) : null}
       {hay && vistos.length === 0 ? (
-        <EstadoVacio nota="Ningún documento coincide con lo que busca" detalle="Pruebe con otra palabra del título." />
+        <EstadoVacio nota={t('Ningún documento coincide con lo que busca')} detalle={t('Pruebe con otra palabra del título.')} />
       ) : hay ? (
-        <ListaFilas fuerte aria-label="Documentos">
+        <ListaFilas fuerte aria-label={t('Documentos')}>
           {vistos.map((d) => (
             <Documento
               key={d.id}
@@ -152,7 +155,11 @@ function Documento({ documento: d, cliente, uid, org, guardado, porRenovar, solo
   const [abierto, setAbierto] = useState(false)
   const comunes = {
     titulo: d.titulo,
-    detalle: `${TIPOS_DOCUMENTO[d.tipo] ?? 'Documento'}, versión ${d.version} del ${fechaConAnio(fechaHoyMexico(new Date(d.publicado_en)))}`,
+    detalle: t('{tipo}, versión {version} del {fecha}', {
+      tipo: t(TIPOS_DOCUMENTO[d.tipo] ?? m('Documento')),
+      version: d.version,
+      fecha: fechaConAnio(fechaHoyMexico(new Date(d.publicado_en))),
+    }),
     masDetalle: d.resumen,
   }
   if (d.texto) {
@@ -172,7 +179,7 @@ function Documento({ documento: d, cliente, uid, org, guardado, porRenovar, solo
       ) : (
         <a href={d.enlace ?? undefined} target="_blank" rel="noopener noreferrer" className={clasesBoton({ variante: 'enlace', tamano: 'captura' })}>
           <span>
-            {d.tipo === 'video' ? 'Ver el video' : 'Abrir el enlace'} <span className="sr-only">{d.titulo}</span>
+            {d.tipo === 'video' ? t('Ver el video') : t('Abrir el enlace')} <span className="sr-only">{d.titulo}</span>
           </span>
         </a>
       )}
@@ -203,20 +210,20 @@ function Guardar({ cliente, uid, org, titulo, archivo, guardado, porRenovar, sol
     <>
       {/* Sin la base no se ofrece quitarlo: no podría volver a guardarlo. */}
       {soloGuardado ? null : (
-        <Boton variante="enlace" tamano="captura" ocupado={ocupado} textoOcupado={guardado ? 'Quitando…' : 'Guardando…'} onClick={() => void cambiar()}>
+        <Boton variante="enlace" tamano="captura" ocupado={ocupado} textoOcupado={guardado ? t('Quitando…') : t('Guardando…')} onClick={() => void cambiar()}>
           <span>
-            {guardado ? 'Quitar de este celular' : 'Guardar para leer sin señal'} <span className="sr-only">{titulo}</span>
+            {guardado ? t('Quitar de este celular') : t('Guardar para leer sin señal')} <span className="sr-only">{titulo}</span>
           </span>
         </Boton>
       )}
       <div role="status" className="basis-full empty:absolute">
-        {guardado ? <Insignia estado="completo" texto="Guardado en este celular" /> : null}
-        {porRenovar && !guardado ? <p className="text-lg leading-snug">Hay una versión nueva. Guárdela otra vez para leerla sin señal.</p> : null}
+        {guardado ? <Insignia estado="completo" texto={t('Guardado en este celular')} /> : null}
+        {porRenovar && !guardado ? <p className="text-lg leading-snug">{t('Hay una versión nueva. Guárdela otra vez para leerla sin señal.')}</p> : null}
       </div>
       <MensajeCampo
         id={`${id}-error`}
         tipo="error"
-        mensajes={error ? [guardado ? 'No pudimos quitarlo. Intente otra vez.' : 'No pudimos guardarlo. Revise su señal y el espacio de su celular, e intente otra vez.'] : []}
+        mensajes={error ? [guardado ? t('No pudimos quitarlo. Intente otra vez.') : t('No pudimos guardarlo. Revise su señal y el espacio de su celular, e intente otra vez.')] : []}
       />
     </>
   )

@@ -1,3 +1,4 @@
+import { m } from '../../lib/idioma/idioma'
 import type { BloqueCentro, ModalidadVisita, PaqueteGranja, TipoSeguimiento } from '../../lib/supabase/tipos'
 import type { OrganizacionPortal } from './contextoPortal'
 
@@ -25,12 +26,12 @@ export interface InicioPortal {
 }
 
 export const TIPOS_DOCUMENTO = {
-  manual: 'Manual',
-  carpeta: 'Carpeta Murlota',
-  formato: 'Formato',
-  sop_cliente: 'Procedimiento',
-  video: 'Video',
-  faq: 'Pregunta frecuente',
+  manual: m('Manual'),
+  carpeta: m('Carpeta Murlota'),
+  formato: m('Formato'),
+  sop_cliente: m('Procedimiento'),
+  video: m('Video'),
+  faq: m('Pregunta frecuente'),
 } as const
 export type TipoDocumento = keyof typeof TIPOS_DOCUMENTO
 

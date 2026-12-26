@@ -11,15 +11,15 @@ import { MensajeCampo } from '../../components/MensajeCampo'
 import { Seccion } from '../../components/Seccion'
 import { fechaConAnio } from '../../lib/dominio/fechas'
 import { POR_MEDIO } from '../../lib/dominio/medios'
-import { cantidadConUnidad, codigoError } from '../../lib/dominio/solicitudes'
+import { cantidadConUnidad, codigoError, enPesos } from '../../lib/dominio/solicitudes'
+import { m, t } from '../../lib/idioma/idioma'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { usePantalla } from '../../lib/usePantalla'
 import { AvisosGuardado } from '../admin/Avisos'
-import { pesos } from '../centros/operacion/categoriasCaja'
 import { ConceptosCotizacion } from '../clientes/ConceptosCotizacion'
 import { usePortal, useRevisarPortal } from './contextoPortal'
-import { textoEstado, textoProveedor, type CotizacionPortal, type SolicitudCompletaPortal } from './datosSolicitudes'
+import { textoEstado, textoProveedor, type AvisoAlLlegar, type CotizacionPortal, type SolicitudCompletaPortal } from './datosSolicitudes'
 import { ErrorPedido } from './ErrorPedido'
 import { mensajePortal, pedirPortal, usePedidoPortal } from './usePedidoPortal'
 
@@ -34,7 +34,8 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
   const { cliente } = useSesion()
   const revisar = useRevisarPortal()
   /** Lo que dijo «Nueva solicitud» al enviarla. */
-  const alLlegar = (useLocation().state as { aviso?: string } | null)?.aviso ?? null
+  const llegada = useLocation().state as Partial<AvisoAlLlegar> | null
+  const alLlegar = llegada?.aviso ?? null
   const pedir = useCallback(
     async (c: SupabaseClient): Promise<{ solicitud: SolicitudCompletaPortal | null; cotizacion: CotizacionPortal | null }> => {
       try {
@@ -57,12 +58,12 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
   const [ocupado, setOcupado] = useState(false)
   /** Se dice en la pregunta y se puede volver a intentar. */
   const [errorPregunta, setErrorPregunta] = useState<string | null>(null)
-  /** Lo que pasó, arriba de todo. */
+  /** Lo que pasó, arriba de todo. El éxito se guarda en español y se traduce al pintarlo. */
   const [resultado, setResultado] = useState<{ exito?: string; error?: string }>(alLlegar ? { exito: alLlegar } : {})
   const botonAceptar = useRef<HTMLButtonElement>(null)
   const botonCancelar = useRef<HTMLButtonElement>(null)
   const arriba = useRef<HTMLDivElement>(null)
-  usePantalla({ titulo: datos?.solicitud ? `Solicitud ${datos.solicitud.folio}` : undefined })
+  usePantalla({ titulo: datos?.solicitud ? t('Solicitud {folio}', { folio: datos.solicitud.folio }) : undefined })
 
   // El botón que se tocó ya no está: el foco sube a donde dice qué pasó.
   const cambio = resultado.exito !== alLlegar || resultado.error !== undefined
@@ -70,16 +71,16 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
     if (cambio && (resultado.exito || resultado.error)) arriba.current?.focus()
   }, [cambio, resultado])
 
-  if (!datos) return pedido.error ? <ErrorPedido que="su solicitud" pedido={pedido} /> : <Cargando />
+  if (!datos) return pedido.error ? <ErrorPedido que={t('su solicitud')} pedido={pedido} /> : <Cargando />
   const { solicitud: s, cotizacion: c } = datos
   if (!s) {
     return (
       <EstadoVacio
-        nota="No encontramos esta solicitud"
-        detalle="Puede ser de otra de sus organizaciones."
+        nota={t('No encontramos esta solicitud')}
+        detalle={t('Puede ser de otra de sus organizaciones.')}
         accion={
           <EnlaceBoton to="/portal/solicitudes" variante="secundario">
-            Ver mis solicitudes
+            {t('Ver mis solicitudes')}
           </EnlaceBoton>
         }
       />
@@ -116,34 +117,36 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
   const enviada = fechaConAnio(fechaHoyMexico(new Date(s.creada_en)))
   const sePuedeAceptar = c !== null && s.estado === 'cotizada' && !c.aceptada_en && !vencida
   const entrega: [string, string | null | undefined][] = [
-    ['Granja', s.granja],
-    ['Entrega programada', s.fecha_programada && fechaConAnio(s.fecha_programada)],
-    ['La quiere para el', s.fecha_deseada && fechaConAnio(s.fecha_deseada)],
-    ['Lugar de entrega', s.lugar_entrega],
-    s.medio ? ['La registramos a su petición', `${POR_MEDIO[s.medio]}, el ${enviada}`] : ['La envió el', enviada],
-    ['Lo que nos dijo', s.notas],
+    [t('Granja'), s.granja],
+    [t('Entrega programada'), s.fecha_programada && fechaConAnio(s.fecha_programada)],
+    [t('La quiere para el'), s.fecha_deseada && fechaConAnio(s.fecha_deseada)],
+    [t('Lugar de entrega'), s.lugar_entrega],
+    s.medio ? [t('La registramos a su petición'), t('{medio}, el {fecha}', { medio: t(POR_MEDIO[s.medio]), fecha: enviada })] : [t('La envió el'), enviada],
+    [t('Lo que nos dijo'), s.notas],
   ]
 
   return (
     <div className="flex flex-col gap-6">
       <div ref={arriba} tabIndex={-1} className="flex scroll-mt-20 flex-col gap-4 focus:outline-none">
-        <AvisosGuardado error={resultado.error ?? null} exito={resultado.exito} />
-        <ErrorPedido que="lo más reciente de su solicitud" pedido={pedido} />
+        <AvisosGuardado error={resultado.error ?? null} exito={resultado.exito && t(resultado.exito, { folio: llegada?.folio ?? '' })} />
+        <ErrorPedido que={t('lo más reciente de su solicitud')} pedido={pedido} />
         <p className="font-titulo text-xl leading-tight font-extrabold text-balance text-noche">{textoEstado(s, esAdministrador)}</p>
       </div>
 
       {c ? (
-        <Seccion titulo="Cotización" detalle={`Número ${c.numero}`}>
+        <Seccion titulo={t('Cotización')} detalle={t('Número {numero}', { numero: c.numero })}>
           <ConceptosCotizacion conceptos={c.conceptos} total={c.total} />
           {vencida && s.cotizacion ? (
-            <p className="text-lg leading-snug">Esta cotización estuvo vigente hasta el {fechaConAnio(c.vigente_hasta)}.</p>
+            <p className="text-lg leading-snug">{t('Esta cotización estuvo vigente hasta el {fecha}.', { fecha: fechaConAnio(c.vigente_hasta) })}</p>
           ) : vencida ? (
-            <Aviso tipo="atencion" titulo={`Venció el ${fechaConAnio(c.vigente_hasta)}`}>
-              Comuníquese con nosotros para actualizarla.
+            <Aviso tipo="atencion" titulo={t('Venció el {fecha}', { fecha: fechaConAnio(c.vigente_hasta) })}>
+              {t('Comuníquese con nosotros para actualizarla.')}
             </Aviso>
           ) : (
             <p className="text-lg leading-snug">
-              {c.aceptada_en ? `Aceptada el ${fechaConAnio(fechaHoyMexico(new Date(c.aceptada_en)))}.` : `Puede aceptarla hasta el ${fechaConAnio(c.vigente_hasta)}.`}
+              {c.aceptada_en
+                ? t('Aceptada el {fecha}.', { fecha: fechaConAnio(fechaHoyMexico(new Date(c.aceptada_en))) })
+                : t('Puede aceptarla hasta el {fecha}.', { fecha: fechaConAnio(c.vigente_hasta) })}
             </p>
           )}
           {vencida && s.cotizacion === 'vencida' ? (
@@ -154,37 +157,37 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
                 ancho
                 disabled={preguntando !== null}
                 ocupado={ocupado && preguntando === null}
-                textoOcupado="Enviando…"
-                onClick={() => void cambiar('portal_pedir_cotizacion_nueva', { p_solicitud: s.id }, 'Anotamos que quiere una cotización nueva.')}
+                textoOcupado={t('Enviando…')}
+                onClick={() => void cambiar('portal_pedir_cotizacion_nueva', { p_solicitud: s.id }, m('Anotamos que quiere una cotización nueva.'))}
               >
-                Pedir una cotización nueva
+                {t('Pedir una cotización nueva')}
               </Boton>
             </>
           ) : null}
           {!sePuedeAceptar ? null : preguntando === 'aceptar' ? (
             <Confirmar
-              pregunta={`¿Aceptar la cotización por ${pesos.format(c.total)}?`}
-              textoConfirmar="Sí, aceptar"
-              textoCancelar="Todavía no"
+              pregunta={t('¿Aceptar la cotización por {total}?', { total: enPesos(c.total) })}
+              textoConfirmar={t('Sí, aceptar')}
+              textoCancelar={t('Todavía no')}
               peligro={false}
               tamano="captura"
               ocupado={ocupado}
               error={errorPregunta}
-              alConfirmar={() => void cambiar('portal_aceptar_cotizacion', { p_cotizacion: c.id }, 'Aceptó la cotización. Aquí verá la fecha de entrega.')}
+              alConfirmar={() => void cambiar('portal_aceptar_cotizacion', { p_cotizacion: c.id }, m('Aceptó la cotización. Aquí verá la fecha de entrega.'))}
               alCancelar={() => preguntar(null)}
               disparador={botonAceptar}
             >
-              Con esto confirma su solicitud. No se paga aquí.
+              {t('Con esto confirma su solicitud. No se paga aquí.')}
             </Confirmar>
           ) : (
             <Boton ref={botonAceptar} tamano="captura" ancho disabled={preguntando !== null} onClick={() => preguntar('aceptar')}>
-              Aceptar la cotización
+              {t('Aceptar la cotización')}
             </Boton>
           )}
         </Seccion>
       ) : null}
 
-      <Seccion titulo="Lo que pidió">
+      <Seccion titulo={t('Lo que pidió')}>
         <ListaFilas>
           {s.lineas.map((l, i) => (
             <FilaLista
@@ -197,7 +200,7 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
         </ListaFilas>
       </Seccion>
 
-      <Seccion titulo="Entrega">
+      <Seccion titulo={t('Entrega')}>
         <dl className="flex flex-col gap-3">
           {entrega.map(([nombre, valor]) => (valor ? <Dato key={nombre} nombre={nombre}>{valor}</Dato> : null))}
         </dl>
@@ -205,21 +208,21 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
 
       {!s.se_puede_cancelar ? null : preguntando === 'cancelar' ? (
         <Confirmar
-          pregunta="¿Cancelar esta solicitud?"
-          textoConfirmar="Sí, cancelar la solicitud"
-          textoCancelar="No, dejarla como está"
+          pregunta={t('¿Cancelar esta solicitud?')}
+          textoConfirmar={t('Sí, cancelar la solicitud')}
+          textoCancelar={t('No, dejarla como está')}
           tamano="captura"
           ocupado={ocupado}
           error={errorPregunta}
-          alConfirmar={() => void cambiar('portal_cancelar_solicitud', { p_id: s.id }, 'Cancelamos su solicitud.')}
+          alConfirmar={() => void cambiar('portal_cancelar_solicitud', { p_id: s.id }, m('Cancelamos su solicitud.'))}
           alCancelar={() => preguntar(null)}
           disparador={botonCancelar}
         >
-          Si después la necesita, tendrá que hacer otra.
+          {t('Si después la necesita, tendrá que hacer otra.')}
         </Confirmar>
       ) : (
         <Boton ref={botonCancelar} variante="peligro" tamano="captura" ancho disabled={preguntando !== null} onClick={() => preguntar('cancelar')}>
-          Cancelar la solicitud
+          {t('Cancelar la solicitud')}
         </Boton>
       )}
     </div>

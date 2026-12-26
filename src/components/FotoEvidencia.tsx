@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
+import { t } from '../lib/idioma/idioma'
 import { Boton } from './Boton'
 import { Giro } from './Giro'
 import { Icono } from './Icono'
@@ -33,10 +34,10 @@ export function FotoEvidencia({ ruta, bucket, alt, cargar, alTerminar }: Props) 
       <div className="flex flex-col items-start text-base">
         <p className="flex items-start gap-2 text-tinta-2">
           <Icono nombre={estado === 'sin_senal' ? 'sinSenal' : 'camara'} className="mt-0.5 size-5 shrink-0" />
-          {estado === 'sin_senal' ? 'La foto se ve con señal.' : 'No se pudo abrir la foto.'}
+          {estado === 'sin_senal' ? t('La foto se ve con señal.') : t('No se pudo abrir la foto.')}
         </p>
         <Boton variante="enlace" onClick={reintentar} className="print:hidden">
-          Volver a intentar <span className="sr-only">{alt}</span>
+          {t('Volver a intentar')} <span className="sr-only">{alt}</span>
         </Boton>
       </div>
     )
@@ -45,7 +46,7 @@ export function FotoEvidencia({ ruta, bucket, alt, cargar, alTerminar }: Props) 
     return (
       <div role="status" className="flex min-h-48 items-center justify-center gap-2 bg-pulpa p-3 text-base text-tinta">
         <Giro />
-        Descargando foto…
+        {t('Descargando foto…')}
       </div>
     )
   }

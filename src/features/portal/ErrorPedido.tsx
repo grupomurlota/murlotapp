@@ -1,8 +1,9 @@
 import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
+import { t } from '../../lib/idioma/idioma'
 
 interface Props {
-  /** Lo que se pidió, en plural: «sus solicitudes». */
+  /** Lo que se pidió, en plural y ya en el idioma de la pantalla: `t('sus solicitudes')`. */
   que: string
   pedido: { datos: unknown; error: string | null; enLinea: boolean; recargar: () => void }
 }
@@ -18,12 +19,12 @@ export function ErrorPedido({ que, pedido: { datos, error, enLinea, recargar } }
       accion={
         enLinea ? (
           <Boton variante="enlace" onClick={recargar}>
-            Intentar otra vez
+            {t('Intentar otra vez')}
           </Boton>
         ) : undefined
       }
     >
-      {enLinea ? `No pudimos traer ${que}.` : `Cuando vuelva la señal traeremos ${que}.`}
+      {enLinea ? t('No pudimos traer {que}.', { que }) : t('Cuando vuelva la señal traeremos {que}.', { que })}
     </Aviso>
   )
 }

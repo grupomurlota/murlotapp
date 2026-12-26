@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router'
 import { Boton } from '../../components/Boton'
 import { Seccion } from '../../components/Seccion'
+import { t } from '../../lib/idioma/idioma'
 import { InstalarApp } from '../ayuda/InstalarApp'
 import { DudasPorPantalla } from '../ayuda/PaginaAyuda'
 import { temasPortal } from '../ayuda/temasPortal'
@@ -17,15 +18,15 @@ export function PaginaAyudaPortal() {
   return (
     <div className="flex flex-col gap-8">
       <Boton tamano="captura" ancho onClick={() => void navegar(recorridoPortal(organizacion.tipo).ruta, { state: ESTADO_REPETIR })}>
-        Repetir recorrido
+        {t('Repetir recorrido')}
       </Boton>
       {contacto ? (
-        <Seccion titulo="Hablar con nosotros">
+        <Seccion titulo={t('Hablar con nosotros')}>
           <EnlaceTelefono contacto={contacto} />
         </Seccion>
       ) : null}
       <DudasPorPantalla temas={temasPortal(organizacion.tipo)} />
-      <Seccion titulo="Instalar la app">
+      <Seccion titulo={t('Instalar la app')}>
         <InstalarApp />
       </Seccion>
     </div>

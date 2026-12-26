@@ -1,4 +1,5 @@
 import { enLista } from '../../components/trenteraConteo'
+import { m, t } from '../idioma/idioma'
 import { cantidadConUnidad } from './solicitudes'
 
 /** Pedidos recurrentes de huevo (RF-POR-10): lo que comparten el portal, el Mando y Centros. */
@@ -20,23 +21,23 @@ export interface LugarOrigen {
 }
 
 export const NOMBRE_FRECUENCIA: Record<FrecuenciaPedido, string> = {
-  semanal: 'Cada semana',
-  quincenal: 'Cada dos semanas',
-  mensual: 'Cada mes',
+  semanal: m('Cada semana'),
+  quincenal: m('Cada dos semanas'),
+  mensual: m('Cada mes'),
 }
 
 /** 1 es lunes y 7 es domingo, como en `pedidos_huevo.dias`. */
-export const DIAS_PEDIDO = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const
+export const DIAS_PEDIDO = [m('lunes'), m('martes'), m('miércoles'), m('jueves'), m('viernes'), m('sábado'), m('domingo')] as const
 
 /** «Cada lunes y jueves», «Cada dos semanas: martes» o «El día 15 de cada mes». */
 export function frecuenciaEnPalabras({ frecuencia, dias, inicio }: { frecuencia: FrecuenciaPedido; dias: readonly number[]; inicio: string }): string {
   if (frecuencia === 'mensual') {
     const dia = Number(inicio.slice(8, 10))
-    return dia > 28 ? `El día ${dia} de cada mes, o el último` : `El día ${dia} de cada mes`
+    return dia > 28 ? t('El día {dia} de cada mes, o el último', { dia }) : t('El día {dia} de cada mes', { dia })
   }
-  const nombres = enLista([...dias].sort((a, b) => a - b).map((d) => DIAS_PEDIDO[d - 1] ?? ''))
-  if (frecuencia === 'quincenal') return `Cada dos semanas: ${nombres}`
-  return dias.length === DIAS_PEDIDO.length ? 'Todos los días' : `Cada ${nombres}`
+  const nombres = enLista([...dias].sort((a, b) => a - b).map((d) => t(DIAS_PEDIDO[d - 1] ?? '')))
+  if (frecuencia === 'quincenal') return t('Cada dos semanas: {dias}', { dias: nombres })
+  return dias.length === DIAS_PEDIDO.length ? t('Todos los días') : t('Cada {dias}', { dias: nombres })
 }
 
 /** «Huevo rojo: 30 cajas; Huevo azul: 5 cajas» */

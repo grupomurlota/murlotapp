@@ -1,11 +1,12 @@
 import { fechaConAnio } from '../../lib/dominio/fechas'
+import { m, t } from '../../lib/idioma/idioma'
 
 /** Programas de gobiernos y fundaciones (RF-POR-11): lo que contesta la base y cómo se dice, en el portal y en el Mando. */
 
 /** Bucket privado de los PDF de cada programa. */
 export const BUCKET_PROGRAMAS = 'programas'
 
-export const TIPOS_DOCUMENTO_PROGRAMA = { convenio: 'Convenio', informe: 'Informe', constancia: 'Constancia', otro: 'Otro documento' } as const
+export const TIPOS_DOCUMENTO_PROGRAMA = { convenio: m('Convenio'), informe: m('Informe'), constancia: m('Constancia'), otro: m('Otro documento') } as const
 export type TipoDocumentoPrograma = keyof typeof TIPOS_DOCUMENTO_PROGRAMA
 
 /** Granjas que siguen con aves a los 6 o 12 meses. Las aves solo suman donde se contaron en esa visita. */
@@ -58,6 +59,6 @@ export interface ProgramaPortal extends AvanceDePrograma {
 
 /** «Convenio AB-1. Del 1 de enero de 2026 al 31 de diciembre de 2026» */
 export function vigencia({ convenio, inicio, fin }: Pick<AvanceDePrograma, 'convenio' | 'inicio' | 'fin'>): string {
-  const fechas = fin ? `Del ${fechaConAnio(inicio)} al ${fechaConAnio(fin)}` : `Desde el ${fechaConAnio(inicio)}`
-  return convenio ? `Convenio ${convenio}. ${fechas}` : fechas
+  const fechas = fin ? t('Del {inicio} al {fin}', { inicio: fechaConAnio(inicio), fin: fechaConAnio(fin) }) : t('Desde el {inicio}', { inicio: fechaConAnio(inicio) })
+  return convenio ? t('Convenio {convenio}. {fechas}', { convenio, fechas }) : fechas
 }

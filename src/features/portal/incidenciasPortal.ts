@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext } from 'react'
 import type { CategoriaCaso, EstadoCaso, MensajeCaso, UrgenciaCaso } from '../../lib/dominio/casos'
 import type { Medio } from '../../lib/dominio/medios'
+import { m } from '../../lib/idioma/idioma'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useCarga } from '../admin/useCarga'
@@ -31,13 +32,13 @@ export interface DetalleCasoPortal extends CasoPortal {
   mensajes: MensajeCaso[]
 }
 
-/** Como los lee el cliente. */
+/** Como los lee el cliente. Se traducen al pintarlos. */
 export const ESTADO_PARA_CLIENTE: Record<EstadoCaso, string> = {
-  abierta: 'Recibido',
-  en_atencion: 'En atención',
-  esperando_cliente: 'Esperamos su respuesta',
-  resuelta: 'Resuelto',
-  cerrada: 'Cerrado',
+  abierta: m('Recibido'),
+  en_atencion: m('En atención'),
+  esperando_cliente: m('Esperamos su respuesta'),
+  resuelta: m('Resuelto'),
+  cerrada: m('Cerrado'),
 }
 
 /**

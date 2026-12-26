@@ -1,5 +1,7 @@
 /** Conteos y resúmenes en palabras de la trentera (lógica pura, sin React). */
 
+import { t } from '../lib/idioma/idioma'
+
 export type EstadoHuevo = 'vacio' | 'borrador' | 'enviado' | 'alerta'
 /**
  * `por_enviar`: guardada en el celular, espera señal. `con_error`: guardada, pero no se pudo enviar y no
@@ -17,7 +19,8 @@ export function plural(n: number, uno: string, varios: string): string {
 /** «a», «a y b», «a, b y c». */
 export function enLista(partes: string[]): string {
   if (partes.length < 2) return partes.join('')
-  return `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
+  const ultimo = partes[partes.length - 1]!
+  return partes.length === 2 ? t('{uno} y {otro}', { uno: partes[0]!, otro: ultimo }) : t('{lista} y {ultimo}', { lista: partes.slice(0, -1).join(', '), ultimo })
 }
 
 export interface ConteoDia {

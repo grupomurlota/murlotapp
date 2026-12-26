@@ -8,6 +8,7 @@ import { Confirmar } from '../../components/Confirmar'
 import { PasoCaptura } from '../../components/PasoCaptura'
 import { CATEGORIAS_CASO, LARGO_MENSAJE, NOMBRE_CATEGORIA_CASO, type CategoriaCaso, type UrgenciaCaso } from '../../lib/dominio/casos'
 import { fechaConAnio } from '../../lib/dominio/fechas'
+import { m, t } from '../../lib/idioma/idioma'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
@@ -23,7 +24,7 @@ import { useGranjas } from './useGranjas'
 
 type Escrito = Pick<BorradorReporte, 'categoria' | 'granja' | 'texto' | 'urgencia' | 'fecha'>
 
-const TITULOS = ['¿Qué pasa?', 'Fotos', '¿Es urgente?']
+const TITULOS = [m('¿Qué pasa?'), m('Fotos'), m('¿Es urgente?')]
 const NINGUNA = 'ninguna'
 /** Dos casos con el mismo folio: se intenta con otro identificador. */
 const INTENTOS_DE_FOLIO = 3
@@ -93,9 +94,9 @@ function Reporte({ org }: { org: string }) {
 
   const varias = (granjas?.length ?? 0) > 1
   const errores = {
-    categoria: categoria ? [] : ['Elija qué pasa.'],
-    texto: texto.trim() ? [] : ['Escriba qué pasa.'],
-    granja: varias && !granja ? ['Elija la granja.'] : [],
+    categoria: categoria ? [] : [t('Elija qué pasa.')],
+    texto: texto.trim() ? [] : [t('Escriba qué pasa.')],
+    granja: varias && !granja ? [t('Elija la granja.')] : [],
   }
   const primero = errores.categoria.length ? 'categoria' : errores.granja.length ? 'granja' : errores.texto.length ? 'texto' : null
 
@@ -191,7 +192,9 @@ function Reporte({ org }: { org: string }) {
     } catch (fallo) {
       setError(
         guardado && esErrorDeRed(fallo)
-          ? `No hay señal. Lo que escribió queda guardado en este celular: envíelo cuando vuelva.${fotos.length > 0 ? ' Las fotos no.' : ''}`
+          ? fotos.length > 0
+            ? t('No hay señal. Lo que escribió queda guardado en este celular: envíelo cuando vuelva. Las fotos no.')
+            : t('No hay señal. Lo que escribió queda guardado en este celular: envíelo cuando vuelva.')
           : mensajeErrorCaso(fallo, true),
       )
       setEnviando(false)
@@ -202,7 +205,7 @@ function Reporte({ org }: { org: string }) {
     <PasoCaptura
       numero={paso}
       total={TITULOS.length}
-      titulo={TITULOS[paso - 1]!}
+      titulo={t(TITULOS[paso - 1]!)}
       refTitulo={titulo}
       onAtras={paso > 1 && !enviando && !procesando ? () => void navegar(-1) : undefined}
       avisos={
@@ -210,12 +213,12 @@ function Reporte({ org }: { org: string }) {
           {retomado && empezando && paso === 1 ? (
             <Confirmar
               tamano="captura"
-              pregunta="¿Empezar de nuevo?"
-              textoConfirmar="Sí, borrar lo escrito"
+              pregunta={t('¿Empezar de nuevo?')}
+              textoConfirmar={t('Sí, borrar lo escrito')}
               alConfirmar={empezarDeNuevo}
               alCancelar={() => setEmpezando(false)}
             >
-              Se borra lo que escribió y no se envía.
+              {t('Se borra lo que escribió y no se envía.')}
             </Confirmar>
           ) : retomado ? (
             <Aviso
@@ -224,12 +227,14 @@ function Reporte({ org }: { org: string }) {
               accion={
                 paso === 1 ? (
                   <Boton variante="enlace" onClick={() => setEmpezando(true)}>
-                    Empezar de nuevo
+                    {t('Empezar de nuevo')}
                   </Boton>
                 ) : undefined
               }
             >
-              {`Aquí está lo que escribió el ${fechaConAnio(fechaHoyMexico(new Date(retomado.fecha)))}. Las fotos no se guardan: agréguelas otra vez.`}
+              {t('Aquí está lo que escribió el {fecha}. Las fotos no se guardan: agréguelas otra vez.', {
+                fecha: fechaConAnio(fechaHoyMexico(new Date(retomado.fecha))),
+              })}
             </Aviso>
           ) : null}
           {error ? <Aviso tipo="error" tamano="captura" titulo={error} /> : null}
@@ -237,12 +242,12 @@ function Reporte({ org }: { org: string }) {
       }
       accion={
         paso < 3 ? (
-          <Boton tamano="captura" ancho ocupado={procesando} textoOcupado="Preparando foto…" onClick={siguiente}>
-            Siguiente
+          <Boton tamano="captura" ancho ocupado={procesando} textoOcupado={t('Preparando foto…')} onClick={siguiente}>
+            {t('Siguiente')}
           </Boton>
         ) : (
-          <Boton tamano="captura" ancho ocupado={enviando} textoOcupado="Enviando…" onClick={() => void enviar()}>
-            Enviar
+          <Boton tamano="captura" ancho ocupado={enviando} textoOcupado={t('Enviando…')} onClick={() => void enviar()}>
+            {t('Enviar')}
           </Boton>
         )
       }
@@ -251,10 +256,10 @@ function Reporte({ org }: { org: string }) {
         <>
           <CampoEleccion
             id="nueva-categoria"
-            etiqueta="¿De qué se trata?"
+            etiqueta={t('¿De qué se trata?')}
             modo="una"
             obligatorio
-            opciones={CATEGORIAS_CASO.map((c) => ({ valor: c, etiqueta: NOMBRE_CATEGORIA_CASO[c] }))}
+            opciones={CATEGORIAS_CASO.map((c) => ({ valor: c, etiqueta: t(NOMBRE_CATEGORIA_CASO[c]) }))}
             valor={categoria}
             onCambio={(v) => cambiar({ categoria: v as CategoriaCaso })}
             errores={intentado ? errores.categoria : []}
@@ -262,10 +267,10 @@ function Reporte({ org }: { org: string }) {
           {varias && granjas ? (
             <CampoEleccion
               id="nueva-granja"
-              etiqueta="¿En qué granja?"
+              etiqueta={t('¿En qué granja?')}
               modo="una"
               obligatorio
-              opciones={[...granjas.map((g) => ({ valor: g.id, etiqueta: g.nombre })), { valor: NINGUNA, etiqueta: 'No es de una granja' }]}
+              opciones={[...granjas.map((g) => ({ valor: g.id, etiqueta: g.nombre })), { valor: NINGUNA, etiqueta: t('No es de una granja') }]}
               valor={granja}
               onCambio={(v) => cambiar({ granja: String(v) })}
               errores={intentado ? errores.granja : []}
@@ -276,21 +281,21 @@ function Reporte({ org }: { org: string }) {
               tipo="atencion"
               accion={
                 <Boton variante="enlace" onClick={recargar}>
-                  Intentar otra vez
+                  {t('Intentar otra vez')}
                 </Boton>
               }
             >
-              No pudimos traer sus granjas. Puede seguir: escriba abajo en cuál pasa.
+              {t('No pudimos traer sus granjas. Puede seguir: escriba abajo en cuál pasa.')}
             </Aviso>
           ) : null}
           <CampoTexto
             id="nueva-texto"
-            etiqueta="Cuéntenos qué pasa"
+            etiqueta={t('Cuéntenos qué pasa')}
             tipo="multilinea"
             renglones={4}
             obligatorio
             maxLength={LARGO_MENSAJE}
-            ayuda="Diga desde cuándo y a cuántas aves o cosas les pasa."
+            ayuda={t('Diga desde cuándo y a cuántas aves o cosas les pasa.')}
             valor={texto}
             onCambio={(v) => cambiar({ texto: v })}
             errores={intentado ? errores.texto : []}
@@ -298,30 +303,30 @@ function Reporte({ org }: { org: string }) {
         </>
       ) : paso === 2 ? (
         <>
-          <p>Si puede, agregue hasta 3 fotos de lo que pasa. Si no, siga adelante.</p>
+          <p>{t('Si puede, agregue hasta 3 fotos de lo que pasa. Si no, siga adelante.')}</p>
           <FotosMensaje id="nueva-fotos" fotos={fotos} onCambio={setFotos} procesando={procesando} onProcesando={setProcesando} />
         </>
       ) : (
         <>
           <CampoEleccion
             id="nueva-urgencia"
-            etiqueta="¿Qué tan pronto necesita ayuda?"
+            etiqueta={t('¿Qué tan pronto necesita ayuda?')}
             modo="una"
             obligatorio
             opciones={[
-              { valor: 'normal', etiqueta: 'Puede esperar' },
-              { valor: 'urgente', etiqueta: 'Es urgente' },
+              { valor: 'normal', etiqueta: t('Puede esperar') },
+              { valor: 'urgente', etiqueta: t('Es urgente') },
             ]}
             valor={urgencia}
             onCambio={(v) => cambiar({ urgencia: v as UrgenciaCaso })}
           />
           <div>
             <p role="status" className="font-bold empty:hidden">
-              {urgencia === 'urgente' ? `Envíelo y llame también ${contacto ? 'por teléfono' : 'a su contacto en Grupo Murlota'}.` : null}
+              {urgencia !== 'urgente' ? null : contacto ? t('Envíelo y llame también por teléfono.') : t('Envíelo y llame también a su contacto en Grupo Murlota.')}
             </p>
             {urgencia === 'urgente' && contacto ? <EnlaceTelefono contacto={contacto} /> : null}
           </div>
-          <p>Le respondemos en horario de oficina.</p>
+          <p>{t('Le respondemos en horario de oficina.')}</p>
         </>
       )}
     </PasoCaptura>

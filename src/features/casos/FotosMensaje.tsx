@@ -5,6 +5,7 @@ import { Icono } from '../../components/Icono'
 import { MensajeCampo } from '../../components/MensajeCampo'
 import { clasesBoton } from '../../components/estilosBoton'
 import { MAXIMO_FOTOS } from '../../lib/dominio/casos'
+import { m, t } from '../../lib/idioma/idioma'
 import { comprimirFoto } from '../../lib/offline/fotos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { nuevoId } from '../centros/captura/logica'
@@ -27,6 +28,7 @@ interface Props {
  */
 export function FotosMensaje({ id, fotos, onCambio, guardadas = 0, procesando, onProcesando }: Props) {
   const [eligiendo, setEligiendo] = useState(false)
+  /** En español; se traduce al pintarlo. */
   const [fallo, setFallo] = useState<string | null>(null)
   const entrada = useRef<HTMLInputElement>(null)
   useSinGuardar(eligiendo || procesando)
@@ -46,14 +48,14 @@ export function FotosMensaje({ id, fotos, onCambio, guardadas = 0, procesando, o
     setEligiendo(false)
     if (archivos.length === 0) return
     onProcesando(true)
-    setFallo(archivos.length > caben ? `Solo caben ${MAXIMO_FOTOS} fotos. Las demás no se agregaron.` : null)
+    setFallo(archivos.length > caben ? m('Solo caben {n} fotos. Las demás no se agregaron.') : null)
     try {
       for (const archivo of archivos.slice(0, caben)) {
         const blob = await comprimirFoto(archivo, { exigirRedibujo: true })
         onCambio((antes) => [...antes, { id: nuevoId(), blob }])
       }
     } catch {
-      setFallo('Esa foto no se pudo usar. Se puede tomar otra vez o elegir otra.')
+      setFallo(m('Esa foto no se pudo usar. Se puede tomar otra vez o elegir otra.'))
     } finally {
       onProcesando(false)
     }
@@ -62,10 +64,10 @@ export function FotosMensaje({ id, fotos, onCambio, guardadas = 0, procesando, o
   return (
     <div className="flex flex-col gap-3">
       {fotos.length > 0 ? (
-        <ul role="list" aria-label="Fotos agregadas" className="flex flex-wrap gap-3">
+        <ul role="list" aria-label={t('Fotos agregadas')} className="flex flex-wrap gap-3">
           {fotos.map((f, i) => (
             <li key={f.id} className="flex w-28 flex-col">
-              <Miniatura blob={f.blob} alt={`Foto ${i + 1}`} />
+              <Miniatura blob={f.blob} alt={t('Foto {n}', { n: i + 1 })} />
               <Boton
                 variante="enlace"
                 disabled={procesando}
@@ -75,7 +77,7 @@ export function FotosMensaje({ id, fotos, onCambio, guardadas = 0, procesando, o
                   entrada.current?.focus()
                 }}
               >
-                Quitar <span className="sr-only">foto {i + 1}</span>
+                {t('Quitar')} <span className="sr-only">{t('foto {n}', { n: i + 1 })}</span>
               </Boton>
             </li>
           ))}
@@ -100,9 +102,17 @@ export function FotosMensaje({ id, fotos, onCambio, guardadas = 0, procesando, o
           aria-describedby={fallo ? `${id}-error` : undefined}
         />
         {procesando ? <Giro /> : <Icono nombre="camara" className="size-6" />}
-        <span>{procesando ? 'Preparando foto…' : caben <= 0 ? `Ya hay ${MAXIMO_FOTOS} fotos` : guardadas + fotos.length > 0 ? 'Agregar otra foto' : 'Agregar fotos'}</span>
+        <span>
+          {procesando
+            ? t('Preparando foto…')
+            : caben <= 0
+              ? t('Ya hay {n} fotos', { n: MAXIMO_FOTOS })
+              : guardadas + fotos.length > 0
+                ? t('Agregar otra foto')
+                : t('Agregar fotos')}
+        </span>
       </label>
-      <MensajeCampo id={`${id}-error`} tipo="error" mensajes={fallo ? [fallo] : []} />
+      <MensajeCampo id={`${id}-error`} tipo="error" mensajes={fallo ? [t(fallo, { n: MAXIMO_FOTOS })] : []} />
     </div>
   )
 }

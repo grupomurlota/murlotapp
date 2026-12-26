@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { esDobleToque } from '../lib/dobleToque'
+import { t } from '../lib/idioma/idioma'
 import { Boton } from './Boton'
 import { Icono } from './Icono'
 import { MensajeCampo } from './MensajeCampo'
@@ -44,10 +45,10 @@ export function Confirmar({
   pregunta,
   children,
   textoConfirmar,
-  textoCancelar = 'Cancelar',
+  textoCancelar = t('Cancelar'),
   peligro = true,
   ocupado = false,
-  textoOcupado = 'Guardando…',
+  textoOcupado = t('Guardando…'),
   error,
   tamano = 'normal',
   alConfirmar,

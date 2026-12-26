@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useInRouterContext, useLocation } from 'react-router'
 import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
+import { t } from '../../lib/idioma/idioma'
 import { useExplicacionDemo, type ControlExplicacionDemo } from './explicacionDemo'
 
 /** Matraz: «prueba, no es de verdad». Propio de este aviso (el color nunca va solo). */
@@ -69,18 +70,18 @@ export function AvisoDemo({ explicacionAparte }: PropsAviso = {}) {
   const enRouter = useInRouterContext()
   const cedida = useDemoCedida()
   return (
-    <section aria-label="Modo demostración" className="border-b-2 border-linea bg-costal text-tinta">
+    <section aria-label={t('Modo demostración')} className="border-b-2 border-linea bg-costal text-tinta">
       {enRouter ? <CerrarAlNavegar cerrar={control.cerrar} /> : null}
       {/* Con letra grande no caben los dos en un renglón: el enlace baja en lugar de encimarse. */}
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 px-4">
         <p className="inline-flex min-w-0 items-center gap-2 text-base leading-tight text-tinta-2">
           <IconoDemo className="size-5 shrink-0" />
           {/* En celular, lo indispensable en una sola línea (cabe a 320 px); el texto completo en pantallas anchas. */}
-          <span className="sm:hidden">Datos inventados</span>
-          <span className="hidden sm:inline">Modo demostración: datos inventados, guardados solo en este dispositivo</span>
+          <span className="sm:hidden">{t('Datos inventados')}</span>
+          <span className="hidden sm:inline">{t('Modo demostración: datos inventados, guardados solo en este dispositivo')}</span>
         </p>
         <Boton variante="enlace" className="shrink-0 justify-end" onClick={control.alternar} aria-expanded={control.abierto} aria-controls={control.id}>
-          {control.abierto ? 'Cerrar' : 'Qué es esto'}
+          {control.abierto ? t('Cerrar') : t('Qué es esto')}
         </Boton>
       </div>
       {cedida ? (
@@ -89,11 +90,11 @@ export function AvisoDemo({ explicacionAparte }: PropsAviso = {}) {
             tipo="atencion"
             accion={
               <Boton variante="enlace" onClick={() => window.location.reload()}>
-                Recargar
+                {t('Recargar')}
               </Boton>
             }
           >
-            La demostración se abrió en otra pestaña. Para seguir aquí hay que recargar esta.
+            {t('La demostración se abrió en otra pestaña. Para seguir aquí hay que recargar esta.')}
           </Aviso>
         </div>
       ) : null}
@@ -112,13 +113,12 @@ export function ExplicacionDemo({ control, aparte = false }: { control: ControlE
     >
       <div className="mx-auto max-w-6xl px-4 pb-4 text-base *:max-w-prose">
         <p className={aparte ? 'pt-3' : 'pt-1'}>
-          Es una copia de prueba de MurlotApp para conocerla sin riesgo. Las personas, centros, parvadas y rutinas son
-          inventados: nada es información real.
+          {t('Es una copia de prueba de MurlotApp para conocerla sin riesgo. Las personas, centros, parvadas y rutinas son inventados: nada es información real.')}
         </p>
         <p className="mt-2">
-          Lo que se captura se guarda solo en este dispositivo y no se envía a nadie. Se puede entrar como distintas
-          personas para ver qué le toca a cada rol, y reiniciar los datos desde Más (en Centros) o desde el menú del
-          Mando.
+          {t(
+            'Lo que se captura se guarda solo en este dispositivo y no se envía a nadie. Se puede entrar como distintas personas para ver qué le toca a cada rol, y reiniciar los datos desde Más (en Centros) o desde el menú del Mando.',
+          )}
         </p>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { t } from '../lib/idioma/idioma'
 import { CLASES_AYUDA, CLASES_ETIQUETA, type MensajesCampo, type TamanoCampo } from './estilosCampo'
 import { MensajeCampo } from './MensajeCampo'
 
@@ -28,7 +29,7 @@ export function MarcoCampo({ id, etiqueta, obligatorio, sinOpcional, tamano = 'c
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <label htmlFor={id} className={CLASES_ETIQUETA[tamano]}>
           {etiqueta}
-          {obligatorio || sinOpcional ? null : <span className="font-normal text-tinta-2"> (opcional)</span>}
+          {obligatorio || sinOpcional ? null : <span className="font-normal text-tinta-2">{` ${t('(opcional)')}`}</span>}
         </label>
         {derecha}
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { t } from '../lib/idioma/idioma'
 import { Boton } from './Boton'
 import { MensajeCampo } from './MensajeCampo'
 import { clasesBoton, type TamanoBoton } from './estilosBoton'
@@ -88,13 +89,13 @@ export function BotonPdf({ titulo, obtener, tamano = 'normal', usted = false }: 
           }}
         >
           <span>
-            Ya está listo. Abrir <span className="sr-only">{titulo}</span>
+            {t('Ya está listo. Abrir')} <span className="sr-only">{titulo}</span>
           </span>
         </a>
       ) : (
-        <Boton variante="enlace" tamano={tamano} ocupado={ocupado} textoOcupado="Abriendo…" onClick={() => void abrir()}>
+        <Boton variante="enlace" tamano={tamano} ocupado={ocupado} textoOcupado={t('Abriendo…')} onClick={() => void abrir()}>
           <span>
-            Leer <span className="sr-only">{titulo}</span>
+            {t('Leer')} <span className="sr-only">{titulo}</span>
           </span>
         </Boton>
       )}
@@ -102,7 +103,7 @@ export function BotonPdf({ titulo, obtener, tamano = 'normal', usted = false }: 
         id={`${id}-error`}
         tipo="error"
         tamano={tamano}
-        mensajes={error ? [usted ? 'No pudimos abrirlo. Revise su señal e intente otra vez.' : 'No pudimos abrirlo. Revisa tu señal e intenta otra vez.'] : []}
+        mensajes={error ? [usted ? t('No pudimos abrirlo. Revise su señal e intente otra vez.') : 'No pudimos abrirlo. Revisa tu señal e intenta otra vez.'] : []}
       />
     </div>
   )

@@ -1,18 +1,18 @@
 import { Fragment, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Cargando } from '../../components/Cargando'
-import { cargarIngles, idiomaElegido, inglesListo, marcarEspacio, oirIdioma } from './idioma'
+import { cargarIngles, idiomaElegido, inglesListo, marcarEspacio, oirIdioma, vecesElegido } from './idioma'
 
 /**
  * Envuelve cada entrada del portal: lo de adentro se pinta en el idioma elegido. Al cambiarlo se vuelve a montar todo,
  * así ningún texto calculado antes se queda en el otro idioma. Si el inglés no se pudo descargar, se ve en español.
  */
 export function EspacioIdioma({ children }: { children: ReactNode }) {
-  const elegido = useSyncExternalStore(oirIdioma, idiomaElegido)
+  const vez = useSyncExternalStore(oirIdioma, vecesElegido)
+  const elegido = idiomaElegido()
   const [, setIntentado] = useState(false)
   /** Vez en que se pidió y no llegó: al volver a elegir inglés se intenta otra vez. */
-  const [fallo, setFallo] = useState(false)
-  if (elegido === 'es' && fallo) setFallo(false)
-  const espera = elegido === 'en' && !inglesListo() && !fallo
+  const [fallo, setFallo] = useState<number | null>(null)
+  const espera = elegido === 'en' && !inglesListo() && fallo !== vez
   const idioma = elegido === 'en' && inglesListo() ? 'en' : 'es'
   // Antes de pintar lo de adentro, no en un efecto: los hijos ya llaman a `t` en este mismo pase.
   marcarEspacio(true)
@@ -25,12 +25,12 @@ export function EspacioIdioma({ children }: { children: ReactNode }) {
     let vigente = true
     cargarIngles().then(
       () => vigente && setIntentado(true),
-      () => vigente && setFallo(true),
+      () => vigente && setFallo(vez),
     )
     return () => {
       vigente = false
     }
-  }, [espera])
+  }, [espera, vez])
   useLayoutEffect(() => {
     const raiz = document.documentElement
     const antes = raiz.lang

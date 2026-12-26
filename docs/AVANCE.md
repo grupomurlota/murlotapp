@@ -50,6 +50,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Cambiar las rutinas en la app: la base tiene 0050 desde el 26 de diciembre de 2026, y la app se publica con ella. Falta que cada centro abra la app nueva antes de publicar el primer cambio (ver «Administración · Cambiar las rutinas» al final).
 - Ajustes del portal y lecturas completas: la base tiene 0051 desde el 26 de diciembre de 2026, y la app se publica con ella (ver «Portal de clientes · Ajustes» al final). **El portal sigue cerrado.**
 - Ajustes de uso en Centros, Mando, Clientes y portal: se publican en la misma app el 26 de diciembre de 2026. No piden nada nuevo a la base (ver «Ajustes de uso» al final).
+- Portal en inglés (RF-POR-15): construido, en revisión. No pide nada a la base (ver «Portal de clientes · En inglés» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -1476,4 +1477,45 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **La marca de «visto» del portal** se reintenta solo con la app abierta. Si se cierra antes, esos avisos vuelven a salir como nuevos.
 - **Por enviar** todavía dice la rutina y la parvada de lo que capturó otra persona en ese celular; de sus conteos y respuestas, solo cuántos son.
 - **Sin probar** en un celular real, con lector de pantalla ni en impresora. Falta ver en iPhone y en Android que el teclado traiga el signo menos, y revisarlo todo a 320 px con letra muy grande. En un navegador de computadora, a 320 px, ya se vieron Salir, Por enviar, «Revisa y envía», Administración y la barra del Mando.
+- Pasar a los originales del Brain los cambios de docs/02 y 05.
+
+---
+
+## Portal de clientes · En inglés (26 de diciembre de 2026)
+
+**Construido, en revisión.** No hay nada que aplicar en la base. Cubre RF-POR-15.
+
+### Qué quedó
+
+- **Todo el portal se puede leer en inglés:** aviso de privacidad por aceptar, Inicio de cada tipo de cliente, Biblioteca, Incidencias, Solicitudes, Cuenta, Avisos, Ayuda, recorrido y Salir. También lo que oye el lector de pantalla, las fechas y los errores que explica la base.
+- **«View in English»** está en Cuenta, al final de Inicio, en el aviso de privacidad y en la pantalla de portal cerrado. Lo elegido se recuerda en ese celular.
+- **Lo que se guarda y se envía no cambia:** categorías, urgencia, unidades y borradores son los mismos en los dos idiomas.
+- **Lo que escribió una persona se queda como está:** nombres, mensajes, recomendaciones, productos y títulos de documentos.
+- **Centros y Mando siguen en español,** también en un celular donde alguien eligió inglés.
+- **La traducción va en su propio archivo** (`src/lib/idioma/en/`, por temas) y se guarda con la app para usarse sin señal. Un texto nuevo del portal va con `t('…')` y su traducción: `tests/idioma.test.ts` falla si falta una, si sobra o si un texto quedó suelto.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Teresa (productora), baja al final de Inicio y toca «View in English». Recorre las cuatro secciones y Cuenta.
+2. Toca «Change password»: esa pantalla sale en español. Regresa y el portal sigue en inglés.
+3. Sal y entra como Graciela (responsable, Veranda) en el mismo navegador: todo está en español.
+4. Automáticas: `npx vitest run tests/idioma.test.ts tests/ingles`.
+
+### Supuestos
+
+- **SUPUESTO: Entrar, Instalar y la contraseña se quedan en español por ahora.** Antes de entrar no se sabe si es un cliente, y esas pantallas también las usa el equipo.
+- **SUPUESTO: el aviso de privacidad se muestra en español,** el idioma en que se aprueba. En inglés se dice antes del texto, y «I accept» acepta la misma versión.
+- **SUPUESTO: en inglés, los montos de una cotización dicen «MX$»,** para que no se lean como dólares.
+- **SUPUESTO: las incidencias se llaman «Cases»,** y la fecha lleva el día antes del mes, con el mes escrito.
+
+### Preguntas para Murlota
+
+- **P-084 · Dirección:** ¿habrá una traducción aprobada del aviso de privacidad? Mientras no la haya, se muestra en español.
+- **P-085 · Dirección:** ¿quién revisa el inglés antes de enseñárselo a un socio?
+
+### Lo que todavía no hace
+
+- **Los correos** van en español.
+- **Una unidad de producto que la app no conoce** sale como la escribió Comercial.
+- **Sin probar** en un celular real ni en un navegador: falta verlo a 320 px y con letra muy grande.
 - Pasar a los originales del Brain los cambios de docs/02 y 05.
