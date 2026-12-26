@@ -1,0 +1,216 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { RolApp } from '../../lib/supabase/roles'
+import type { Membresia, Organizacion, TipoOrganizacion } from '../../lib/supabase/tipos'
+import { exigirCambio, filas } from '../admin/datosCatalogos'
+import { mensajeErrorCatalogo } from '../admin/errores'
+
+/**
+ * Consultas de Mando → Clientes: organizaciones, granjas, visitas y capacitaciones, y la apertura del portal.
+ * Todo va con la sesión de quien entró; quién ve y quién cambia lo decide la base.
+ */
+
+export type TipoCliente = Exclude<TipoOrganizacion, 'murlota'>
+export type Cliente = Pick<Organizacion, 'id' | 'nombre' | 'municipio' | 'estado' | 'contacto_principal' | 'activa'> & { tipo: TipoCliente }
+export type DatosCliente = Omit<Cliente, 'id'>
+
+export const TIPOS_CLIENTE: Record<TipoCliente, string> = {
+  productor: 'Productor',
+  socio_ciidenna: 'Socio de CIIDENNA',
+  empresa: 'Empresa',
+  gobierno: 'Gobierno',
+  fundacion: 'Fundación',
+}
+
+export const PAQUETES = {
+  autoconsumo: 'Autoconsumo',
+  microempresarial: 'Microempresarial',
+  miniempresarial: 'Miniempresarial',
+  empresarial: 'Empresarial',
+} as const
+
+export const ESTADOS_GRANJA = { activa: 'Activa', en_riesgo: 'En riesgo', inactiva: 'Inactiva' } as const
+export const TIPOS_SEGUIMIENTO = { visita: 'Visita', capacitacion: 'Capacitación' } as const
+export const MODALIDADES = { presencial: 'Presencial', remota: 'Remota' } as const
+
+export interface DatosGranja {
+  nombre: string
+  paquete: keyof typeof PAQUETES
+  aves_entregadas: number
+  fecha_entrega: string
+  fecha_nacimiento_aves: string | null
+  centro_id: string | null
+  municipio: string | null
+  estado: string | null
+  /** Solo para el equipo: el cliente no lo ve. */
+  estado_granja: keyof typeof ESTADOS_GRANJA
+}
+export type Granja = DatosGranja & { id: string; organizacion_id: string }
+
+export interface DatosSeguimiento {
+  tipo: keyof typeof TIPOS_SEGUIMIENTO
+  fecha: string
+  /** Nula en una capacitación. */
+  modalidad: keyof typeof MODALIDADES | null
+  tema: string | null
+  aves_vivas: number | null
+  aves_en_postura: number | null
+  recomendaciones: string | null
+}
+export type Seguimiento = DatosSeguimiento & { id: string; granja_id: string }
+
+export interface AvisoPrivacidad {
+  version: number
+  texto: string
+  publicado_en: string
+}
+
+/** `clientes_portal`. Sin renglón, el portal de ese cliente está cerrado. */
+interface AperturaCliente {
+  organizacion_id: string
+  abierto: boolean
+  bloques_centro: string[]
+}
+
+export interface DatosClientes {
+  clientes: Cliente[]
+  /** El último aviso publicado; nulo si todavía no hay ninguno. */
+  aviso: AvisoPrivacidad | null
+  portalAbierto: boolean
+  aperturas: AperturaCliente[]
+}
+
+/** Lo que ofrece la pantalla. SUPUESTO: aquí solo cuentan los roles de toda la red, no los de un centro. */
+export function permisosClientes(membresias: readonly Pick<Membresia, 'rol' | 'centro_id'>[]) {
+  const tengo = (...roles: RolApp[]) => membresias.some((m) => !m.centro_id && roles.includes(m.rol))
+  return {
+    /** Organizaciones y granjas. */
+    editar: tengo('comercial', 'admin_app'),
+    seguimientos: tengo('comercial', 'admin_app', 'mvz'),
+    apertura: tengo('direccion'),
+  }
+}
+
+export function mensajeErrorClientes(error: unknown): string {
+  const e = error as { code?: string; message?: string } | null
+  // 22023: la función de la base explica qué falta, en español.
+  return e?.code === '22023' && e.message ? e.message : mensajeErrorCatalogo(error)
+}
+
+// Lecturas ----------------------------------------------------------------------
+
+const COLUMNAS_CLIENTE = 'id, nombre, tipo, municipio, estado, contacto_principal, activa'
+const COLUMNAS_GRANJA =
+  'id, organizacion_id, nombre, paquete, aves_entregadas, fecha_entrega, fecha_nacimiento_aves, centro_id, municipio, estado, estado_granja'
+const COLUMNAS_SEGUIMIENTO = 'id, granja_id, tipo, fecha, modalidad, tema, aves_vivas, aves_en_postura, recomendaciones'
+
+export async function listarClientes(cliente: SupabaseClient): Promise<Cliente[]> {
+  return filas<Cliente>(
+    await cliente.from('organizaciones').select(COLUMNAS_CLIENTE).neq('tipo', 'murlota').is('archivado_en', null).order('nombre'),
+  )
+}
+
+async function ultimoAviso(cliente: SupabaseClient): Promise<AvisoPrivacidad | null> {
+  const avisos = filas<AvisoPrivacidad>(
+    await cliente.from('avisos_privacidad').select('version, texto, publicado_en').order('version', { ascending: false }).limit(1),
+  )
+  return avisos[0] ?? null
+}
+
+export async function cargarClientes(cliente: SupabaseClient): Promise<DatosClientes> {
+  const [clientes, aviso, config, aperturas] = await Promise.all([
+    listarClientes(cliente),
+    ultimoAviso(cliente),
+    cliente.from('portal_config').select('abierto').then(filas<{ abierto: boolean }>),
+    cliente.from('clientes_portal').select('organizacion_id, abierto, bloques_centro').then(filas<AperturaCliente>),
+  ])
+  return { clientes, aviso, portalAbierto: config[0]?.abierto ?? false, aperturas }
+}
+
+export async function cargarGranjas(cliente: SupabaseClient, organizacionId: string): Promise<{ granjas: Granja[]; seguimientos: Seguimiento[] }> {
+  const granjas = filas<Granja>(await cliente.from('granjas_cliente').select(COLUMNAS_GRANJA).eq('organizacion_id', organizacionId).order('nombre'))
+  if (granjas.length === 0) return { granjas, seguimientos: [] }
+  const seguimientos = filas<Seguimiento>(
+    await cliente
+      .from('seguimientos_granja')
+      .select(COLUMNAS_SEGUIMIENTO)
+      .in('granja_id', granjas.map((g) => g.id))
+      .order('fecha', { ascending: false }),
+  )
+  return { granjas, seguimientos }
+}
+
+// Guardar -----------------------------------------------------------------------
+
+/**
+ * Alta (con `alCrear`, lo que ya no cambia después) o cambio de un renglón. El identificador lo pone el
+ * formulario: si el primer intento sí se guardó y la respuesta se perdió, volver a guardar no lo repite.
+ */
+async function guardar<T>(cliente: SupabaseClient, tabla: string, columnas: string, id: string, datos: object, alCrear: object | null): Promise<T> {
+  if (alCrear) {
+    const alta = await cliente.from(tabla).insert({ id, ...alCrear, ...datos }).select(columnas)
+    if (alta.error?.code !== '23505') return exigirCambio(alta) as T
+  }
+  return exigirCambio(await cliente.from(tabla).update(datos).eq('id', id).select(columnas)) as T
+}
+
+export const guardarCliente = (cliente: SupabaseClient, id: string, datos: DatosCliente, esNuevo: boolean) =>
+  guardar<Cliente>(cliente, 'organizaciones', COLUMNAS_CLIENTE, id, datos, esNuevo ? {} : null)
+
+export const guardarGranja = (cliente: SupabaseClient, id: string, organizacionId: string, datos: DatosGranja, esNueva: boolean) =>
+  guardar<Granja>(cliente, 'granjas_cliente', COLUMNAS_GRANJA, id, datos, esNueva ? { organizacion_id: organizacionId } : null)
+
+export const guardarSeguimiento = (cliente: SupabaseClient, id: string, granjaId: string, datos: DatosSeguimiento, esNuevo: boolean) =>
+  guardar<Seguimiento>(cliente, 'seguimientos_granja', COLUMNAS_SEGUIMIENTO, id, datos, esNuevo ? { granja_id: granjaId } : null)
+
+// Apertura del portal -------------------------------------------------------------
+
+async function llamar(cliente: SupabaseClient, funcion: string, parametros: object): Promise<void> {
+  const { error } = await cliente.rpc(funcion, parametros)
+  if (error) throw error
+}
+
+/** Si ese texto ya es el último publicado (la respuesta anterior se perdió), no crea otra versión. */
+export async function publicarAviso(cliente: SupabaseClient, texto: string): Promise<void> {
+  if ((await ultimoAviso(cliente))?.texto === texto) return
+  await llamar(cliente, 'publicar_aviso_privacidad', { p_texto: texto })
+}
+
+export const cambiarPortal = (cliente: SupabaseClient, abrir: boolean) => llamar(cliente, 'cambiar_portal', { p_abrir: abrir })
+
+/** Los bloques encendidos se mandan como estaban: aquí solo se abre o se cierra. */
+export const abrirCliente = (cliente: SupabaseClient, organizacionId: string, abierto: boolean, bloques: string[]) =>
+  llamar(cliente, 'abrir_cliente', { p_org: organizacionId, p_abierto: abierto, p_bloques: bloques })
+
+// Formularios ---------------------------------------------------------------------
+
+/** Entero de cero en adelante, con o sin comas; nulo si no lo es. */
+export function aEntero(texto: string): number | null {
+  const limpio = texto.replace(/[\s,]/g, '')
+  return /^\d{1,7}$/.test(limpio) ? Number(limpio) : null
+}
+
+/** Una fecha a medio escribir llega vacía, como si no la hubieran puesto: el campo sí sabe la diferencia. */
+export function fechaMal(formulario: HTMLFormElement, nombre: string): boolean {
+  const campo = formulario.elements.namedItem(nombre)
+  if (!(campo instanceof HTMLInputElement)) return false
+  const { badInput, rangeUnderflow, rangeOverflow } = campo.validity
+  return badInput || rangeUnderflow || rangeOverflow
+}
+
+const COMUNES = new Set('granja granjas avicola rancho grupo sociedad cooperativa sa cv sc rl spr sapi de del la las el los y'.split(' '))
+
+function palabras(nombre: string): string[] {
+  const todas = nombre.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\./g, '').split(/[^a-z0-9]+/).filter(Boolean)
+  const propias = todas.filter((p) => !COMUNES.has(p))
+  return propias.length > 0 ? propias : todas
+}
+
+/** Mismo nombre sin acentos ni palabras comunes, o uno dentro del otro («Granja Los Pinos» y «Pinos, S.A.»). */
+export function nombresParecidos<T extends { nombre: string }>(nombre: string, lista: readonly T[]): T[] {
+  const igual = (a: string, b: string) => a === b || (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4))
+  const nuevas = palabras(nombre)
+  return lista.filter((c) => {
+    const [corta, larga] = [nuevas, palabras(c.nombre)].sort((a, b) => a.length - b.length)
+    return corta.length > 0 && corta.every((p) => larga.some((q) => igual(p, q)))
+  })
+}
