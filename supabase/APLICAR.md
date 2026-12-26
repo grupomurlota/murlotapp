@@ -44,7 +44,9 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 34. `supabase/migrations/0039_portal_incidencias.sql`: los casos de clientes, con su conversación, las notas del equipo, el tiempo objetivo y el bucket privado `portal` para las fotos. Necesita 0037. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
 35. `supabase/migrations/0040_portal_solicitudes.sql`: el catálogo sin precios, las solicitudes y las cotizaciones, que viven en `finanzas`. Suma a los avisos del equipo los casos y las solicitudes de clientes. Necesita 0039. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
 36. `supabase/migrations/0041_portal_mi_centro.sql`: las semanas firmadas que ve un socio de su centro, y que solo Dirección cambie el socio de un centro. Necesita 0032 y 0036. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.** Los pasos de las cuatro están en la [sección 21](#21-portal-biblioteca-incidencias-solicitudes-y-mi-centro-0038-a-0041).
-37. Las migraciones que vengan después, siempre en orden numérico.
+37. `supabase/migrations/0042_portal_pedidos.sql`: los pedidos recurrentes de empresas, sus entregas con fotos y el origen del huevo. Sin montos. Necesita 0039 y 0040, y PostgreSQL 14 o más nuevo. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
+38. `supabase/migrations/0043_portal_programas.sql`: los programas de gobiernos y fundaciones, sus beneficiarios por clave, sus capacitaciones, sus documentos y el bucket privado `programas`. Necesita 0037 y 0038. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.** Los pasos de las dos están en la [sección 22](#22-portal-pedidos-de-empresas-y-programas-0042-y-0043).
+39. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -1792,3 +1794,134 @@ Además de lo que pide la sección 20.4:
 - **Si la campana fallara** después de 0040, regresa la función de 0035: copia de `0035_avisos.sql` el bloque de `mis_avisos` completo, cambia `create function` por `create or replace function` y córrelo. Los avisos de clientes dejan de salir; lo demás sigue igual.
 - **La app:** con el portal ya cerrado, puedes volver al despliegue anterior; funciona con la base nueva. Los documentos que un cliente guardó siguen en su celular hasta que vuelva la versión nueva, porque la anterior no sabe borrarlos.
 - **La base se queda como está.** No borres tablas, buckets ni archivos: ahí están los casos, las solicitudes y las cotizaciones aceptadas.
+
+---
+
+## 22. Portal, pedidos de empresas y programas: 0042 y 0043
+
+> **Estado de `murlotapp-piloto`:** 0042 y 0043 están aplicadas desde el 26 de diciembre de 2026 y pasaron las revisiones de la base de 22.2 y 22.3. Falta 22.4 (los archivos), que pide subir archivos de prueba. El portal sigue cerrado.
+
+Con esto, una empresa ve **Mis pedidos** y un gobierno o una fundación, **Mi programa**. En el Mando, Clientes gana las pestañas Pedidos y Programas, y en Centros → Más → Clientes, logística registra las entregas de su centro. **El portal sigue como esté:** aplicar esto no lo abre.
+
+Va después de 0041 (sección 21), en este orden: 0042, 0043 y, al final, la app. No hay que volver a desplegar ninguna función. La app publicada funciona igual con la base nueva; si la app nueva sale antes que la base, las pantallas nuevas dicen que no pudieron traer los datos.
+
+### 22.1 Antes de empezar
+
+Revisa en qué punto vas. Solo lee; debe decir `ya_aplicada` en `false`, `lista_para_aplicar` y `version_suficiente` en `true`, `portal_abierto` en `false` y `buckets` en `0`. Si no, detente y pide ayuda.
+
+```sql
+select to_regclass('public.pedidos_huevo') is not null or to_regclass('public.programas') is not null as ya_aplicada,
+       to_regprocedure('public.portal_mi_centro(uuid, integer)') is not null
+         and to_regprocedure('public.carpeta_de_foto_portal(text)') is not null
+         and to_regprocedure('public.fechar_documento_biblioteca()') is not null as lista_para_aplicar,
+       current_setting('server_version_num')::integer >= 140000 as version_suficiente,
+       (select abierto from public.portal_config) as portal_abierto,
+       (select count(*) from storage.buckets where id = 'programas') as buckets;
+```
+
+### 22.2 Pedidos de empresas: 0042
+
+1. Aplica `supabase/migrations/0042_portal_pedidos.sql`, como dice la sección 1. El editor puede avisar «This query includes destructive operations». Es esperado: los renglones que se quitan son de un pedido o una entrega que alguien corrige, y al aplicarla no se borra nada.
+2. Revisa las tablas. Solo lee; deben salir cuatro renglones, con `con_rls` y `lee` en `true`, `agrega`, `edita`, `borra` y `visitante` en `false`, y `politicas` en 1. Se escribe solo con funciones.
+
+   ```sql
+   select c.relname, c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c
+    where c.oid in ('public.pedidos_huevo'::regclass, 'public.lineas_pedido'::regclass,
+                    'public.entregas_pedido'::regclass, 'public.origenes_entrega'::regclass)
+    order by 1;
+   ```
+
+3. Revisa las funciones. Solo lee; deben salir 14 renglones, con `visitante` en `false`. `app` dice `false` solo en `agenda_de_pedido`, `fechas_de_pedido`, `lineas_de_pedido` y `lineas_entrega_validas`:
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('lineas_entrega_validas', 'puedo_ver_pedido', 'puedo_registrar_entrega', 'puedo_subir_foto_de_entrega',
+                        'puedo_ver_foto_de_entrega', 'portal_puede_ver_foto_entrega', 'fechas_de_pedido', 'agenda_de_pedido',
+                        'lineas_de_pedido', 'guardar_pedido', 'entregas_del_equipo', 'registrar_entrega', 'recepciones_para_origen',
+                        'portal_mis_pedidos')
+    order by 1;
+   ```
+
+### 22.3 Programas: 0043
+
+1. Aplica `supabase/migrations/0043_portal_programas.sql`.
+2. Revisa las tablas. Solo lee; deben salir cuatro renglones, con `con_rls`, `lee`, `agrega` y `edita` en `true`, `borra` y `visitante` en `false`, y `politicas` en 3:
+
+   ```sql
+   select c.relname, c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c
+    where c.oid in ('public.programas'::regclass, 'public.beneficiarios'::regclass,
+                    'public.capacitaciones_programa'::regclass, 'public.documentos_programa'::regclass)
+    order by 1;
+   ```
+
+3. Revisa las funciones. Solo lee; deben salir 7 renglones, con `visitante` en `false`. `app` dice `false` solo en `cifras_de_programa`, `medicion_de_granjas` y `programa_no_cambia_de_organizacion`. Si algo no coincide, detente y pide ayuda.
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('programa_no_cambia_de_organizacion', 'medicion_de_granjas', 'cifras_de_programa', 'avance_programas',
+                        'seguimiento_de_la_red', 'portal_mi_programa', 'portal_puede_leer_documento_programa')
+    order by 1;
+   ```
+
+4. Revisa el bucket. Solo lee; debe decir `false`, `10485760` (10 MB) y `application/pdf`:
+
+   ```sql
+   select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'programas';
+   ```
+
+5. Revisa quién sube y quién baja archivos. Solo lee; deben salir diez renglones, todos para `authenticated`. Con `INSERT`: `biblioteca_subir`, `evidencias_subir`, `portal_entregas_subir`, `portal_subir` y `programas_subir`. Con `SELECT`: `biblioteca_ver`, `evidencias_ver`, `portal_entregas_ver`, `portal_ver` y `programas_ver`. Si hay otra política, `UPDATE` o `DELETE`, detente y pide ayuda.
+
+   ```sql
+   select policyname, cmd, roles from pg_policies
+    where schemaname = 'storage' and tablename = 'objects' order by 1;
+   ```
+
+6. Corre otra vez las tres revisiones de la [sección 7](#7-verificar-que-rls-está-activo-en-todas-las-tablas).
+
+### 22.4 El archivo: lo que solo se prueba en Supabase
+
+En **Storage**, trata de subir a mano al bucket `programas` un PDF de más de 10 MB y una imagen JPEG pequeña, sin datos reales. **Los dos deben rechazarse.** Si alguno entra, bórralo ahí mismo, no publiques la app y pide ayuda.
+
+### 22.5 La app nueva
+
+1. Publica la versión nueva de la app.
+2. Con una cuenta de Dirección, abre Mando → Clientes: Pedidos y Programas deben abrir sin error y vacías. En Programas, «Seguimiento de la red» cuenta las granjas de clientes que ya haya.
+3. Con el MVZ de toda la red, en Clientes no debe salir Pedidos y sí Programas.
+4. Con el responsable o la logística de un centro, abre Más → Clientes → Entregas: debe abrir sin error y vacía.
+5. Sin un aviso de privacidad publicado no se pueden crear pedidos ni programas, y las pantallas lo dicen. Es lo esperado.
+
+### 22.6 Antes de abrirlo a una empresa, un gobierno o una fundación
+
+Además de lo que piden las secciones 20.4 y 21.8:
+
+1. **Empresa:** que haya productos de huevo en Catálogo, su pedido en Clientes → Pedidos con el centro que lo entrega, y quien registre las entregas. Con **una** empresa de prueba, registra una entrega con una foto y un origen: la empresa debe ver la comunidad, el municipio y el estado, nunca el nombre de la productora. Baja la foto en Storage y comprueba que no trae ubicación.
+2. **Gobierno o fundación:** que el convenio diga qué datos se pueden guardar. La app solo pide la clave del padrón, el municipio y la granja: no pongas nombres, teléfonos ni CURP. Los documentos se publican uno por uno; revisa antes que no lleven datos personales.
+3. Con la cuenta de prueba de **otra** organización abierta, repite la consulta del paso 21.6.4 con `bucket_id = 'portal'` y la ruta de la foto, y con `bucket_id = 'programas'` y la ruta de un documento publicado: las dos deben decir `0`.
+
+### 22.7 Para cerrar o regresar
+
+- **Lo primero, siempre, es cerrar el portal** (sección 20.5), o solo a esa organización.
+- **Un documento** se retira en su programa, y deja de bajarse en ese momento.
+- **Un pedido** se pone en pausa o se termina: sus entregas de mañana en adelante dejan de salir.
+- **La app:** puedes volver al despliegue anterior; funciona con la base nueva y no enseña estas pantallas.
+- **La base se queda como está.** No borres tablas, buckets ni archivos.

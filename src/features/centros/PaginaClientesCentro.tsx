@@ -4,7 +4,7 @@ import { useParams } from 'react-router'
 import { EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
-import { ListaFilas } from '../../components/FilaLista'
+import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { Seccion } from '../../components/Seccion'
 import { SeccionPlegada } from '../../components/SeccionPlegada'
 import { plural } from '../../components/trenteraConteo'
@@ -22,7 +22,7 @@ import { FilaCaso } from '../clientes/FilaCaso'
 import { SolicitudesCentro } from '../clientes/SolicitudesCentro'
 
 /**
- * Centros → Más → Clientes: los casos y las solicitudes de las granjas que atiende el centro. Logística contesta los
+ * Centros → Más → Clientes: los casos y las solicitudes de las granjas que atiende el centro, y las entregas a empresas. Logística contesta los
  * casos de entregas; el responsable solo los ve. Va en dos rutas, la lista y `/:id`, que abre un caso.
  *
  * SUPUESTO: pide señal, porque contestar no es una captura. La respuesta escrita se guarda en el celular y se envía con
@@ -40,6 +40,9 @@ export function PaginaClientesCentro() {
     <div className="flex flex-col gap-8">
       <Seccion titulo="Casos">{casos}</Seccion>
       <SolicitudesCentro />
+      <ListaFilas fuerte>
+        <FilaLista a="/centros/clientes/entregas" icono="abasto" titulo="Entregas" detalle="Los pedidos de empresas que entrega tu centro" />
+      </ListaFilas>
     </div>
   )
 }

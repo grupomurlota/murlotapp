@@ -34,8 +34,25 @@ export interface ConceptoCotizacion {
 
 const formato = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 })
 
-/** «5 costales de 40 kg» */
-export const cantidadConUnidad = (cantidad: number, unidad: string) => `${formato.format(cantidad)} ${unidad}`.trim()
+// La unidad la escribe Comercial y puede ser cualquier texto: solo cambian las palabras conocidas.
+const SINGULAR: Readonly<Record<string, string>> = {
+  aves: 'ave',
+  bolsas: 'bolsa',
+  bultos: 'bulto',
+  cajas: 'caja',
+  charolas: 'charola',
+  costales: 'costal',
+  kilos: 'kilo',
+  litros: 'litro',
+  paquetes: 'paquete',
+  piezas: 'pieza',
+}
+
+/** «5 costales de 40 kg», «1 costal de 40 kg» */
+export function cantidadConUnidad(cantidad: number, unidad: string): string {
+  const texto = cantidad === 1 ? unidad.replace(/^\s*(\p{L}+)/u, (p) => SINGULAR[p.trim().toLowerCase()] ?? p) : unidad
+  return `${formato.format(cantidad)} ${texto}`.trim()
+}
 
 /** «Alimento, Cajas y 2 más» */
 export function resumenProductos(nombres: readonly string[]): string {

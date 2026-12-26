@@ -146,7 +146,7 @@ Está en las migraciones 0027 y 0028, aplicadas el 24 de diciembre de 2026. Los 
 |---|---|---|
 | `vehiculos` | Flota | nombre (F150, F350, F550), placas, centro |
 | `salidas_vehiculo` | Bitácora de salidas | vehículo, chofer, fecha, km inicial, km final, combustible (cuartos), destino, carga, foto del odómetro |
-| `entregas` | Entregas a clientes y centros | organización destino, solicitud o pedido, fecha, productos, evidencia (foto y firma), incidencias |
+| `entregas` | Entregas a clientes y centros (por construir; las de pedidos recurrentes están en la sección 6.6) | organización destino, solicitud o pedido, fecha, productos, evidencia (foto y firma), incidencias |
 | `recepciones_acopio` | Huevo que llega de productores | productor (organización), fecha, piezas por clase, merma (rota, picada, frágil), centro que recibe |
 
 ## 5. Rutinas y reportes
@@ -267,7 +267,7 @@ Están en las migraciones 0036 y 0037, aplicadas el 26 de diciembre de 2026, con
 |---|---|---|
 | `portal_inicio()` | `estado` (cerrado, aviso, abierto), sus organizaciones abiertas y el aviso vigente | Cualquier cuenta con sesión |
 | `portal_aceptar_aviso(version)` | Guarda que aceptó la última versión | Un cliente con el portal abierto |
-| `portal_mi_granja(organización)` | Sus granjas con edad en semanas, centro, visitas, capacitaciones y próximas vacunas | Un cliente de esa organización |
+| `portal_mi_granja(organización)` | Sus granjas con edad en semanas, centro, visitas, capacitaciones y próximas vacunas. Desde 0043, a un gobierno o una fundación le contesta una lista vacía | Un cliente de esa organización |
 | `soy_cuenta_de_cliente()` | Sí o no, para elegir entre «tú» y «usted». No da permisos | Cualquier cuenta con sesión |
 | `publicar_aviso_privacidad(texto)`, `cambiar_portal(abrir)`, `abrir_cliente(organización, abierto, bloques)` | Publicar el aviso, y abrir o cerrar | Dirección de toda la red |
 | `aprobar_vacunas_portal(sí o no)` | Deja que los clientes vean sus próximas vacunas | MVZ de toda la red |
@@ -351,14 +351,51 @@ Está en la migración 0041, **aplicada el 26 de diciembre de 2026**. No agrega 
 - **Nunca** montos, nombres del equipo, comentarios, fotos, alimento, acopio, entregas ni vehículos.
 - **El socio de un centro** (`centros.socio_id`) solo lo cambia Dirección de toda la red. Al cambiarlo, el anterior deja de ver el centro en ese momento y el nuevo ve también las semanas ya firmadas.
 
-### 6.6 Lo que falta por construir
+### 6.6 Pedidos de empresas
+
+Están en la migración 0042, aplicada en el piloto el 26 de diciembre de 2026. Los pasos de 0042 y 0043 están en [supabase/APLICAR.md, sección 22](../supabase/APLICAR.md#22-portal-pedidos-de-empresas-y-programas-0042-y-0043).
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `programas` | Programas de gobierno o fundación | organización, nombre, convenio, municipios, metas, fechas |
-| `beneficiarios` | Participantes de un programa | programa, persona (datos mínimos que permita el convenio), granja |
-| `pedidos_huevo` | Pedidos recurrentes de empresas | organización, frecuencia, presentación, cantidad, días de entrega, vigencia |
-| `trazabilidad_lotes` | Origen del huevo entregado | entrega, recepciones de acopio de origen (productoras y comunidades) |
+| `pedidos_huevo` | Cada pedido recurrente, **sin montos** | `folio` (`P-` y los primeros 8 caracteres del id), organización, nombre del lugar que recibe, centro que entrega (opcional), `frecuencia` (semanal, quincenal, mensual), `dias` (1 lunes a 7 domingo; vacío si es mensual), inicio, fin, `estado` (activo, pausado, terminado), lugar de entrega, indicaciones, `sin_entregas` (días sin entregas por hacer: pausas, y lo anterior a un cambio de días o a alargar el fin) |
+| `lineas_pedido` | Qué huevo y cuánto en cada entrega | pedido, producto del catálogo con categoría huevo, cantidad y **copias** del nombre y la unidad |
+| `entregas_pedido` | Solo las entregas que alguien tocó. Una por pedido y fecha | pedido, `fecha` (la que tocaba), `fecha_efectiva`, `estado` (programada, entregada, cancelada), `entregada_en`, `lineas` (lo entregado), nota para el cliente, nota interna, `fotos` (hasta 3) |
+| `origenes_entrega` | De dónde viene el huevo de cada entrega | entrega, captura R-16 (opcional), productor, comunidad, municipio, estado |
+
+| Función | Qué hace | Quién |
+|---|---|---|
+| `portal_mis_pedidos(organización)` | Pedidos, próximas entregas y las entregadas o canceladas, con fotos y origen. Sin el productor, la nota interna ni quién la registró | Un cliente de esa organización |
+| `guardar_pedido` | Crea o cambia un pedido con sus productos | Comercial de toda la red y quien administra la app |
+| `entregas_del_equipo(centro, desde, hasta)` | Las entregas guardadas y las calculadas | Los roles de red que ven pedidos; responsable y logística, las de su centro |
+| `registrar_entrega` | Entregar, cambiar de fecha o cancelar. Se cambia a un día de los próximos 14. Una entregada se corrige hasta 7 días después de registrarla; ya no se cancela ni se cambia de fecha | Comercial y Compras de toda la red; logística del centro que entrega |
+| `recepciones_para_origen(pedido)` | Las recepciones de acopio de las que puede venir el huevo | Quien puede registrar esa entrega |
+
+- **Leen los pedidos:** Dirección, Compras, Comercial, Administración y quien administra la app, de toda la red; responsable y logística, los de su centro. El centro ve el nombre del lugar, no el de la organización.
+- **Se escribe solo con funciones.** Ninguna de las cuatro tablas admite escritura directa.
+- **Fotos:** bucket `portal`, en `<organización>/<pedido>/<foto>.jpg`. El cliente solo baja las de una entrega ya entregada. Desde 0042, el tope de 60 fotos en 24 horas de cada organización cuenta solo las que suben sus personas, no las del equipo.
+
+### 6.7 Programas de gobiernos y fundaciones
+
+Están en la migración 0043, aplicada en el piloto el 26 de diciembre de 2026.
+
+| Tabla | Qué guarda | Campos clave |
+|---|---|---|
+| `programas` | Cada programa | organización, nombre, convenio, inicio, fin, `estado` (activo, cerrado), metas de granjas, aves y capacitaciones (opcionales) |
+| `beneficiarios` | Participantes, sin nombre ni contacto. El cliente nunca recibe la lista | programa, `clave` del padrón (sin espacios ni @), municipio, granja (opcional), `baja_en` |
+| `capacitaciones_programa` | Las capacitaciones dadas | programa, fecha, tema, municipio, asistentes |
+| `documentos_programa` | Los PDF para el cliente | programa, título, `tipo` (convenio, informe, constancia, otro), `version`, `archivo`, `publicado_en`, `retirado_en` |
+
+| Función | Qué da | Quién |
+|---|---|---|
+| `portal_mi_programa(organización)` | Metas, avance, municipios, granjas a 6 y 12 meses, capacitaciones y documentos publicados | Un cliente de esa organización |
+| `avance_programas(programa)` | Lo mismo para el equipo, sin juntar ni ocultar. Sin programa, todos | Los roles de red |
+| `seguimiento_de_la_red()` | Todas las granjas de clientes: entregadas, visitadas y las que siguen con aves a 6 y 12 meses | Los roles de red |
+
+- **Escriben:** Comercial y quien administra la app, todo; el MVZ, además, capacitaciones; Dirección, además, documentos. Todos de toda la red, y solo con un aviso de privacidad publicado.
+- **Granjas con aves a los 6 y 12 meses:** de las granjas que ya cumplieron, se mide la visita con aves contadas más cercana, de 1 mes antes a 2 después. Si no hay, cuenta una visita posterior con aves; si tampoco y la granja está inactiva, cuenta sin aves; si no, queda sin medir.
+- **En el portal,** esa cifra sale con 5 granjas medidas o más, sus aves solo si las suman 5 granjas o más, y los municipios con menos de 3 beneficiarios van juntos. Su lista de granjas (`portal_mi_granja`) llega vacía.
+- **Un beneficiario dado de baja no cuenta** en ninguna cifra.
+- **Archivos:** bucket privado `programas`, solo PDF de hasta 10 MB, en `<programa>/<documento>/<versión>.pdf`. No se cambian ni se borran. El cliente solo baja la versión vigente de un documento publicado.
 
 ## 7. Avisos y auditoría
 
@@ -389,6 +426,6 @@ Solo Dirección y Administración leen este esquema; quien captura caja chica ve
 | `v_dias_alimento` | Días de alimento restantes por centro (por etapa, más adelante) | Mando, compras, agentes |
 | `v_incidencias` | Los pendientes de los centros con sus días abiertos (sección 5.3) | Mando |
 | `v_incidencias_tiempos` | Primera respuesta y cierre por categoría, de los casos de clientes (por construir) | Mando |
-| `v_sobrevivencia_granjas` | Granjas activas a 6 y 12 meses | Mando, portal de programas |
+| `seguimiento_de_la_red()` | Función. Granjas de clientes entregadas, visitadas y con aves a 6 y 12 meses (sección 6.7) | Mando: Clientes |
 | `indicadores_red(corte, semanas)` | Función. Las cifras de cada centro por semana, de 1 a 26 semanas (sección 5.2) | Mando: Indicadores y Reportes |
 | `v_agente_*` | Versiones sin datos personales ni finanzas para los agentes | Rol de solo lectura de los agentes |

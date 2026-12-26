@@ -64,6 +64,19 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+/** Otra organización con el portal abierto, una sola granja, «La Única», y una persona que ya aceptó el aviso. */
+async function otroCliente(n: number, quien: string, tipo: 'productor' | 'gobierno'): Promise<string> {
+  const [otra] = await sql<{ id: string }>(`insert into public.organizaciones (nombre, tipo) values ($1, $2) returning id`, [`Cliente de ${quien} (inventado)`, tipo])
+  await sql(`insert into public.granjas_cliente (organizacion_id, nombre, paquete, centro_id) select $1, 'La Única', 'autoconsumo', id from public.centros where codigo = 'VER'`, [otra!.id])
+  await sql(`insert into auth.users (id, email, encrypted_password, raw_app_meta_data) values ($1::uuid, $3, md5($1::text || ':' || $2::text), '{}')`, [id(n), CONTRASENA_DEMO, `${quien}@ejemplo.test`])
+  await sql(`insert into public.personas (id, nombre, correo, activa) values ($1, $2, $3, true)`, [id(n), `${quien} Prueba`, `${quien}@ejemplo.test`])
+  await sql(`insert into public.membresias (persona_id, organizacion_id, rol, desde) values ($1, $2, 'cliente_admin', public.hoy_mx())`, [id(n), otra!.id])
+  await (await entrar('direccion')).rpc('abrir_cliente', { p_org: otra!.id, p_abierto: true, p_bloques: null })
+  const [aviso] = await sql<{ version: number }>('select max(version) as version from public.avisos_privacidad')
+  await (await entrar(quien)).rpc('portal_aceptar_aviso', { p_version: aviso!.version })
+  return otra!.id
+}
+
 async function entrar(quien: string): Promise<Demo> {
   const cliente = crearClienteDemo({ obtenerBase: async () => base })
   const { error } = await cliente.auth.signInWithPassword({ email: `${quien}@ejemplo.test`, password: CONTRASENA_DEMO })
@@ -239,6 +252,18 @@ it('el cliente ve que le respondieron, y al quedar resuelto lo califica y lo cie
   expect(screen.getByRole('link', { name: /Salud de las aves/ })).not.toHaveTextContent('Le respondieron')
 })
 
+it('un gobierno reporta un problema sin que se le pregunte ni se le nombre una granja', async () => {
+  const suya = await otroCliente(17, 'gregorio', 'gobierno')
+  const { user } = await abrir('gregorio', '/portal/incidencias/nueva?categoria=entrega')
+  await user.type(await screen.findByLabelText(/Cuéntenos qué pasa/), 'Faltó una entrega')
+  await user.click(await boton('Siguiente'))
+  await user.click(await boton('Siguiente'))
+  await user.click(await boton('Enviar'))
+  expect(await screen.findByText('Recibimos su reporte')).toBeVisible()
+  expect(document.body).not.toHaveTextContent('La Única')
+  expect(await sql('select granja_id from public.incidencias_cliente where organizacion_id = $1', [suya])).toEqual([{ granja_id: null }])
+})
+
 describe('Reportar con señal que va y viene', () => {
   const sinGranjas = () => ({ portal_mi_granja: [{ error: SIN_SENAL }] })
 
@@ -282,15 +307,7 @@ describe('Reportar con señal que va y viene', () => {
   })
 
   it('con una sola granja, el caso la lleva aunque la lista haya fallado al abrir', async () => {
-    const [otra] = await sql<{ id: string }>(`insert into public.organizaciones (nombre, tipo) values ('Productora Inventada', 'productor') returning id`)
-    await sql(`insert into public.granjas_cliente (organizacion_id, nombre, paquete, centro_id) select $1, 'La Única', 'autoconsumo', id from public.centros where codigo = 'VER'`, [otra!.id])
-    await sql(`insert into auth.users (id, email, encrypted_password, raw_app_meta_data) values ($1::uuid, 'julia@ejemplo.test', md5($1::text || ':' || $2::text), '{}')`, [id(16), CONTRASENA_DEMO])
-    await sql(`insert into public.personas (id, nombre, correo, activa) values ($1, 'Julia Prueba', 'julia@ejemplo.test', true)`, [id(16)])
-    await sql(`insert into public.membresias (persona_id, organizacion_id, rol, desde) values ($1, $2, 'cliente_admin', public.hoy_mx())`, [id(16), otra!.id])
-    await (await entrar('direccion')).rpc('abrir_cliente', { p_org: otra!.id, p_abierto: true, p_bloques: null })
-    const [aviso] = await sql<{ version: number }>('select max(version) as version from public.avisos_privacidad')
-    await (await entrar('julia')).rpc('portal_aceptar_aviso', { p_version: aviso!.version })
-
+    await otroCliente(16, 'julia', 'productor')
     const { user } = await abrir('julia', '/portal/incidencias/nueva?categoria=entrega', sinGranjas())
     await screen.findByText(/No pudimos traer sus granjas/)
     await user.type(screen.getByLabelText(/Cuéntenos qué pasa/), 'No llegó el pedido')

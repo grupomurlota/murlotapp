@@ -15,6 +15,8 @@ import { ETIQUETAS_ROL, type RolApp } from '../supabase/roles'
 /** Las organizaciones de clientes inventadas (`datosClientes.ts`). */
 export const ORGANIZACION_PRODUCTORA_DEMO = 'de000000-0000-4000-8000-000000000701'
 export const ORGANIZACION_SOCIA_DEMO = 'de000000-0000-4000-8000-000000000702'
+export const ORGANIZACION_EMPRESA_DEMO = 'de000000-0000-4000-8000-000000000703'
+export const ORGANIZACION_GOBIERNO_DEMO = 'de000000-0000-4000-8000-000000000704'
 
 export interface RolDemo {
   rol: RolApp
@@ -159,6 +161,20 @@ export const PERSONAS_DEMO: readonly PersonaDemo[] = [
     nombre: 'Beatriz Landa Moreno',
     roles: [{ rol: 'cliente_admin', centroCodigo: null, organizacionId: ORGANIZACION_SOCIA_DEMO }],
     descripcion: 'Entras al portal como socia de un CIIDENNA: ves las semanas de tu centro que ya tienen el informe firmado.',
+  },
+  {
+    id: 'd0000000-0000-4000-8000-000000000018',
+    email: 'ofelia.zarate@ejemplo.test',
+    nombre: 'Ofelia Zárate Montes',
+    roles: [{ rol: 'cliente_admin', centroCodigo: null, organizacionId: ORGANIZACION_EMPRESA_DEMO }],
+    descripcion: 'Entras al portal como empresa: ves tu próxima entrega, tus pedidos y de dónde viene el huevo.',
+  },
+  {
+    id: 'd0000000-0000-4000-8000-000000000019',
+    email: 'damian.ocampo@ejemplo.test',
+    nombre: 'Damián Ocampo Rivas',
+    roles: [{ rol: 'cliente_admin', centroCodigo: null, organizacionId: ORGANIZACION_GOBIERNO_DEMO }],
+    descripcion: 'Entras al portal como gobierno: ves el avance de tu programa, sus capacitaciones y sus documentos.',
   },
 ]
 

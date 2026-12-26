@@ -159,6 +159,29 @@ describe('Mando · Clientes', () => {
     expect(base.escrituras.at(-1)?.datos).not.toHaveProperty('organizacion_id')
   })
 
+  it('a un gobierno o una fundación se le da de alta su primera granja, sin nombres de personas; a una empresa, no', async () => {
+    for (const tipo of ['gobierno', 'fundacion']) {
+      const usuario = montar('comercial', crearBase({ organizaciones: [{ ...organizacion, tipo }], granjas_cliente: [] }), FICHA)
+      await usuario.click(await screen.findByRole('button', { name: 'Agregar granja' }))
+      expect(screen.getByText('Solo lo ve el equipo. No pongas nombres de personas ni claves del padrón.')).toBeInTheDocument()
+      cleanup()
+    }
+    montar('comercial', crearBase({ organizaciones: [{ ...organizacion, tipo: 'empresa' }], granjas_cliente: [] }), FICHA)
+    expect(await screen.findByRole('button', { name: 'Editar datos' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Agregar granja' })).toBeNull()
+  })
+
+  it('en la visita a una granja dice quién lee las recomendaciones: un productor, sí; un gobierno o una fundación, no', async () => {
+    for (const [tipo, lee] of [['productor', true], ['gobierno', false], ['fundacion', false]] as const) {
+      const usuario = montar('mvz', crearBase({ organizaciones: [{ ...organizacion, tipo }] }), FICHA)
+      await usuario.click(await screen.findByRole('button', { name: 'Registrar visita o capacitación de Corral de Prueba' }))
+      expect(screen.getByLabelText(/^Tema/)).toHaveAccessibleDescription(lee ? 'El cliente lo lee.' : 'Solo lo ve el equipo.')
+      const recomendaciones = screen.getByLabelText(lee ? /^Recomendaciones para el cliente/ : /^Recomendaciones para la granja/)
+      expect(recomendaciones).toHaveAccessibleDescription(lee ? /^El cliente las lee/ : /^Este cliente no las ve en su portal/)
+      cleanup()
+    }
+  })
+
   it('avisa si ya hay un cliente con un nombre parecido antes de crearlo', async () => {
     const base = crearBase()
     const usuario = montar('comercial', base)
@@ -252,12 +275,12 @@ describe('Mando · Clientes', () => {
 
   const COMUNES = ['Clientes', 'Biblioteca']
   it.each([
-    ['direccion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo', 'Apertura del portal']],
-    ['admin_app', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
-    ['comercial', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
-    ['administracion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
-    ['compras', [...COMUNES, 'Solicitudes', 'Catálogo']],
-    ['mvz', [...COMUNES, 'Incidencias', 'Apertura del portal']],
+    ['direccion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Pedidos', 'Programas', 'Catálogo', 'Apertura del portal']],
+    ['admin_app', [...COMUNES, 'Incidencias', 'Solicitudes', 'Pedidos', 'Programas', 'Catálogo']],
+    ['comercial', [...COMUNES, 'Incidencias', 'Solicitudes', 'Pedidos', 'Programas', 'Catálogo']],
+    ['administracion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Pedidos', 'Programas', 'Catálogo']],
+    ['compras', [...COMUNES, 'Solicitudes', 'Pedidos', 'Programas', 'Catálogo']],
+    ['mvz', [...COMUNES, 'Incidencias', 'Programas', 'Apertura del portal']],
   ])('%s ve solo sus partes', async (rol, partes) => {
     montar(rol, crearBase())
     const pestanas = within(await screen.findByRole('navigation', { name: 'Partes de Clientes' }))

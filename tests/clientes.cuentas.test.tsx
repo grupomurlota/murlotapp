@@ -29,14 +29,14 @@ afterAll(async () => {
   await base?.cerrar()
 })
 
-async function abrirFicha(organizacionId: string, tipo: 'productor' | 'socio_ciidenna', correo = 'ernesto.salinas', roles: RolApp[] = ['admin_app']) {
+async function abrirFicha(organizacionId: string, correo = 'ernesto.salinas', roles: RolApp[] = ['admin_app']) {
   cleanup()
   const cliente = crearClienteDemo({ obtenerBase: async () => base })
   const { error } = await cliente.auth.signInWithPassword({ email: `${correo}@ejemplo.test`, password: CONTRASENA_DEMO })
   if (error) throw new Error(error.message)
   render(
     <SesionContexto value={{ cliente, roles } as unknown as EstadoSesion}>
-      <CuentasCliente organizacionId={organizacionId} tipo={tipo} />
+      <CuentasCliente organizacionId={organizacionId} />
     </SesionContexto>,
   )
   await waitFor(() => expect(screen.queryByText('Cargando cuentas…')).toBeNull())
@@ -60,7 +60,7 @@ const cuentasDe = async (organizacionId: string) =>
   ).rows
 
 it('crea la cuenta y muestra la contraseña temporal; un correo del equipo no se envía', async () => {
-  const user = await abrirFicha(granja, 'productor')
+  const user = await abrirFicha(granja)
   expect(screen.getByText('Todavía nadie de este cliente tiene cuenta.')).toBeInTheDocument()
   await llenar(user, 'Rosa Prueba', 'rosa@equipo.grupomurlota.com')
   expect(screen.getByText(new RegExp(CORREO_DE_CLIENTE))).toBeInTheDocument()
@@ -75,7 +75,7 @@ it('crea la cuenta y muestra la contraseña temporal; un correo del equipo no se
 })
 
 it('a quien ya tiene cuenta la agrega a otro cliente; a alguien del equipo, no', async () => {
-  const user = await abrirFicha(socio, 'socio_ciidenna')
+  const user = await abrirFicha(socio)
   await llenar(user, 'Rosa P', 'rosa@ejemplo.test')
   await screen.findByRole('alertdialog', { name: /Rosa Prueba ya tiene cuenta con ese correo/ })
   await user.click(screen.getByRole('button', { name: 'Sí, agregar' }))
@@ -92,7 +92,7 @@ it('a quien ya tiene cuenta la agrega a otro cliente; a alguien del equipo, no',
 })
 
 it('quitar pone fecha de fin, aunque haya empezado hoy, y no toca a los demás clientes', async () => {
-  const user = await abrirFicha(socio, 'socio_ciidenna')
+  const user = await abrirFicha(socio)
   await user.click(screen.getByRole('button', { name: 'Administrar a Rosa Prueba' }))
   await user.click(screen.getByRole('button', { name: /^Quitar de este cliente/ }))
   await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sí, quitar' }))
@@ -102,7 +102,7 @@ it('quitar pone fecha de fin, aunque haya empezado hoy, y no toca a los demás c
 })
 
 it('Dirección ve las cuentas y no las cambia', async () => {
-  await abrirFicha(granja, 'productor', 'lucia.ortega', ['direccion'])
+  await abrirFicha(granja, 'lucia.ortega', ['direccion'])
   expect(screen.getByText('Rosa Prueba')).toBeInTheDocument()
   expect(screen.queryByRole('button')).toBeNull()
 })

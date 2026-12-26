@@ -41,6 +41,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Avisos dentro de la app y mapa de la red: **publicados** el 26 de diciembre de 2026, con la migración 0035 aplicada (PR 18; ver «Centros y Mando · Avisos dentro de la app» al final).
 - Portal de clientes, primera parte (cimientos, sección Clientes del Mando, cuentas y Mi granja): la base tiene 0036 y 0037 y la función `admin-usuarios` desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal está cerrado y no hay aviso de privacidad publicado** (ver «Portal de clientes · Primera parte» al final).
 - Portal de clientes, segunda parte (biblioteca, incidencias, solicitudes y cotizaciones, y Mi centro): la base tiene 0038 a 0041 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Segunda parte» al final).
+- Portal de clientes, tercera parte (Mis pedidos para empresas y Mi programa para gobiernos y fundaciones): la base tiene 0042 y 0043 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Tercera parte» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -992,7 +993,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - Que Comercial levante un caso o una solicitud a nombre de un cliente.
 - Mostrar la evidencia de la entrega.
 - En Mi centro, el cumplimiento de todas las rutinas y las solicitudes de abasto.
-- Mis pedidos para empresas y Mi programa para gobiernos y fundaciones: hoy ven un saludo y las partes del portal.
+- Mis pedidos para empresas y Mi programa para gobiernos y fundaciones: están en la tercera parte.
 
 ### Preguntas para Murlota
 
@@ -1012,3 +1013,57 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: la barra de cuatro botones, las fotos de un caso, los PDF guardados sin señal y la cotización. Hasta ahora solo tiene pruebas automáticas.
 - Antes de abrir el portal: aviso de privacidad aprobado, documentos, catálogo, tiempos objetivo y lo que ve cada socio.
 - Pasar a los originales del Brain los cambios de docs/02, 03, 04, 05 y 08.
+
+---
+
+## Portal de clientes · Tercera parte (26 de diciembre de 2026)
+
+**Migraciones 0042 y 0043 aplicadas el 26 de diciembre de 2026; la app se publica con ellas** (`supabase/APLICAR.md`, sección 22). La función `admin-usuarios` no cambia. Cubre RF-POR-10, RF-POR-11 y RF-MAN-07, y lo que faltaba de RF-POR-01. El portal sigue cerrado.
+
+### Qué quedó
+
+- **Mis pedidos (empresas):** la próxima entrega, sus pedidos recurrentes y cada entrega con lo que recibió, fotos y de dónde viene el huevo. Desde ahí reporta un problema o pide un cambio.
+- **Mi programa (gobiernos y fundaciones):** avance contra metas, municipios, granjas con aves a los 6 y 12 meses, capacitaciones y documentos. Todo en conteos.
+- **Mando → Clientes → Pedidos:** entregas atrasadas, de hoy y de los próximos 14 días, y los pedidos. Sin montos.
+- **Mando → Clientes → Programas:** los programas con sus beneficiarios, capacitaciones y documentos, y el seguimiento de todas las granjas de clientes.
+- **Centros → Más → Clientes → Entregas:** logística registra las entregas de su centro; el responsable las ve.
+- **Demostración:** Ofelia (empresa) tiene dos pedidos, con una entrega atrasada, una para hoy y una que cambió de fecha. Damián (gobierno) tiene un programa que ya se mide a los 6 meses y todavía no a los 12.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Ofelia y acepta el aviso: mira la próxima entrega y abre la que trae la nota del huevo azul.
+2. Entra como Rocío (logística de CDMX): en Más → Clientes → Entregas, registra la atrasada con una foto y una recepción de acopio.
+3. Vuelve a entrar como Ofelia: la entrega ya sale, con la comunidad y sin el productor.
+4. Entra como Damián: mira el avance, los municipios y las granjas con aves, y abre el documento.
+5. Entra como Paulina (Comercial): en Clientes → Programas, crea un programa y pega dos beneficiarios.
+6. Automáticas: `npx vitest run supabase/tests/permisos.portalPedidos.test.ts supabase/tests/permisos.portalProgramas.test.ts tests/pedidos.test.tsx tests/programas.test.tsx tests/portal.inicio.test.tsx tests/clientes.test.tsx tests/demo.clientes.test.ts`.
+
+### Supuestos
+
+- **Pedidos:** los crean Comercial y quien administra la app. Para cambiar uno, el cliente abre un caso administrativo.
+- **Entregas:** las fechas se calculan al leer. Los días en pausa no dejan entregas atrasadas, y al cambiar los días de un pedido la cuenta de lo atrasado empieza de nuevo. Una entrega se cambia a un día de los próximos 14, los que muestra la lista. Una entregada se corrige hasta 7 días después de registrarla; ya no se cancela ni se cambia de fecha.
+- **Origen:** la empresa ve comunidad, municipio y estado. El nombre de la productora es solo para el equipo.
+- **Registrar una entrega pide señal,** porque no es una captura de rutina.
+- **Beneficiarios:** solo clave del padrón, municipio y granja. Uno dado de baja no cuenta en ninguna cifra. Su granja se da de alta en la ficha del gobierno o la fundación, sin nombres de personas. Ese cliente no recibe la lista de granjas: al reportar un problema, la app no le pregunta en cuál.
+- **6 y 12 meses:** cuenta la visita con aves contadas más cercana, de 1 mes antes a 2 después, presencial o remota. En el portal, la cifra sale con 5 granjas medidas o más, y los municipios con menos de 3 beneficiarios van juntos.
+
+### Lo que todavía no hace
+
+- Avisar en la campana de una entrega atrasada, ni avisar al cliente que su entrega cambió de fecha.
+- Registrar una entrega sin señal.
+- Firma de quien recibe, ni descargar el avance de un programa en un archivo.
+
+### Preguntas para Murlota
+
+- **P-053 · Dirección:** ¿se le puede decir a una empresa el nombre de la productora? Hoy ve comunidad, municipio y estado.
+- **P-054 · Dirección:** ¿qué datos de los beneficiarios permite guardar y mostrar cada convenio?
+- **P-055 · Comercial y Compras:** ¿quién entrega los pedidos de empresas que no salen de CDMX? Un pedido sin centro solo lo registran Comercial y Compras.
+- **P-056 · MVZ y Comercial:** ¿los 6 y 12 meses se miden solo con visita presencial, o también remota? Hoy cuentan las dos.
+- **P-057 · Dirección y Comercial:** si a un beneficiario se le da de baja porque se quedó sin aves, ¿debe seguir contando en la medición? Hoy una baja no cuenta.
+
+### Pendiente
+
+- **Comprobar en Supabase real** el tamaño y el tipo de archivo del bucket `programas`, y quién puede bajar las fotos y los documentos (`supabase/APLICAR.md`, secciones 22.4 y 22.6).
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: las pestañas de Clientes, el registro de una entrega, Mis pedidos y Mi programa. Hasta ahora se probó en el navegador de la computadora a 360 px y con letra al 200 %, sin subir archivos.
+- Antes de abrirlo a una empresa o un gobierno: productos de huevo en el catálogo, sus pedidos o su programa, y la respuesta a P-053 y P-054.
+- Pasar a los originales del Brain los cambios de docs/02, 03, 04 y 05.
