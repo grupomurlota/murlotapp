@@ -475,7 +475,7 @@ Están en la migración 0042, aplicada en el piloto el 26 de diciembre de 2026. 
 - **Leen los pedidos:** Dirección, Compras, Comercial, Administración y quien administra la app, de toda la red; responsable y logística, los de su centro. El centro ve el nombre del lugar, no el de la organización.
 - **Se escribe solo con funciones.** Ninguna de las cuatro tablas admite escritura directa.
 - **En el celular** la lista de entregas descargada se borra al salir. Una entrega que falta por enviar nunca se borra sola.
-- **Fotos:** bucket `portal`, en `<organización>/<pedido>/<foto>.jpg`. El cliente solo baja las de una entrega ya entregada. Desde 0042, el tope de 60 fotos en 24 horas de cada organización cuenta solo las que suben sus personas, no las del equipo.
+- **Fotos:** bucket `portal`, en `<organización>/<pedido>/<foto>.jpg`. El cliente solo baja las de una entrega ya entregada. El tope de 60 fotos en 24 horas de cada organización cuenta todas las de su carpeta, menos las que subió alguien que ese día era del equipo (0052): borrar el acceso de una persona no borra sus fotos de la cuenta.
 
 ### 6.7 Programas de gobiernos y fundaciones
 
