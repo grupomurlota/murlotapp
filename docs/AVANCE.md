@@ -978,10 +978,10 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 - **Biblioteca:** un PDF subido no se cambia ni se borra; para corregirlo se sube otra versión. La versión nueva no baja sola al celular: el cliente la guarda otra vez. Una granja inactiva no cuenta para ver los documentos de su paquete.
 - **Incidencias:** Comercial atiende todas, y es la única en equipo, calidad y seguridad. Solo el cliente cierra su caso. Cada organización sube hasta 60 fotos en 24 horas.
-- **Contestar en Centros pide señal,** porque no es una captura. Lo escrito se queda en el celular y se envía con un toque cuando vuelve. Los casos y las solicitudes no se guardan en el celular, porque traen datos de clientes.
+- **Contestar en Centros pide señal,** porque no es una captura. Lo escrito se queda en el celular, también al salir de la cuenta, y se envía con un toque cuando vuelve. Los casos y las solicitudes no se guardan en el celular, porque traen datos de clientes.
 - **Solicitudes:** cotiza Administración, porque los montos viven en `finanzas`. Cada importe es el del renglón completo, con impuestos. Se entrega solo lo que ya se programó.
 - **Proveedor recomendado:** el cliente lo ve solo si Murlota no vende el producto.
-- **Mi centro:** 8 semanas. La semana en curso no sale. Si el centro corrige una captura después de la firma, el socio ve la cifra corregida.
+- **Mi centro:** 8 semanas. La semana en curso no sale. Las cifras se calculan al momento: si después de la firma llega o se corrige una captura de esa semana, el socio ve la cifra nueva, no la firmada, y nada se lo señala.
 - **Avisos:** Formación y quien solo administra la app no reciben ninguno.
 
 ### Lo que todavía no hace
@@ -1002,7 +1002,9 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 4. **Administración:** ¿los importes de una cotización van con impuestos? ¿Hacen falta descuentos o anticipos?
 5. **Comercial y Compras:** ¿qué productos entran al catálogo, qué tipo de cliente ve cada uno y a qué proveedor se recomienda en lo que Murlota no vende?
 6. **Dirección:** ¿qué datos de su centro ve cada socio, según su acuerdo? ¿Un socio nuevo puede ver las semanas firmadas antes de que llegara? Hoy sí.
+   **Antes de encenderle datos a un socio:** si llega una captura después de la firma, ¿ve la cifra nueva (hoy), la del día de la firma, o la nueva con una nota de que cambió?
 7. **Dirección, MVZ y Comercial:** ¿qué documentos se publican primero y quién aprueba cada uno?
+8. **Dirección:** una respuesta a un cliente que alguien de Centros escribió y no envió se queda en ese celular al salir, para no perderla; otra cuenta no la ve en la app. ¿Se queda así o se borra al salir?
 
 ### Pendiente
 

@@ -315,7 +315,7 @@ Están en la migración 0039, **construida y sin aplicar**. Van aparte de `incid
 - **Quién atiende:** sanitaria y producción, el MVZ; administrativa, Administración; entrega, logística del centro que atiende la granja; todas, Comercial. La regla está solo en `atiende_incidencia` y también limita a quién se le puede asignar.
 - **Quién solo ve:** Dirección y quien administra la app, todas; el responsable, las de granjas de su centro y sin notas. Compras, campo y formación, ninguna.
 - **Estados:** si el cliente contesta un caso resuelto o que lo esperaba, vuelve a `en_atencion`. Solo el cliente cierra. Un caso cerrado ya no cambia.
-- **Fotos:** bucket privado `portal`, solo JPEG de hasta 5 MB, en `<organización>/<caso>/<foto>.jpg`. No se cambian ni se borran. El cliente sube a la carpeta de su organización, con un tope de 60 fotos en 24 horas; el equipo, solo a un caso que puede atender. Las ve quien ve el caso.
+- **Fotos:** bucket privado `portal`, solo JPEG de hasta 5 MB, en `<organización>/<caso>/<foto>.jpg`. No se cambian ni se borran. El cliente sube a la carpeta de su organización, con un tope de 60 fotos en 24 horas; el equipo, solo a un caso que puede atender. El equipo ve las de los casos que ve; el cliente, las que van en un mensaje de su caso y las que él subió.
 - **Los tiempos** se calculan al leer, con `creado_en` y `primera_respuesta_en`. No hay una vista de tiempos.
 
 ### 6.4 Catálogo, solicitudes y cotizaciones
@@ -346,7 +346,7 @@ Están en la migración 0040, **construida y sin aplicar**. Necesita la 0039.
 Está en la migración 0041, **construida y sin aplicar**. No agrega tablas.
 
 - **`portal_mi_centro(organización, semanas)`** da de 1 a 12 semanas completas de los centros cuyo `socio_id` es esa organización. Copia una por una las cifras de `cifras_de_la_red` (sección 5.2), así que coinciden con las de Dirección.
-- **Solo semanas con el informe firmado.** Las demás vienen sin cifras. Si el centro corrige una captura después de la firma, el socio ve la cifra corregida.
+- **Solo semanas con el informe firmado.** Las demás vienen sin cifras. Si después de la firma llega o se corrige una captura de esa semana, el socio ve la cifra nueva, no la copia firmada, y la pantalla no lo señala (por confirmar con Dirección).
 - **Solo los bloques encendidos** en `clientes_portal.bloques_centro`: `aves` (hembras, machos, mortalidad), `postura`, `incubacion`, `sanidad` (vacunas que tocaban, a tiempo y atrasadas) y `bitacoras` (días hechos de los posibles). Valen para todos los centros de ese socio.
 - **Nunca** montos, nombres del equipo, comentarios, fotos, alimento, acopio, entregas ni vehículos.
 - **El socio de un centro** (`centros.socio_id`) solo lo cambia Dirección de toda la red. Al cambiarlo, el anterior deja de ver el centro en ese momento y el nuevo ve también las semanas ya firmadas.

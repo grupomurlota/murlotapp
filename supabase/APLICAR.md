@@ -1622,7 +1622,7 @@ select to_regclass('public.documentos_biblioteca') is not null as ya_aplicada,
     order by 1;
    ```
 
-3. Revisa las funciones. Solo lee; deben salir 14 renglones, con `visitante` en `false`. `app` dice `false` solo en `atiende_incidencia` y `guardar_mensaje_incidencia`:
+3. Revisa las funciones. Solo lee; deben salir 15 renglones, con `visitante` en `false`. `app` dice `false` solo en `atiende_incidencia` y `guardar_mensaje_incidencia`:
 
    ```sql
    select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
@@ -1630,7 +1630,7 @@ select to_regclass('public.documentos_biblioteca') is not null as ya_aplicada,
      from pg_proc p
     where p.pronamespace = 'public'::regnamespace
       and p.proname in ('atiende_incidencia', 'puedo_atender_incidencia', 'puedo_ver_incidencia', 'carpeta_de_foto_portal',
-                        'portal_puede_subir_foto', 'puedo_subir_foto_de_incidencia', 'guardar_mensaje_incidencia',
+                        'portal_puede_subir_foto', 'portal_puede_ver_foto', 'puedo_subir_foto_de_incidencia', 'guardar_mensaje_incidencia',
                         'portal_abrir_incidencia', 'portal_incidencias', 'portal_incidencia', 'portal_responder_incidencia',
                         'portal_cerrar_incidencia', 'atender_incidencia', 'responder_incidencia')
     order by 1;
@@ -1770,7 +1770,7 @@ Además de lo que pide la sección 20.4:
 
 1. Que haya documentos publicados, y productos encendidos en el catálogo con sus tipos de cliente. Sin eso, el cliente ve las dos partes vacías.
 2. Que haya quien conteste los casos (Comercial, MVZ, Administración y logística) y quien cotice (Administración).
-3. Que Dirección haya elegido el socio de cada centro y qué ve cada uno. Los datos empiezan apagados.
+3. Que Dirección haya elegido el socio de cada centro y qué ve cada uno. Los datos empiezan apagados. Antes de encenderlos, que confirme si el socio debe ver las cifras al momento o las del día de la firma: hoy, una captura que llega después de la firma cambia lo que ve.
 4. Con **un** cliente de prueba abierto, y desde un iPhone y un Android con la app instalada:
    - Lee un PDF, guárdalo, ábrelo en modo avión y sal de la cuenta: al salir se borra lo guardado.
    - Reporta un caso con una foto. Debe llegar al Mando con su foto. En Storage, bájala y comprueba que no trae ubicación.
