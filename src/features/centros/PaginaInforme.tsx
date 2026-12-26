@@ -147,8 +147,7 @@ function InformeDeCorte({ corte, hoy }: { corte: string; hoy: string }) {
         sePuedeFirmar ? (
           <Seccion titulo="Falta firmar" className="print:hidden">
             {estado === 'falta' && (dijoNo(local) || enServidor) ? <p className="text-lg leading-snug">El informe se envió con «No» en la firma. Ábrelo y elige «Sí» para firmarlo.</p> : null}
-            {/* Lo que se escribió en otro celular no baja a este; un campo vacío no lo borra en la base. */}
-            {estado === 'falta' && enServidor && !local ? <p className="text-lg leading-snug">Se envió desde otro celular. Si llevaba un comentario, sigue guardado; si escribes otro, lo reemplaza.</p> : null}
+            {estado === 'falta' && enServidor && !local ? <DeOtroCelular escrito={informe.sin_firmar} /> : null}
             <EnlaceBoton to={rutaFirmar(corte)} tamano="captura" ancho>
               Revisar y firmar
             </EnlaceBoton>
@@ -158,6 +157,36 @@ function InformeDeCorte({ corte, hoy }: { corte: string; hoy: string }) {
         )
       ) : null}
       {otrasSemanas}
+    </div>
+  )
+}
+
+/** Lo que escribió quien contestó «No»: no baja al formulario de este celular, y un campo vacío no lo borra en la base. */
+function DeOtroCelular({ escrito }: { escrito: InformeSemanal['sin_firmar'] }) {
+  if (!escrito) return <p className="text-lg leading-snug">Se envió desde otro celular. Si llevaba un comentario, sigue guardado; si escribes otro, lo reemplaza.</p>
+  const { nombre, comentario, motivo_faltantes: motivo } = escrito
+  return (
+    <div className="flex flex-col gap-2 text-lg leading-snug wrap-anywhere">
+      <p>{nombre ? `Lo envió ${nombre} desde otro celular.` : 'Se envió desde otro celular.'}</p>
+      {comentario || motivo ? (
+        <>
+          <dl className="flex flex-col gap-2">
+            {comentario ? (
+              <div>
+                <dt className="font-bold">Comentario</dt>
+                <dd className="whitespace-pre-line">{`«${comentario}»`}</dd>
+              </div>
+            ) : null}
+            {motivo ? (
+              <div>
+                <dt className="font-bold">Por qué faltaron rutinas</dt>
+                <dd className="whitespace-pre-line">{`«${motivo}»`}</dd>
+              </div>
+            ) : null}
+          </dl>
+          <p>Al firmar, esos espacios te salen vacíos. Si los dejas así, esto se queda; si escribes, lo reemplaza.</p>
+        </>
+      ) : null}
     </div>
   )
 }

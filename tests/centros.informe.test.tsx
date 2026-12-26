@@ -267,6 +267,20 @@ describe('Firmar', () => {
     expect([Object.keys(datos).sort(), Object.keys(camposActualizadosEn).sort()]).toEqual([campos, campos])
   }, 20_000)
 
+  it.each([
+    ['con lo que escribió', { nombre: 'Otra Persona', comentario: 'Semana tranquila', motivo_faltantes: 'Se fue la luz' }, 'Lo envió Otra Persona desde otro celular.', ['«Semana tranquila»', '«Se fue la luz»', /si escribes, lo reemplaza/]],
+    ['sin nada escrito', { nombre: null, comentario: null, motivo_faltantes: null }, 'Se envió desde otro celular.', []],
+    ['con una base que todavía no lo manda', undefined, /Si llevaba un comentario, sigue guardado/, []],
+  ])('un «No» de otro celular, %s: se ve antes de firmar', async (_caso, sin_firmar, quien, escrito) => {
+    await enCatalogo()
+    montar(`/centros/informe/${CORTE}`, { responde: informe({ tareas: DIAS.map(hecha), sin_firmar }) })
+    await irAFirmar()
+    expect(screen.getByText(quien)).toBeVisible()
+    for (const texto of escrito) expect(screen.getByText(texto)).toBeVisible()
+    // Si no hay nada que reemplazar, no se dice.
+    if (sin_firmar && !sin_firmar.comentario) expect(screen.queryByText(/reemplaza/)).not.toBeInTheDocument()
+  })
+
   it('enviado desde otro celular y sin señal: no se ofrece firmar otra vez', async () => {
     await conCopia()
     await enCatalogo()

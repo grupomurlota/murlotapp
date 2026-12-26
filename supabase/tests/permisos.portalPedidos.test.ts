@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Pedidos recurrentes de empresas (0042 y 0045, RF-POR-10): quién los ve, quién los guarda y quién registra una
+ * Pedidos recurrentes de empresas (0042, 0045 y 0052, RF-POR-10): quién los ve, quién los guarda y quién registra una
  * entrega, qué fechas salen, las fotos y lo que recibe el cliente. Todo inventado.
  */
 import { randomUUID } from 'node:crypto'
@@ -524,6 +524,45 @@ describe('el tope de fotos del cliente', () => {
     expect(await codigo(subir(u.logistica!, ruta(org, id)))).toBe('ok')
     // Cada organización lleva su cuenta.
     expect(await codigo(subir(u.cliente!, ruta(empresa, randomUUID())))).toBe('ok')
+  })
+})
+
+describe('el tope de fotos y quien cambia de lugar', () => {
+  /** Una organización abierta con un pedido, y quién sube ahí. */
+  async function organizacionConPedido(nombre: string) {
+    const org = (await base.db.query<{ id: string }>(`insert into public.organizaciones (nombre, tipo) values ($1, 'empresa') returning id`, [nombre])).rows[0]!.id
+    await llamar(u.direccion!, 'abrir_cliente', org, true, null)
+    const yo = await base.crearUsuarioDePrueba(`${randomUUID()}@ejemplo.test`, 'cliente_usuario', null, { organizacionId: org })
+    await llamar(yo, 'portal_aceptar_aviso', (await base.db.query<{ v: number }>('select max(version) as v from public.avisos_privacidad')).rows[0]!.v)
+    const id = await nuevo({ organizacion_id: org })
+    const llenar = (dueno: string, cuantas: number) =>
+      base.db.query(
+        `insert into storage.objects (bucket_id, name, owner) select 'portal', $1 || '/' || $2 || '/' || gen_random_uuid() || '.jpg', $3::uuid from generate_series(1, $4::integer)`,
+        [org, id, dueno, cuantas],
+      )
+    return { org, llenar, subirUna: () => codigo(subir(yo, ruta(org, id))) }
+  }
+  const membresia = (persona: string, rol: RolApp, organizacion: string | null, desde = hoy, hasta: string | null = null) =>
+    base.db.query('insert into public.membresias (persona_id, rol, organizacion_id, desde, hasta) values ($1, $2, $3, $4, $5)', [persona, rol, organizacion, desde, hasta])
+
+  it('las del equipo no gastan el tope aunque esa persona también sea del cliente', async () => {
+    const { org, llenar, subirUna } = await organizacionConPedido('Cuarta Empresa Inventada')
+    const doble = await base.crearUsuarioDePrueba('doble@ejemplo.test', 'comercial', null)
+    await membresia(doble, 'cliente_usuario', org)
+    await llenar(doble, 60)
+    expect(await subirUna()).toBe('ok')
+    // Si dejó el equipo antes de subirlas, sí cuentan.
+    await base.db.query(`update public.membresias set desde = public.hoy_mx() - 9, hasta = public.hoy_mx() - 3 where persona_id = $1 and rol = 'comercial'`, [doble])
+    expect(await subirUna()).toBe('42501')
+  })
+
+  it('quitarle a alguien su acceso de cliente no borra las que ya subió', async () => {
+    const { org, llenar, subirUna } = await organizacionConPedido('Quinta Empresa Inventada')
+    const seFue = await base.crearUsuarioDePrueba('se.fue@ejemplo.test', 'cliente_usuario', null, { organizacionId: org })
+    await llenar(seFue, 60)
+    expect(await subirUna()).toBe('42501')
+    await base.db.query('delete from public.membresias where persona_id = $1', [seFue])
+    expect(await subirUna()).toBe('42501')
   })
 })
 

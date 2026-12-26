@@ -270,17 +270,27 @@ describe('firmar encima de un «No» de otro celular', () => {
   ])('%s: el comentario se queda, y lo que se contesta de nuevo gana', async (corte, nuevo, firma) => {
     expect(await mandar(2, corte, '09:00', 'celular-a', NO)).toBe('creada')
     expect(await copias(corte)).toEqual([])
-    expect((await informe('direccion', corte)).firma).toBeNull()
+    const antes = await informe('direccion', corte)
+    expect(antes.firma).toBeNull()
+    expect(antes.sin_firmar).toEqual({ nombre: 'Persona Prueba', comentario: NO.comentario, motivo_faltantes: NO.motivo_faltantes })
 
     expect(await mandar(2, corte, '10:00', 'celular-b', { ...nuevo, datos_hasta: `${corte}T15:30:00+00:00`, firma: true })).toBe('fusionada')
     expect(await guardado(corte)).toEqual({ ...NO, ...nuevo, datos_hasta: `${corte}T15:30:00+00:00`, firma: true })
     const i = await informe('direccion', corte)
     expect(i.firma).toMatchObject({ nombre: 'Persona Prueba', comentario: NO.comentario, ...firma, contenido: { corte } })
+    expect(i.sin_firmar).toBeNull()
     expect(await copias(corte)).toHaveLength(1)
 
     // El «No» que llega repetido o tarde no deshace la firma.
     await mandar(2, corte, '09:00', 'celular-a', NO)
     expect((await informe('direccion', corte)).firma).toEqual(i.firma)
+  })
+
+  it('sin enviar nada no hay a quién nombrar; sin comentario, solo quién', async () => {
+    const corte = '2026-08-01'
+    expect((await informe('responsable_centro', corte)).sin_firmar).toBeNull()
+    await mandar(1, corte, '09:00', 'celular-a', { comentario: '  ', firma: false })
+    expect((await informe('responsable_centro', corte)).sin_firmar).toEqual({ nombre: 'Persona Prueba', comentario: null, motivo_faltantes: null })
   })
 
   it('un comentario nuevo gana, y el que había queda en la constancia', async () => {

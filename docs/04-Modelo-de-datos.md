@@ -189,7 +189,7 @@ Están en las migraciones 0030 a 0032, aplicadas el 25 de diciembre de 2026. Los
 - **`contenido_informe`** calcula el informe de un centro. Es interna: no revisa permisos y la app no la puede llamar.
 - **Dentro del informe,** cada producto de bodega trae su `clave` (el id del producto o, si no está en el catálogo, su nombre normalizado) y cada movimiento, `de_area_id` y `a_area_id`: así un nombre nuevo no parece un cambio después de la firma.
 - **Un lote que nació sin fecha anotada** cuenta en la fecha en que pasó a la nacedora o, si tampoco está, en la de carga.
-- **`informe_semanal`** es lo que lee la app: `actual` (el cálculo de hoy), `firma` (quién, cuándo y la copia), `tareas`, `arranque` y `oculto` (lo que el rol no ve, quitado también de la copia). Lo leen Dirección, MVZ, Compras y quien administra la app, y en su centro el responsable y campo.
+- **`informe_semanal`** es lo que lee la app: `actual` (el cálculo de hoy), `firma` (quién, cuándo y la copia), `sin_firmar` (si se envió con «No» en la firma: quién, su comentario y el motivo de las faltantes; desde 0052), `tareas`, `arranque` y `oculto` (lo que el rol no ve, quitado también de la copia). Lo leen Dirección, MVZ, Compras y quien administra la app, y en su centro el responsable y campo.
 - **`reportes_semanales`** tiene RLS sin ninguna política: con sesión no se lee ni se escribe. Guarda acopio, entregas y vehículos, que no todos los roles ven.
 - **`indicadores_red`** da, por centro y corte, `produccion`, `incubacion`, `crecimiento`, `sanidad`, `logistica` (acopio, entregas y vehículos) e `informe` (si se firmó, cuándo y si fue el sábado). `al_dia` trae los días de alimento y las aves que cumplen 12 semanas: son de hoy, no de la semana elegida.
 - **Permisos por bloque:** cada uno se revisa en cada centro. Sin permiso va nulo y se nombra en `sin_permiso`, nunca una cifra a medias.
@@ -475,7 +475,7 @@ Están en la migración 0042, aplicada en el piloto el 26 de diciembre de 2026. 
 - **Leen los pedidos:** Dirección, Compras, Comercial, Administración y quien administra la app, de toda la red; responsable y logística, los de su centro. El centro ve el nombre del lugar, no el de la organización.
 - **Se escribe solo con funciones.** Ninguna de las cuatro tablas admite escritura directa.
 - **En el celular** la lista de entregas descargada se borra al salir. Una entrega que falta por enviar nunca se borra sola.
-- **Fotos:** bucket `portal`, en `<organización>/<pedido>/<foto>.jpg`. El cliente solo baja las de una entrega ya entregada. Desde 0042, el tope de 60 fotos en 24 horas de cada organización cuenta solo las que suben sus personas, no las del equipo.
+- **Fotos:** bucket `portal`, en `<organización>/<pedido>/<foto>.jpg`. El cliente solo baja las de una entrega ya entregada. El tope de 60 fotos en 24 horas de cada organización cuenta todas las de su carpeta, menos las que subió alguien que ese día era del equipo (0052): borrar el acceso de una persona no borra sus fotos de la cuenta.
 
 ### 6.7 Programas de gobiernos y fundaciones
 

@@ -1477,3 +1477,26 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **Por enviar** todavía dice la rutina y la parvada de lo que capturó otra persona en ese celular; de sus conteos y respuestas, solo cuántos son.
 - **Sin probar** en un celular real, con lector de pantalla ni en impresora. Falta ver en iPhone y en Android que el teclado traiga el signo menos, y revisarlo todo a 320 px con letra muy grande. En un navegador de computadora, a 320 px, ya se vieron Salir, Por enviar, «Revisa y envía», Administración y la barra del Mando.
 - Pasar a los originales del Brain los cambios de docs/02 y 05.
+
+## Pulido (26 de diciembre de 2026)
+
+**Lleva una migración, 0052, que se aplica antes de publicar la app.** Los pasos están en la sección 35 de `supabase/APLICAR.md`. No hay función del servidor que volver a desplegar. Mejora RF-CEN-15, RF-POR-04 y RF-POR-10.
+
+### Qué quedó
+
+- **Informe semanal:** si se envió con «No» en la firma desde otro celular, antes de firmar se ve quién lo envió, su comentario y por qué faltaron rutinas. Antes solo decía que, si llevaba un comentario, seguía guardado.
+- **Fotos de clientes:** el tope de 60 en 24 horas ya no cuenta las de una persona del equipo que también es de la organización, y borrar el acceso de alguien ya no quita de la cuenta las que subió.
+- **Pruebas automáticas:** las del conteo de bodega, la salida a otro centro y las revisiones fallaban a veces con la computadora ocupada, porque revisaban la pantalla antes de que terminara de leer el celular. Ahora esperan lo que esperaría una persona, sin alargar ningún tiempo límite.
+
+### Cómo probarlo
+
+1. En dos celulares con la misma cuenta de responsable: en uno, envía el informe con un comentario y «No» en la firma; en el otro, abre el informe de esa semana. Hazlo con un centro de prueba, porque queda guardado. En modo demostración no se puede: cada navegador tiene sus propios datos.
+2. El tope de fotos solo está en las pruebas automáticas.
+3. Automáticas: `npx vitest run supabase/tests/permisos.portalPedidos.test.ts supabase/tests/permisos.informe.test.ts tests/centros.informe.test.tsx tests/centros.conteo.test.tsx tests/centros.revisiones.test.tsx tests/captura.formulario.test.tsx`.
+
+### Lo que todavía no hace
+
+- **Al firmar,** el formulario no trae escrito el comentario del otro celular: se lee antes, en el informe.
+- **Una prueba de la sesión,** la de salir mientras se renueva el acceso, todavía puede fallar con la computadora muy ocupada. Sola, pasa.
+- **Sin probar** en un celular real.
+- `SUPUESTO:` quien es del equipo y también de una organización sube fotos como equipo: no gastan el tope del cliente.
