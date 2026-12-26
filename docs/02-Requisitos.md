@@ -105,7 +105,7 @@
 | ID | Requisito | Prioridad | Fase |
 |---|---|---|---|
 | RF-ADM-01 | Alta y edición de centros (también su día de conteo de la bodega), módulos, áreas y líneas genéticas. El socio de un centro solo lo cambia Dirección. | Debe | 1 |
-| RF-ADM-02 | Editor de plantillas de rutina con vista previa y versión. | Debería | 3 |
+| RF-ADM-02 | Editor de plantillas de rutina con vista previa y versión. Se cambian los textos y se agregan hasta 5 preguntas por rutina; en algunas también el orden, las opciones, los días y los centros. Lo que usan los indicadores, las alertas, el informe y el dinero no se cambia ahí. Publica quien administra la app, con su motivo, y entra al día siguiente; Dirección lo ve. Lo ya capturado conserva sus preguntas, y se puede regresar a una versión anterior. | Debería | 3 |
 | RF-ADM-03 | Catálogo de productos y servicios con visibilidad por tipo de cliente. Lo mantienen Comercial y quien administra la app, sin precios. Un producto nace apagado y no se borra: se apaga. | Debe | 2 |
 | RF-ADM-04 | Umbrales de alerta por indicador, etapa y centro. Un límite se puede apagar, en toda la red o en un centro, y la mortalidad puede pedir un mínimo de aves muertas en 3 días. Lo apagado se ve en la pantalla y nunca se apaga solo. | Debe | 1 |
 | RF-ADM-05 | Plantillas de mensajes (WhatsApp y correo) en un solo lugar. | Debería | 2 |
@@ -155,6 +155,7 @@ V = ver, C = crear, E = editar, A = aprobar o firmar, — = sin acceso. "Propio"
 | Pedidos de empresas y sus entregas, sin montos | V | — | V (su centro) | — | V E (su centro) | V E | V C E | V | — | V (los suyos, sin el productor) | — | — | — |
 | Programas y su avance | V; C E (documentos) | V; C E (capacitaciones) | — | — | — | V | V C E | V | — | — | V (los suyos, en conteos) | — | — |
 | Biblioteca | V C E | V C E | V | V | V | V | V C E | V | V (su tipo) | V (su tipo) | V (su tipo) | V (su tipo) | V |
+| Plantillas de rutina: borradores, historial y publicar | V | — | — | — | — | — | — | — | — | — | — | — | — |
 | Usuarios y permisos | V A | — | V (propio) | — | — | — | V C (clientes) | — | — | — | — | — | — |
 | Exportes al Brain | V | V | — | — | — | V | — | V (finanzas a 08) | — | — | — | — | V |
 
@@ -165,6 +166,8 @@ En Datos por revisar, A es decir por qué el dato está bien; el número se corr
 En Inventario y abasto, la pantalla Abasto del Mando la ven Dirección, MVZ, Compras, Administración y `admin_app`. C, E y A de Compras son ajustar cuánto pedir, anotar y marcar lo que va en camino; el MVZ cambia ahí solo los frascos y la nota de las vacunas. Administración ve la propuesta sin el alimento, porque no ve las bitácoras, y tampoco las vacunas ni lo que piden los centros. El MVZ no ve lo que aceptaron los clientes.
 
 En Clientes y granjas, y en Visitas y capacitaciones, `admin_app` puede lo mismo que Comercial. Responsable y logística tienen el permiso en la base; en Centros ven el nombre de la granja en sus casos y solicitudes, no su ficha ni la organización. Las cuentas de clientes las crea `admin_app`; que también las cree Comercial está por decidirse. Un cliente no lee ninguna tabla: recibe lo suyo de funciones que revisan su organización.
+
+En Plantillas de rutina, quien cambia y publica es `admin_app`. Los demás del equipo leen las rutinas publicadas, que es con lo que capturan, no los borradores ni el historial.
 
 En Incidencias de clientes, E es contestar, poner notas internas, asignar y cambiar el estado. Los demás que ven el caso leen las notas, menos el responsable del centro. `admin_app` ve todas las incidencias, sin contestarlas. En las dos filas, la C del equipo es registrar a petición de un cliente activo, con el aviso de privacidad publicado, aunque su portal siga cerrado. La logística del centro no registra. Lo de un gobierno o una fundación va sin granja. Aceptar una cotización sigue siendo solo del administrador del cliente.
 
