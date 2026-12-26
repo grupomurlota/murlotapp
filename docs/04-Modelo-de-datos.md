@@ -239,8 +239,11 @@ Están en la migración 0035, aplicada el 26 de diciembre de 2026. Los pasos est
 | Informe sin firmar, desde el martes | | Dirección |
 | Datos distintos por revisar | Responsable y MVZ | |
 | Nombres de productos por ligar | | Compras |
+| Casos de clientes sin contestar (0040) | Logística, los de entregas de su centro | Comercial, MVZ y Administración, los que cada uno atiende |
+| Solicitudes de clientes por atender (0040) | Logística, las confirmadas de su centro | Administración, las recibidas; Comercial y Compras, las confirmadas |
 
 - **La fecha** de un aviso es cuándo lo supo la base, no el día del dato: una captura que llega tarde sí sale como nueva.
+- **Casos y solicitudes de clientes** van en un solo renglón por tema, con cuántos son. Un caso cuenta si no está resuelto y lo último lo escribió el cliente. No llevan lo que escribió ni montos.
 - **Se juntan** más de 3 del mismo tema y centro en un renglón, sin mezclar lo nuevo con lo ya visto.
 - **Si un tema falla,** los demás salen y `faltaron` dice cuál. La app avisa y no marca nada como visto.
 - **Sin montos.**
@@ -249,7 +252,7 @@ Están en la migración 0035, aplicada el 26 de diciembre de 2026. Los pasos est
 
 ### 6.1 El portal: quién entra y Mi granja
 
-Están en las migraciones 0036 y 0037, **construidas y sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 20](../supabase/APLICAR.md#20-portal-de-clientes-0036-y-0037).
+Están en las migraciones 0036 y 0037, aplicadas el 26 de diciembre de 2026, con el portal cerrado y sin aviso de privacidad publicado. Los pasos están en [supabase/APLICAR.md, sección 20](../supabase/APLICAR.md#20-portal-de-clientes-0036-y-0037).
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
@@ -276,19 +279,84 @@ Están en las migraciones 0036 y 0037, **construidas y sin aplicar**. Los pasos 
 - **Granjas, visitas y capacitaciones** piden un aviso publicado y no se borran.
 - **La edad** son semanas cumplidas desde el nacimiento. Sin esa fecha no hay edad ni vacunas.
 
-### 6.2 Lo que falta por construir
+### 6.2 Biblioteca
+
+Está en la migración 0038, **aplicada el 26 de diciembre de 2026**. Los pasos de 0038 a 0041 están en [supabase/APLICAR.md, sección 21](../supabase/APLICAR.md#21-portal-biblioteca-incidencias-solicitudes-y-mi-centro-0038-a-0041).
+
+| Tabla o función | Qué guarda o da | Campos clave |
+|---|---|---|
+| `documentos_biblioteca` | Los documentos para clientes | título, resumen, `tipo` (manual, carpeta, formato, sop_cliente, video, faq), `audiencia` (tipos de cliente, al menos uno), `paquetes` (solo filtra a productores; vacío = todos), `version`, una sola fuente (`archivo`, `texto` o `enlace`), `publicado_en`, `retirado_en` |
+| `portal_biblioteca(organización)` | Lo publicado para esa organización, según su tipo y los paquetes de sus granjas que no estén inactivas | Los mismos, sin a quién va dirigido |
+| `portal_puede_leer_documento(ruta)` | Si el cliente puede bajar ese PDF. La usa Storage | |
+
+- **Publicado** es con `publicado_en` y sin `retirado_en`. Las dos fechas las pone la base. Todo el personal lee lo publicado; borradores y retirados, solo quien escribe: Dirección, MVZ, Comercial y quien administra la app, de toda la red.
+- **Archivos:** bucket privado `biblioteca`, solo PDF de hasta 10 MB, en `<documento>/<versión>.pdf`. No se cambian ni se borran: corregir es subir otra versión, y la versión nunca baja. El cliente solo baja la vigente.
+- **No hay conexión con Drive.** Los documentos se suben a mano, así que no se guarda el id del archivo del Brain.
+
+### 6.3 Incidencias de clientes
+
+Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Van aparte de `incidencias` (sección 5.3), que es solo de los centros. En las pantallas se llaman «casos».
+
+| Tabla | Qué guarda | Campos clave |
+|---|---|---|
+| `incidencias_cliente` | Cada caso | `folio` (`I-` y los primeros 8 caracteres del id), organización, granja (opcional, de la misma organización), `categoria` (sanitaria, produccion, equipo, entrega, calidad, administrativa, seguridad), `urgencia` (normal, urgente), `estado` (abierta, en_atencion, esperando_cliente, resuelta, cerrada), `asignada_a`, `primera_respuesta_en`, `resuelta_en`, `cerrada_en`, `calificacion` (1 a 5, opcional) |
+| `mensajes_incidencia` | La conversación con el cliente | caso, `del_cliente`, texto (hasta 2,000 letras), `fotos` (hasta 3). El autor es `creado_por`. No se editan ni se borran |
+| `notas_incidencia` | Notas del equipo. El cliente nunca las recibe | caso, texto |
+| `objetivos_respuesta` | Horas para la primera respuesta de cada categoría. Nace vacía | categoría, horas (nulo = sin definir) |
+
+| Función | Qué hace | Quién |
+|---|---|---|
+| `portal_abrir_incidencia`, `portal_responder_incidencia` | Abrir un caso y contestar. Reenviar no duplica | Un cliente de esa organización |
+| `portal_incidencias(organización)`, `portal_incidencia(id)` | La lista, y un caso con sus mensajes. No dicen quién lo atiende ni si hay notas | Un cliente de esa organización |
+| `portal_cerrar_incidencia(id, calificación)` | Cierra un caso ya resuelto | Un cliente de esa organización |
+| `atender_incidencia`, `responder_incidencia` | Cambiar el estado o a quién está asignado, y contestar | Quien puede atender ese caso |
+| `puedo_ver_incidencia(id)`, `puedo_atender_incidencia(id)` | Sí o no. Las usan los permisos por fila y las pantallas | Cualquier cuenta con sesión |
+
+- **Quién atiende:** sanitaria y producción, el MVZ; administrativa, Administración; entrega, logística del centro que atiende la granja; todas, Comercial. La regla está solo en `atiende_incidencia` y también limita a quién se le puede asignar.
+- **Quién solo ve:** Dirección y quien administra la app, todas; el responsable, las de granjas de su centro y sin notas. Compras, campo y formación, ninguna.
+- **Estados:** si el cliente contesta un caso resuelto o que lo esperaba, vuelve a `en_atencion`. Solo el cliente cierra. Un caso cerrado ya no cambia.
+- **Fotos:** bucket privado `portal`, solo JPEG de hasta 5 MB, en `<organización>/<caso>/<foto>.jpg`. No se cambian ni se borran. El cliente sube a la carpeta de su organización, con un tope de 60 fotos en 24 horas; el equipo, solo a un caso que puede atender. El equipo ve las de los casos que ve; el cliente, las que van en un mensaje de su caso y las que él subió.
+- **Los tiempos** se calculan al leer, con `creado_en` y `primera_respuesta_en`. No hay una vista de tiempos.
+
+### 6.4 Catálogo, solicitudes y cotizaciones
+
+Están en la migración 0040, **aplicada el 26 de diciembre de 2026**. Necesita la 0039.
+
+| Tabla | Qué guarda | Campos clave |
+|---|---|---|
+| `productos_catalogo` | Lo que se puede pedir, **sin precio**. Nace apagado; no se borra | nombre, `categoria` (aves, insumo, aminoacido, empaque, equipo, capacitacion, huevo), unidad, `visible_para` (tipos de cliente; vacío = ninguno), `vende_murlota`, `proveedor_recomendado`, `activo` |
+| `solicitudes` | Lo que pidió cada cliente, **sin montos** | `folio` (`S-` y 8 caracteres del id), organización, granja (opcional), `estado` (recibida, cotizada, confirmada, programada, entregada, cancelada), fecha deseada, fecha programada, lugar de entrega, notas del cliente |
+| `lineas_solicitud` | Los productos de cada solicitud, uno por renglón | solicitud, producto, cantidad y **copias** del catálogo al pedir: nombre, unidad, `vende_murlota` y `proveedor_recomendado` |
+| `finanzas.cotizaciones` | Los montos | `numero` (`C-` y 8 caracteres del id), solicitud, `conceptos` (solo descripción, cantidad, unidad e importe), total, `vigente_hasta`, `nota_interna`, `enviada_en`, `retirada_en`, aceptada por y cuándo. Una sola sin retirar por solicitud |
+
+| Función | Qué hace | Quién |
+|---|---|---|
+| `portal_catalogo(organización)` | Los productos encendidos para su tipo. El proveedor solo viene si Murlota no vende el producto | Un cliente de esa organización |
+| `portal_crear_solicitud`, `portal_solicitudes`, `portal_solicitud`, `portal_cancelar_solicitud` | Pedir, ver y cancelar (recibida o cotizada). Sin montos | Un cliente de esa organización |
+| `portal_cotizacion(solicitud)`, `portal_aceptar_cotizacion(cotización)` | Ver y aceptar la suya, sin la nota interna. Retirada o vencida, no se acepta | Solo el administrador de esa organización |
+| `enviar_cotizacion`, `retirar_cotizacion` | Mandar (pasa a cotizada) y retirar (regresa a recibida). Una aceptada ya no se retira | Administración de toda la red |
+| `avanzar_solicitud(id, estado, fecha)` | Programar, marcar la entrega o cancelar. Solo se programa lo que el cliente aceptó | Comercial y Compras de toda la red; logística, las de granjas de su centro |
+
+- **Leen las solicitudes:** Dirección, Compras, Comercial, Administración y quien administra la app; responsable y logística, las de granjas de su centro. MVZ, campo y formación, no.
+- **Leen los montos:** Dirección y Administración de toda la red. Nadie escribe directo en `finanzas.cotizaciones`, y la llave de servicio no tiene permiso.
+- **La base no revisa** que el total sea la suma de los importes ni que un concepto sea de un producto que Murlota vende: de eso se encarga la pantalla de cotizar.
+
+### 6.5 Mi centro, para un socio
+
+Está en la migración 0041, **aplicada el 26 de diciembre de 2026**. No agrega tablas.
+
+- **`portal_mi_centro(organización, semanas)`** da de 1 a 12 semanas completas de los centros cuyo `socio_id` es esa organización. Copia una por una las cifras de `cifras_de_la_red` (sección 5.2), así que coinciden con las de Dirección.
+- **Solo semanas con el informe firmado.** Las demás vienen sin cifras. Si después de la firma llega o se corrige una captura de esa semana, el socio ve la cifra nueva, no la copia firmada, y la pantalla no lo señala (por confirmar con Dirección).
+- **Solo los bloques encendidos** en `clientes_portal.bloques_centro`: `aves` (hembras, machos, mortalidad), `postura`, `incubacion`, `sanidad` (vacunas que tocaban, a tiempo y atrasadas) y `bitacoras` (días hechos de los posibles). Valen para todos los centros de ese socio.
+- **Nunca** montos, nombres del equipo, comentarios, fotos, alimento, acopio, entregas ni vehículos.
+- **El socio de un centro** (`centros.socio_id`) solo lo cambia Dirección de toda la red. Al cambiarlo, el anterior deja de ver el centro en ese momento y el nuevo ve también las semanas ya firmadas.
+
+### 6.6 Lo que falta por construir
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
 | `programas` | Programas de gobierno o fundación | organización, nombre, convenio, municipios, metas, fechas |
 | `beneficiarios` | Participantes de un programa | programa, persona (datos mínimos que permita el convenio), granja |
-| `documentos_biblioteca` | Lo publicado en el portal | título, `tipo` (manual, carpeta, formato, sop_cliente, video, faq), audiencia (tipos de cliente y paquetes), versión, archivo, id del archivo en Drive, publicado en |
-| `productos_catalogo` | Lo que se puede solicitar | nombre, categoría (aves, insumo, aminoácido, empaque, equipo, capacitación, huevo), unidad, visible para (tipos de cliente), vende Murlota (sí o no), proveedor recomendado |
-| `solicitudes` | Pedidos de clientes | folio, organización, `estado` (recibida, cotizada, confirmada, programada, entregada, cancelada), fecha deseada, lugar de entrega, notas |
-| `lineas_solicitud` | Productos de la solicitud | solicitud, producto, cantidad, unidad |
-| `cotizaciones` | Cotización de una solicitud (esquema finanzas) | solicitud, montos, vigencia, aceptada por, fecha |
-| `incidencias_cliente` | Los casos de clientes. Van aparte: `incidencias` (sección 5.3) es solo de los centros | organización, granja, folio, categoría, urgencia, estado, primera respuesta en, calificación |
-| `mensajes_incidencia` | Conversación con el cliente. Las notas internas van en su propia tabla, `notas_incidencia` | incidencia, autor, texto, adjuntos |
 | `pedidos_huevo` | Pedidos recurrentes de empresas | organización, frecuencia, presentación, cantidad, días de entrega, vigencia |
 | `trazabilidad_lotes` | Origen del huevo entregado | entrega, recepciones de acopio de origen (productoras y comunidades) |
 
@@ -305,10 +373,10 @@ Están en las migraciones 0036 y 0037, **construidas y sin aplicar**. Los pasos 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
 | `finanzas.movimientos_caja` | Caja chica | centro, fecha, concepto, categoría, `tipo` (ingreso, gasto), monto, comprobante, responsable |
-| `finanzas.cotizaciones` | Montos de cotizaciones | ver sección 6 |
+| `finanzas.cotizaciones` | Montos de cotizaciones a clientes (0040) | ver sección 6.4 |
 | `finanzas.costos_centro` | Costos por centro y mes | centro, mes, concepto, monto |
 
-Solo Dirección y Administración leen este esquema; quien captura caja chica ve sus propios movimientos. Ningún exporte de este esquema sale de la carpeta 08 del Brain. Las cifras de facturación de la empresa no se guardan en MurlotApp.
+Solo Dirección y Administración leen este esquema; quien captura caja chica ve sus propios movimientos, y el administrador de una organización cliente recibe su cotización por una función. Ningún exporte de este esquema sale de la carpeta 08 del Brain. Las cifras de facturación de la empresa no se guardan en MurlotApp.
 
 ## 9. Vistas para indicadores y agentes
 
@@ -320,7 +388,7 @@ Solo Dirección y Administración leen este esquema; quien captura caja chica ve
 | `v_cumplimiento_rutinas` | Tareas hechas contra esperadas por centro y día (base de la trentera del mes) | Mando |
 | `v_dias_alimento` | Días de alimento restantes por centro (por etapa, más adelante) | Mando, compras, agentes |
 | `v_incidencias` | Los pendientes de los centros con sus días abiertos (sección 5.3) | Mando |
-| `v_incidencias_tiempos` | Primera respuesta y cierre por categoría | Mando |
+| `v_incidencias_tiempos` | Primera respuesta y cierre por categoría, de los casos de clientes (por construir) | Mando |
 | `v_sobrevivencia_granjas` | Granjas activas a 6 y 12 meses | Mando, portal de programas |
 | `indicadores_red(corte, semanas)` | Función. Las cifras de cada centro por semana, de 1 a 26 semanas (sección 5.2) | Mando: Indicadores y Reportes |
 | `v_agente_*` | Versiones sin datos personales ni finanzas para los agentes | Rol de solo lectura de los agentes |

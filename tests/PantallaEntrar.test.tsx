@@ -38,7 +38,7 @@ describe('Pantalla Entrar', () => {
     await usuario.type(screen.getByLabelText('Contraseña'), 'clave-de-prueba-123')
     await usuario.click(screen.getByRole('button', { name: 'Entrar' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Tu cuenta está desactivada')
+    expect(await screen.findByRole('alert')).toHaveTextContent('La cuenta está desactivada')
   })
 
   it('pide los datos sin llamar al servidor si faltan', async () => {
@@ -52,8 +52,8 @@ describe('Pantalla Entrar', () => {
     const contrasena = screen.getByLabelText('Contraseña')
     expect(correo).toBeInvalid()
     expect(contrasena).toBeInvalid()
-    expect(correo).toHaveAccessibleDescription(/Escribe tu correo o tu usuario\./)
-    expect(contrasena).toHaveAccessibleDescription(/Escribe tu contraseña\./)
+    expect(correo).toHaveAccessibleDescription(/Falta el correo o el usuario\./)
+    expect(contrasena).toHaveAccessibleDescription(/Falta la contraseña\./)
     // El foco va al primero que falta: así el lector de pantalla lee su mensaje.
     expect(correo).toHaveFocus()
     expect(cliente.auth.signInWithPassword).not.toHaveBeenCalled()
@@ -69,7 +69,7 @@ describe('Pantalla Entrar', () => {
     expect(screen.getByLabelText('Correo o usuario')).toBeValid()
     await usuario.type(contrasena, 'x')
     expect(contrasena).toBeValid()
-    expect(screen.queryByText('Escribe tu contraseña.')).toBeNull()
+    expect(screen.queryByText('Falta la contraseña.')).toBeNull()
   })
 
   it('mientras entra lo dice, conserva el foco y no envía dos veces', async () => {
@@ -96,7 +96,7 @@ describe('Pantalla Entrar', () => {
     await usuario.type(screen.getByLabelText('Contraseña'), 'clave-de-prueba-123')
     const senal = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
     await usuario.click(screen.getByRole('button', { name: 'Entrar' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('No hay señal. Conéctate a internet para entrar.')
+    expect(screen.getByRole('alert')).toHaveTextContent('No hay señal. Se necesita internet para entrar.')
     expect(screen.getByLabelText('Correo o usuario')).toHaveValue('maria.veranda')
     expect(cliente.auth.signInWithPassword).not.toHaveBeenCalled()
     senal.mockRestore()
@@ -105,9 +105,9 @@ describe('Pantalla Entrar', () => {
   it('no ofrece registro ni recuperar contraseña por correo', async () => {
     const { comoSupabase } = crearClienteFalso()
     montarApp(comoSupabase, '/entrar')
-    await screen.findByRole('heading', { name: 'Entra a tu centro' })
+    await screen.findByRole('heading', { name: 'Entrar a MurlotApp' })
     expect(screen.queryByText(/regístrate|crear cuenta|olvidé/i)).not.toBeInTheDocument()
-    expect(screen.getByText('Tu cuenta la crea quien administra la app. Si olvidaste tu contraseña, pídele una nueva.')).toBeInTheDocument()
+    expect(screen.getByText('Las cuentas las crea quien administra la app. Si se olvidó la contraseña, hay que pedirle una nueva.')).toBeInTheDocument()
   })
 
   it('el botón Mostrar deja ver la contraseña', async () => {
@@ -129,7 +129,7 @@ describe('Pantalla Entrar', () => {
 
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     montarApp(crearClienteFalso().comoSupabase, '/entrar')
-    await screen.findByRole('heading', { name: 'Entra a tu centro' })
+    await screen.findByRole('heading', { name: 'Entrar a MurlotApp' })
     expect(screen.queryByRole('link', { name: 'Instalar la app' })).toBeNull()
     vi.unstubAllGlobals()
   })

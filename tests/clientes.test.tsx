@@ -90,6 +90,7 @@ function crearBase(cambios: Record<string, Fila[]> = {}) {
     llamadas.push([nombre, parametros])
     if (nombre === 'publicar_aviso_privacidad') tablas.avisos_privacidad = [{ ...aviso, texto: parametros.p_texto }]
     if (nombre === 'cambiar_portal') tablas.portal_config = [{ abierto: parametros.p_abrir }]
+    if (nombre === 'aprobar_vacunas_portal') tablas.portal_config = [{ ...tablas.portal_config[0], vacunas_aprobadas: parametros.p }]
     return { data: null, error: null }
   }
   return { cliente: { from, rpc } as unknown as SupabaseClient, tablas, escrituras, llamadas, falla }
@@ -219,7 +220,64 @@ describe('Mando · Clientes', () => {
     await usuario.click(await screen.findByRole('button', { name: 'Cerrar a Granja Prueba Uno' }))
     expect(base.llamadas).toEqual([])
     await usuario.click(screen.getByRole('button', { name: 'Sí, cerrar' }))
-    await waitFor(() => expect(base.llamadas).toEqual([['abrir_cliente', { p_org: ORG, p_abierto: false, p_bloques: ['aves'] }]]))
+    await waitFor(() => expect(base.llamadas).toEqual([['abrir_cliente', { p_org: ORG, p_abierto: false, p_bloques: null }]]))
+  })
+
+  it('Dirección elige qué ve un socio de su centro; si falla, lo marcado se queda, y su portal sigue como estaba', async () => {
+    const base = crearBase({
+      organizaciones: [{ ...organizacion, nombre: 'Socia Prueba', tipo: 'socio_ciidenna' }],
+      clientes_portal: [{ organizacion_id: ORG, abierto: false, bloques_centro: ['aves'] }],
+    })
+    const usuario = montar('direccion', base, APERTURA)
+    expect(await screen.findByText('De su centro ve aves')).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Qué ve Socia Prueba de su centro' }))
+    const formulario = screen.getByRole('form', { name: 'Qué ve Socia Prueba de su centro' })
+    expect(within(formulario).getByRole('checkbox', { name: /^Aves/ })).toBeChecked()
+    await usuario.click(within(formulario).getByRole('checkbox', { name: 'Bitácoras hechas' }))
+    await usuario.click(within(formulario).getByRole('checkbox', { name: 'Postura' }))
+
+    const { rpc } = base.cliente
+    base.cliente.rpc = (async () => ({ data: null, error: { status: 0, message: 'Failed to fetch' } })) as unknown as typeof rpc
+    await usuario.click(within(formulario).getByRole('button', { name: 'Guardar lo que ve' }))
+    expect(await within(formulario).findByText(/No hay conexión/)).toBeInTheDocument()
+    expect(within(formulario).getByRole('checkbox', { name: 'Postura' })).toBeChecked()
+
+    base.cliente.rpc = rpc
+    // Mientras tanto alguien más lo abrió: guardar los datos no lo vuelve a cerrar.
+    base.tablas.clientes_portal[0].abierto = true
+    await usuario.click(within(formulario).getByRole('button', { name: 'Guardar lo que ve' }))
+    expect(await screen.findByText('Guardamos lo que Socia Prueba ve de su centro.')).toBeInTheDocument()
+    expect(base.llamadas).toEqual([['abrir_cliente', { p_org: ORG, p_abierto: true, p_bloques: ['aves', 'postura', 'bitacoras'] }]])
+  })
+
+  const COMUNES = ['Clientes', 'Biblioteca']
+  it.each([
+    ['direccion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo', 'Apertura del portal']],
+    ['admin_app', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
+    ['comercial', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
+    ['administracion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
+    ['compras', [...COMUNES, 'Solicitudes', 'Catálogo']],
+    ['mvz', [...COMUNES, 'Incidencias', 'Apertura del portal']],
+  ])('%s ve solo sus partes', async (rol, partes) => {
+    montar(rol, crearBase())
+    const pestanas = within(await screen.findByRole('navigation', { name: 'Partes de Clientes' }))
+    expect(pestanas.getAllByRole('link').map((l) => l.textContent)).toEqual(partes)
+  })
+
+  it('el MVZ aprueba las próximas vacunas con confirmación, y no ve nada más de la apertura', async () => {
+    const base = crearBase()
+    const usuario = montar('mvz', base, APERTURA)
+    await usuario.click(await screen.findByRole('button', { name: 'Mostrarlas a los clientes' }))
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Próximas vacunas'])
+    expect(base.llamadas).toEqual([])
+    await usuario.click(screen.getByRole('button', { name: 'Sí, mostrarlas' }))
+    expect(await screen.findByText('Los clientes ya ven las próximas vacunas.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Dejar de mostrarlas' })).toBeInTheDocument()
+    expect(base.llamadas).toEqual([['aprobar_vacunas_portal', { p: true }]])
+    cleanup()
+    montar('direccion', base, APERTURA)
+    expect(await screen.findByRole('heading', { name: 'Portal' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Próximas vacunas' })).toBeNull()
   })
 
   it('en la lista, un cliente abierto dice cerrado mientras el portal esté cerrado', async () => {

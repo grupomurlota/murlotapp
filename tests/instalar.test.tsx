@@ -149,7 +149,7 @@ describe('Según el navegador', () => {
   it('`/instalar` abre sin sesión y vuelve a Entrar', async () => {
     const { user, router } = await abrirInstalar()
     await user.click(screen.getByRole('link', { name: 'Volver' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Entra a tu centro' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Entrar a MurlotApp' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/entrar')
   })
 })

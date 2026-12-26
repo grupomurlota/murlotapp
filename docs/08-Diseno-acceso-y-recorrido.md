@@ -84,12 +84,13 @@ Las funciones están en [docs/04, sección 1.1](04-Modelo-de-datos.md#11-reglas-
 ## 8. Cuentas de clientes
 
 - **Quién las crea:** quien administra la app, en Mando → Clientes, en la ficha de cada cliente. Pide correo completo, que no sea del equipo, y un aviso de privacidad publicado. No se manda correo: la contraseña temporal se ve una vez y se entrega en persona.
-- **Dos roles:** administrador y usuario de su organización. Nunca llevan centro.
+- **Dos roles:** administrador y usuario de su organización. Nunca llevan centro. Los dos ven lo mismo y pueden reportar y pedir; solo el administrador ve los montos de una cotización y la acepta.
 - **Alguien con varias organizaciones** usa la misma cuenta y cambia entre ellas en Cuenta. Quitarlo de una le pone fecha de fin; no borra nada ni cambia las demás.
+- **El centro de un socio** no va en su cuenta: es el dato «Socio» del centro, y solo lo cambia Dirección.
 - **Un rol interno manda:** quien es del equipo entra a Centros o a Mando, no al portal.
 - **Primera entrada:** cambia su contraseña, acepta el aviso de privacidad y llega a su inicio. Cada versión nueva del aviso se acepta otra vez.
-- **«Usted» para clientes y «tú» para el equipo,** también con contraseña temporal o cuenta desactivada. Si la base no contesta quién es, el texto va sin ninguno de los dos.
-- **Sin señal** el portal abre con lo último que se supo; con señal, la respuesta nueva manda. Al salir se borra lo guardado en ese celular.
+- **«Usted» para clientes y «tú» para el equipo,** también con contraseña temporal o cuenta desactivada. Si la base no contesta quién es, el texto va sin ninguno de los dos. Tampoco lo llevan Entrar ni las pantallas de error, que usan los dos.
+- **Sin señal** el portal abre con lo último que se supo; con señal, la respuesta nueva manda. Los documentos que la persona guardó se leen sin señal. Al salir se borra todo lo guardado en ese celular, y al cerrarse el portal, en cuanto la app se abre con señal.
 - **La pantalla Entrar** es la misma para todos.
 
 ## 9. Orden de construcción

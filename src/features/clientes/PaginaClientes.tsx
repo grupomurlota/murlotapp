@@ -9,21 +9,32 @@ import { useSesion } from '../../lib/supabase/sesionContexto'
 import { ErrorCarga } from '../admin/Avisos'
 import { useCarga } from '../admin/useCarga'
 import { AperturaPortal } from './AperturaPortal'
+import { BandejaIncidencias } from './BandejaIncidencias'
+import { BandejaSolicitudes } from './BandejaSolicitudes'
+import { BibliotecaMando } from './BibliotecaMando'
+import { CatalogoProductos } from './CatalogoProductos'
 import { cargarClientes, permisosClientes, type Cliente } from './datosClientes'
+import { permisosSolicitudes } from './datosSolicitudes'
 import { FichaCliente } from './FichaCliente'
 import { ListaClientes } from './ListaClientes'
+import { VacunasPortal } from './VacunasPortal'
 
-type Permisos = ReturnType<typeof permisosClientes>
+type Permisos = ReturnType<typeof permisosClientes> & { solicitudes: boolean }
 
 /** Las partes de la sección, en el orden de las pestañas. La primera es la que se abre. */
 const PARTES: readonly { id: string; etiqueta: string; ve: (permisos: Permisos) => boolean }[] = [
   { id: 'clientes', etiqueta: 'Clientes', ve: () => true },
-  { id: 'apertura', etiqueta: 'Apertura del portal', ve: (p) => p.apertura },
+  { id: 'biblioteca', etiqueta: 'Biblioteca', ve: () => true },
+  { id: 'incidencias', etiqueta: 'Incidencias', ve: (p) => p.casos },
+  { id: 'solicitudes', etiqueta: 'Solicitudes', ve: (p) => p.solicitudes },
+  { id: 'catalogo', etiqueta: 'Catálogo', ve: (p) => p.solicitudes },
+  { id: 'apertura', etiqueta: 'Apertura del portal', ve: (p) => p.apertura || p.vacunas },
 ]
 
 /**
- * Mando → Clientes: las organizaciones cliente con sus granjas, y la apertura del portal (solo Dirección).
- * La vista vive en la dirección (`?parte=apertura`, `?cliente=<id>`) para que el botón Atrás funcione.
+ * Mando → Clientes: las organizaciones cliente con sus granjas, y lo que se atiende y se publica en su portal. Entran
+ * todos los roles de red y cada uno ve solo sus partes; en la apertura, Dirección abre y cierra, y el MVZ solo decide
+ * las próximas vacunas. La vista vive en la dirección (`?parte=apertura`, `?cliente=<id>`) para que el botón Atrás funcione.
  */
 export function PaginaClientes() {
   const { cliente } = useSesion()
@@ -39,7 +50,7 @@ function Contenido({ cliente }: { cliente: SupabaseClient }) {
   /** El que se acaba de dar de alta: su ficha lo dice al abrir. */
   const [recien, setRecien] = useState<string | null>(null)
 
-  const permisos = permisosClientes(membresias)
+  const permisos: Permisos = { ...permisosClientes(membresias), solicitudes: permisosSolicitudes(membresias).ver }
   const partes = PARTES.filter((p) => p.ve(permisos))
   const abierta = partes.find((p) => p.id === parametros.get('parte')) ?? partes[0]
   const clienteId = parametros.get('cliente')
@@ -84,7 +95,18 @@ function Contenido({ cliente }: { cliente: SupabaseClient }) {
       {/* Si falló la lectura después de un cambio, lo que se ve es lo anterior. */}
       {error ? <ErrorCarga mensaje={error} alReintentar={recargar} /> : null}
       {abierta.id === 'apertura' ? (
-        <AperturaPortal cliente={cliente} datos={datos} recargar={recargar} />
+        <>
+          {permisos.apertura ? <AperturaPortal cliente={cliente} datos={datos} recargar={recargar} /> : null}
+          {permisos.vacunas ? <VacunasPortal cliente={cliente} aprobadas={datos.vacunasAprobadas} recargar={recargar} /> : null}
+        </>
+      ) : abierta.id === 'biblioteca' ? (
+        <BibliotecaMando cliente={cliente} />
+      ) : abierta.id === 'incidencias' ? (
+        <BandejaIncidencias cliente={cliente} organizaciones={datos.clientes} />
+      ) : abierta.id === 'solicitudes' ? (
+        <BandejaSolicitudes cliente={cliente} />
+      ) : abierta.id === 'catalogo' ? (
+        <CatalogoProductos cliente={cliente} />
       ) : (
         <>
           {hayAviso ? null : (

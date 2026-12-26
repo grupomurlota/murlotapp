@@ -30,5 +30,7 @@ export const ROLES_FIRMAN_INFORME: readonly RolApp[] = ['responsable_centro']
 export const ROLES_VEN_PENDIENTES: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'responsable_centro', 'logistica', 'campo', 'admin_app']
 /** Agregan pendientes y les ponen notas (incidencias_crear e incidencias_cambios_crear de 0034). SUPUESTO: campo también. */
 export const ROLES_CREAN_PENDIENTES: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'responsable_centro', 'logistica', 'campo']
+/** Ven los casos de clientes de su centro (`puedo_ver_incidencia` de 0039). Logística, solo los de entregas, y los contesta. */
+export const ROLES_CASOS_CENTRO: readonly RolApp[] = ['responsable_centro', 'logistica']
 /** Cambian su estado y a quién le toca (incidencias_cambios_crear de 0034). */
 export const ROLES_CAMBIAN_PENDIENTES: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'responsable_centro', 'logistica']

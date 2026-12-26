@@ -13,6 +13,7 @@ import { AvisoDemo } from '../demo/AvisoDemo'
 import { useModoDemo } from '../demo/contextoDemo'
 import { BarraPortal } from './BarraPortal'
 import { usePortal } from './contextoPortal'
+import { ContextoIncidencias, useIncidenciasPortal } from './incidenciasPortal'
 
 /**
  * Portal de clientes (celular primero), con el mismo orden que Centros: arriba el sello y la organización, o la
@@ -29,6 +30,7 @@ export function LayoutPortal() {
   const barra = useRef<HTMLDivElement>(null)
   useMargenBarra(barra)
   const enLinea = useEnLinea()
+  const incidencias = useIncidenciasPortal()
   const modoDemo = useModoDemo()
   return (
     <div className="flex min-h-dvh flex-col bg-costal pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-tinta">
@@ -53,7 +55,7 @@ export function LayoutPortal() {
             ) : (
               <>
                 <img src="/marca/sello.png" alt="Grupo Murlota" width={36} height={36} className="size-[min(2.25rem,48px)] shrink-0" />
-                <p className="line-clamp-2 min-w-0 py-1 text-base leading-tight font-bold wrap-anywhere">{organizacion.nombre}</p>
+                <p className="line-clamp-2 my-1 min-w-0 text-base leading-tight font-bold wrap-anywhere">{organizacion.nombre}</p>
               </>
             )}
           </div>
@@ -78,10 +80,16 @@ export function LayoutPortal() {
         <AvisoContrasenaCambiada usted />
         {regreso || tituloPropio ? null : <h1 className="mb-4 text-[1.75rem]">{titulo}</h1>}
         <ContextoPantalla value={setPantalla}>
-          <Outlet />
+          <ContextoIncidencias value={incidencias}>
+            <Outlet />
+          </ContextoIncidencias>
         </ContextoPantalla>
       </main>
-      {manejo.sinBarra ? null : <BarraPortal />}
+      {manejo.sinBarra ? null : (
+        <ContextoIncidencias value={incidencias}>
+          <BarraPortal />
+        </ContextoIncidencias>
+      )}
     </div>
   )
 }

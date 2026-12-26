@@ -13,6 +13,7 @@ import { PantallaInstalar } from './features/ayuda/PantallaInstalar'
 import { LayoutCentros } from './features/centros/LayoutCentros'
 import { PaginaCapturar } from './features/centros/PaginaCapturar'
 import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from './features/centros/PaginaCaptura'
+import { PaginaClientesCentro } from './features/centros/PaginaClientesCentro'
 import { PaginaConflictos } from './features/centros/PaginaConflictos'
 import { PaginaDetalleParvada } from './features/centros/PaginaDetalleParvada'
 import { PaginaDiasAnteriores } from './features/centros/PaginaDiasAnteriores'
@@ -26,7 +27,7 @@ import { PaginaPendientes } from './features/centros/PaginaPendientes'
 import { FormularioPendiente } from './features/centros/pendientes/FormularioPendiente'
 import { PaginaDetallePendiente } from './features/centros/pendientes/PaginaDetallePendiente'
 import { PaginaPendientesCentro } from './features/centros/pendientes/PaginaPendientesCentro'
-import { ROLES_CONFLICTOS, ROLES_CREAN_PENDIENTES, ROLES_INVENTARIO, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES } from './features/centros/permisosCentros'
+import { ROLES_CASOS_CENTRO, ROLES_CONFLICTOS, ROLES_CREAN_PENDIENTES, ROLES_INVENTARIO, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES } from './features/centros/permisosCentros'
 import { PaginaCajaChica } from './features/centros/operacion/PaginaCajaChica'
 import { PaginaConteo } from './features/centros/operacion/PaginaConteo'
 import { PaginaFormularioParvada } from './features/centros/operacion/PaginaFormularioParvada'
@@ -42,9 +43,16 @@ import { PaginaIndicadores } from './features/mando/PaginaIndicadores'
 import { PaginaPendientesRed } from './features/mando/PaginaPendientesRed'
 import { PaginaRed } from './features/mando/PaginaRed'
 import { PaginaReportes } from './features/mando/PaginaReportes'
+import { DetalleIncidencia } from './features/portal/DetalleIncidencia'
+import { DetalleSolicitud } from './features/portal/DetalleSolicitud'
 import { LayoutPortal } from './features/portal/LayoutPortal'
+import { NuevaIncidencia } from './features/portal/NuevaIncidencia'
+import { NuevaSolicitud } from './features/portal/NuevaSolicitud'
+import { PaginaBiblioteca } from './features/portal/PaginaBiblioteca'
 import { PaginaCuenta } from './features/portal/PaginaCuenta'
+import { PaginaIncidencias } from './features/portal/PaginaIncidencias'
 import { PaginaInicioPortal } from './features/portal/PaginaInicioPortal'
+import { PaginaSolicitudes } from './features/portal/PaginaSolicitudes'
 import { RequierePortal } from './features/portal/RequierePortal'
 import { ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES } from './lib/supabase/roles'
 import type { ManejoRuta } from './lib/useTituloRuta'
@@ -57,6 +65,8 @@ const A_MAS = { volver: { a: '/centros/mas', nombre: 'Más' } }
 const A_PENDIENTES = { volver: { a: '/centros/pendientes-centro', nombre: 'Pendientes del centro' } }
 const A_PARVADAS = { volver: { a: '/centros/parvadas', nombre: 'Parvadas' } }
 const A_PARVADA = { volver: { a: '/centros/parvadas/:id', nombre: 'Parvada' } }
+const A_INCIDENCIAS = { volver: { a: '/portal/incidencias', nombre: 'Incidencias' } }
+const A_SOLICITUDES = { volver: { a: '/portal/solicitudes', nombre: 'Solicitudes' } }
 
 /** Rutas de la app (modo data router). Las pruebas las montan con createMemoryRouter. */
 export const rutas: RouteObject[] = [
@@ -159,6 +169,24 @@ export const rutas: RouteObject[] = [
                 handle: titulo('Pendiente', A_PENDIENTES),
               },
               {
+                path: 'clientes',
+                element: (
+                  <RequiereRol roles={ROLES_CASOS_CENTRO} otraRuta="/centros/mas">
+                    <PaginaClientesCentro />
+                  </RequiereRol>
+                ),
+                handle: titulo('Clientes', A_MAS),
+              },
+              {
+                path: 'clientes/:id',
+                element: (
+                  <RequiereRol roles={ROLES_CASOS_CENTRO} otraRuta="/centros/mas">
+                    <PaginaClientesCentro />
+                  </RequiereRol>
+                ),
+                handle: titulo('Caso', { volver: { a: '/centros/clientes', nombre: 'Clientes' } }),
+              },
+              {
                 path: 'choques',
                 element: (
                   <RequiereRol roles={ROLES_CONFLICTOS} otraRuta="/centros/mas">
@@ -228,7 +256,14 @@ export const rutas: RouteObject[] = [
             ),
             children: [
               { index: true, element: <PaginaInicioPortal />, handle: titulo('Inicio', { tituloPropio: true }) },
-              { path: 'cuenta', element: <PaginaCuenta />, handle: titulo('Cuenta') },
+              { path: 'biblioteca', element: <PaginaBiblioteca />, handle: titulo('Biblioteca') },
+              { path: 'incidencias', element: <PaginaIncidencias />, handle: titulo('Incidencias') },
+              { path: 'incidencias/nueva', element: <NuevaIncidencia />, handle: titulo('Reportar un problema', { ...A_INCIDENCIAS, sinBarra: true }) },
+              { path: 'incidencias/:id', element: <DetalleIncidencia />, handle: titulo('Caso', A_INCIDENCIAS) },
+              { path: 'solicitudes', element: <PaginaSolicitudes />, handle: titulo('Solicitudes') },
+              { path: 'solicitudes/nueva', element: <NuevaSolicitud />, handle: titulo('Nueva solicitud', { ...A_SOLICITUDES, sinBarra: true }) },
+              { path: 'solicitudes/:id', element: <DetalleSolicitud />, handle: titulo('Solicitud', A_SOLICITUDES) },
+              { path: 'cuenta', element: <PaginaCuenta />, handle: titulo('Cuenta', { volver: { a: '/portal', nombre: 'Inicio' } }) },
               { path: '*', element: <Navigate to="/portal" replace /> },
             ],
           },

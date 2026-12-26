@@ -12,6 +12,8 @@ const CENTRO = '00000000-0000-4000-8000-0000000000c1'
 const MODULO_CRECEDORA = '00000000-0000-4000-8000-0000000000d1'
 const AREA_1 = '00000000-0000-4000-8000-0000000000e1'
 
+const SOCIA = '00000000-0000-4000-8000-0000000000a7'
+
 const centro = {
   id: CENTRO,
   codigo: 'VER',
@@ -21,6 +23,7 @@ const centro = {
   zona_horaria: 'America/Mexico_City',
   activo: true,
   fecha_arranque: null,
+  socio_id: null,
   archivado_en: null,
 }
 const modulos = [{ id: MODULO_CRECEDORA, centro_id: CENTRO, tipo: 'crecedora', activo: true }]
@@ -62,6 +65,7 @@ function crearClienteCatalogos(responder?: (llamada: Llamada) => Respuesta | und
     areas,
     plan_semanal: plan,
     lineas_geneticas: [],
+    organizaciones: [{ id: SOCIA, nombre: 'Socia Prueba', tipo: 'socio_ciidenna', activa: true }],
   }
 
   function porOmision(llamada: Llamada): Respuesta {
@@ -125,10 +129,10 @@ function crearClienteCatalogos(responder?: (llamada: Llamada) => Respuesta | und
   return { cliente: { from } as unknown as SupabaseClient, llamadas, from }
 }
 
-function montar(cliente: SupabaseClient, ruta = `/mando/administracion?centro=${CENTRO}`) {
+function montar(cliente: SupabaseClient, ruta = `/mando/administracion?centro=${CENTRO}`, puedeSocio = false) {
   return render(
     <MemoryRouter initialEntries={[ruta]}>
-      <SeccionCatalogos cliente={cliente} />
+      <SeccionCatalogos cliente={cliente} puedeSocio={puedeSocio} />
     </MemoryRouter>,
   )
 }
@@ -333,6 +337,34 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     await usuario.click(screen.getByRole('button', { name: 'Guardar datos del centro' }))
     expect(await screen.findByText('Guardamos los datos del centro.')).toBeInTheDocument()
     expect(llamadas.find((l) => l.tabla === 'centros' && l.operacion === 'update')?.datos).toMatchObject({ dia_conteo: 0 })
+  })
+
+  it('Dirección cambia el socio del centro, y solo se manda si cambió', async () => {
+    const { cliente, llamadas } = crearClienteCatalogos()
+    const usuario = userEvent.setup()
+    montar(cliente, undefined, true)
+    const cambios = () => llamadas.filter((l) => l.tabla === 'centros' && l.operacion === 'update').map((l) => l.datos)
+    await usuario.selectOptions(await screen.findByLabelText('Socio (opcional)'), 'Socia Prueba')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar datos del centro' }))
+    expect(await screen.findByText('Guardamos los datos del centro.')).toBeInTheDocument()
+    expect(cambios()[0]).toMatchObject({ socio_id: SOCIA })
+
+    await usuario.click(screen.getByRole('button', { name: 'Guardar datos del centro' }))
+    await waitFor(() => expect(cambios()).toHaveLength(2))
+    expect(cambios()[1]).not.toHaveProperty('socio_id')
+  })
+
+  it('quien no es de Dirección ve cuál es el socio, sin poder cambiarlo ni mandarlo', async () => {
+    const { cliente, llamadas } = crearClienteCatalogos((l) =>
+      l.tabla === 'centros' && l.operacion === 'select' ? { data: [{ ...centro, socio_id: SOCIA }], error: null } : undefined,
+    )
+    const usuario = userEvent.setup()
+    montar(cliente)
+    expect(await screen.findByText(/Socia Prueba \(lo cambia Dirección\)/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Socio/)).toBeNull()
+    await usuario.click(screen.getByRole('button', { name: 'Guardar datos del centro' }))
+    expect(await screen.findByText('Guardamos los datos del centro.')).toBeInTheDocument()
+    expect(llamadas.find((l) => l.tabla === 'centros' && l.operacion === 'update')?.datos).not.toHaveProperty('socio_id')
   })
 
   it('si la base todavía no tiene el día de conteo, el centro se abre y se guarda sin él', async () => {

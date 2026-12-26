@@ -9,7 +9,8 @@
  *   2. TODAS las migraciones de supabase/migrations, en orden por nombre
  *   3. supabase/seed/seed.sql y supabase/seed/demo.sql
  *   4. los clientes inventados, con el portal abierto (src/lib/demo/datosClientes.ts), y las personas de
- *      demostración (auth.users + personas + membresias), como superusuario
+ *      demostración (auth.users + personas + membresias), como superusuario; después, su biblioteca, casos y
+ *      solicitudes (src/lib/demo/datosPortal.ts)
  *   5. el historial inventado de src/lib/demo/datos.ts
  *
  * Este módulo es ligero: PGlite, el SQL y los datos de demostración se cargan con import()
@@ -33,6 +34,7 @@ import type { RolApp } from '../supabase/roles'
 import { fechaHoyMexico } from '../supabase/tipos'
 import { Candado } from './candado'
 import { sembrarClientesDemo } from './datosClientes'
+import { sembrarPortalDemo } from './datosPortal'
 import { ErrorDemo } from './errores'
 
 /** Directorio de PGlite en IndexedDB. */
@@ -65,9 +67,9 @@ const ESPERA_OTRA_PESTANA_MS = 15_000
 
 /** Mensaje cuando otra pestaña no suelta la base de demostración. */
 export const MENSAJE_OTRA_PESTANA =
-  'La demostración está abierta en otra pestaña o ventana. Ciérrala y vuelve a intentar.'
+  'La demostración está abierta en otra pestaña o ventana. Hay que cerrarla y volver a intentar.'
 /** Mensaje en la pestaña que cedió la base a otra. */
-export const MENSAJE_CEDIDA = 'Abriste la demostración en otra pestaña. Recarga esta para seguir aquí.'
+export const MENSAJE_CEDIDA = 'La demostración se abrió en otra pestaña. Para seguir aquí hay que recargar esta.'
 /** Evento (en globalThis) cuando esta pestaña cede la base a otra; lo escucha AvisoDemo. */
 export const EVENTO_DEMO_CEDIDA = 'murlotapp-demo-cedida'
 
@@ -287,6 +289,7 @@ async function construir(
   await db.exec(SQL_DEMO_INTERNO)
   await sembrarClientesDemo(db, hoy)
   await insertarPersonas(db, personas)
+  await sembrarPortalDemo(db, hoy)
   await generarDatos(db, { hoy })
   // La huella va al final: si algo falla a medias, la siguiente vez se reconstruye.
   await db.query(

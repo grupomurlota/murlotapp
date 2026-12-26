@@ -23,8 +23,9 @@ src/
   features/centros/      Espacio Centros (celular, barra inferior: Hoy · Capturar · Parvadas · Inventario · Más)
   features/mando/        Espacio Mando (menú lateral noche)
   features/admin/        Administración (usuarios, umbrales, catálogos)
-  features/clientes/     Mando → Clientes: organizaciones, granjas, visitas, cuentas y apertura del portal
-  features/portal/       Portal de clientes (celular, barra inferior: Inicio · Cuenta), en «usted»
+  features/clientes/     Mando → Clientes: organizaciones, granjas, cuentas, biblioteca, casos, solicitudes, catálogo y apertura del portal
+  features/casos/        Lo que comparten el portal, Mando y Centros en un caso: conversación, fotos y borradores
+  features/portal/       Portal de clientes (celular, barra inferior: Inicio · Biblioteca · Incidencias · Solicitudes), en «usted»
   features/recorrido/    Recorrido de primer uso: pasos por rol, tarjeta, velo y cuándo se ve
   features/ayuda/        Ayuda (dudas por pantalla) e instalar la app
   lib/supabase/          Cliente, tipos de la base, sesión y roles
@@ -135,7 +136,7 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
   - Los últimos dos informes semanales firmados llevan su copia (`datosInformes.ts`); los de antes van firmados sin copia, porque calcular cada una tarda más que sembrar todo lo demás.
   - El generador corre con los disparadores apagados: lo que en la base hace un disparador lo inserta él. Por ejemplo, la parvada que nace de una separación (con el id de su captura) y los datos de un cierre.
   - Los pendientes del centro se siembran con su historia y ya en su estado final, calculado con `aplicarCambios`, la misma regla del celular. Las solicitudes R-24 que haga la persona en la demostración sí crean su pendiente, porque ahí los disparadores están encendidos.
-  - Los clientes se siembran al construir la base (`datosClientes.ts`), con los disparadores encendidos: una productora con su granja, una socia, un aviso de ejemplo sin aceptar y el portal abierto. Solo la demostración empieza así. Sus personas llevan `organizacionId` y no llevan centro.
+  - Los clientes se siembran al construir la base (`datosClientes.ts`), con los disparadores encendidos: una productora con su granja, una socia, un aviso de ejemplo sin aceptar y el portal abierto. Solo la demostración empieza así. `datosPortal.ts` agrega documentos, tres casos, el catálogo y una solicitud cotizada, con importes evidentemente inventados; va sin disparadores para poder fechar cada cosa. La socia ve CDMX. Sus personas llevan `organizacionId` y no llevan centro.
   - Cada Edge Function nueva tiene su manejador local en el modo demostración. Excepción: `correos`. La llama Supabase Auth, no la app, así que no tiene manejador local; el código para entrar se simula en `src/lib/demo/authDemo.ts`.
 - **Pantalla:** aviso fijo "Modo demostración: datos inventados, guardados solo en este dispositivo", entrada con botones por persona y rol (sin contraseña) y botón "Reiniciar datos de demostración".
 - **Detalles de implementación:** la base de demostración la usa una sola pestaña a la vez (candado `navigator.locks` + `BroadcastChannel`; gana la última que se abre y la otra pide recargar). Al abrirla otro día, el historial se pone al día sin tocar lo capturado. `schema()` solo acepta `public` y `finanzas` (otro esquema responde `PGRST106`). Un manejador de `functions.invoke` no debe llamar al cliente desde dentro de `comoServicio` (el candado no es reentrante). El cliente aún no soporta `or()`, `not()`, `match()`, `contains()` ni alias en `select`: se agregan con su prueba cuando un bloque los necesite.
@@ -241,5 +242,10 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 - **Una función `portal_*` nueva lleva su caso** en `supabase/tests/portal/casos.<tema>.ts`. `permisos.portal.test.ts` los junta solo y falla si a una función le falta el suyo. Una tabla nueva lleva un renglón en `supabase/tests/datosDeTodas.ts`.
 - **Entrada:** `RequierePortal` pregunta `portal_inicio` al abrir, al volver a la app y al regresar la señal. Solo se guarda en el celular la respuesta «abierto» (`murlotapp.portal.<persona>`). Dentro, `usePortal()` da la organización elegida; si una función contesta `42501`, `useRevisarPortal()` vuelve a preguntar.
 - **«Tú» o «usted»:** `useTrato()` y `textosTrato.ts`, solo en las pantallas que comparten equipo y clientes.
-- **Una parte nueva** agrega su renglón en `SECCIONES` (`BarraPortal.tsx`) y en `PARTES` (`PaginaInicioPortal.tsx`); en el Mando, en `PARTES` de `PaginaClientes.tsx`.
+- **Una parte nueva** agrega su renglón en `SECCIONES` (`BarraPortal.tsx`) y en `PARTES` (`PaginaInicioPortal.tsx`); en el Mando, en `PARTES` de `PaginaClientes.tsx`. La barra no admite más de cuatro sin volver a medir los nombres a 320 px.
+- **Identificadores:** la app crea el id de casos, mensajes, solicitudes y cotizaciones, y reintentar usa el mismo. El folio sale de los primeros 8 caracteres: con `23505` se crea otro id. En un caso, la ruta de las fotos lleva ese id, así que se vuelven a subir.
+- **Fotos de un caso:** `comprimirFoto(…, { exigirRedibujo: true })` entrega siempre la foto redibujada, sin ubicación, o falla. Se suben antes que el mensaje, sin `upsert`; un 409 cuenta como subida.
+- **Sin leer:** `useIncidenciasPortal` lo llama una vez `LayoutPortal`; las pantallas usan `useIncidencias`. Lo visto vive en `localStorage`, por persona.
+- **PDF guardados:** `guardados.ts`, en la caché `murlota-biblioteca:<persona>` del navegador, no en Dexie. Se bajan con `download`, no con enlaces firmados, que siguen sirviendo aunque se retire el documento.
+- **`mis_avisos()`** queda definida en 0040. Un tema nuevo parte de esa versión, no de la de 0035.
 - **Recorrido completo:** `tests/demo.portal.test.tsx` va del alta de un cliente a su primera entrada, con la app completa y las migraciones de verdad.

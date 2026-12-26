@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Aviso } from '../../components/Aviso'
-import { Boton } from '../../components/Boton'
+import { Boton, EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
@@ -53,6 +53,9 @@ export function MiGranja() {
   return (
     <div className="flex flex-col gap-5">
       <h1 className="text-[1.75rem]">Mi granja</h1>
+      <EnlaceBoton to="/portal/incidencias/nueva?categoria=sanitaria" tamano="captura" ancho>
+        Algo pasa con mis aves
+      </EnlaceBoton>
       {/* Con datos en pantalla y sin señal, la franja de arriba ya lo dice. */}
       {error && (enLinea || !datos) ? (
         <Aviso

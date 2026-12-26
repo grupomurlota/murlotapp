@@ -9,11 +9,15 @@ import { AvisosGuardado } from './Avisos'
 import { CampoCasilla, CampoOpciones } from './Campos'
 import { actualizarCentro, textoONulo } from './datosCatalogos'
 import { mensajeErrorCatalogo } from './errores'
-import { DIAS_SEMANA, type CentroCatalogo } from './tipos'
+import { DIAS_SEMANA, type CentroCatalogo, type SocioCentro } from './tipos'
 
 interface Props {
   cliente: SupabaseClient
   centro: CentroCatalogo
+  /** Los que se pueden asignar al centro. */
+  socios?: readonly SocioCentro[]
+  /** Dirección de red elige el socio; a los demás solo se les dice cuál es. */
+  puedeSocio?: boolean
   alGuardar: (centro: CentroCatalogo) => void
   /** Falso si la persona está usando otra parte de la pantalla: solo hay un botón amarillo a la vez. */
   principal?: boolean
@@ -27,7 +31,7 @@ const ZONAS: Record<string, string> = { 'America/Mexico_City': 'hora del centro 
  * SUPUESTO: no hay alta de centros desde la app: la base solo acepta los cinco códigos de la red
  * (CDMX, VER, VCZ, TET, COL) y ya existen. El código y la zona horaria no se editan aquí.
  */
-export function DatosCentroFormulario({ cliente, centro, alGuardar, principal = true }: Props) {
+export function DatosCentroFormulario({ cliente, centro, socios = [], puedeSocio = false, alGuardar, principal = true }: Props) {
   const id = useId()
   const [nombre, setNombre] = useState(centro.nombre)
   const [estado, setEstado] = useState(centro.estado ?? '')
@@ -35,6 +39,7 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar, principal = 
   const [fechaArranque, setFechaArranque] = useState(centro.fecha_arranque?.slice(0, 10) ?? '')
   const [diaConteo, setDiaConteo] = useState(centro.dia_conteo)
   const [activo, setActivo] = useState(centro.activo)
+  const [socioId, setSocioId] = useState(centro.socio_id)
   const [faltaNombre, setFaltaNombre] = useState(false)
   const [fechaInvalida, setFechaInvalida] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -80,6 +85,7 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar, principal = 
         activo,
         fecha_arranque: textoONulo(fechaArranque),
         ...(diaConteo === undefined ? {} : { dia_conteo: diaConteo }),
+        ...(puedeSocio && socioId !== centro.socio_id ? { socio_id: socioId } : {}),
       })
       alGuardar(nuevo)
       if (cambios.current === enviados) {
@@ -94,6 +100,8 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar, principal = 
       setGuardando(false)
     }
   }
+
+  const socioActual = socios.find((s) => s.id === centro.socio_id)
 
   return (
     <Seccion titulo="Datos del centro" detalle={`Código ${centro.codigo}, ${ZONAS[centro.zona_horaria] ?? `zona horaria ${centro.zona_horaria}`}`}>
@@ -144,6 +152,30 @@ export function DatosCentroFormulario({ cliente, centro, alGuardar, principal = 
               ))}
             </CampoOpciones>
           </div>
+        )}
+        {puedeSocio ? (
+          <div className="md:max-w-md">
+            <CampoOpciones
+              id={`${id}-socio`}
+              etiqueta="Socio"
+              value={socioId ?? ''}
+              onChange={(e) => setSocioId(e.target.value || null)}
+              ayuda="En el portal ve las semanas ya firmadas de este centro, con los datos que le enciendas en Clientes. Si lo cambias, el anterior deja de verlas."
+            >
+              <option value="">Sin socio</option>
+              {/* El que ya tiene, aunque no venga en la lista: así no se cambia sin querer. */}
+              {centro.socio_id && !socioActual ? <option value={centro.socio_id}>Otra organización</option> : null}
+              {socios.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.activa ? s.nombre : `${s.nombre} (inactivo)`}
+                </option>
+              ))}
+            </CampoOpciones>
+          </div>
+        ) : (
+          <p className="text-base wrap-anywhere">
+            <span className="font-bold">Socio:</span> {socioActual?.nombre ?? (centro.socio_id ? 'otra organización' : 'sin asignar')} (lo cambia Dirección)
+          </p>
         )}
         <CampoCasilla etiqueta="Centro activo" checked={activo} onChange={(e) => setActivo(e.target.checked)} />
         <AvisosGuardado error={error} exito={exito} />

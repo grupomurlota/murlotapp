@@ -1,18 +1,32 @@
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Boton } from '../../components/Boton'
 import { CampoTexto } from '../../components/CampoTexto'
 import { Confirmar } from '../../components/Confirmar'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Seccion } from '../../components/Seccion'
+import { enLista } from '../../components/trenteraConteo'
 import { fechaConAnio } from '../../lib/dominio/fechas'
 import { esDobleToque } from '../../lib/dobleToque'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { AvisosGuardado } from '../admin/Avisos'
+import { CampoCasilla } from '../admin/Campos'
 import { InsigniaActivo } from '../admin/InsigniaActivo'
 import { RenglonAcciones } from '../admin/RenglonAcciones'
-import { TIPOS_CLIENTE, abrirCliente, cambiarPortal, mensajeErrorClientes, publicarAviso, type DatosClientes } from './datosClientes'
+import type { BloqueCentro } from '../portal/tiposPortal'
+import {
+  BLOQUES_CENTRO,
+  TIPOS_CLIENTE,
+  abrirCliente,
+  cambiarPortal,
+  guardarBloques,
+  mensajeErrorClientes,
+  publicarAviso,
+  type Cliente,
+  type DatosClientes,
+} from './datosClientes'
+import { MarcoFormulario } from './MarcoFormulario'
 
 interface Props {
   cliente: SupabaseClient
@@ -24,12 +38,17 @@ interface Props {
 /** El mínimo que acepta la base (`avisos_privacidad`). */
 const LETRAS_MINIMAS = 200
 
-/** Lo que se está haciendo: publicar el aviso, abrir o cerrar el portal, o un cliente (su id). Una cosa a la vez. */
+const BLOQUES = Object.keys(BLOQUES_CENTRO) as BloqueCentro[]
+
+/**
+ * Lo que se está haciendo: publicar el aviso, abrir o cerrar el portal o un cliente (su id), o elegir qué ve un
+ * socio de su centro (`bloques:` y su id). Una cosa a la vez.
+ */
 type Modo = 'aviso' | 'portal' | (string & {}) | null
 
 /**
- * Apertura del portal, solo para Dirección: publicar el aviso de privacidad, y abrir o cerrar el portal
- * y a cada cliente. Un cliente entra si las dos llaves están abiertas y ya aceptó el último aviso.
+ * Lo de Dirección en Apertura del portal: publicar el aviso de privacidad, abrir o cerrar el portal
+ * y a cada cliente, y elegir qué ve cada socio de su centro. Un cliente entra si las dos llaves están abiertas y ya aceptó el último aviso.
  */
 export function AperturaPortal({ cliente, datos, recargar }: Props) {
   const { aviso, portalAbierto, aperturas } = datos
@@ -134,19 +153,37 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
           <ul role="list" aria-label="Portal de cada cliente">
             {clientes.map((c) => {
               const abierto = apertura(c.id)?.abierto ?? false
+              const encendidos = BLOQUES.filter((b) => apertura(c.id)?.bloques_centro.includes(b))
+              const esSocio = c.tipo === 'socio_ciidenna'
               return (
                 <RenglonAcciones
                   key={c.id}
                   titulo={c.nombre}
-                  detalle={[TIPOS_CLIENTE[c.tipo], c.municipio, c.activa ? null : 'inactivo'].filter(Boolean).join(', ')}
+                  detalle={
+                    <>
+                      {[TIPOS_CLIENTE[c.tipo], c.municipio, c.activa ? null : 'inactivo'].filter(Boolean).join(', ')}
+                      {esSocio ? (
+                        <span className="block">
+                          {encendidos.length > 0 ? `De su centro ve ${enLista(encendidos.map((b) => BLOQUES_CENTRO[b].nombre))}` : 'Todavía no ve datos de su centro'}
+                        </span>
+                      ) : null}
+                    </>
+                  }
                   estado={<InsigniaActivo activo={abierto} textoActivo="Abierto" textoInactivo="Cerrado" />}
-                  sinAcciones={modo === c.id}
+                  sinAcciones={modo === c.id || modo === `bloques:${c.id}`}
                   acciones={
-                    abierto || aviso ? (
-                      <Boton variante="enlace" disabled={modo !== null} onClick={abrir(c.id)} aria-label={`${abierto ? 'Cerrar' : 'Abrir'} a ${c.nombre}`}>
-                        {abierto ? 'Cerrar' : 'Abrir'}
-                      </Boton>
-                    ) : null
+                    <>
+                      {esSocio && c.activa && aviso ? (
+                        <Boton variante="enlace" disabled={modo !== null} onClick={abrir(`bloques:${c.id}`)} aria-label={`Qué ve ${c.nombre} de su centro`}>
+                          Qué ve
+                        </Boton>
+                      ) : null}
+                      {abierto || aviso ? (
+                        <Boton variante="enlace" disabled={modo !== null} onClick={abrir(c.id)} aria-label={`${abierto ? 'Cerrar' : 'Abrir'} a ${c.nombre}`}>
+                          {abierto ? 'Cerrar' : 'Abrir'}
+                        </Boton>
+                      ) : null}
+                    </>
                   }
                 >
                   {modo === c.id ? (
@@ -158,7 +195,7 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
                       peligro={abierto}
                       alConfirmar={() =>
                         void hacer(
-                          () => abrirCliente(cliente, c.id, !abierto, apertura(c.id)?.bloques_centro ?? []),
+                          () => abrirCliente(cliente, c.id, !abierto),
                           abierto ? `Cerramos el portal a ${c.nombre}.` : `Abrimos el portal a ${c.nombre}.`,
                         )
                       }
@@ -169,6 +206,19 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
                           ? 'Sus personas podrán entrar en cuanto acepten el aviso.'
                           : 'Sus personas podrán entrar cuando también abras el portal.'}
                     </Confirmar>
+                  ) : modo === `bloques:${c.id}` ? (
+                    <BloquesSocio
+                      cliente={cliente}
+                      socio={c}
+                      encendidos={encendidos}
+                      alGuardar={() => {
+                        setModo(null)
+                        setExito(`Guardamos lo que ${c.nombre} ve de su centro.`)
+                        recargar()
+                      }}
+                      alCancelar={cancelar}
+                      disparador={disparador}
+                    />
                   ) : null}
                 </RenglonAcciones>
               )
@@ -177,6 +227,44 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
         )}
       </Seccion>
     </div>
+  )
+}
+
+interface PropsBloques {
+  cliente: SupabaseClient
+  socio: Cliente
+  encendidos: BloqueCentro[]
+  alGuardar: () => void
+  alCancelar: () => void
+  disparador: RefObject<HTMLElement | null>
+}
+
+/** Qué ve un socio de su centro: todo empieza apagado y se guarda junto. */
+function BloquesSocio({ cliente, socio, encendidos, alGuardar, alCancelar, disparador }: PropsBloques) {
+  const [elegidos, setElegidos] = useState(encendidos)
+  return (
+    <MarcoFormulario
+      titulo={`Qué ve ${socio.nombre} de su centro`}
+      textoGuardar="Guardar lo que ve"
+      preparar={() => async () => {
+        await guardarBloques(cliente, socio.id, BLOQUES.filter((b) => elegidos.includes(b)))
+        alGuardar()
+      }}
+      alCancelar={alCancelar}
+      disparador={disparador}
+    >
+      <p className="max-w-prose text-base">Solo ve las semanas con el informe firmado. Su centro se le asigna en Administración, Centros.</p>
+      <div className="flex flex-col">
+        {BLOQUES.map((b) => (
+          <CampoCasilla
+            key={b}
+            etiqueta={BLOQUES_CENTRO[b].incluye}
+            checked={elegidos.includes(b)}
+            onChange={(e) => setElegidos(e.target.checked ? [...elegidos, b] : elegidos.filter((x) => x !== b))}
+          />
+        ))}
+      </div>
+    </MarcoFormulario>
   )
 }
 

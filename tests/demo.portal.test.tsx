@@ -2,7 +2,7 @@
  * Portal de clientes en la demostración, de principio a fin y con la app completa: las migraciones, los
  * permisos por fila y las funciones `portal_*` son los de verdad, sobre PGlite. Todo inventado.
  */
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
@@ -124,8 +124,8 @@ it('del alta de un cliente a su primera entrada', async () => {
   expect(ajena.error?.code).toBe('42501')
   expect((await clienta.cliente.from('granjas_cliente').select('id')).data).toEqual([])
 
-  // Cuenta enseña el aviso que aceptó.
-  await clienta.user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Cuenta' }))
+  // Cuenta se abre desde Inicio y enseña el aviso que aceptó.
+  await clienta.user.click(screen.getByRole('link', { name: /^Cuenta/ }))
   await clienta.user.click(await screen.findByRole('button', { name: /Aviso de privacidad/ }))
   expect(screen.getByText(AVISO_NUEVO)).toBeInTheDocument()
   await waitFor(() => expect(clienta.ruta()).toBe('/portal/cuenta'))

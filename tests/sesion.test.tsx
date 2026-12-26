@@ -72,7 +72,7 @@ describe('Sesión sin señal', () => {
     simularSinSenal()
     const { comoSupabase } = crearClienteFalso({ errorGetSession: ERROR_SIN_SENAL })
     const { router } = montarApp(comoSupabase, '/centros/hoy')
-    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Entrar a MurlotApp' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/entrar')
   })
 })
@@ -85,7 +85,7 @@ describe('Error al cargar el perfil', () => {
       errorConsultas: { message: 'Failed to fetch' },
     })
     const { router } = montarApp(comoSupabase, '/centros/hoy')
-    expect(await screen.findByRole('heading', { name: 'No pudimos cargar tu cuenta' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No pudimos cargar la cuenta' })).toBeInTheDocument()
     expect(screen.queryByText(/no tienes un centro ni un rol/i)).not.toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/centros/hoy')
 
@@ -353,7 +353,7 @@ function conSupabaseReal(guardada: Session) {
 async function salirDeLaApp(router: ReturnType<typeof montar>['router']) {
   await act(() => router.navigate('/salir'))
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Salir' }))
-  expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Entrar a MurlotApp' })).toBeVisible()
 }
 
 async function enHoy() {
@@ -1245,7 +1245,7 @@ describe('Cambio de contraseña con la señal lenta', () => {
   async function sigueEnEntrar({ router, guardadaAhora, llavesDe, cliente }: App) {
     await reposo()
     expect(router.state.location.pathname).toBe('/entrar')
-    expect(screen.getByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Entrar a MurlotApp' })).toBeVisible()
     expect(guardadaAhora()).toBeNull()
     expect((await cliente.auth.getSession()).data.session).toBeNull()
     expect(llavesDe('marcar_contrasena_cambiada')).toEqual([])

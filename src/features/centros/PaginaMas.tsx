@@ -10,7 +10,7 @@ import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { BotonReiniciarDemo } from '../demo/BotonReiniciarDemo'
 import { useModoDemo } from '../demo/contextoDemo'
-import { ROLES_CAJA, ROLES_CONFLICTOS, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES } from './permisosCentros'
+import { ROLES_CAJA, ROLES_CASOS_CENTRO, ROLES_CONFLICTOS, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES } from './permisosCentros'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 const ROLES_PRODUCCION: readonly RolApp[] = ['responsable_centro', 'campo', 'mvz', 'direccion', 'compras', 'comercial']
@@ -63,6 +63,10 @@ export function PaginaMas() {
     operacion.push({ a: '/centros/acopio', texto: 'Acopio', detalle: 'Huevo recibido y merma', icono: 'parvadas' })
   }
   if (tieneAlgunRol(roles, ROLES_CAJA)) operacion.push({ a: '/centros/caja', texto: 'Caja chica', detalle: 'Gastos con su comprobante', icono: 'efectivo' })
+
+  if (centroActivo && tieneAlgunRol(roles, ROLES_CASOS_CENTRO)) {
+    operacion.push({ a: '/centros/clientes', texto: 'Clientes', detalle: 'Lo que reportan y lo que piden', icono: 'cuenta' })
+  }
 
   const enEspera = porEnviar === 0 ? 'Nada en espera' : conError > 0 ? `${porEnviar} en espera, ${conError} con error` : `${porEnviar} en espera`
 

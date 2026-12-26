@@ -103,4 +103,37 @@ export async function sembrarTodasLasTablas(base: BaseDePrueba, toda: string): P
      select id, 'capacitacion', public.hoy_mx(), 'Nota inventada ${MARCA_INTERNA}' from granja`,
     [VER],
   )
+  // Un borrador: un cliente tampoco lo recibe por portal_biblioteca().
+  await base.db.query(
+    `insert into public.documentos_biblioteca (titulo, tipo, audiencia, texto) values ('Borrador ${MARCA_INTERNA}', 'faq', '{productor}', 'Respuesta inventada')`,
+  )
+  // Un caso sanitario de esa organización, con su respuesta, una nota y el tiempo objetivo.
+  await base.db.query(
+    `with caso as (
+       insert into public.incidencias_cliente (id, organizacion_id, categoria)
+       select gen_random_uuid(), id, 'sanitaria' from public.organizaciones where nombre = 'Granja ${MARCA_INTERNA}'
+       returning id
+     ), mensaje as (
+       insert into public.mensajes_incidencia (id, incidencia_id, del_cliente, texto)
+       select gen_random_uuid(), id, false, 'Respuesta inventada ${MARCA_INTERNA}' from caso
+     )
+     insert into public.notas_incidencia (incidencia_id, texto) select id, 'Nota inventada ${MARCA_INTERNA}' from caso`,
+  )
+  await base.db.query(`insert into public.objetivos_respuesta (categoria, horas) values ('sanitaria', 1)`)
+  // Una solicitud de esa granja, con su producto y su cotización.
+  await base.db.query(
+    `with producto as (
+       insert into public.productos_catalogo (nombre, categoria, unidad) values ('Producto ${MARCA_INTERNA}', 'equipo', 'pieza') returning id, nombre, unidad
+     ), solicitud as (
+       insert into public.solicitudes (id, organizacion_id, granja_id, estado, notas_cliente)
+       select gen_random_uuid(), organizacion_id, id, 'cotizada', 'Nota inventada ${MARCA_INTERNA}' from public.granjas_cliente where nombre = 'Granja ${MARCA_INTERNA}'
+       returning id
+     ), linea as (
+       insert into public.lineas_solicitud (solicitud_id, producto_id, nombre, cantidad, unidad, vende_murlota)
+       select s.id, p.id, p.nombre, 1, p.unidad, true from solicitud s, producto p
+     )
+     insert into finanzas.cotizaciones (id, solicitud_id, conceptos, total, vigente_hasta, nota_interna)
+     select gen_random_uuid(), id, '[{"descripcion": "Concepto ${MARCA_INTERNA}", "cantidad": 1, "unidad": "pieza", "importe": 1}]', 1, public.hoy_mx(), 'Nota inventada ${MARCA_INTERNA}'
+       from solicitud`,
+  )
 }

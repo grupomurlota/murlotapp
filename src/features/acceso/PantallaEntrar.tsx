@@ -22,6 +22,7 @@ function rutaDeRegreso(estado: unknown): string {
   return '/'
 }
 
+/** La usan el equipo y los clientes, y todavía no se sabe quién es: los textos van sin «tú» ni «usted». */
 export function PantallaEntrar() {
   const { cliente, sesion } = useSesion()
   const modoDemo = useModoDemo()
@@ -84,13 +85,13 @@ export function PantallaEntrar() {
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          ayuda="Tu usuario se ve así: maria.veranda"
+          ayuda="El usuario del equipo se ve así: maria.veranda"
           valor={usuario}
           onCambio={(valor) => {
             setUsuario(valor)
             setFaltaUsuario(false)
           }}
-          errores={faltaUsuario ? ['Escribe tu correo o tu usuario.'] : []}
+          errores={faltaUsuario ? ['Falta el correo o el usuario.'] : []}
         />
 
         <CampoContrasena
@@ -103,7 +104,7 @@ export function PantallaEntrar() {
             setContrasena(e.target.value)
             setFaltaContrasena(false)
           }}
-          error={faltaContrasena ? 'Escribe tu contraseña.' : undefined}
+          error={faltaContrasena ? 'Falta la contraseña.' : undefined}
         />
 
         {error ? (
@@ -119,13 +120,13 @@ export function PantallaEntrar() {
       </form>
 
       <p className="text-base text-tinta-2">
-        Tu cuenta la crea quien administra la app. Si olvidaste tu contraseña, pídele una nueva.
+        Las cuentas las crea quien administra la app. Si se olvidó la contraseña, hay que pedirle una nueva.
       </p>
     </>
   )
 
   return (
-    <MarcoAcceso titulo="Entra a tu centro" foto>
+    <MarcoAcceso titulo="Entrar a MurlotApp" foto>
       {modoDemo ? (
         // Modo demostración: primero la selección de persona; el formulario normal queda plegado debajo.
         <>

@@ -114,7 +114,7 @@ describe('Entrar en modo demostración', () => {
   it('sin modo demostración, Entrar no muestra personas ni el aviso', async () => {
     const { comoSupabase } = crearClienteFalso()
     montar(comoSupabase, '/entrar', false)
-    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Entrar a MurlotApp' })).toBeInTheDocument()
     expect(screen.queryByText('Elige con quién entrar')).not.toBeInTheDocument()
     expect(screen.queryByText(/Modo demostración/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Correo o usuario')).toBeVisible()
@@ -167,7 +167,7 @@ describe('Aviso de modo demostración', () => {
     act(() => {
       window.dispatchEvent(new Event('murlotapp-demo-cedida'))
     })
-    expect(screen.getByRole('alert')).toHaveTextContent('Abriste la demostración en otra pestaña')
+    expect(screen.getByRole('alert')).toHaveTextContent('La demostración se abrió en otra pestaña')
     expect(screen.getByRole('button', { name: 'Recargar' })).toBeInTheDocument()
   })
 

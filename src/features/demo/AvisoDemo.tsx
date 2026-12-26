@@ -60,8 +60,8 @@ interface PropsAviso {
 
 /**
  * Aviso del modo demostración (docs/TECNICO-PILOTO.md §10): una sola línea, neutra (el amarillo es
- * solo del botón principal), siempre arriba en Centros, Mando y las pantallas de acceso. Solo se monta
- * cuando `useModoDemo()` es true.
+ * solo del botón principal), siempre arriba en Centros, Mando, el portal y las pantallas de acceso: por eso va
+ * sin «tú» ni «usted». Solo se monta cuando `useModoDemo()` es true.
  */
 export function AvisoDemo({ explicacionAparte }: PropsAviso = {}) {
   const propio = useExplicacionDemo()
@@ -93,7 +93,7 @@ export function AvisoDemo({ explicacionAparte }: PropsAviso = {}) {
               </Boton>
             }
           >
-            Abriste la demostración en otra pestaña. Recarga esta para seguir aquí.
+            La demostración se abrió en otra pestaña. Para seguir aquí hay que recargar esta.
           </Aviso>
         </div>
       ) : null}
@@ -116,9 +116,9 @@ export function ExplicacionDemo({ control, aparte = false }: { control: ControlE
           inventados: nada es información real.
         </p>
         <p className="mt-2">
-          Lo que captures se guarda solo en este dispositivo y no se envía a nadie. Puedes entrar como distintas
-          personas para ver qué le toca a cada rol y, cuando quieras, reiniciar los datos desde Más (en Centros) o
-          desde el menú del Mando.
+          Lo que se captura se guarda solo en este dispositivo y no se envía a nadie. Se puede entrar como distintas
+          personas para ver qué le toca a cada rol, y reiniciar los datos desde Más (en Centros) o desde el menú del
+          Mando.
         </p>
       </div>
     </div>

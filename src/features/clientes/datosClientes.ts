@@ -9,12 +9,15 @@ import type {
   ModalidadVisita,
   Organizacion,
   PaqueteGranja,
+  PortalConfig,
   SeguimientoGranja,
   TipoCliente,
   TipoSeguimiento,
 } from '../../lib/supabase/tipos'
 import { exigirCambio, filas } from '../admin/datosCatalogos'
 import { mensajeErrorCatalogo } from '../admin/errores'
+import { ROLES_VEN_CASOS } from './datosCasos'
+import type { BloqueCentro } from '../portal/tiposPortal'
 
 /**
  * Consultas de Mando → Clientes: organizaciones, granjas, visitas y capacitaciones, y la apertura del portal.
@@ -30,6 +33,15 @@ export const TIPOS_CLIENTE: Record<TipoCliente, string> = {
   empresa: 'Empresa',
   gobierno: 'Gobierno',
   fundacion: 'Fundación',
+}
+
+/** Los datos de su centro que Dirección le puede enseñar a un socio, en el orden en que los ve. */
+export const BLOQUES_CENTRO: Record<BloqueCentro, { nombre: string; incluye: string }> = {
+  aves: { nombre: 'aves', incluye: 'Aves: hembras, machos y muertas' },
+  postura: { nombre: 'postura', incluye: 'Postura' },
+  incubacion: { nombre: 'incubación', incluye: 'Incubación: nacimiento' },
+  sanidad: { nombre: 'sanidad', incluye: 'Sanidad: vacunas a tiempo y atrasadas' },
+  bitacoras: { nombre: 'bitácoras', incluye: 'Bitácoras hechas' },
 }
 
 export const PAQUETES: Record<PaqueteGranja, string> = {
@@ -67,13 +79,15 @@ export type DatosSeguimiento = Omit<Seguimiento, 'id' | 'granja_id'>
 
 export type AvisoPrivacidad = Pick<FilaAviso, 'version' | 'texto' | 'publicado_en'>
 /** Sin renglón, el portal de ese cliente está cerrado. */
-type AperturaCliente = Pick<ClientePortal, 'organizacion_id' | 'abierto' | 'bloques_centro'>
+type AperturaCliente = Pick<ClientePortal, 'organizacion_id' | 'abierto'> & { bloques_centro: BloqueCentro[] }
 
 export interface DatosClientes {
   clientes: Cliente[]
   /** El último aviso publicado; nulo si todavía no hay ninguno. */
   aviso: AvisoPrivacidad | null
   portalAbierto: boolean
+  /** El MVZ aprobó que los clientes vean las próximas vacunas. */
+  vacunasAprobadas: boolean
   aperturas: AperturaCliente[]
 }
 
@@ -84,7 +98,12 @@ export function permisosClientes(membresias: readonly Pick<Membresia, 'rol' | 'c
     /** Organizaciones y granjas. */
     editar: tengo('comercial', 'admin_app'),
     seguimientos: tengo('comercial', 'admin_app', 'mvz'),
+    /** Aviso de privacidad, portal, clientes y qué ve cada socio. */
     apertura: tengo('direccion'),
+    /** Si los clientes ven sus próximas vacunas. */
+    vacunas: tengo('mvz'),
+    /** Compras no ve los casos. */
+    casos: tengo(...ROLES_VEN_CASOS),
   }
 }
 
@@ -118,10 +137,10 @@ export async function cargarClientes(cliente: SupabaseClient): Promise<DatosClie
   const [clientes, aviso, config, aperturas] = await Promise.all([
     listarClientes(cliente),
     ultimoAviso(cliente),
-    cliente.from('portal_config').select('abierto').then(filas<{ abierto: boolean }>),
+    cliente.from('portal_config').select('abierto, vacunas_aprobadas').then(filas<Pick<PortalConfig, 'abierto' | 'vacunas_aprobadas'>>),
     cliente.from('clientes_portal').select('organizacion_id, abierto, bloques_centro').then(filas<AperturaCliente>),
   ])
-  return { clientes, aviso, portalAbierto: config[0]?.abierto ?? false, aperturas }
+  return { clientes, aviso, portalAbierto: config[0]?.abierto ?? false, vacunasAprobadas: config[0]?.vacunas_aprobadas ?? false, aperturas }
 }
 
 export async function cargarGranjas(cliente: SupabaseClient, organizacionId: string): Promise<{ granjas: Granja[]; seguimientos: Seguimiento[] }> {
@@ -143,7 +162,7 @@ export async function cargarGranjas(cliente: SupabaseClient, organizacionId: str
  * Alta (con `alCrear`, lo que ya no cambia después) o cambio de un renglón. El identificador lo pone el
  * formulario: si el primer intento sí se guardó y la respuesta se perdió, volver a guardar no lo repite.
  */
-async function guardar<T>(cliente: SupabaseClient, tabla: string, columnas: string, id: string, datos: object, alCrear: object | null): Promise<T> {
+export async function guardar<T>(cliente: SupabaseClient, tabla: string, columnas: string, id: string, datos: object, alCrear: object | null): Promise<T> {
   if (alCrear) {
     const alta = await cliente.from(tabla).insert({ id, ...alCrear, ...datos }).select(columnas)
     if (alta.error?.code !== '23505') return exigirCambio(alta) as T
@@ -175,9 +194,17 @@ export async function publicarAviso(cliente: SupabaseClient, texto: string): Pro
 
 export const cambiarPortal = (cliente: SupabaseClient, abrir: boolean) => llamar(cliente, 'cambiar_portal', { p_abrir: abrir })
 
-/** Los bloques encendidos se mandan como estaban: aquí solo se abre o se cierra. */
-export const abrirCliente = (cliente: SupabaseClient, organizacionId: string, abierto: boolean, bloques: string[]) =>
-  llamar(cliente, 'abrir_cliente', { p_org: organizacionId, p_abierto: abierto, p_bloques: bloques })
+export const aprobarVacunas = (cliente: SupabaseClient, aprobar: boolean) => llamar(cliente, 'aprobar_vacunas_portal', { p: aprobar })
+
+/** Abre o cierra a un cliente. Con los bloques nulos, la base los deja como están. */
+export const abrirCliente = (cliente: SupabaseClient, organizacionId: string, abierto: boolean) =>
+  llamar(cliente, 'abrir_cliente', { p_org: organizacionId, p_abierto: abierto, p_bloques: null })
+
+/** Cambia lo que un socio ve de su centro. Si está abierto o cerrado se lee en ese momento, para dejarlo igual. */
+export async function guardarBloques(cliente: SupabaseClient, organizacionId: string, bloques: BloqueCentro[]): Promise<void> {
+  const actual = filas<{ abierto: boolean }>(await cliente.from('clientes_portal').select('abierto').eq('organizacion_id', organizacionId))
+  await llamar(cliente, 'abrir_cliente', { p_org: organizacionId, p_abierto: actual[0]?.abierto ?? false, p_bloques: bloques })
+}
 
 // Formularios ---------------------------------------------------------------------
 

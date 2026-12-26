@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { esSoloCliente, rutaInicio } from '../src/lib/supabase/roles'
 import { PREFIJO_PORTAL } from '../src/lib/supabase/sesion'
@@ -28,7 +28,7 @@ const DATOS_GRANJA = {
 }
 const bien = (data: unknown) => ({ data, error: null })
 
-function montar({ inicio = abierto as unknown, ruta = '/portal', roles = ['cliente_admin'], granjas = [DATOS_GRANJA] as unknown, estadoAcceso = 'activa' } = {}) {
+function montar({ inicio = abierto as unknown, ruta = '/portal', roles = ['cliente_admin'], granjas = [DATOS_GRANJA] as unknown, casos = [] as unknown, estadoAcceso = 'activa' } = {}) {
   const falso = crearClienteFalso({
     sesion: crearSesionFalsa(),
     estadoAcceso,
@@ -36,6 +36,8 @@ function montar({ inicio = abierto as unknown, ruta = '/portal', roles = ['clien
   })
   falso.control.respuestasRpc.portal_inicio = bien(inicio)
   falso.control.respuestasRpc.portal_mi_granja = bien(granjas)
+  falso.control.respuestasRpc.portal_mi_centro = bien({ centros: [] })
+  falso.control.respuestasRpc.portal_incidencias = bien(casos)
   const { router, ...app } = montarApp(falso.comoSupabase, ruta)
   return { ...falso, ...app, ruta: () => router.state.location.pathname, user: userEvent.setup() }
 }
@@ -130,6 +132,48 @@ describe('Lo que contesta portal_inicio', () => {
   })
 })
 
+describe('Las secciones del portal', () => {
+  const caso = { id: 'i1', folio: 'PRUEBA01', categoria: 'entrega', urgencia: 'normal', estado: 'en_atencion', granja: null, abierta_en: '2026-12-01T15:00:00Z', ultimo_en: '2026-12-02T15:00:00Z', ultimo_del_equipo: true }
+  const barra = () => within(screen.getByRole('navigation', { name: 'Secciones del portal' }))
+
+  it('cuatro en la barra, cada una abre la suya, y Cuenta sale en Inicio', async () => {
+    const app = montar()
+    await app.user.click(await screen.findByRole('link', { name: /^Cuenta/ }))
+    expect(app.ruta()).toBe('/portal/cuenta')
+    expect(await screen.findByRole('heading', { name: 'Cuenta', level: 1 })).toBeVisible()
+    expect(barra().getAllByRole('link').map((l) => l.textContent)).toEqual(['Inicio', 'Biblioteca', 'Incidencias', 'Solicitudes'])
+    for (const seccion of ['Biblioteca', 'Incidencias', 'Solicitudes']) {
+      await app.user.click(barra().getByRole('link', { name: seccion }))
+      expect(await screen.findByRole('heading', { name: seccion, level: 1 })).toBeVisible()
+      expect(barra().getByRole('link', { name: seccion })).toHaveAttribute('aria-current', 'page')
+    }
+  })
+
+  it('«Le respondieron» sale en Inicio y en la barra con una sola consulta', async () => {
+    const { cliente } = montar({ casos: [caso, { ...caso, id: 'i2', ultimo_del_equipo: false }] })
+    expect(await screen.findByText('1 caso con respuesta nueva')).toBeVisible()
+    expect(barra().getByRole('link', { name: 'Incidencias. Le respondieron' })).toBeVisible()
+    expect(cliente.rpc.mock.calls.filter(([nombre]) => nombre === 'portal_incidencias')).toHaveLength(1)
+  })
+
+  it('Mi granja lleva a reportar con la categoría elegida; es su único botón amarillo', async () => {
+    const app = montar()
+    const enlace = await screen.findByRole('link', { name: 'Algo pasa con mis aves' })
+    await screen.findByText('Los Mezquites')
+    expect([...document.querySelectorAll('.bg-yema')]).toEqual([enlace])
+    await app.user.click(enlace)
+    expect(await screen.findByRole('radio', { name: /Salud de las aves/ })).toBeChecked()
+    expect(screen.queryByRole('navigation', { name: 'Secciones del portal' })).toBeNull()
+  })
+
+  it('una empresa ve un saludo y todas las secciones', async () => {
+    montar({ inicio: { ...abierto, organizaciones: [{ ...GRANJA, tipo: 'empresa' }] } })
+    expect(await screen.findByRole('heading', { name: 'Hola, Rosa Prueba' })).toBeVisible()
+    const contenido = within(screen.getByRole('main'))
+    for (const parte of [/^Biblioteca/, /^Incidencias/, /^Solicitudes/, /^Cuenta/]) expect(contenido.getByRole('link', { name: parte })).toBeVisible()
+  })
+})
+
 describe('Inicio y Cuenta', () => {
   it('Mi granja muestra aves, edad y recomendaciones; las vacunas sin aprobar no aparecen', async () => {
     const { cliente } = montar()
@@ -170,7 +214,7 @@ describe('Inicio y Cuenta', () => {
     await app.user.click(screen.getByRole('button', { name: /Aviso de privacidad/ }))
     expect(screen.getByText(/Último párrafo inventado/)).toBeVisible()
     await app.user.click(screen.getByRole('link', { name: 'Inicio' }))
-    expect(await screen.findByRole('heading', { name: 'Hola, Rosa Prueba' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Mi centro' })).toBeVisible()
 
     await app.user.click(screen.getAllByRole('link', { name: /Cuenta/ })[0]!)
     await app.user.click(await screen.findByRole('link', { name: 'Salir' }))
