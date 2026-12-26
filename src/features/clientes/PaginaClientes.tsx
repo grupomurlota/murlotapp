@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Link, useSearchParams } from 'react-router'
 import { Aviso } from '../../components/Aviso'
@@ -8,6 +8,7 @@ import { clasesBoton } from '../../components/estilosBoton'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { ErrorCarga } from '../admin/Avisos'
 import { useCarga } from '../admin/useCarga'
+import { Pestanas } from '../mando/Pestanas'
 import { AperturaPortal } from './AperturaPortal'
 import { BandejaIncidencias } from './BandejaIncidencias'
 import { BandejaSolicitudes } from './BandejaSolicitudes'
@@ -84,7 +85,9 @@ function Contenido({ cliente }: { cliente: SupabaseClient }) {
 
   return (
     <div ref={vista} tabIndex={-1} className="flex flex-col gap-6 focus:outline-none">
-      {partes.length > 1 ? <Pestanas partes={partes} abierta={abierta} /> : null}
+      {partes.length > 1 ? (
+        <Pestanas etiqueta="Partes de Clientes" pestanas={partes.map((p, i) => ({ id: p.id, etiqueta: p.etiqueta, a: { search: i === 0 ? '' : `?parte=${p.id}` } }))} abierta={abierta.id} />
+      ) : null}
       {/* Si falló la lectura después de un cambio, lo que se ve es lo anterior. */}
       {error ? <ErrorCarga mensaje={error} alReintentar={recargar} /> : null}
       {abierta.id === 'apertura' ? (
@@ -160,35 +163,5 @@ function Contenido({ cliente }: { cliente: SupabaseClient }) {
         </>
       )}
     </div>
-  )
-}
-
-/** Un solo renglón que se desliza de lado cuando no cabe. La abierta se lleva a la vista al cargar y al cambiar. */
-function Pestanas({ partes, abierta }: { partes: readonly Parte[]; abierta: Parte }) {
-  const lista = useRef<HTMLUListElement>(null)
-  useLayoutEffect(() => {
-    const suya = lista.current?.querySelector<HTMLElement>('[aria-current="page"]')
-    // Al centro, para que se vea que hay más a los lados. Solo mueve el renglón, no la página.
-    if (lista.current && suya) lista.current.scrollLeft = suya.offsetLeft - (lista.current.clientWidth - suya.offsetWidth) / 2
-  }, [abierta.id])
-  return (
-    <nav aria-label="Partes de Clientes" className="border-b-2 border-noche">
-      {/* `relative`: `offsetLeft` se mide desde aquí. */}
-      <ul ref={lista} role="list" className="relative flex gap-x-5 overflow-x-auto sm:gap-x-8">
-        {partes.map((p, i) => (
-          <li key={p.id} className="shrink-0">
-            <Link
-              to={{ search: i === 0 ? '' : `?parte=${p.id}` }}
-              aria-current={abierta === p ? 'page' : undefined}
-              className={`inline-flex min-h-12 min-w-12 items-center justify-center border-y-4 border-t-transparent text-base whitespace-nowrap no-underline focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-tinta ${
-                abierta === p ? 'border-b-noche font-bold text-noche' : 'border-b-transparent font-semibold text-tinta-2 hover:text-noche'
-              }`}
-            >
-              {p.etiqueta}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
   )
 }
