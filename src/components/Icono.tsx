@@ -5,6 +5,20 @@ import type { ReactNode } from 'react'
  * son decorativos para el lector de pantalla (`aria-hidden`).
  */
 const TRAZOS = {
+  inicio: (
+    <>
+      {/* Casa */}
+      <path d="M3 11.5 12 4l9 7.5" />
+      <path d="M5.5 9.5V20h13V9.5" />
+      <path d="M10 20v-5.5h4V20" />
+    </>
+  ),
+  cuenta: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
+    </>
+  ),
   hoy: (
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />
