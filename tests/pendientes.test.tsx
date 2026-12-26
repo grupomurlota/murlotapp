@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { LayoutCentros } from '../src/features/centros/LayoutCentros'
 import { PaginaPendientes } from '../src/features/centros/PaginaPendientes'
+import { claveBorrador, guardarBorrador, leerBorrador } from '../src/features/casos/borradores'
 import { operacionVacia } from '../src/lib/offline/operacion'
 import { db, TIPO_CAJA_CHICA, TIPO_ENTREGA, TIPO_INCIDENCIA, TIPO_INCIDENCIA_CAMBIO, type CapturaLocal, type EnvioCola } from '../src/lib/offline/db'
 import type { EstadoCola } from '../src/lib/offline/useEstadoCola'
@@ -618,6 +619,43 @@ describe('Pendientes: descartar y celular compartido', () => {
     expect(seccion).not.toHaveTextContent(/inventad/i)
     expect(screen.getByText('Nada tuyo está esperando señal.')).toBeInTheDocument()
     expect(screen.queryByText('¡Todo enviado!')).not.toBeInTheDocument()
+  })
+})
+
+describe('Pendientes: respuestas a clientes y conteos de otra persona', () => {
+  afterEach(() => localStorage.clear())
+  const conteoDe = (autorId: string) => ({
+    centroId: CENTRO.id, autorId, fecha: '2026-12-18', creadoEn: '2026-12-18T16:05:00.000Z',
+    filas: [{ capturaId: 'f1', producto: 'Producto inventado', cantidad: '5', unidad: 'kg', contadoEn: '2026-12-18T16:05:00.000Z' }],
+  })
+
+  it('un conteo o una respuesta de otra persona cuenta como a medias, sin decir qué es, y no se celebra', async () => {
+    personaSesion = 'persona-b'
+    await db.conteos.put(conteoDe('persona-a'))
+    guardarBorrador(claveBorrador('persona-a', 'caso-1'), { texto: 'Texto inventado', intento: null })
+    montar()
+    const seccion = (await screen.findByRole('heading', { name: 'De otra persona en este celular' })).closest('section') as HTMLElement
+    expect(seccion).toHaveTextContent('2 registros quedaron a medias. No se envían hasta que los termine quien los guardó.')
+    expect(within(seccion).queryByRole('list')).not.toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/inventado|conteo|respuesta/i)
+    expect(screen.queryByText('¡Todo enviado!')).not.toBeInTheDocument()
+  })
+
+  it('una respuesta propia se lee sin señal, lleva a su caso y se descarta solo después de confirmar', async () => {
+    personaSesion = 'persona-b'
+    const clave = claveBorrador('persona-b', 'caso-1')
+    guardarBorrador(clave, { texto: 'Sale el jueves', intento: null })
+    montar()
+    const user = userEvent.setup()
+    const renglon = (await screen.findByRole('heading', { name: 'Respuesta a un cliente' })).closest('article') as HTMLElement
+    expect(renglon).toHaveTextContent('Sale el jueves')
+    expect(within(renglon).getByRole('link', { name: 'Abrir el caso' })).toHaveAttribute('href', '/centros/clientes/caso-1')
+    expect(screen.queryByText('¡Todo enviado!')).not.toBeInTheDocument()
+    await user.click(within(renglon).getByRole('button', { name: /Descartar/ }))
+    expect(leerBorrador(clave)).not.toBeNull()
+    await user.click(within(renglon).getByRole('button', { name: 'Sí, descartar' }))
+    expect(leerBorrador(clave)).toBeNull()
+    expect(await screen.findByText('¡Todo enviado!')).toBeInTheDocument()
   })
 })
 
