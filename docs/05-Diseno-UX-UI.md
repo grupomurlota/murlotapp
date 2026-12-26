@@ -60,11 +60,11 @@ El color nunca va solo: cada estado lleva también ícono y palabra ("Pendiente"
 
 **Hoy** · **Capturar** · **Parvadas** · **Inventario** · **Más** (pendientes del centro, vehículos, acopio, caja chica, informe semanal, por enviar, **Ayuda**)
 
-Arriba hay una sola barra de 56 px: sello, centro y estado de conexión. En las pantallas interiores, el sello cambia por una flecha para volver y el título. Durante una captura no se muestra la barra inferior: los botones Atrás y Siguiente quedan fijos abajo.
+Arriba hay una sola barra de 56 px: sello, centro, campana de avisos y estado de conexión. En las pantallas interiores, el sello cambia por una flecha para volver y el título, y la campana no sale. Durante una captura no se muestra la barra inferior: los botones Atrás y Siguiente quedan fijos abajo.
 
 ### Mando (computadora, menú lateral color noche)
 
-**Red** (mapa y trenteras) · **Indicadores** · **Alertas** · **Pendientes** (Dirección, MVZ, Compras y quien administra la app) · **Clientes** (incidencias, solicitudes, granjas, programas) · **Abasto** · **Reportes** · **Administración** · **Ayuda** (al pie del menú, con cualquier rol)
+**Avisos** (Dirección, MVZ y Compras; en celular, también una campana junto a «Menú») · **Red** (mapa y trenteras) · **Indicadores** · **Alertas** · **Pendientes** (Dirección, MVZ, Compras y quien administra la app) · **Clientes** (incidencias, solicitudes, granjas, programas) · **Abasto** · **Reportes** · **Administración** · **Ayuda** (al pie del menú, con cualquier rol)
 
 ### Portal (celular primero, barra inferior)
 
@@ -85,6 +85,7 @@ El Inicio cambia según el tipo de cliente:
 |---|---|---|---|
 | Hoy | Centros | Qué me toca y qué falta | Trentera del día arriba; lista de rutinas con hora sugerida; indicador de conexión y "3 por enviar" |
 | Avisos de Hoy | Centros | Qué más necesita atención | Debajo de la trentera, un renglón por tema (vacunas, incubación… y, al final, los pendientes del centro), nunca uno por parvada o por lote. Se ven 3 como máximo, lo grave primero; el resto sale al pedirlo ("Ver 2 avisos más"). Ninguno es amarillo |
+| Avisos | Centros y Mando | Enterarse de lo nuevo sin buscarlo | La campana lleva el número de avisos nuevos; el lector de pantalla oye "Avisos: 3 nuevos". La página tiene Nuevos y Anteriores, de los últimos 14 días: un renglón con qué pasó, dónde y cuándo, que lleva a su pantalla. Lo crítico va en rojo, con ícono y palabra. Verla los marca como vistos, pero siguen en Nuevos hasta salir. Más de 3 del mismo tema y centro van en un renglón. Sin señal, en Centros, dice "Esta lista es de ayer a las 9:30". No lleva botón amarillo ni repite los avisos de Hoy, que son tareas del día; el único en los dos lugares es el informe por firmar |
 | Días anteriores | Centros | Capturar lo que faltó en los últimos 7 días | Se llega desde el aviso de Hoy "Faltan 2 rutinas de días anteriores", que es neutro y no cambia la charola ni el botón amarillo. Un bloque por día, del más reciente al más antiguo, solo con lo que le toca a la persona y desde que el centro arrancó. Antes de empezar dice "Esta captura es del martes 10 de marzo. Quedará como capturada después." Sin señal dice de cuándo es la lista, porque otro celular pudo haber capturado |
 | Bitácora de parvada | Centros | Capturar en menos de 2 minutos | Un paso por bloque (aves, mortalidad, alimento, huevo); botones +/− grandes; costales convertidos a kg; total y postura calculados; aviso si repite los números de ayer. "¿Cómo sacaste la cantidad?" distingue lo pesado de lo calculado y propone lo de la vez anterior. El agua es opcional: vacía, el resumen dice "Agua: sin medir", nunca 0 |
 | Foto obligatoria | Centros | Evidencia sin fricción | Cámara a pantalla completa, guía de encuadre (por ejemplo, el frasco con su lote), compresión automática |

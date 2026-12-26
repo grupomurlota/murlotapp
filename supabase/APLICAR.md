@@ -37,7 +37,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 27. `supabase/migrations/0031_plantilla_r21_v2.sql`: versión 2 de la firma del informe (R-21). La generó `scripts/importar-catalogo.ts`; no la edites a mano. Necesita 0030 y **va después de la app**. Los pasos de las tres están en la [sección 16](#16-informe-semanal-y-tableros-0030-a-0032).
 28. `supabase/migrations/0033_separaciones_en_cualquier_orden.sql`: si llega una captura a una parvada cuya separación ya se había anulado, la separación vuelve a valer y queda el aviso. Corrige también la mortalidad cuando regresan aves que entraron de fuera. Necesita 0021. No depende de 0030 a 0032. Los pasos están en la [sección 17](#17-separaciones-anuladas-0033).
 29. `supabase/migrations/0034_pendientes.sql`: los pendientes de cada centro, con su historia, sus permisos y sus fotos, y cada solicitud de insumos (R-24) en esa lista. Solo agrega; redefine una función, `puedo_ver_evidencia`. Necesita 0013. Va **antes** de la app nueva. **Todavía no se aplica.** Los pasos están en la [sección 18](#18-pendientes-del-centro-0034).
-30. Las migraciones que vengan después, siempre en orden numérico.
+30. `supabase/migrations/0035_avisos.sql`: la bandeja de avisos de cada persona, calculada con sus permisos, y hasta cuándo la vio. Solo agrega. Necesita 0030 y 0034. **Todavía no se aplica.** Los pasos están en la [sección 19](#19-avisos-dentro-de-la-app-0035).
+31. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -1397,3 +1398,52 @@ Con el sí de Murlota:
   create trigger capturas_pedido after insert or update of datos on public.capturas
     for each row execute function public.pedido_a_incidencia();
   ```
+
+## 19. Avisos dentro de la app: 0035
+
+> **Estado de `murlotapp-piloto`:** todavía no se aplica.
+
+Con esto, el personal ve una campana con lo nuevo: alertas, pendientes, informes, datos distintos y nombres de productos por ligar. Solo agrega una tabla y tres funciones: la app publicada sigue igual. Va **después de 0034** (sección 18). Da lo mismo aplicarla antes o después de publicar la app nueva: mientras falte, la campana no aparece.
+
+1. Revisa en qué punto vas. Solo lee; `ya_aplicada` debe decir `false`, y `lista_para_aplicar`, `true`. Si no, detente y pide ayuda.
+
+   ```sql
+   select to_regprocedure('public.mis_avisos(uuid)') is not null as ya_aplicada,
+          to_regclass('public.incidencias_cambios') is not null
+            and to_regprocedure('public.corte_informe(date)') is not null as lista_para_aplicar;
+   ```
+
+2. Aplica `supabase/migrations/0035_avisos.sql`, como dice la sección 1.
+3. Revisa la tabla y sus permisos. Solo lee; `con_rls` y `lee` deben decir `true`, los demás `false`, y `politicas`, 1:
+
+   ```sql
+   select c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c where c.oid = 'public.avisos_vistos'::regclass;
+   ```
+
+4. Revisa las funciones. Solo lee; `app` debe decir `true` en las tres y `visitante`, `false`. `con_permisos_de_la_base` debe decir `true` solo en `marcar_avisos_vistos`: si `mis_avisos` dijera `true`, enseñaría de más; detente y pide ayuda.
+
+   ```sql
+   select p.proname as nombre, p.prosecdef as con_permisos_de_la_base,
+          has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.oid in ('public.mis_avisos(uuid)'::regprocedure, 'public.marcar_avisos_vistos(timestamptz, uuid)'::regprocedure,
+                    'public.fecha_corta(date)'::regprocedure) order by 1;
+   ```
+
+5. Con la app nueva publicada, entra con una cuenta de Dirección: la campana debe aparecer en el menú, y la página Avisos no debe decir «Puede faltar algún aviso». Haz lo mismo con el responsable de un centro.
+
+**Para regresar,** con el sí de Murlota: quita la función y la campana desaparece sola, sin publicar otra app. No borres la tabla.
+
+```sql
+drop function public.mis_avisos(uuid);
+```
+
+Para volver a ponerla, corre solo la parte de `0035` que crea `mis_avisos`, y sus permisos del final.
