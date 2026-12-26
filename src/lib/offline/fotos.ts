@@ -32,6 +32,11 @@ export interface OpcionesCompresion {
   objetivoBytes?: number
   /** Calidad mínima a la que se baja buscando el objetivo (0.45). */
   calidadMinima?: number
+  /**
+   * Entrega siempre la foto redibujada, sin los metadatos de la original (por ejemplo, la ubicación), y falla si
+   * no se pudo. Para toda foto que vaya a ver un cliente.
+   */
+  exigirRedibujo?: boolean
 }
 
 export interface MetaFoto {
@@ -128,21 +133,25 @@ function crearLienzo(ancho: number, alto: number): Lienzo | null {
 
 /**
  * Comprime una foto en el celular: JPEG, lado mayor 1600 px, calidad que apunta a ~200 KB.
- * Nunca falla: si el navegador no puede (sin canvas, formato raro), devuelve el archivo original.
+ * Si el navegador no puede (sin canvas, formato raro), devuelve el archivo original; solo falla con `exigirRedibujo`.
  */
 export async function comprimirFoto(archivo: Blob, opciones: OpcionesCompresion = {}): Promise<Blob> {
   const ladoMayor = opciones.ladoMayor ?? 1600
   const objetivo = opciones.objetivoBytes ?? 200 * 1024
   const calidadMinima = opciones.calidadMinima ?? 0.45
+  const sinRedibujar = (): Blob => {
+    if (opciones.exigirRedibujo) throw new Error('No se pudo redibujar la foto.')
+    return archivo
+  }
   let imagen: ImagenDecodificada | null = null
   try {
     imagen = await decodificar(archivo)
-    if (!imagen || imagen.ancho <= 0 || imagen.alto <= 0) return archivo
+    if (!imagen || imagen.ancho <= 0 || imagen.alto <= 0) return sinRedibujar()
     const escala = Math.min(1, ladoMayor / Math.max(imagen.ancho, imagen.alto))
     const ancho = Math.max(1, Math.round(imagen.ancho * escala))
     const alto = Math.max(1, Math.round(imagen.alto * escala))
     const lienzo = crearLienzo(ancho, alto)
-    if (!lienzo) return archivo
+    if (!lienzo) return sinRedibujar()
     // Fondo blanco: un PNG con transparencia no queda negro en JPEG.
     lienzo.contexto.fillStyle = '#FFFFFF'
     lienzo.contexto.fillRect(0, 0, ancho, alto)
@@ -157,12 +166,12 @@ export async function comprimirFoto(archivo: Blob, opciones: OpcionesCompresion 
       if (!otro) break
       mejor = otro
     }
-    if (!mejor || mejor.size === 0) return archivo
+    if (!mejor || mejor.size === 0) return sinRedibujar()
     // Un JPEG que ya era chico y no hubo que reducir: se queda el más ligero.
-    if (escala === 1 && archivo.type === 'image/jpeg' && archivo.size <= mejor.size) return archivo
+    if (!opciones.exigirRedibujo && escala === 1 && archivo.type === 'image/jpeg' && archivo.size <= mejor.size) return archivo
     return mejor.type ? mejor : new Blob([mejor], { type: 'image/jpeg' })
   } catch {
-    return archivo
+    return sinRedibujar()
   } finally {
     imagen?.cerrar()
   }

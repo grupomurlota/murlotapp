@@ -1961,6 +1961,22 @@ describe('fotos comprimidas', () => {
     expect(await comprimirFoto(original)).toBe(original)
   })
 
+  it('con exigirRedibujo nunca sale la original: o se redibuja o falla', async () => {
+    const ligera = fotoFalsa(1_000)
+    await expect(comprimirFoto(ligera, { exigirRedibujo: true })).rejects.toThrow()
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 40, height: 30, close: () => undefined }))
+    const redibujada = new Blob([new Uint8Array(2_000)], { type: 'image/jpeg' })
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        getContext = () => ({ fillStyle: '', fillRect: () => undefined, drawImage: () => undefined })
+        convertToBlob = async () => redibujada
+      },
+    )
+    expect(await comprimirFoto(ligera, { exigirRedibujo: true })).toBe(redibujada)
+    expect(await comprimirFoto(ligera)).toBe(ligera)
+  })
+
   it('reduce a 1600 px del lado mayor y baja la calidad hasta acercarse a ~200 KB', async () => {
     const dibujos: number[][] = []
     const calidades: number[] = []
