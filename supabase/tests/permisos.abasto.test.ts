@@ -15,7 +15,7 @@ interface Producto {
   unidad: string
   conteo_fecha: string | null
   existencia: number | null
-  uso: { por: string; diario: number; aves: number | null; desde: string; hasta: string; dias_con_dato: number; dias: number; dias_estimados: number } | null
+  uso: { por: string; diario: number; aves: number | null; desde: string; hasta: string; dias_con_dato: number; dias: number; dias_estimados: number; diario_7: number | null } | null
   necesita: number | null
   disponible: number | null
   en_camino: number | null
@@ -29,7 +29,7 @@ interface Producto {
 interface Abasto {
   hoy: string
   por_ligar: number
-  centros: { id: string; codigo: string; ultimo_conteo: string | null; etapas_sin_producto: string[]; parvadas_sin_bitacora: number }[]
+  centros: { id: string; codigo: string; ultimo_conteo: string | null; etapas_sin_producto: string[]; parvadas_sin_bitacora: number; parvadas_sin_alimento_reciente: number }[]
   productos: Producto[]
   vacunas: { centro_id: string; vacuna: string; nombre: string; dosis: number; aves: number | null; desde: string; vencidas: number; cantidad: number | null; nota: string | null; en_camino: number | null }[] | null
   pedidos: { id: string; texto: string; categoria: string; prioridad: string }[] | null
@@ -419,8 +419,95 @@ describe('alimento: por ave, no por parvada', () => {
     const sin = await parvada('SIN-CONTAR', 0)
     await servir('COL', 'postura', del(1, 28), 20, sin)
     await contar(3, 300)
-    await mueveAves(0, 'conteo', sin, { hembras: 50, machos: 0 })
     expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'sin_aves' })
+    // Ya la contaron: no se pide otra vez. Faltan 7 días de bitácoras con esas aves.
+    await mueveAves(0, 'conteo', sin, { hembras: 50, machos: 0 })
+    expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'aves_corregidas' })
+  })
+
+  it.each([
+    ['de más', 1000, 600],
+    ['de menos', 100, 1000],
+  ])('dada de alta con aves %s y contada ayer: no hay cifra con las aves equivocadas, y se dice', async (_, alta, reales) => {
+    const id = await parvada('CORREGIDA', alta)
+    await servir('COL', 'postura', del(1, 28), reales / 10, id)
+    await contar(1, 0)
+    await mueveAves(1, 'conteo', id, { hembras: reales, machos: 0 })
+    expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'aves_corregidas' })
+  })
+
+  it('con 7 días desde que se corrigieron las aves vuelve la cifra, y lo que falta se estima con las corregidas', async () => {
+    const id = await parvada('CORREGIDA', 1000)
+    await servir('COL', 'postura', [...del(1, 9), ...del(11, 28)], 60, id)
+    await mueveAves(8, 'conteo', id, { hembras: 600, machos: 0 })
+    await contar(12, 1000)
+    // 0.1 kg por ave en los días 1 a 7. Quedan 1000 - 600 servidos - 60 estimados del día 10.
+    expect(await postura()).toMatchObject({ motivo: null, uso: { aves: 600, diario: 60, dias_con_dato: 7, dias_estimados: 1 }, disponible: 340, propuesta: 1340 })
+  })
+
+  it('un conteo que casi cuadra no quita días; uno mal escrito y corregido al otro día, solo el suyo', async () => {
+    const id = await parvada('CASI', 1000)
+    await servir('COL', 'postura', del(1, 28), 100, id)
+    await contar(1, 0)
+    const casi = await mueveAves(1, 'conteo', id, { hembras: 990, machos: 0 })
+    expect(await postura()).toMatchObject({ motivo: null, uso: { aves: 990, diario: 99, dias_con_dato: 28 }, propuesta: 2772 })
+    await base.db.query('delete from public.capturas where id = $1', [casi])
+    await mueveAves(3, 'conteo', id, { hembras: 100, machos: 0 })
+    await mueveAves(2, 'conteo', id, { hembras: 1000, machos: 0 })
+    expect(await postura()).toMatchObject({ motivo: null, uso: { aves: 1000, diario: 100, dias_con_dato: 27 }, propuesta: 2800 })
+  })
+
+  it('juntar y después corregir: tampoco sirven los días de la que se juntó', async () => {
+    const una = await parvada('JUNTA-1', 1000)
+    const otra = await parvada('JUNTA-2', 100)
+    await servir('COL', 'postura', del(6, 28), 60, una)
+    await servir('COL', 'postura', del(6, 28), 10, otra)
+    await mueveAves(5, 'juntar', una, { hembras: 1000, parvada_destino: otra })
+    await servir('COL', 'postura', del(1, 4), 70, otra)
+    await mueveAves(1, 'conteo', otra, { hembras: 700, machos: 0 })
+    await contar(1, 0)
+    expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'aves_corregidas' })
+  })
+
+  it('una contada en cero ya no come: no hace falta contarla otra vez', async () => {
+    const id = await parvada('YA-NO-ESTA', 100)
+    await servir('COL', 'postura', del(2, 28), 10, id)
+    await mueveAves(1, 'conteo', id, { hembras: 0, machos: 0 })
+    await contar(1, 50)
+    expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'nadie_lo_come' })
+  })
+
+  it('si la última semana comieron distinto, lo dice; la propuesta no cambia', async () => {
+    const id = await parvada('CRECE', 1000)
+    // De 20 a 80 kg al día.
+    for (const d of del(1, 28)) await servir('COL', 'crecimiento', [d], 20 + (60 * (28 - d)) / 27, id)
+    await contar(1, 0, 'Alimento crecimiento')
+    expect(await producto('COL', 'Alimento crecimiento')).toMatchObject({ motivo: null, propuesta: 1400, uso: { aves: 1000, diario: 50, diario_7: 73.33 } })
+  })
+
+  it('una diferencia chica en la última semana no se dice, y con menos de 4 días tampoco', async () => {
+    const id = await parvada('PAREJA', 100)
+    await servir('COL', 'postura', del(8, 28), 10, id)
+    await servir('COL', 'postura', del(5, 7), 20, id)
+    await contar(1, 0)
+    expect((await postura())!.uso).toMatchObject({ diario: 11.25, diario_7: null })
+    await servir('COL', 'postura', del(1, 4), 4, id)
+    expect((await postura())!.uso).toMatchObject({ diario: 10.21, diario_7: null })
+  })
+
+  it('una parvada activa sin alimento anotado en la última semana se avisa; una recién llegada o separada, no', async () => {
+    const col = async () => (await leer()).centros.find((x) => x.id === c.COL)
+    const callada = await parvada('CALLADA', 1000)
+    const sigue = await parvada('SIGUE', 100)
+    await servir('COL', 'postura', del(3, 28), 10, sigue)
+    await servir('COL', 'postura', [1, 2], 6, sigue)
+    await servir('COL', 'postura', del(13, 28), 100, callada)
+    await contar(1, 0)
+    await mueveAves(3, 'separar', sigue, { hembras: 40 })
+    expect(await postura()).toMatchObject({ motivo: null, uso: { aves: 1100 }, propuesta: 3080 })
+    expect(await col()).toMatchObject({ parvadas_sin_bitacora: 0, parvadas_sin_alimento_reciente: 1 })
+    await servir('COL', 'postura', [7], 100, callada)
+    expect(await col()).toMatchObject({ parvadas_sin_alimento_reciente: 0 })
   })
 
   it('una parvada en cero a la que le siguen sirviendo: hay que contarla', async () => {

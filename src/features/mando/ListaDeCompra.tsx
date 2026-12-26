@@ -1,6 +1,6 @@
 import { enLista } from '../../components/trenteraConteo'
 import { fechaConAnio } from '../../lib/dominio/fechas'
-import { aPedir, conUnidad, consolidar, nombresDeCentros, pedirDeCentro, textoMotivo, textoPedir, type AbastoRed } from '../../lib/mando/abasto'
+import { aPedir, conUnidad, consolidar, nombresDeCentros, pedirDeCentro, SUPONE_LO_MISMO, textoMotivo, textoPedir, type AbastoRed } from '../../lib/mando/abasto'
 import { EncabezadoImpreso } from '../informe/Papel'
 
 const CELDA = 'border-t border-tinta-2 py-1 pr-3 text-left align-top font-normal'
@@ -34,6 +34,7 @@ export function ListaDeCompra({ datos, centroId }: { datos: AbastoRed; centroId:
         <p className="text-base">
           {centroId ? nombres.get(centroId) : 'Toda la red'}, {fechaConAnio(datos.hoy)}. Para cuatro semanas.
         </p>
+        <p className="text-base">{SUPONE_LO_MISMO}</p>
       </div>
       {grupos.length > 0 ? (
         <table className={TABLA}>

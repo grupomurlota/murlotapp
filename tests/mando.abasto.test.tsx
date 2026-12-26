@@ -13,12 +13,12 @@ import { crearClienteFalso, RESPUESTA_SIN_FUNCION } from './apoyo/clienteFalso'
 
 /* Abasto en el Mando (RF-MAN-06). Centros, productos y cantidades INVENTADOS. */
 const centro = (id: string, codigo: string, nombre: string, cambios: Partial<CentroAbasto> = {}): CentroAbasto => ({
-  id, codigo, nombre, ultimo_conteo: '2026-12-21', etapas_sin_producto: [], parvadas_sin_bitacora: 0, ...cambios,
+  id, codigo, nombre, ultimo_conteo: '2026-12-21', etapas_sin_producto: [], parvadas_sin_bitacora: 0, parvadas_sin_alimento_reciente: 0, ...cambios,
 })
 const SIN_AJUSTE = { cantidad: null, nota: null, en_camino: null, en_camino_en: null }
 const producto = (centro_id: string, insumo_id: string, nombre: string, cambios: Partial<ProductoAbasto> = {}): ProductoAbasto => ({
   centro_id, insumo_id, nombre, categoria: 'otro', unidad: 'kg', unidad_habitual: null, conteo_fecha: '2026-12-21', existencia: 700,
-  uso: { por: 'bitacoras', diario: 42, aves: 420, desde: '2026-11-27', hasta: '2026-12-24', dias_con_dato: 26, dias: 28, dias_estimados: 0 },
+  uso: { por: 'bitacoras', diario: 42, aves: 420, desde: '2026-11-27', hasta: '2026-12-24', dias_con_dato: 26, dias: 28, dias_estimados: 0, diario_7: null },
   necesita: 1176, disponible: 536, propuesta: 640, motivo: null, contado_despues: false, ...SIN_AJUSTE, ...cambios,
 })
 const sinDato = { uso: null, necesita: null, disponible: null, propuesta: null } as const
@@ -81,6 +81,7 @@ describe('Abasto', () => {
     expect(screen.getByText('Ensayo no ha contado su bodega en los últimos cuatro meses: no entra en la propuesta.')).toBeInTheDocument()
     expect(screen.getByText('Demo sirve alimento de desarrollo y no lo tiene en su bodega.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver en Productos' })).toHaveAttribute('href', '/mando/administracion/productos')
+    expect(pedir).toHaveTextContent('Supone que las próximas cuatro semanas serán como las últimas: si las aves están creciendo, hará falta más.')
     expect(amarillos()).toEqual([])
     expect(document.body).not.toHaveTextContent('$')
   })
@@ -229,6 +230,7 @@ describe('Abasto', () => {
     await parte('Qué pedir')
     const hoja = papel()
     expect(hoja).toHaveTextContent('Toda la red, 25 de diciembre de 2026. Para cuatro semanas.')
+    expect(hoja).toHaveTextContent('Supone que las próximas cuatro semanas serán como las últimas')
     expect(hoja).toHaveTextContent(/Postura.*Demo.*640 kg \(16 bultos de 40\).*Prueba.*Nada.*Total.*Sin contar a Ensayo/)
     expect(hoja).toHaveTextContent('Cal, Demo: Hacen falta dos conteos con una semana entre ellos.')
     expect(hoja).toHaveTextContent(/Vacuna B.*Falta saber cuántas.*3 frascos/)

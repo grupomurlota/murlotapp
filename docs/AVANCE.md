@@ -1189,6 +1189,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **Qué pedir:** por producto y por centro, para cuatro semanas, en kilos y en bultos. Dice cuánto usa al día, para cuántas aves, con cuántos días de datos y de cuándo es el conteo.
 - **Sale solo de lo que registró cada centro:** el alimento, de lo que come un ave según sus bitácoras, por las aves que hoy comen esa etapa; lo demás, de la diferencia entre sus conteos.
 - **Faltan datos:** donde no alcanza, dice qué falta y no pone ninguna cantidad.
+- **Avisa cuando la cuenta puede fallar:** si acaban de corregir las aves de una parvada, no pone cantidad hasta tener 7 días con las aves corregidas; si la última semana comieron distinto, dice a cuánto saldría el día; y si una parvada activa lleva una semana sin alimento anotado, dice que quizá hay que cerrarla.
 - **Vacunas:** aves por vacunar en cuatro semanas, según el calendario de las parvadas que ya existen. Los frascos los escriben el MVZ o Compras: la app no sabe cuántas dosis trae cada uno, y lo dice.
 - **También se ven,** sin sumarse a la propuesta, lo que piden los centros y lo que aceptaron los clientes; y las existencias de cada centro con la fecha de su conteo.
 - **Compras** cambia la cantidad, pone una nota y marca «Ya pedí» o «Ya llegó». Lo que va en camino se descuenta solo cuando el centro registra la entrada. Si el centro contó después de marcarlo, el renglón lo dice y trae «Ya llegó». El formulario avisa que marcar algo en camino quita la cantidad cambiada.
@@ -1214,14 +1215,15 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **Plazos:** el uso del alimento sale de los últimos 28 días; el de lo demás, de los conteos de los últimos 56. Hacen falta al menos 7 días con dato y un conteo de 14 días o menos.
 - **Un día sin bitácora no es un día sin comer:** desde el conteo, se estima con las aves y la etapa que tenía ese día, y la pantalla dice en cuántos días.
 - **Se cuentan aves, no parvadas:** separar, juntar o cerrar no cambia la cuenta. Las aves de un día son las del libro al empezar ese día, ya sin las muertas.
-- **No entran en lo que come un ave** las bitácoras sin aves conocidas, las de dos etapas el mismo día ni las del día en que la parvada se separó o se juntó. Lo servido sí se resta de la bodega.
+- **No entran en lo que come un ave** las bitácoras sin aves conocidas, las de dos etapas el mismo día, las del día en que la parvada se separó o se juntó, ni las de antes de un conteo o sexado que cambió sus aves en más de 5%. Lo servido sí se resta de la bodega.
 - **Una parvada sin bitácora en cuatro semanas** no entra, y la pantalla lo dice. Una recién separada come lo de su origen hasta que tenga la suya.
 - **Lo que no se movió en 120 días** no sale en Abasto.
 - **Un alimento que ya no come ninguna parvada activa** no lleva cantidad: dice el motivo.
 - **Una salida de la bodega no es consumo:** puede ir a otro centro, y allá ya cuenta.
 - **Un centro que cuenta ingredientes quizá prepara su alimento.** Por eso la app dice cuánto alimento usa, sin proponer que lo compre.
 - **Una parvada activa con cero aves** es una que nadie ha contado: dice que falta el dato. En alimento, si se vació con una salida o al juntarse, sí es cero.
-- **Las próximas cuatro semanas se parecen a las últimas:** no cuenta las aves por nacer ni las que van a cambiar de etapa.
+- **Las próximas cuatro semanas se parecen a las últimas:** no cuenta las aves por nacer, las que van a cambiar de etapa ni lo que comerán de más al crecer. La pantalla, el papel y la ayuda lo dicen. Si la última semana difiere más de 15% por ave, el renglón lo dice; la cantidad no cambia.
+- **Una parvada activa sin alimento anotado en una semana** sigue contando con todas sus aves: la app no sabe si se fue o si faltan bitácoras.
 
 ### Lo que todavía no hace
 
@@ -1235,7 +1237,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 - **P-064 · Compras y responsables:** ¿qué centros preparan su propio alimento y cuáles lo compran hecho?
 - **P-065 · MVZ:** ¿cuántas dosis trae el frasco de cada vacuna?
-- **P-066 · Compras y MVZ:** ¿están bien los plazos de 28, 56, 120, 14 y 7 días? ¿Hay que pedir algo de más por si se retrasa una entrega?
+- **P-066 · Compras y MVZ:** ¿están bien los plazos de 28, 56, 120, 14 y 7 días, y las diferencias de 5% en las aves y 15% en lo que comen? ¿Hay que pedir algo de más por si se retrasa una entrega?
 - **P-067 · Compras y logística:** ¿lo que sale de la bodega de un centro va siempre a otro centro?
 
 ### Pendiente

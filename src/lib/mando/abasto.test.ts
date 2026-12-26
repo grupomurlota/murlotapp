@@ -6,10 +6,10 @@ import {
 
 /* Centros, productos y cantidades INVENTADOS. */
 const HOY = '2026-12-25'
-const centro = (id: string, nombre: string, cambios: Partial<CentroAbasto> = {}): CentroAbasto => ({ id, codigo: id.toUpperCase(), nombre, ultimo_conteo: '2026-12-21', etapas_sin_producto: [], parvadas_sin_bitacora: 0, ...cambios })
+const centro = (id: string, nombre: string, cambios: Partial<CentroAbasto> = {}): CentroAbasto => ({ id, codigo: id.toUpperCase(), nombre, ultimo_conteo: '2026-12-21', etapas_sin_producto: [], parvadas_sin_bitacora: 0, parvadas_sin_alimento_reciente: 0, ...cambios })
 const producto = (centro_id: string, insumo_id: string, cambios: Partial<ProductoAbasto> = {}): ProductoAbasto => ({
   centro_id, insumo_id, nombre: insumo_id, categoria: 'otro', unidad: 'kg', unidad_habitual: null, conteo_fecha: '2026-12-21', existencia: 100,
-  uso: { por: 'conteos', diario: 5, aves: null, desde: '2026-11-27', hasta: '2026-12-21', dias_con_dato: 18, dias: 24, dias_estimados: 0 },
+  uso: { por: 'conteos', diario: 5, aves: null, desde: '2026-11-27', hasta: '2026-12-21', dias_con_dato: 18, dias: 24, dias_estimados: 0, diario_7: null },
   necesita: 140, disponible: 80, propuesta: 60, motivo: null, cantidad: null, nota: null, en_camino: null, en_camino_en: null, contado_despues: false, ...cambios,
 })
 const sinDato = { uso: null, necesita: null, disponible: null, propuesta: null } as const
@@ -77,10 +77,13 @@ describe('en palabras', () => {
 
   it('de dónde sale el uso, cuántos días tenían dato y de cuándo es el conteo', () => {
     expect(textoUso(producto('a', 'cal'))).toBe('Usa 5 kg al día, según sus conteos del 27 nov al 21 dic: 18 de 24 días con dato.')
-    const deBitacoras = (dias_estimados: number) => textoUso(producto('a', 'postura', { uso: { por: 'bitacoras', diario: 42.04, aves: 420, desde: '', hasta: '', dias_con_dato: 26, dias: 28, dias_estimados } }))
+    const deBitacoras = (dias_estimados: number, diario_7: number | null = null) => textoUso(producto('a', 'postura', { uso: { por: 'bitacoras', diario: 42.04, aves: 420, desde: '', hasta: '', dias_con_dato: 26, dias: 28, dias_estimados, diario_7 } }))
     expect(deBitacoras(0)).toBe('Usa 42 kg al día para 420 aves: 26 de 28 días con dato en sus bitácoras.')
     expect(deBitacoras(1)).toBe('Usa 42 kg al día para 420 aves: 26 de 28 días con dato en sus bitácoras. Desde el conteo faltaron bitácoras en 1 día: lo que comieron se estimó.')
     expect(deBitacoras(11)).toMatch(/faltaron bitácoras en 11 días: lo que comieron se estimó\.$/)
+    expect(deBitacoras(0, 61.6)).toBe('Usa 42 kg al día para 420 aves: 26 de 28 días con dato en sus bitácoras. Al paso de la última semana serían 61.6 kg al día: revisa si hace falta pedir más.')
+    expect(deBitacoras(0, 30)).toMatch(/serían 30 kg al día: revisa si hace falta pedir menos\.$/)
+    expect(textoMotivo(producto('a', 'postura', { ...sinDato, motivo: 'aves_corregidas' }), 'Alfa')).toMatch(/^Alfa acaba de corregir las aves de una parvada que lo come\. .*7 días/)
     expect(textoMotivo(producto('a', 'postura', { ...sinDato, motivo: 'nadie_lo_come' }), 'Alfa')).toBe('Según las bitácoras, ninguna parvada activa come este alimento.')
     expect(textoMotivo(producto('a', 'postura', { ...sinDato, motivo: 'sin_aves' }), 'Alfa')).toBe('A una parvada que lo come le faltan sus aves. Alfa tiene que contarla, o cerrarla si ya no está.')
     expect(textoQuizaLlego(producto('a', 'cal', { en_camino: 5, contado_despues: true }))).toBe('El centro lo contó el 21 dic, después de marcarlo: si ya llegó, puede estar en ese conteo.')
@@ -97,6 +100,10 @@ describe('en palabras', () => {
     ])
     expect(avisosDeCentros([centro('a', 'Alfa', sinContar), centro('b', 'Beta', sinContar)])).toEqual(['Alfa y Beta no han contado su bodega en los últimos cuatro meses: no entran en la propuesta.'])
     expect(avisosDeCentros([centro('a', 'Alfa', { parvadas_sin_bitacora: 2 })])).toEqual(['Alfa tiene 2 parvadas activas sin bitácoras en cuatro semanas: su alimento no entra en la propuesta.'])
+    expect(avisosDeCentros([centro('a', 'Alfa', { parvadas_sin_alimento_reciente: 1 }), centro('b', 'Beta', { parvadas_sin_alimento_reciente: 2 })])).toEqual([
+      'Alfa tiene 1 parvada activa sin alimento anotado en la última semana. Sus aves siguen en la cuenta: si ya no está, hay que cerrarla.',
+      'Beta tiene 2 parvadas activas sin alimento anotado en la última semana. Sus aves siguen en la cuenta: si ya no están, hay que cerrarlas.',
+    ])
   })
 })
 

@@ -22,6 +22,11 @@
 --   - Las aves de una bitácora son las del libro al empezar ese día, ya sin las muertas y antes de los movimientos.
 --   - Una bitácora sin aves conocidas, con dos etapas el mismo día, o del día en que la parvada se separó o se juntó,
 --     no entra en «por ave»: ni sus kilos ni sus aves. Lo que se sirvió sí se resta de la bodega.
+--   - Si un conteo o sexado posterior cambió las aves de un día en más de 5%, las de ese día estaban mal: su bitácora
+--     no entra en «por ave», y lo que falte ese día se estima con las aves ya corregidas.
+--   - Las próximas cuatro semanas se parecen a las últimas. Si lo que come un ave en los últimos 7 días (con 4 o más
+--     días con dato) difiere más de 15%, se dice aparte: la propuesta no cambia.
+--   - Una parvada activa sin alimento anotado en los últimos 7 días sigue contando con todas sus aves, y se avisa.
 --   - La etapa de un día es la de la última bitácora hasta ese día. Si la parvada no tiene, la de la parvada de la que
 --     se separó. Si nadie la anotó en 28 días, la parvada no entra y la pantalla lo dice.
 --   - Si a una parvada que come esa etapa le faltan sus aves, no hay cifra: hay que contarlas.
@@ -82,10 +87,11 @@ create policy abasto_ajustes_ver on public.abasto_ajustes for select to authenti
 -- Un renglón por parvada y día, desde p_desde hasta mañana; el de mañana son las aves de ahora. Cada día, las aves con
 -- que empezó, ya sin las muertas de su bitácora: la misma regla del libro (0020).
 --   aves: nulo si no se sabe (nadie las ha contado o la cuenta no cuadra). presente: ese día ya había llegado y no se
---   había ido. mezclada: ese día se separó o se juntó.
+--   había ido. mezclada: ese día se separó o se juntó. corregida: un conteo o sexado posterior dijo que eran otras; las
+--   aves ya van corregidas, salvo las de una que se juntó con otra y se contó después, que no se saben.
 -- security definer: el libro no se lee con sesión. Por eso revisa el rol aquí; a los demás no les da renglones.
 create function public.aves_por_dia(p_parvadas uuid[], p_desde date)
-returns table (centro_id uuid, parvada_id uuid, fecha date, aves integer, activa boolean, presente boolean, mezclada boolean)
+returns table (centro_id uuid, parvada_id uuid, fecha date, aves integer, activa boolean, presente boolean, mezclada boolean, corregida boolean)
 language sql
 stable
 security definer
@@ -119,20 +125,44 @@ as $$
   ),
   extremos as (
     select l.id, min(l.fecha) as primera, max(l.fecha) as ultima from libro l group by l.id
+  ),
+  conteo as materialized (
+    select l.id, l.fecha, l.diferencia from libro l where l.tipo in ('conteo', 'sexado') and l.fecha >= aves_por_dia.p_desde
+  ),
+  -- Las que se juntaron con una cuyas aves se corrigieron después: no se sabe de cuál de las dos era el error.
+  junta as materialized (
+    select j.id, max(j.fecha) as fecha
+      from libro j
+      join libro r on r.captura_id = j.captura_id and r.id <> j.id
+     where j.tipo = 'juntar' and j.fecha >= aves_por_dia.p_desde and j.hembras + j.machos < 0
+       and (select abs(sum(k.diferencia)) > 0.05 * (r.saldo_hembras + r.saldo_machos + sum(k.diferencia))
+              from conteo k where k.id = r.id and k.fecha >= r.fecha)
+     group by j.id
   )
   select pv.centro_id, pv.id, d.dia,
          -- El día en que se separó, sus aves todavía cuentan en la de origen.
          case when pv.separada and d.dia <= pv.fecha_alta then 0
-              when v.h > 0 or v.m > 0 then greatest(v.h, 0) + greatest(v.m, 0)
+              when x.mal then greatest(x.libro + x.ajuste, 0)
+              when v.h > 0 or v.m > 0 then x.libro
               when v.h = 0 and v.m = 0 and v.contada then 0 end,
          pv.activa,
          (pv.fecha_alta is null or d.dia >= least(pv.fecha_alta, e.primera))
            and (pv.activa or d.dia <= coalesce(pv.cerrada_en, e.ultima, '-infinity'::date)),
          pv.separada and d.dia = pv.fecha_alta
-           or exists (select 1 from libro l where l.id = pv.id and l.tipo in ('separar', 'juntar') and l.fecha = d.dia)
+           or exists (select 1 from libro l where l.id = pv.id and l.tipo in ('separar', 'juntar') and l.fecha = d.dia),
+         x.mal or coalesce(d.dia <= j.fecha, false)
     from pv
     cross join lateral (select aves_por_dia.p_desde + n as dia from generate_series(0, public.hoy_mx() + 1 - aves_por_dia.p_desde) n) d
     join vale v on v.id = pv.id and d.dia >= v.desde and (v.hasta is null or d.dia < v.hasta)
+    -- Lo que después se contó de más o de menos contra el libro de ese día.
+    cross join lateral (
+      select y.*, abs(y.ajuste) > 0.05 * (y.libro + y.ajuste) as mal
+        from (
+          select greatest(v.h, 0) + greatest(v.m, 0) as libro,
+                 coalesce((select sum(k.diferencia) from conteo k where k.id = pv.id and k.fecha >= d.dia), 0)::integer as ajuste
+        ) y
+    ) x
+    left join junta j on j.id = pv.id
     left join extremos e on e.id = pv.id;
 $$;
 
@@ -230,13 +260,19 @@ begin
     select b.centro_id, b.etapa_alimento, sum(b.kg) filter (where b.sirve) / sum(b.aves) filter (where b.sirve) as kg,
            (count(distinct b.fecha) filter (where b.sirve and b.kg > 0))::integer as dias,
            max(b.fecha) filter (where b.sirve and b.kg > 0) as ultimo,
-           count(distinct b.fecha) filter (where b.kg > 0) as dias_servidos
+           count(distinct b.fecha) filter (where b.kg > 0) as dias_servidos,
+           -- Los que habría si no se hubieran corregido las aves.
+           count(distinct b.fecha) filter (where (b.sirve or b.corregida) and b.kg > 0) as dias_sin_corregir,
+           max(b.fecha) filter (where (b.sirve or b.corregida) and b.kg > 0) as ultimo_sin_corregir,
+           case when count(distinct b.fecha) filter (where b.sirve and b.kg > 0 and b.fecha >= v_hoy - 7) >= 4
+                then sum(b.kg) filter (where b.sirve and b.fecha >= v_hoy - 7) / sum(b.aves) filter (where b.sirve and b.fecha >= v_hoy - 7) end as kg_7
       from (
-        select c.centro_id, min(c.etapa_alimento) as etapa_alimento, c.fecha, sum(c.kg) as kg, a.aves, coalesce(a.aves > 0, false) as sirve
+        select c.centro_id, min(c.etapa_alimento) as etapa_alimento, c.fecha, sum(c.kg) as kg, a.aves, a.corregida,
+               coalesce(a.aves > 0 and not a.corregida, false) as sirve
           from comida c
           left join aves a on a.parvada_id = c.parvada_id and a.fecha = c.fecha
          where c.fecha < v_hoy and a.mezclada is not true
-         group by c.centro_id, c.parvada_id, c.fecha, a.aves
+         group by c.centro_id, c.parvada_id, c.fecha, a.aves, a.corregida
         having count(*) = 1
       ) b
      group by b.centro_id, b.etapa_alimento
@@ -274,7 +310,7 @@ begin
     select d.centro_id, d.etapa_alimento, sum(d.aves)::integer as aves,
            bool_or(d.aves is null or d.aves = 0 and exists (
              select 1 from comida c join aves x on x.parvada_id = c.parvada_id and x.fecha = c.fecha
-              where c.parvada_id = d.parvada_id and c.kg > 0 and x.aves = 0 and not x.mezclada)) as faltan
+              where c.parvada_id = d.parvada_id and c.kg > 0 and x.aves = 0 and not x.mezclada and not x.corregida)) as faltan
       from dia d
      where d.fecha = v_hoy + 1 and d.activa
      group by d.centro_id, d.etapa_alimento
@@ -306,6 +342,7 @@ begin
               where m.centro_id = u.centro_id and m.insumo_id = u.insumo_id and m.unidad_base = u.unidad_base
                 and m.tipo in ('entrada', 'produccion') and m.capturado_en > a.en_camino_en), 0), 0), 0) as en_camino,
            case when u.categoria = 'alimento' then k.kg * n.aves else c.uso / nullif(c.dias_con_dato, 0) end as diario,
+           case when u.categoria = 'alimento' and abs(k.kg_7 - k.kg) > 0.15 * k.kg then k.kg_7 * n.aves end as diario_7,
            case when u.categoria = 'alimento' then k.dias else c.dias_con_dato end as con_dato,
            case when u.categoria = 'alimento' then n.aves end as aves,
            k.kg * h.aves as estimado, h.dias as dias_estimados, s.kg as servido,
@@ -322,6 +359,7 @@ begin
                when n.faltan or h.faltan then 'sin_aves'
                when coalesce(n.aves, 0) = 0
                     and exists (select 1 from comida x where x.centro_id = u.centro_id and x.etapa_alimento = u.etapa_alimento) then 'nadie_lo_come'
+               when (k.dias < 7 or k.ultimo < v_hoy - 7) and k.dias_sin_corregir >= 7 and k.ultimo_sin_corregir >= v_hoy - 7 then 'aves_corregidas'
                when k.dias < 7 and k.dias_servidos >= 7 then 'sin_aves'
                when k.dias is null or k.dias < 7 or k.ultimo < v_hoy - 7 then 'pocos_dias'
                when ve.prepara then 'se_prepara' end
@@ -363,7 +401,7 @@ begin
              'uso', case when f.se_sabe then jsonb_build_object(
                'por', case when f.categoria = 'alimento' then 'bitacoras' else 'conteos' end,
                'diario', trim_scale(round(f.diario, 2)), 'aves', f.aves, 'desde', f.desde, 'hasta', f.hasta, 'dias_con_dato', f.con_dato,
-               'dias_estimados', f.dias_estimados,
+               'dias_estimados', f.dias_estimados, 'diario_7', trim_scale(round(f.diario_7, 2)),
                'dias', f.hasta - f.desde + case when f.categoria = 'alimento' then 1 else 0 end) end,
              'necesita', case when f.se_sabe then ceil(round(f.diario * 28, 3)) end,
              'disponible', case when f.se_sabe then trim_scale(round(f.disponible, 1)) end,
@@ -384,7 +422,15 @@ begin
                                         and not exists (select 1 from ex e where e.centro_id = c.id and e.etapa_alimento = r.etapa_alimento)),
              'parvadas_sin_bitacora', (select count(*) from dia d
                                         where d.centro_id = c.id and d.fecha = v_hoy + 1 and d.activa and d.etapa_alimento is null
-                                          and d.aves is distinct from 0)
+                                          and d.aves is distinct from 0),
+             -- Las que sí entran con sus aves, pero hace más de una semana que nadie anota lo que comen.
+             'parvadas_sin_alimento_reciente', (
+               select count(*)
+                 from (select 1 from dia d
+                        where d.centro_id = c.id and d.activa and d.fecha >= v_hoy - 7
+                        group by d.parvada_id
+                       having bool_and(case when d.fecha <= v_hoy then d.presente and not d.con_bitacora
+                                            else d.etapa_alimento is not null and d.aves is distinct from 0 end)) s)
            ) order by c.codigo), '[]'::jsonb)
       from public.centros c
      where c.activo

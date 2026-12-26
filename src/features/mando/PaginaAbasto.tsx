@@ -12,7 +12,7 @@ import { enLista, plural } from '../../components/trenteraConteo'
 import { fechaCorta } from '../../lib/dominio/fechas'
 import { nombreEstado } from '../../lib/dominio/incidencias'
 import {
-  aPedir, avisosDeCentros, conUnidad, consolidar, csvDeAbasto, fraseDeAbasto, haceCuanto, nombresDeCentros, pedirDeCentro, sobrantes, textoEnCamino, textoMotivo, textoPedir, textoQueda, textoQuizaLlego, textoSobrantes, textoUso, tituloDeLista,
+  aPedir, avisosDeCentros, conUnidad, consolidar, csvDeAbasto, fraseDeAbasto, haceCuanto, nombresDeCentros, pedirDeCentro, sobrantes, SUPONE_LO_MISMO, textoEnCamino, textoMotivo, textoPedir, textoQueda, textoQuizaLlego, textoSobrantes, textoUso, tituloDeLista,
   type AbastoRed, type AjusteAbasto, type CentroAbasto, type GrupoAbasto, type ProductoAbasto, type VacunaAbasto,
 } from '../../lib/mando/abasto'
 import { descargarCsv } from '../../lib/mando/csv'
@@ -300,7 +300,7 @@ function Abasto({ datos, recargar, children }: { datos: AbastoRed; recargar: () 
           ) : null}
         </div>
 
-        <Seccion titulo="Qué pedir" detalle="Lo que cada centro usa en cuatro semanas, menos lo que tiene y lo que va en camino." className="gap-1">
+        <Seccion titulo="Qué pedir" detalle={`Lo que cada centro usa en cuatro semanas, menos lo que tiene y lo que va en camino. ${SUPONE_LO_MISMO}`} className="gap-1">
           {consolidado.pedir.length === 0
             ? NADA
             : consolidado.pedir.map((g) => (

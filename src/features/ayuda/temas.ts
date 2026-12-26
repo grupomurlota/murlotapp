@@ -223,7 +223,7 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_ABASTO,
     pregunta: '¿De dónde sale la cantidad a pedir?',
     respuesta:
-      'De lo que cada centro registró: el alimento, de lo que come un ave según sus bitácoras, por las aves que hay hoy; lo demás, de la diferencia entre sus conteos. Es lo que usa en cuatro semanas, menos lo que tiene y lo que va en camino. Al abrir un producto dice cuántos días tenían dato.',
+      'De lo que cada centro registró: el alimento, de lo que come un ave según sus bitácoras, por las aves que hay hoy; lo demás, de la diferencia entre sus conteos. Es lo que usa en cuatro semanas, menos lo que tiene y lo que va en camino. Supone que las próximas cuatro semanas serán como las últimas: si las aves están creciendo, hará falta más. Al abrir un producto dice cuántos días tenían dato y si la última semana comieron distinto.',
   },
   {
     id: 'abasto-faltan-datos',
