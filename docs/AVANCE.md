@@ -49,6 +49,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Datos por revisar y visitas al centro: **construidos, sin publicar**. Falta aplicar 0049 y después publicar la app (ver «Centros · Datos por revisar y visitas» al final).
 - Cambiar las rutinas en la app: **construido**. Va con la migración 0050 y después la app (ver «Administración · Cambiar las rutinas» al final).
 - Ajustes del portal y lecturas completas: **construidos**. Van con la migración 0051 y después la app (ver «Portal de clientes · Ajustes» al final). **El portal sigue cerrado.**
+- Ajustes de uso en Centros, Mando, Clientes y portal: **construidos, sin publicar**. No piden nada nuevo a la base (ver «Ajustes de uso» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -1443,3 +1444,35 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **Aplicar 0051 y publicar la app** (`supabase/APLICAR.md`, sección 29).
 - **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: el nombre con «Cambiar», la pantalla de portal cerrado y Salir. Ya se vio en un navegador de computadora, a 320, 360 y 1280 px.
 - Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04, 05 y 08.
+
+---
+
+## Ajustes de uso (26 de diciembre de 2026)
+
+**Construido, sin publicar.** No hay nada que aplicar en la base: ni migración ni función del servidor. Va en la misma app que lo anterior, así que antes de publicarla sí hay que aplicar lo que esté pendiente de las secciones 23 a 29 de `supabase/APLICAR.md`. Mejora RF-CEN-04, RF-CEN-07, RF-CEN-08, RF-CEN-09, RF-POR-04, RF-MAN-05, RF-AVI-01 y RF-ADM-01.
+
+### Qué quedó
+
+- **Capturar:** una pregunta que puede ir bajo cero, como una temperatura agregada en Rutinas, abre el teclado con el signo menos, y su botón − baja de cero.
+- **«Revisa y envía»** dice qué se manda también en vacunas, vacunas aplazadas, inventario y entregas: parvada, vacuna, producto, destino y fecha.
+- **Salir** avisa si hay respuestas a clientes sin enviar. Se quedan en el celular, pero no se envían solas.
+- **Por enviar** enseña esas respuestas con su texto, y se pueden descartar. Ya no dice «¡Todo enviado!» si otra persona dejó ahí un conteo o una respuesta: solo dice cuántos hay a medias.
+- **Casos:** si se perdió la señal al enviar y se corrigió el texto, una nota interna ya no queda dos veces. Si llegó el primer mensaje, la app lo dice y conserva lo escrito.
+- **Datos por revisar, en el Mando:** si ya se había guardado un primer motivo, dice cuál quedó.
+- **Avisos del portal:** si no llegó la marca de «visto», se manda otra vez antes de la siguiente lectura.
+- **Administración:** las pestañas van en un renglón que se desliza, igual que en Clientes. Usuarios se lee con letra al 200 %, y en la barra del Mando el nombre ya no sale cortado a 320 px.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Graciela (responsable, Veranda) y registra una vacuna: el último paso dice la parvada y la vacuna.
+2. Entra como Paulina (Comercial), abre un caso en Clientes → Incidencias, escribe una respuesta sin enviarla y toca Salir: dice que hay una sin enviar. Vuelve a entrar: el texto sigue en su caso.
+3. Entra como Ernesto (administra la app) en un celular angosto y desliza las pestañas de Administración.
+4. Automáticas: `npx vitest run tests/componentes.test.tsx tests/captura.formulario.test.tsx tests/salir.test.tsx tests/pendientes.test.tsx tests/incidencias.clientes.test.tsx tests/mando.revisiones.test.tsx tests/avisosPortal.test.tsx tests/admin.usuarios.test.tsx tests/letraGrande.test.tsx`.
+
+### Lo que todavía no hace
+
+- **Mando → Pendientes:** si se pierde la respuesta al guardar y se corrige el texto antes de reintentar, pueden quedar dos pendientes o dos notas.
+- **La marca de «visto» del portal** se reintenta solo con la app abierta. Si se cierra antes, esos avisos vuelven a salir como nuevos.
+- **Por enviar** todavía dice la rutina y la parvada de lo que capturó otra persona en ese celular; de sus conteos y respuestas, solo cuántos son.
+- **Sin probar** en un celular real, con lector de pantalla ni en impresora. Falta ver en iPhone y en Android que el teclado traiga el signo menos, y revisar a 320 px Salir, Por enviar y «Revisa y envía». Administración y la barra del Mando ya se vieron en un navegador de computadora, a 320 y 360 px.
+- Pasar a los originales del Brain los cambios de docs/02 y 05.
