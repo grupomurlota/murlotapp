@@ -315,7 +315,8 @@ begin
       end if;
       if d is null then
         d := jsonb_build_object('id', v_id, 'tipo', v_tipo)
-          || case when v_tipo = 'decimal' then jsonb_strip_nulls(jsonb_build_object('min', 0, 'unidad', nullif(c ->> 'unidad', ''))) else '{}'::jsonb end;
+          -- Solo una temperatura puede ser menor que cero.
+          || case when v_tipo = 'decimal' then jsonb_strip_nulls(jsonb_build_object('min', case when c ->> 'unidad' = '°C' then null else 0 end, 'unidad', nullif(c ->> 'unidad', ''))) else '{}'::jsonb end;
       end if;
       d := d || jsonb_build_object('paso', v_paso);
     end if;
@@ -360,6 +361,17 @@ begin
         v_texto := public.texto_de_plantilla(coalesce(o ->> 'etiqueta', v_texto), v_texto, 'la opción', 1, 60);
         if v_valor = any (v_valores) or lower(v_texto) = any (v_etiquetas) then
           raise exception 'La opción «%» está repetida.', v_texto using errcode = '22023';
+        end if;
+        -- Un texto no pasa de una opción a otra: lo que se cuente de antes y de después sería distinto con el mismo nombre.
+        -- Sí puede volver a la opción que ya lo tuvo.
+        if exists (
+          select 1 from public.plantillas_rutina p, jsonb_array_elements(p.campos) as e (campo), jsonb_array_elements(e.campo -> 'opciones') as q (opcion)
+           where p.codigo = b.codigo and e.campo ->> 'id' = v_id and e.campo ? 'opciones' and lower(q.opcion ->> 'etiqueta') = lower(v_texto) and q.opcion ->> 'valor' <> v_valor
+        ) and not exists (
+          select 1 from public.plantillas_rutina p, jsonb_array_elements(p.campos) as e (campo), jsonb_array_elements(e.campo -> 'opciones') as q (opcion)
+           where p.codigo = b.codigo and e.campo ->> 'id' = v_id and e.campo ? 'opciones' and lower(q.opcion ->> 'etiqueta') = lower(v_texto) and q.opcion ->> 'valor' = v_valor
+        ) then
+          raise exception '«%» es o fue el texto de otra opción de esta pregunta. Escribe uno distinto.', v_texto using errcode = '22023';
         end if;
         v_valores := v_valores || v_valor;
         v_etiquetas := v_etiquetas || lower(v_texto);

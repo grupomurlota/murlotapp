@@ -245,6 +245,21 @@ describe('lo que no cambia nunca', () => {
     expect(await resultado(con((o) => [...o, { valor: 'extra_1', etiqueta: 'Bebederos' }, { valor: 'nidos', etiqueta: 'Nidos' }]))).toBe('ok')
   })
 
+  it('el texto de una opción no pasa a otra, y sí vuelve a la suya', async () => {
+    const con = async (textos: Record<string, string>) => {
+      const v = await vigente('R-10')
+      const c = contenidoDe(v)
+      pregunta(c, 'tipo').opciones = pregunta(c, 'tipo').opciones!.map((o) => ({ ...o, etiqueta: textos[o.valor] ?? o.etiqueta }))
+      const visto = (await base.db.query<{ v: string }>(`select to_jsonb(actualizado_en) #>> '{}' as v from public.ediciones_plantilla where estado = 'borrador'`)).rows[0]?.v ?? null
+      return guardar('R-10', v.id, c, visto)
+    }
+    const [a, b] = (await vigente('R-10')).campos.find((c) => c.id === 'tipo')!.opciones!
+    expect(await resultado(con({ [a!.valor]: b!.etiqueta, [b!.valor]: a!.etiqueta }))).toMatch(/es o fue el texto de otra opción/)
+    await publicar(await con({ [a!.valor]: 'Texto inventado' }))
+    expect(await resultado(con({ [b!.valor]: a!.etiqueta.toUpperCase() }))).toMatch(/es o fue el texto de otra opción/)
+    expect(await resultado(con({ [a!.valor]: a!.etiqueta }))).toBe('ok')
+  })
+
   it('lo que se puede quitar no lo lee ninguna vista ni regla, salvo lo que acepta venir vacío', async () => {
     const aceptanVacio = ['producto', 'carga', 'solicitud']
     const sql = (await base.db.query<{ d: string }>(
@@ -334,6 +349,16 @@ describe('preguntas nuevas', () => {
     expect(await enviar(v, { id, datos: { hora: '06:45', extra_1: 12.5, extra_2: 'Sí' } })).toMatchObject({ resultado: 'creada' })
     expect(await enviar(v, { id, datos: { extra_3: true, extra_4: 'extra_2' }, hora: 1 })).toMatchObject({ resultado: 'fusionada' })
     expect(await datosDe(id)).toMatchObject({ extra_1: 12.5, extra_2: 'Sí', extra_3: true, extra_4: 'extra_2' })
+  })
+
+  it('solo una temperatura puede ser menor que cero', async () => {
+    const v = await vigente('R-26')
+    const paso = pasoDe(v)
+    const minimo = async (unidad: string) =>
+      (await base.db.query<{ p: { campos: { id: string; min?: number }[] } }>('select public.armar_plantilla($1, $2::text::jsonb) as p', [
+        v.id, JSON.stringify({ ...contenidoDe(v), campos: [...contenidoDe(v).campos.filter((c) => !c.id.startsWith('extra_')), nueva(77, { paso, tipo: 'decimal', unidad })] }),
+      ])).rows[0]!.p.campos.find((c) => c.id === 'extra_77')!.min
+    expect([await minimo('°C'), await minimo('kg')]).toEqual([undefined, 0])
   })
 
   it('caben cinco, en un paso que siempre sale, con un tipo y una unidad de la lista', async () => {
