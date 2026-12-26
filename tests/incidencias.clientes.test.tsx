@@ -1,0 +1,259 @@
+/**
+ * Casos de clientes (RF-POR-04, RF-POR-05 y RF-MAN-05) de punta a punta, sobre la base de demostración: el portal, la
+ * bandeja del Mando y Centros con los permisos de verdad. Todo inventado.
+ */
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, type RouteObject } from 'react-router'
+import { App } from '../src/App'
+import { PaginaClientesCentro } from '../src/features/centros/PaginaClientesCentro'
+import { BandejaIncidencias } from '../src/features/clientes/BandejaIncidencias'
+import { DetalleIncidencia } from '../src/features/portal/DetalleIncidencia'
+import { LayoutPortal } from '../src/features/portal/LayoutPortal'
+import { NuevaIncidencia } from '../src/features/portal/NuevaIncidencia'
+import { PaginaIncidencias } from '../src/features/portal/PaginaIncidencias'
+import { RequierePortal } from '../src/features/portal/RequierePortal'
+import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
+import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
+import { rutas, type RouterApp } from '../src/router'
+
+const id = (n: number) => `d0000000-0000-4000-8000-0000000000${n}`
+const RED = null
+const PERSONAS = [
+  { id: id(11), email: 'direccion@ejemplo.test', nombre: 'Dirección Prueba', roles: [{ rol: 'direccion' as const, centroCodigo: RED }] },
+  { id: id(12), email: 'comercial@ejemplo.test', nombre: 'Comercial Prueba', roles: [{ rol: 'comercial' as const, centroCodigo: RED }] },
+  { id: id(13), email: 'responsable@ejemplo.test', nombre: 'Responsable Prueba', roles: [{ rol: 'responsable_centro' as const, centroCodigo: 'VER' as const }] },
+  { id: id(14), email: 'logistica@ejemplo.test', nombre: 'Logística Prueba', roles: [{ rol: 'logistica' as const, centroCodigo: 'VER' as const }] },
+]
+let base: BaseDemo
+let org = ''
+type Demo = ReturnType<typeof crearClienteDemo>
+
+const sql = async <T,>(texto: string, params: unknown[] = []) => (await base.db.query<T>(texto, params)).rows
+const mensajes = (texto: string) => sql<{ id: string; incidencia_id: string; fotos: string[] }>('select id, incidencia_id, fotos from public.mensajes_incidencia where texto = $1', [texto])
+
+beforeAll(async () => {
+  base = await abrirBaseDemo({ enMemoria: true, personas: PERSONAS, generarDatos: async () => undefined })
+  await sql('insert into public.avisos_privacidad (texto) values ($1)', ['Aviso inventado para pruebas. '.repeat(10)])
+  org = (await sql<{ id: string }>(`insert into public.organizaciones (nombre, tipo) values ('Productor Inventado', 'productor') returning id`))[0]!.id
+  await sql('insert into public.granjas_cliente (organizacion_id, nombre, paquete, centro_id) select $1, n, $2, (select id from public.centros where codigo = $3) from unnest($4::text[]) n', [
+    org, 'autoconsumo', 'VER', ['Los Mezquites', 'El Tejocote'],
+  ])
+  await sql(`insert into auth.users (id, email, encrypted_password, raw_app_meta_data) values ($1::uuid, 'rosa@ejemplo.test', md5($1::text || ':' || $2::text), '{}')`, [id(15), CONTRASENA_DEMO])
+  await sql(`insert into public.personas (id, nombre, correo, activa) values ($1, 'Rosa Prueba', 'rosa@ejemplo.test', true)`, [id(15)])
+  await sql(`insert into public.membresias (persona_id, organizacion_id, rol, desde) values ($1, $2, 'cliente_admin', public.hoy_mx())`, [id(15), org])
+  const direccion = await entrar('direccion')
+  for (const { error } of [await direccion.rpc('cambiar_portal', { p_abrir: true }), await direccion.rpc('abrir_cliente', { p_org: org, p_abierto: true, p_bloques: null })])
+    if (error) throw new Error(error.message)
+  const rosa = await entrar('rosa')
+  const { error } = await rosa.rpc('portal_aceptar_aviso', { p_version: 1 })
+  if (error) throw new Error(error.message)
+})
+afterAll(async () => {
+  cleanup()
+  await base?.cerrar()
+})
+beforeEach(() => {
+  // En la prueba no hay a dónde apuntar la miniatura.
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:prueba')
+  // El celular redibuja cualquier foto.
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 40, height: 30, close: () => undefined }))
+  vi.stubGlobal(
+    'OffscreenCanvas',
+    class {
+      getContext = () => ({ fillStyle: '', fillRect: () => undefined, drawImage: () => undefined })
+      convertToBlob = async () => new Blob([new Uint8Array(20)], { type: 'image/jpeg' })
+    },
+  )
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+async function entrar(quien: string): Promise<Demo> {
+  const cliente = crearClienteDemo({ obtenerBase: async () => base })
+  const { error } = await cliente.auth.signInWithPassword({ email: `${quien}@ejemplo.test`, password: CONTRASENA_DEMO })
+  if (error) throw new Error(error.message)
+  return cliente
+}
+
+/** La app completa con las pantallas de los casos. `fallas`: qué contesta una función en lugar de la base, una vez cada una. */
+async function abrir(quien: string, ruta: string, fallas: Record<string, { error: unknown; guarda?: boolean }[]> = {}) {
+  cleanup()
+  const cliente = await entrar(quien)
+  const rpc = cliente.rpc.bind(cliente)
+  cliente.rpc = (async (nombre: string, args?: never) => {
+    const falla = fallas[nombre]?.shift()
+    if (!falla) return rpc(nombre, args)
+    if (falla.guarda) await rpc(nombre, args)
+    return { data: null, error: falla.error }
+  }) as unknown as Demo['rpc']
+  const extras: RouteObject[] = [
+    {
+      path: '/portal',
+      element: (
+        <RequierePortal>
+          <LayoutPortal />
+        </RequierePortal>
+      ),
+      children: [
+        { path: 'incidencias', element: <PaginaIncidencias />, handle: { titulo: 'Incidencias' } },
+        { path: 'incidencias/nueva', element: <NuevaIncidencia />, handle: { titulo: 'Reportar un problema', volver: { a: '/portal/incidencias', nombre: 'Incidencias' }, sinBarra: true } },
+        { path: 'incidencias/:id', element: <DetalleIncidencia />, handle: { titulo: 'Caso', volver: { a: '/portal/incidencias', nombre: 'Incidencias' } } },
+      ],
+    },
+    { path: '/prueba/bandeja', element: <BandejaIncidencias cliente={cliente as never} organizaciones={[{ id: org, nombre: 'Productor Inventado' }]} /> },
+    { path: '/centros/clientes', element: <PaginaClientesCentro /> },
+    { path: '/centros/clientes/:id', element: <PaginaClientesCentro /> },
+  ]
+  const conCasos = rutas.map((raiz): RouteObject =>
+    raiz.index ? raiz : { ...raiz, children: raiz.children?.map((r): RouteObject => (r.children && !r.index ? { ...r, children: [...extras, ...r.children] } : r)) },
+  )
+  const router = createMemoryRouter(conCasos, { initialEntries: [ruta] }) as unknown as RouterApp
+  render(<App cliente={cliente as never} router={router} />)
+  return { user: userEvent.setup({ applyAccept: false }), router, donde: () => router.state.location.pathname + router.state.location.search }
+}
+
+const foto = () => new File([new Uint8Array(10)], 'foto.jpg', { type: 'image/jpeg' })
+const boton = (name: string | RegExp) => screen.findByRole('button', { name })
+const SIN_SENAL = { message: 'TypeError: Failed to fetch' }
+
+describe('El cliente reporta un problema', () => {
+  it('en tres pasos; con un error no pierde nada, y al enviar otra vez no se repite', async () => {
+    const { user, donde } = await abrir('rosa', '/portal/incidencias/nueva?categoria=sanitaria', { portal_abrir_incidencia: [{ error: SIN_SENAL, guarda: true }] })
+    expect(await screen.findByRole('radio', { name: /Salud de las aves/ })).toBeChecked()
+    await screen.findByRole('radio', { name: 'No es de una granja' })
+    await user.click(await boton('Siguiente'))
+    expect(screen.getByText('Escriba qué pasa.')).toBeVisible()
+    expect(screen.getByText('Elija la granja.')).toBeVisible()
+    await user.click(screen.getByRole('radio', { name: 'Los Mezquites' }))
+    await user.type(screen.getByLabelText(/Cuéntenos qué pasa/), 'Dos aves tristes')
+    await user.click(await boton('Siguiente'))
+
+    await user.upload(await screen.findByLabelText('Agregar fotos'), foto())
+    expect(await screen.findByRole('img', { name: 'Foto 1' })).toBeInTheDocument()
+    await user.click(await boton('Siguiente'))
+    await user.click(await screen.findByRole('radio', { name: 'Es urgente' }))
+    expect(screen.getByText('Envíelo y llame también por teléfono.')).toBeVisible()
+    await user.click(await boton('Enviar'))
+    expect(await screen.findByText(/No hay señal\. Lo que escribió sigue aquí/)).toBeVisible()
+    expect(donde()).toContain('paso=3')
+
+    await user.click(await boton('Enviar'))
+    expect(await screen.findByText('Recibimos su reporte')).toBeVisible()
+    const guardados = await mensajes('Dos aves tristes')
+    expect(guardados).toHaveLength(1)
+    expect(guardados[0]!.fotos).toEqual([expect.stringMatching(new RegExp(`^${org}/${guardados[0]!.incidencia_id}/[0-9a-f-]+\\.jpg$`))])
+    expect(donde()).toBe(`/portal/incidencias/${guardados[0]!.incidencia_id}`)
+    expect(await sql('select urgencia, categoria from public.incidencias_cliente')).toEqual([{ urgencia: 'urgente', categoria: 'sanitaria' }])
+  })
+
+  it('si el folio ya se usó, se intenta con otro identificador', async () => {
+    const { user } = await abrir('rosa', '/portal/incidencias/nueva', { portal_abrir_incidencia: [{ error: { code: '23505', message: 'repetido' } }] })
+    await user.click(await screen.findByRole('radio', { name: /Entrega/ }))
+    await user.click(await screen.findByRole('radio', { name: 'El Tejocote' }))
+    await user.type(screen.getByLabelText(/Cuéntenos qué pasa/), 'Falta un bulto')
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Enviar'))
+    expect(await screen.findByText('Recibimos su reporte')).toBeVisible()
+    expect(await mensajes('Falta un bulto')).toHaveLength(1)
+  })
+
+  it('una foto que no se puede redibujar no se agrega', async () => {
+    vi.stubGlobal('createImageBitmap', async () => {
+      throw new Error('formato no soportado')
+    })
+    // jsdom no abre imágenes: la segunda vía, con <img>, tampoco puede.
+    vi.stubGlobal('Image', undefined)
+    const [caso] = await mensajes('Falta un bulto')
+    const { user } = await abrir('rosa', `/portal/incidencias/${caso!.incidencia_id}`)
+    await user.upload(await screen.findByLabelText('Agregar fotos'), foto())
+    expect(await screen.findByText(/Esa foto no se pudo usar/)).toBeVisible()
+    expect(screen.queryByRole('img', { name: 'Foto 1' })).toBeNull()
+  })
+})
+
+describe('El equipo contesta', () => {
+  it('en el Mando: respuesta sin repetir, pasa a «En atención», nota interna y resuelto', async () => {
+    const { user } = await abrir('comercial', '/prueba/bandeja?parte=incidencias', { responder_incidencia: [{ error: SIN_SENAL, guarda: true }] })
+    const lista = await screen.findByRole('list', { name: 'Casos' })
+    const filas = within(lista).getAllByRole('link')
+    expect(filas).toHaveLength(2)
+    // Los dos esperan respuesta: va primero el urgente.
+    expect(filas[0]).toHaveTextContent(/Salud de las aves.*Urgente.*Por contestar/)
+    await user.click(filas[0]!)
+
+    await user.type(await screen.findByLabelText(/^Respuesta/), 'Vamos mañana')
+    await user.click(await boton('Enviar respuesta'))
+    expect(await screen.findByText(/No hay señal/)).toBeVisible()
+    expect(screen.getByLabelText(/^Respuesta/)).toHaveValue('Vamos mañana')
+    await user.click(await boton('Enviar respuesta'))
+    expect(await screen.findByText('Respuesta enviada.')).toBeVisible()
+    expect(await mensajes('Vamos mañana')).toHaveLength(1)
+    await waitFor(() => expect(screen.getByLabelText(/^Estado/)).toHaveValue('en_atencion'))
+
+    await user.type(screen.getByLabelText(/^Nota nueva/), 'Llevar báscula')
+    await user.click(await boton('Guardar nota'))
+    expect(await screen.findByText('Llevar báscula')).toBeVisible()
+    await user.selectOptions(screen.getByLabelText(/^Estado/), 'resuelta')
+    await user.selectOptions(screen.getByLabelText(/^Lo atiende/), 'Comercial Prueba (tú)')
+    await user.click(await boton('Guardar cambios'))
+    expect(await screen.findByText('Cambios guardados.')).toBeVisible()
+    expect(await sql(`select estado, asignada_a from public.incidencias_cliente where categoria = 'sanitaria'`)).toEqual([{ estado: 'resuelta', asignada_a: id(12) }])
+  })
+
+  it('en Centros: Logística contesta entregas y lo escrito se queda en el celular; el responsable solo ve', async () => {
+    const [caso] = await mensajes('Falta un bulto')
+    const primera = await abrir('logistica', '/centros/clientes')
+    const fila = await screen.findByRole('link', { name: /El Tejocote/ })
+    expect(screen.queryByRole('link', { name: /Los Mezquites/ })).toBeNull()
+    await primera.user.click(fila)
+    await primera.user.type(await screen.findByLabelText(/^Respuesta/), 'Sale el jueves')
+
+    const segunda = await abrir('logistica', '/centros/clientes')
+    expect(await screen.findByText('Respuesta sin enviar')).toBeVisible()
+    await segunda.user.click(screen.getByRole('link', { name: /El Tejocote/ }))
+    expect(await screen.findByLabelText(/^Respuesta/)).toHaveValue('Sale el jueves')
+    await segunda.user.click(await boton('Enviar respuesta'))
+    expect(await screen.findByText('Respuesta enviada.')).toBeVisible()
+    expect(await mensajes('Sale el jueves')).toHaveLength(1)
+
+    await abrir('responsable', `/centros/clientes/${caso!.incidencia_id}`)
+    expect(await screen.findByText(/Tú solo lo puedes ver/)).toBeVisible()
+    expect(screen.getByText('Sale el jueves')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Enviar|Guardar/ })).toBeNull()
+  })
+
+  it('Dirección pone los tiempos objetivo y no contesta', async () => {
+    const { user } = await abrir('direccion', '/prueba/bandeja')
+    await user.click(await screen.findByText('Tiempo objetivo'))
+    await user.type(screen.getByLabelText(/Entrega/), '24')
+    await user.click(await boton('Guardar tiempos'))
+    expect(await screen.findByText('Guardamos los tiempos.')).toBeVisible()
+    expect(await sql(`select horas from public.objetivos_respuesta where categoria = 'entrega'`)).toEqual([{ horas: 24 }])
+    await user.click(screen.getByRole('link', { name: /Entrega/ }))
+    expect(await screen.findByText(/Tú solo lo puedes ver/)).toBeVisible()
+  })
+})
+
+it('el cliente ve que le respondieron, y al quedar resuelto lo califica y lo cierra', async () => {
+  const { user } = await abrir('rosa', '/portal/incidencias')
+  const fila = await screen.findByRole('link', { name: /Salud de las aves/ })
+  expect(fila).toHaveTextContent(/Le respondieron.*Resuelto/)
+  await user.click(fila)
+  expect(await screen.findByText('Vamos mañana')).toBeVisible()
+  expect(screen.queryByText('Llevar báscula')).toBeNull()
+  await user.click(screen.getByRole('radio', { name: '5' }))
+  await user.click(await boton('Sí, cerrar el caso'))
+  expect(await screen.findByText('Gracias. Este caso quedó cerrado.')).toBeVisible()
+  expect(screen.queryByLabelText(/Su mensaje/)).toBeNull()
+  expect(await sql(`select estado, calificacion from public.incidencias_cliente where categoria = 'sanitaria'`)).toEqual([{ estado: 'cerrada', calificacion: 5 }])
+
+  // Ya lo leyó: el otro caso sigue marcado, este no.
+  await abrir('rosa', '/portal/incidencias')
+  expect(await screen.findByRole('link', { name: /Entrega/ })).toHaveTextContent('Le respondieron')
+  await user.click(screen.getByText('Cerrados'))
+  expect(screen.getByRole('link', { name: /Salud de las aves/ })).not.toHaveTextContent('Le respondieron')
+})
