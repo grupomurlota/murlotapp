@@ -144,13 +144,14 @@ begin
                        -- El mismo id que idGrupo() en la app: con él, Alertas abre el renglón.
                        left(v.clave, -11) || ':' || v.severidad as grupo,
                        -- El alimento que queda no sale de una captura: avisa una vez al día mientras siga.
-                       coalesce(case when v.indicador <> 'dias_alimento_minimo' then (
-                         select max(c.actualizado_en)
-                           from public.capturas c
-                          where c.centro_id = v.centro_id
-                            and case when v.parvada_id is null then c.id = public.uuid_o_nulo(split_part(v.clave, ':', 2))
-                                     else c.fecha = v.fecha and public.parvada_de_captura(c.parvada_id, c.datos) = v.parvada_id
-                                          and public.codigo_de_plantilla(c.plantilla_id) in ('R-01', 'R-02') end) end,
+                       coalesce(
+                         case when v.parvada_id is not null then (
+                           select max(c.actualizado_en) from public.capturas c
+                            where c.centro_id = v.centro_id and c.fecha = v.fecha
+                              and public.parvada_de_captura(c.parvada_id, c.datos) = v.parvada_id
+                              and public.codigo_de_plantilla(c.plantilla_id) in ('R-01', 'R-02'))
+                              when v.indicador = 'nacimiento_minimo' then (
+                           select c.actualizado_en from public.capturas c where c.id = public.uuid_o_nulo(split_part(v.clave, ':', 2))) end,
                          v.fecha::timestamp at time zone 'America/Mexico_City') as sabido_en
                   from public.v_alertas v
                   join public.centros ce on ce.id = v.centro_id
@@ -183,7 +184,7 @@ begin
                                                      else 'Cambió un pendiente que anotaste' end end end as titulo,
                case when length(u.texto) > 120 then left(u.texto, 119) || '…' else u.texto end
                  || case when u.tipo = 'pendiente_cambio' and u.nota is not null
-                         then '. Nota: ' || case when length(u.nota) > 120 then left(u.nota, 119) || '…' else u.nota end else '' end as detalle,
+                         then case when u.texto ~ '[.?!…]\s*$' then ' ' else '. ' end || 'Nota: ' || case when length(u.nota) > 120 then left(u.nota, 119) || '…' else u.nota end else '' end as detalle,
                u.centro_id, u.en as fecha,
                case when p_centro is null then '/mando/pendientes?centro=' || u.codigo || '&toca=todos'
                     else '/centros/pendientes-centro/' || u.id end as ruta
