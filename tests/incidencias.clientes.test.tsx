@@ -389,6 +389,57 @@ describe('Contestar con señal que va y viene', () => {
     expect(await screen.findByText(/^Su mensaje anterior sí llegó/)).toBeVisible()
   })
 
+  it('si el anterior llega justo después de preguntar, no dice que se envió lo nuevo', async () => {
+    const [caso] = await mensajes('Falta un bulto')
+    const { user, campo, enviados, cliente } = await abrirCaso({ portal_responder_incidencia: [{ error: SIN_SENAL }] })
+    await user.type(campo, 'Son tres')
+    await user.click(await boton('Enviar mensaje'))
+    expect(await screen.findByText(/No hay señal/)).toBeVisible()
+    await user.type(campo, ' cajas')
+    // El primer envío venía atrasado: entra después de preguntar y antes del segundo.
+    const rpc = cliente.rpc
+    cliente.rpc = (async (nombre: string, args?: never) => {
+      if (nombre === 'portal_responder_incidencia') {
+        cliente.rpc = rpc
+        await rpc(nombre as never, { p: { id: enviados[0], incidencia_id: caso!.incidencia_id, texto: 'Son tres', fotos: [] } } as never)
+      }
+      return rpc(nombre as never, args)
+    }) as unknown as Demo['rpc']
+    await user.click(await boton('Enviar mensaje'))
+    expect(await screen.findByText(/^Su mensaje anterior sí llegó/)).toBeVisible()
+    expect(screen.queryByText(/^Enviamos su mensaje/)).toBeNull()
+    expect(campo).toHaveValue('Son tres cajas')
+    expect(await mensajes('Son tres')).toHaveLength(1)
+    expect(await mensajes('Son tres cajas')).toHaveLength(0)
+  })
+
+  it('una nota interna corregida después de perder la respuesta no queda dos veces', async () => {
+    const [caso] = await mensajes('Falta un bulto')
+    const { user, cliente } = await abrir('comercial', `/mando/clientes?parte=incidencias&caso=${caso!.incidencia_id}`)
+    const campo = await screen.findByLabelText(/^Nota nueva/)
+    const from = cliente.from.bind(cliente)
+    cliente.from = ((tabla: string) => {
+      const consulta = from(tabla as never) as unknown as { insert: (fila: unknown) => PromiseLike<unknown> }
+      if (tabla !== 'notas_incidencia') return consulta
+      const insert = consulta.insert.bind(consulta)
+      return Object.assign(consulta, {
+        insert: async (fila: unknown) => {
+          cliente.from = from as never
+          await insert(fila)
+          return { data: null, error: SIN_SENAL }
+        },
+      })
+    }) as never
+    await user.type(campo, 'Llamar el lunes')
+    await user.click(await boton('Guardar nota'))
+    expect(await screen.findByText(/No hay señal/)).toBeVisible()
+    await user.type(campo, ' temprano')
+    await user.click(await boton('Guardar nota'))
+    expect(await screen.findByText('Tu nota anterior sí se guardó. Revísala arriba y guarda esta solo si hace falta.')).toBeVisible()
+    expect(await screen.findByText('Llamar el lunes')).toBeVisible()
+    expect(await sql('select texto from public.notas_incidencia where incidencia_id = $1', [caso!.incidencia_id])).toEqual([{ texto: 'Llamar el lunes' }])
+  })
+
   it('al equipo también se lo dice, y el caso queda «En atención»', async () => {
     const [caso] = await mensajes('Bolsas rotas')
     const estado = () => sql('select estado from public.incidencias_cliente where id = $1', [caso!.incidencia_id])

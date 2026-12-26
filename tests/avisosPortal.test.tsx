@@ -36,7 +36,7 @@ function abrir(ruta: string, avisos: Respuesta | Record<string, Respuesta> = bie
   }) as typeof original)
   const { router } = montarApp(falso.comoSupabase, ruta)
   const llamadas = (nombre: string) => (falso.cliente.rpc.mock.calls as unknown as [string, unknown][]).filter(([n]) => n === nombre).map(([, p]) => p)
-  return { respuestas, router, llamadas, user: userEvent.setup() }
+  return { control: falso.control, respuestas, router, llamadas, user: userEvent.setup() }
 }
 const sinSenal = (valor: boolean) => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(!valor)
@@ -62,6 +62,24 @@ it('la campana dice cuántos hay; la página los separa, los marca como vistos y
   await user.click(screen.getByRole('link', { name: /I-UNO/ }))
   expect(router.state.location.pathname).toBe('/portal/incidencias')
   expect(await screen.findByRole('link', { name: 'Avisos. Ninguno nuevo' })).toBeInTheDocument()
+})
+
+it('si la marca de vistos no llega, se manda otra vez antes de la siguiente lectura', async () => {
+  const lista = bandeja()
+  const { control, llamadas } = abrir('/portal/avisos', bien(lista))
+  control.respuestasRpc.portal_marcar_avisos_vistos = { data: null, error: { code: '', message: 'Failed to fetch' } }
+  const marca = { p_org: GRANJA.id, p_hasta: lista.calculado_en }
+  // Al abrir la página se lee otra vez: ahí va el primer reintento, que también falla.
+  await waitFor(() => expect(llamadas('portal_marcar_avisos_vistos')).toEqual([marca, marca]))
+  control.respuestasRpc.portal_marcar_avisos_vistos = bien(null)
+  const volver = () => act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  volver()
+  await waitFor(() => expect(llamadas('portal_marcar_avisos_vistos')).toEqual([marca, marca, marca]))
+  // Ya confirmada, no se repite.
+  const lecturas = llamadas('portal_avisos').length
+  volver()
+  await waitFor(() => expect(llamadas('portal_avisos').length).toBeGreaterThan(lecturas))
+  expect(llamadas('portal_marcar_avisos_vistos')).toHaveLength(3)
 })
 
 it('al cambiar de organización enseña solo los de esa', async () => {

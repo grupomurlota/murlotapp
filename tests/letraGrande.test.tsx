@@ -170,7 +170,8 @@ describe('Barra del Mando en el celular con letra grande', () => {
     expect(clases(fila)).toContain('min-h-14')
     expect(clases(fila)).not.toContain('h-14')
     const nombre = within(fila).getByText('MurlotApp')
-    expect(clases(nombre)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'truncate']))
+    // A 320 px con la campana no cabe completo: queda solo el sello.
+    expect(clases(nombre)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'truncate', '@max-[21rem]:sr-only']))
     expect(clases(within(fila).getByRole('img', { name: 'Grupo Murlota' }))).toContain('shrink-0')
     // Escape cierra el menú y deja el foco en su botón.
     const user = userEvent.setup()

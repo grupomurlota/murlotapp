@@ -10,14 +10,14 @@ import { enLista } from '../../components/trenteraConteo'
 import { diezCifras, telefonoLegible } from '../../lib/dominio/telefono'
 import { fechaConAnio } from '../../lib/dominio/fechas'
 import { esDobleToque } from '../../lib/dobleToque'
-import { fechaHoyMexico } from '../../lib/supabase/tipos'
+import { fechaHoyMexico, type BloqueCentro } from '../../lib/supabase/tipos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { AvisosGuardado } from '../admin/Avisos'
 import { CampoCasilla } from '../admin/Campos'
 import { InsigniaActivo } from '../admin/InsigniaActivo'
 import { RenglonAcciones } from '../admin/RenglonAcciones'
 import { useCarga } from '../admin/useCarga'
-import type { BloqueCentro, ContactoPortal } from '../portal/tiposPortal'
+import type { ContactoPortal } from '../portal/tiposPortal'
 import {
   BLOQUES_CENTRO,
   TIPOS_CLIENTE,

@@ -69,13 +69,19 @@ export function CasoIncidencia({ cliente, caso, bandeja, titulo, conBorrador = f
   }
   const llego = async (id: string) => {
     const { mensajes } = await cargarCaso(cliente, caso.id, caso.categoria, centroId)
-    const esta = mensajes.some((m) => m.id === id)
+    const esta = mensajes.find((m) => m.id === id)
     if (esta) await contestado()
-    return esta
+    return esta ?? null
   }
   const anotar = async ({ id, texto }: MensajeNuevo) => {
     await guardarNota(cliente, { id, incidencia_id: caso.id, texto })
     recargar()
+  }
+  const notaGuardada = async (id: string) => {
+    const { notas } = await cargarCaso(cliente, caso.id, caso.categoria, centroId)
+    const esta = notas.find((n) => n.id === id)
+    if (esta) recargar()
+    return esta ?? null
   }
 
   const primero = datos?.mensajes[0]
@@ -172,7 +178,7 @@ export function CasoIncidencia({ cliente, caso, bandeja, titulo, conBorrador = f
                 </ul>
               ) : null}
               {datos.puedeAtender ? (
-                <FormularioMensaje etiqueta="Nota nueva" textoEnviar="Guardar nota" exito="Nota guardada." conFotos={false} variante="secundario" enviar={anotar} />
+                <FormularioMensaje etiqueta="Nota nueva" textoEnviar="Guardar nota" exito="Nota guardada." conFotos={false} variante="secundario" enviar={anotar} llego={notaGuardada} />
               ) : null}
             </Seccion>
           ) : null}
