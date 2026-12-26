@@ -102,7 +102,7 @@ function Detalle({ id }: { id: string }) {
         </Aviso>
       ) : recien ? (
         <Aviso tipo="exito" tamano="captura" titulo="Recibimos su reporte">
-          Su folio es {caso.folio}. Le respondemos en horario de oficina.
+          Su folio es {caso.folio}.{caso.urgencia === 'urgente' ? ' Como es urgente, llame también por teléfono.' : ''} Le respondemos en horario de oficina.
         </Aviso>
       ) : null}
       <div className="flex flex-col gap-1">

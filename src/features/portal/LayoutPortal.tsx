@@ -55,7 +55,7 @@ export function LayoutPortal() {
             ) : (
               <>
                 <img src="/marca/sello.png" alt="Grupo Murlota" width={36} height={36} className="size-[min(2.25rem,48px)] shrink-0" />
-                <p className="line-clamp-2 min-w-0 py-1 text-base leading-tight font-bold wrap-anywhere">{organizacion.nombre}</p>
+                <p className="line-clamp-2 my-1 min-w-0 text-base leading-tight font-bold wrap-anywhere">{organizacion.nombre}</p>
               </>
             )}
           </div>
