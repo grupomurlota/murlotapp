@@ -74,6 +74,31 @@ describe('Portal · Mi programa', () => {
     expect(download).toHaveBeenCalledWith(`${PROGRAMA}/d1/2.pdf`)
   })
 
+  it('imprime el avance con su título y todos los renglones, sin los documentos', async () => {
+    const municipios = Array.from({ length: 9 }, (_, i) => ({ municipio: `Municipio ${i + 1}`, beneficiarios: 6, granjas_entregadas: 5 }))
+    const capacitaciones = Array.from({ length: 9 }, (_, i) => ({ fecha: '2026-03-02', tema: `Tema ${i + 1}`, municipio: null, asistentes: 12 }))
+    const { user } = montar({ data: [{ ...PROPIO, municipios, capacitaciones }], error: null })
+    const imprimir = vi.spyOn(window, 'print').mockImplementation(() => {
+      window.dispatchEvent(new Event('beforeprint'))
+      expect(document.title).toBe('Avance de Programa Inventado')
+      window.dispatchEvent(new Event('afterprint'))
+    })
+    await user.click(await screen.findByRole('button', { name: 'Imprimir o guardar PDF' }))
+    expect(imprimir).toHaveBeenCalledOnce()
+    expect(screen.getByText('Avance de Programa Inventado').parentElement).toHaveClass('hidden', 'print:block')
+    expect(screen.getByRole('region', { name: 'Documentos' })).toHaveClass('print:hidden')
+    // Lo que en la pantalla falta por ver está listo para el papel, una sola vez.
+    for (const [region, que] of [['Municipios', 'Municipio'], ['Capacitaciones', 'Tema']] as const) {
+      const parte = within(screen.getByRole('region', { name: region }))
+      expect(parte.getAllByRole('listitem')).toHaveLength(9)
+      expect(parte.getByText(`${que} 5`).closest('ul')).not.toHaveClass('hidden')
+      expect(parte.getByText(`${que} 9`).closest('ul')).toHaveClass('hidden', 'print:block')
+      await user.click(parte.getByRole('button', { name: /^Ver 4 más/ }))
+      expect(parte.getAllByRole('listitem')).toHaveLength(9)
+      expect(parte.getByText(`${que} 9`).closest('ul')).not.toHaveClass('hidden')
+    }
+  })
+
   it('con varios abre el activo y deja elegir; sin ninguno lo dice; sin acceso pregunta por el portal', async () => {
     const { user } = montar({ data: [{ ...PROPIO, id: 'viejo', nombre: 'Programa Anterior', estado: 'cerrado' }, PROPIO], error: null })
     expect(await screen.findByRole('radio', { name: 'Programa Inventado' })).toBeChecked()
