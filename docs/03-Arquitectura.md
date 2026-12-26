@@ -90,7 +90,7 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 
 1. El cliente elige productos del catálogo visible para su tipo, cantidades, fecha y lugar.
 2. Administración cotiza, porque los montos viven en `finanzas` y Comercial no los ve. El administrador de esa organización ve la cotización y la acepta en la app: con eso la solicitud queda confirmada.
-3. Comercial, Compras o la logística del centro programan la entrega y la marcan como entregada; el cliente ve la fecha y el estado. La evidencia de la entrega queda para después.
+3. Comercial, Compras o la logística del centro programan la entrega y la marcan como entregada; el cliente ve la fecha y el estado. La evidencia se guarda en las entregas de pedidos recurrentes (5.6); en una solicitud queda para después.
 4. Si el insumo no lo vende Murlota, la app muestra el proveedor recomendado y ese renglón no se cotiza.
 5. Para corregir una cotización se retira y se manda otra. Una aceptada ya no se retira.
 
@@ -113,6 +113,19 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 1. Al recibir una bitácora, una función compara mortalidad y postura con los umbrales del MVZ.
 2. Si se cruza un umbral, crea la alerta, avisa al MVZ y al responsable por WhatsApp y correo, y la muestra en el mando.
 3. La alerta se cierra con la acción tomada y queda en la historia de la parvada.
+
+### 5.6 Pedido recurrente de una empresa
+
+1. Comercial crea el pedido: qué huevo, cuánto, qué días, dónde se entrega y qué centro lo lleva.
+2. No hay tarea programada: la base calcula las fechas cada vez que alguien abre la lista. Solo se guarda una entrega cuando alguien la entrega, la cambia de fecha o la cancela.
+3. La logística del centro, Comercial o Compras registran la entrega: lo entregado, hasta 3 fotos sin ubicación y el origen, tomado de las recepciones de acopio (R-16) o escrito.
+4. La empresa la ve en Mis pedidos con la comunidad, el municipio y el estado de origen, sin el nombre de la productora. Si algo estuvo mal, abre un caso de calidad.
+
+### 5.7 Avance de un programa
+
+1. Comercial crea el programa con sus metas, y agrega beneficiarios por clave y municipio. Al entregar una granja, la liga a su beneficiario.
+2. Las visitas a esas granjas son las mismas de siempre. A los 6 y 12 meses de cada entrega, la base busca la visita con aves contadas más cercana.
+3. El gobierno o la fundación recibe solo conteos y los documentos publicados.
 
 ## 6. Datos y seguridad
 
