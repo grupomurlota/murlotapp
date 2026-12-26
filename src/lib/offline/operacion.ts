@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { leerTodo } from '../../../supabase/functions/_shared/paginas'
 import type { DatoPorRevisar } from '../dominio/datosPorRevisar'
 import type { EtapaAlimento, Insumo, InsumoNombre, UnidadBase } from '../dominio/insumos'
 import { buscarInsumo, claveInsumo, enUnidadBase } from '../dominio/insumos'
@@ -332,7 +333,10 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
       filas(cliente.from('v_ultimo_km').select('*').eq('centro_id', centroId)),
       filas(cliente.from('v_salidas_vehiculo').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).limit(200)),
       filas(cliente.from('v_entregas').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).limit(200)),
-      filas(cliente.from('v_recepciones_acopio').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).limit(300)),
+      // Completas: la pantalla de Acopio las suma. Las demás listas solo enseñan lo último.
+      leerTodo<unknown>((de, a) =>
+        cliente.from('v_recepciones_acopio').select('*').eq('centro_id', centroId).gte('fecha', desde).order('capturado_en', { ascending: false }).order('id').range(de, a),
+      ),
       filas(cliente.from('insumos').select('*').order('nombre')),
       siExiste(filas(cliente.from('insumos_nombres').select('*')), []),
       siExiste(filas(cliente.rpc('centros_de_la_red')) as Promise<CentroRed[]>, centrosPrevios),

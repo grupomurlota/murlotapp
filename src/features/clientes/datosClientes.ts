@@ -15,6 +15,8 @@ import type {
   TipoSeguimiento,
 } from '../../lib/supabase/tipos'
 import { plural } from '../../components/trenteraConteo'
+import { leerTodo } from '../../../supabase/functions/_shared/paginas'
+import { leerPorGrupos } from '../../lib/leerPorGrupos'
 import { siExiste } from '../../lib/offline/operacion'
 import { exigirCambio, filas } from '../admin/datosCatalogos'
 import { mensajeErrorCatalogo } from '../admin/errores'
@@ -210,15 +212,13 @@ export async function cargarPlanPortal(cliente: SupabaseClient): Promise<VacunaP
 }
 
 export async function cargarGranjas(cliente: SupabaseClient, organizacionId: string): Promise<{ granjas: Granja[]; seguimientos: Seguimiento[] }> {
-  const granjas = filas<Granja>(await cliente.from('granjas_cliente').select(COLUMNAS_GRANJA).eq('organizacion_id', organizacionId).order('nombre'))
-  if (granjas.length === 0) return { granjas, seguimientos: [] }
-  const seguimientos = filas<Seguimiento>(
-    await cliente
-      .from('seguimientos_granja')
-      .select(COLUMNAS_SEGUIMIENTO)
-      .in('granja_id', granjas.map((g) => g.id))
-      .order('fecha', { ascending: false }),
+  const granjas = await leerTodo<Granja>((de, a) =>
+    cliente.from('granjas_cliente').select(COLUMNAS_GRANJA).eq('organizacion_id', organizacionId).order('nombre').order('id').range(de, a),
   )
+  const seguimientos = await leerPorGrupos<Seguimiento>(granjas.map((g) => g.id), (ids, de, a) =>
+    cliente.from('seguimientos_granja').select(COLUMNAS_SEGUIMIENTO).in('granja_id', ids).order('fecha', { ascending: false }).order('id').range(de, a),
+  )
+  seguimientos.sort((a, b) => b.fecha.localeCompare(a.fecha))
   return { granjas, seguimientos }
 }
 

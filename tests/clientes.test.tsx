@@ -89,7 +89,7 @@ function crearBase(cambios: Record<string, Fila[]> = {}) {
       },
       then: (bien: (r: unknown) => unknown, mal?: (e: unknown) => unknown) => Promise.resolve(resolver()).then(bien, mal),
     }
-    for (const paso of ['select', 'neq', 'is', 'in', 'order', 'limit']) consulta[paso] = () => consulta
+    for (const paso of ['select', 'neq', 'is', 'in', 'order', 'limit', 'range']) consulta[paso] = () => consulta
     return consulta
   }
   /** Lo que contesta `preparacion_del_portal`; nulo: la base todavía no la tiene. */
