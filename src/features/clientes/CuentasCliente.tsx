@@ -10,7 +10,7 @@ import { Seccion } from '../../components/Seccion'
 import { sumarDiasFecha } from '../../lib/dominio/fechas'
 import { ROLES_CUENTAS, tieneAlgunRol } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
-import { fechaHoyMexico, type TipoCliente } from '../../lib/supabase/tipos'
+import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { CORREO_DE_CLIENTE, ROLES_CLIENTE, SIN_ALTA_DE_CLIENTES, correoDeCliente, type RolCliente } from '../../../supabase/functions/_shared/usuarios'
 import { AvisosGuardado, ErrorCarga } from '../admin/Avisos'
@@ -100,7 +100,6 @@ type Pregunta = 'quitar' | 'desactivar' | 'restablecer'
 
 interface Props {
   organizacionId: string
-  tipo: TipoCliente
   /** Falso sin aviso de privacidad publicado o con el cliente inactivo: la base no aceptaría la cuenta. */
   puedeAgregar?: boolean
 }
@@ -116,7 +115,7 @@ export function CuentasCliente(props: Props) {
   return cliente ? <Cuentas key={props.organizacionId} {...props} cliente={cliente} puedeEditar={tieneAlgunRol(roles, ROLES_CUENTAS)} /> : null
 }
 
-function Cuentas({ organizacionId, tipo, puedeAgregar = true, cliente, puedeEditar }: Props & { cliente: SupabaseClient; puedeEditar: boolean }) {
+function Cuentas({ organizacionId, puedeAgregar = true, cliente, puedeEditar }: Props & { cliente: SupabaseClient; puedeEditar: boolean }) {
   const { datos, cargando, error, recargar } = useCarga(useCallback(() => leerCuentas(cliente, organizacionId), [cliente, organizacionId]))
   const [temporales, setTemporales] = useState<Temporal[]>([])
   /** Lo que se está haciendo, y con quién. */
@@ -241,7 +240,6 @@ function Cuentas({ organizacionId, tipo, puedeAgregar = true, cliente, puedeEdit
         <FormularioCuenta
           cliente={cliente}
           organizacionId={organizacionId}
-          tipo={tipo}
           primera={datos.length === 0}
           disparador={botonAlta}
           crear={crear}
@@ -357,7 +355,7 @@ const PREGUNTAS: Record<Pregunta, (nombre: string) => { pregunta: string; textoC
   }),
 }
 
-function FormularioCuenta({ cliente, organizacionId, tipo, primera, disparador, crear, alAgregar, alCancelar }: Props & {
+function FormularioCuenta({ cliente, organizacionId, primera, disparador, crear, alAgregar, alCancelar }: Props & {
   cliente: SupabaseClient
   /** Todavía no hay ninguna cuenta. SUPUESTO: a la primera se le propone Administrador; a las demás, Usuario. */
   primera: boolean
@@ -473,9 +471,6 @@ function FormularioCuenta({ cliente, organizacionId, tipo, primera, disparador, 
               ))}
             </CampoOpciones>
           </fieldset>
-          {tipo === 'productor' || tipo === 'socio_ciidenna' ? null : (
-            <p className="text-base text-tinta-2">Por ahora, este tipo de cliente ve en Inicio un saludo y las partes ya publicadas del portal.</p>
-          )}
           {error && !existente ? <Aviso tipo="error" titulo={error} /> : null}
           <div className="flex flex-col gap-2 sm:flex-row">
             <Boton ref={enviar} type="submit" variante="primario" ocupado={enviando} textoOcupado="Creando…">

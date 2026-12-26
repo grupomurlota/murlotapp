@@ -159,6 +159,18 @@ describe('Mando · Clientes', () => {
     expect(base.escrituras.at(-1)?.datos).not.toHaveProperty('organizacion_id')
   })
 
+  it('a un gobierno o una fundación se le da de alta su primera granja, sin nombres de personas; a una empresa, no', async () => {
+    for (const tipo of ['gobierno', 'fundacion']) {
+      const usuario = montar('comercial', crearBase({ organizaciones: [{ ...organizacion, tipo }], granjas_cliente: [] }), FICHA)
+      await usuario.click(await screen.findByRole('button', { name: 'Agregar granja' }))
+      expect(screen.getByText(/No pongas nombres de personas/)).toBeInTheDocument()
+      cleanup()
+    }
+    montar('comercial', crearBase({ organizaciones: [{ ...organizacion, tipo: 'empresa' }], granjas_cliente: [] }), FICHA)
+    expect(await screen.findByRole('button', { name: 'Editar datos' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Agregar granja' })).toBeNull()
+  })
+
   it('avisa si ya hay un cliente con un nombre parecido antes de crearlo', async () => {
     const base = crearBase()
     const usuario = montar('comercial', base)

@@ -77,6 +77,7 @@ export function FichaCliente({ cliente, organizacion, portalAbierto, centros, pu
     <FormularioGranja
       {...comunes}
       organizacionId={organizacion.id}
+      dePrograma={dePrograma}
       granja={granja}
       centros={centros}
       alGuardar={(g) => {
@@ -86,8 +87,9 @@ export function FichaCliente({ cliente, organizacion, portalAbierto, centros, pu
     />
   )
 
-  // Un gobierno o una empresa no tiene granja propia: la sección sale solo si ya hay alguna.
-  const conGranjas = organizacion.tipo === 'productor' || (datos?.granjas.length ?? 0) > 0
+  // Las de un gobierno o una fundación son las de sus programas. A los demás la sección les sale solo si ya hay alguna.
+  const dePrograma = organizacion.tipo === 'gobierno' || organizacion.tipo === 'fundacion'
+  const conGranjas = organizacion.tipo === 'productor' || dePrograma || (datos?.granjas.length ?? 0) > 0
 
   return (
     <div className="flex flex-col gap-8">
@@ -207,7 +209,7 @@ export function FichaCliente({ cliente, organizacion, portalAbierto, centros, pu
 
       {/* Se oculta con otro formulario abierto, para que haya un solo botón amarillo; lo escrito y las contraseñas se quedan. */}
       <div hidden={modo !== null}>
-        <CuentasCliente organizacionId={organizacion.id} tipo={organizacion.tipo} puedeAgregar={puedeEditar && organizacion.activa} />
+        <CuentasCliente organizacionId={organizacion.id} puedeAgregar={puedeEditar && organizacion.activa} />
       </div>
     </div>
   )

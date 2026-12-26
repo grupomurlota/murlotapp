@@ -12,6 +12,8 @@ import { MarcoFormulario } from './MarcoFormulario'
 interface Props {
   cliente: SupabaseClient
   organizacionId: string
+  /** Es de un gobierno o una fundación: la granja es de un beneficiario. */
+  dePrograma: boolean
   /** La que se edita; sin ella es un alta. */
   granja?: Granja
   centros: CentroResumen[]
@@ -29,7 +31,7 @@ const FECHA_MINIMA = '2015-01-01'
  * Alta y edición de una granja entregada.
  * SUPUESTO: se registra cuando las aves ya se entregaron, así que paquete, aves y fecha de entrega son obligatorios.
  */
-export function FormularioGranja({ cliente, organizacionId, granja, centros, alGuardar, alCancelar, disparador }: Props) {
+export function FormularioGranja({ cliente, organizacionId, dePrograma, granja, centros, alGuardar, alCancelar, disparador }: Props) {
   const id = useId()
   const hoy = fechaHoyMexico()
   const [nueva] = useState(nuevoId)
@@ -83,7 +85,17 @@ export function FormularioGranja({ cliente, organizacionId, granja, centros, alG
       disparador={disparador}
     >
       <div className="grid gap-4 md:grid-cols-2">
-        <CampoTexto id={`${id}-nombre`} etiqueta="Nombre de la granja" obligatorio tamano="normal" valor={nombre} onCambio={setNombre} errores={deCampo('nombre')} maxLength={120} />
+        <CampoTexto
+          id={`${id}-nombre`}
+          etiqueta="Nombre de la granja"
+          obligatorio
+          tamano="normal"
+          valor={nombre}
+          onCambio={setNombre}
+          errores={deCampo('nombre')}
+          maxLength={120}
+          ayuda={dePrograma ? 'Este cliente ve el nombre al reportar un problema. No pongas nombres de personas ni claves del padrón.' : undefined}
+        />
         <CampoOpciones
           id={`${id}-paquete`}
           etiqueta="Paquete"
