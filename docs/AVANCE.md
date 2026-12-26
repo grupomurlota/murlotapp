@@ -43,6 +43,8 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Portal de clientes, segunda parte (biblioteca, incidencias, solicitudes y cotizaciones, y Mi centro): la base tiene 0038 a 0041 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Segunda parte» al final).
 - Portal de clientes, tercera parte (Mis pedidos para empresas y Mi programa para gobiernos y fundaciones): la base tiene 0042 y 0043 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Tercera parte» al final).
 - Portal de clientes, cuarta parte (avisos del cliente, entregas sin señal en Centros, recorrido y Ayuda del portal): **construida, sin publicar**. Falta aplicar 0045 y después publicar la app (ver «Portal de clientes · Cuarta parte» al final).
+- Atención a clientes que llaman o escriben (registrar casos y solicitudes a su petición, y cotizaciones vencidas): **construida, sin publicar**. Falta aplicar 0046, después de 0045 y antes de la app (ver «Clientes · Atención a quien llama o escribe» al final).
+- Abasto (qué pedir para cuatro semanas): **construido, sin publicar**. Falta aplicar 0047 y después publicar la app (ver «Mando · Abasto» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -1106,8 +1108,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 - Avisar al cliente por correo o WhatsApp.
 - Registrar entregas sin señal desde el Mando, ni imprimir desde ahí el avance de un programa.
-- Que Comercial abra un caso o una solicitud a nombre de un cliente.
-- Quitar el aviso de una cotización al vencer: sigue hasta que se retire o pasen los 30 días.
+- Que Comercial abra un caso o una solicitud a nombre de un cliente, y quitar el aviso de una cotización al vencer: están en «Clientes · Atención a quien llama o escribe».
 - Recordar el recorrido en otro celular: ahí vuelve a salir, igual que al equipo.
 
 ### Preguntas para Murlota
@@ -1122,3 +1123,115 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: la campana, el recorrido, la Ayuda y una entrega registrada en modo avión con fotos. Hasta ahora solo tiene pruebas automáticas.
 - **Revisar en papel** o en un PDF el avance de un programa.
 - Pasar a los originales del Brain los cambios de docs/02, 03, 04, 05 y 08.
+
+---
+
+## Clientes · Atención a quien llama o escribe (26 de diciembre de 2026)
+
+**Construida, sin publicar.** La migración 0046 va después de 0045 y antes de la app (`supabase/APLICAR.md`, sección 24): sin ella, la app nueva no puede cargar Incidencias ni Solicitudes. Ninguna función del servidor cambia. Cubre lo que faltaba de RF-POR-04, RF-POR-06, RF-POR-07 y RF-MAN-05, y dos avisos de RF-AVI-01. El portal sigue cerrado.
+
+### Qué quedó
+
+- **Registrar un caso** (Mando → Clientes → Incidencias): qué cliente, su granja, cómo llegó (llamada, WhatsApp, visita o correo), de qué se trata, qué contó y si es urgente. Comercial registra de todo; el MVZ, lo sanitario y de producción; Administración, lo administrativo.
+- **Registrar una solicitud** (Mando → Clientes → Solicitudes): Comercial y Compras, con el mismo catálogo y las mismas reglas que el cliente.
+- **Mismo camino que lo del cliente:** folio, a quién le toca y reloj de respuesta. Si se pierde la respuesta y se reintenta, no se duplica.
+- **Lo que ve el cliente:** que Murlota lo registró a su petición y por qué medio, sin el nombre de quien lo hizo, y un aviso en su campana.
+- **Cotización vencida:** sirve hasta el día de su fecha. Después, el portal lo dice y el administrador del cliente puede pedir otra; el equipo ve la marca en la lista. En su campana, el aviso de «está lista» cambia por el de «ya no está vigente».
+- **Arreglos en Centros y entregas:** «Se envía sola» solo sale sin señal. Una foto que ya llegó no se manda dos veces. En «Por enviar», lo de otra persona se cuenta aparte: lo que espera, lo que no se aceptó y lo que quedó a medias. «Enviar sin foto» pregunta antes de borrar la foto.
+- **Demostración:** Teresa tiene un caso que contó por teléfono y una solicitud ya aceptada. Beatriz tiene una solicitud que pidió por WhatsApp, con la cotización vencida.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Paulina (Comercial). En Clientes → Incidencias, toca «Registrar un caso», elige «Granja Ejemplo Los Mezquites» y «Llamada», y guárdalo. Se abre el caso, y su primer mensaje se firma «Cliente, por teléfono».
+2. En Solicitudes, mira «La cotización venció» y registra otra con «Registrar una solicitud».
+3. Entra como Teresa y acepta el aviso: el caso sale como registrado a su petición. Contéstalo.
+4. Entra como Beatriz (socia): en Solicitudes, abre la vencida y toca «Pedir una cotización nueva». Vuelve a entrar como Paulina: ahora dice «El cliente pide una cotización nueva».
+5. Entra como Ramiro (MVZ): en «Registrar un caso» solo puede elegir lo que él atiende.
+6. Automáticas: `npx vitest run supabase/tests/permisos.atencion.test.ts supabase/tests/permisos.portalAvisos.test.ts tests/incidencias.clientes.test.tsx tests/solicitudes.test.tsx tests/pedidos.test.tsx tests/pendientes.test.tsx tests/demo.clientes.test.ts`.
+
+### Supuestos
+
+- **Para quién:** solo clientes dados de alta y activos, y con el aviso de privacidad publicado. Su portal puede estar cerrado.
+- **El primer mensaje cuenta como del cliente,** aunque lo escriba el equipo. Por eso el caso sale «sin contestar» hasta que alguien responde, también en la campana de quien lo registró.
+- **Gobiernos y fundaciones:** lo suyo se registra sin granja, porque a ellos no se les dice cuál es.
+- **Que una cotización venza no cambia el estado de la solicitud.** Administración retira la vencida y manda otra.
+- **Aceptar una cotización** sigue siendo solo del administrador del cliente, en su portal.
+
+### Lo que todavía no hace
+
+- Anotar que un cliente aceptó por teléfono. Mientras su portal esté cerrado, una solicitud se puede registrar y cotizar, pero nadie puede aceptarla.
+- Poner fotos al registrar un caso: se agregan al contestar.
+- Registrar desde Centros o sin señal. La logística de un centro contesta los casos de entregas, pero no los registra.
+- Avisar en la campana del equipo cuando una cotización vence o el cliente pide otra: se ve en la lista de Solicitudes.
+
+### Preguntas para Murlota
+
+P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funcionando y decidir.
+
+- **P-061 · Dirección:** si un cliente acepta una cotización por teléfono, ¿el equipo lo puede anotar? ¿Quién, y con qué comprobante? Hoy solo acepta el administrador del cliente en la app.
+- **P-062 · Dirección y Comercial:** ¿la logística de un centro debe poder registrar los casos de entregas de sus clientes?
+- **P-063 · Comercial y Administración:** ¿quieren un aviso en la campana cuando un cliente pide una cotización nueva?
+
+### Pendiente
+
+- **Aplicar 0045 y 0046, y después publicar la app** (`supabase/APLICAR.md`, secciones 23 y 24).
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: los dos formularios, la marca de vencida y la solicitud en el portal. Hasta ahora solo tiene pruebas automáticas.
+- Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04 y 05.
+
+---
+
+## Mando · Abasto (26 de diciembre de 2026)
+
+**Construido, sin publicar.** Primero se aplica la migración 0047 y después se publica la app (`supabase/APLICAR.md`, sección 25); si la app sale antes, la pantalla dice «Todavía no está listo». Ninguna función del servidor cambia. Cubre RF-MAN-06 y casi todo H-042.
+
+### Qué quedó
+
+- **Qué pedir:** por producto y por centro, para cuatro semanas, en kilos y en bultos. Dice cuánto usa al día, con cuántos días de datos y de cuándo es el conteo.
+- **Sale solo de lo que registró cada centro:** el alimento, de sus bitácoras; lo demás, de la diferencia entre sus conteos.
+- **Faltan datos:** donde no alcanza, dice qué falta y no pone ninguna cantidad.
+- **Vacunas:** aves por vacunar en cuatro semanas, según el calendario de las parvadas que ya existen. Los frascos los escriben el MVZ o Compras: la app no sabe cuántas dosis trae cada uno, y lo dice.
+- **También se ven,** sin sumarse a la propuesta, lo que piden los centros y lo que aceptaron los clientes; y las existencias de cada centro con la fecha de su conteo.
+- **Compras** cambia la cantidad, pone una nota y marca «Ya pedí» o «Ya llegó». Lo que va en camino se descuenta solo cuando el centro registra la entrada.
+- **Papel y archivo:** la lista se imprime, se guarda en PDF o se descarga en CSV. Sin montos.
+- **Quién entra:** Dirección, MVZ, Compras, Administración y quien administra la app. Comercial ya no ve esa opción en el menú.
+- **Demostración:** Veranda tiene ingredientes por pedir, uno en camino y otro con la cantidad cambiada, y hay una solicitud aceptada de una clienta.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Noemí (Compras) y abre Abasto. Abre un producto y mira de dónde sale la cantidad.
+2. Toca «Cambiar» en la pasta de soya de Veranda y después «Ya pedí»: pasa a «No hace falta pedir», y ahí dice que va en camino.
+3. Abre «Faltan datos»: cada renglón dice qué falta.
+4. Elige un centro, descarga la lista y toca «Imprimir o guardar PDF».
+5. Entra como Ramiro (MVZ): solo cambia los frascos y la nota de las vacunas.
+6. Entra como Héctor (Administración): no ve las vacunas ni lo que piden los centros, y el alimento sale sin propuesta porque su rol no ve las bitácoras.
+7. Automáticas: `npx vitest run supabase/tests/permisos.abasto.test.ts src/lib/mando/abasto.test.ts tests/mando.abasto.test.tsx tests/demo.mando.test.ts tests/marco.test.tsx`.
+
+### Supuestos
+
+- **Plazos:** el uso del alimento sale de los últimos 28 días; el de lo demás, de los conteos de los últimos 56. Hacen falta al menos 7 días con dato y un conteo de 14 días o menos.
+- **Una salida de la bodega no es consumo:** puede ir a otro centro, y allá ya cuenta.
+- **Un centro que cuenta ingredientes quizá prepara su alimento.** Por eso la app dice cuánto alimento usa, sin proponer que lo compre.
+- **Una parvada activa con cero aves** es una que nadie ha contado: dice que falta el dato.
+- **Las próximas cuatro semanas se parecen a las últimas:** no cuenta las aves por nacer ni las que van a cambiar de etapa.
+
+### Lo que todavía no hace
+
+- Calcular por edad con una tabla de consumo, ni la dosis de aminoácidos: esas tablas no están en la app y no se inventan. Los aminoácidos salen como cualquier producto que un centro cuente.
+- Avisar de días incompletos: si una de varias parvadas no tiene bitácora un día, el uso sale más bajo y la propuesta puede quedar corta. La pantalla dice cuántos días tenían dato, pero no cuáles están a medias.
+- Avisar en el formulario que marcar algo en camino quita la cantidad que se había cambiado.
+- Mostrar centros inactivos: Veracruz, Tetela y Colmena salen cuando se activen.
+- Proveedores, precios y órdenes de compra.
+
+### Preguntas para Murlota
+
+- **P-064 · Compras y responsables:** ¿qué centros preparan su propio alimento y cuáles lo compran hecho?
+- **P-065 · MVZ:** ¿cuántas dosis trae el frasco de cada vacuna?
+- **P-066 · Compras y MVZ:** ¿están bien los plazos de 28, 56, 14 y 7 días? ¿Hay que pedir algo de más por si se retrasa una entrega?
+- **P-067 · Compras y logística:** ¿lo que sale de la bodega de un centro va siempre a otro centro?
+
+### Pendiente
+
+- **Aplicar 0047 y publicar la app** (`supabase/APLICAR.md`, sección 25).
+- **Comparar la propuesta con los conteos a mano** de Veranda y CDMX antes de comprar con ella.
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande, y en papel. Hasta ahora solo tiene pruebas automáticas.
+- Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04 y 05.

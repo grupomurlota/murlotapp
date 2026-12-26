@@ -254,7 +254,7 @@ Los avisos de los clientes en el portal van aparte: están en la [sección 6.8](
 
 ### 5.5 Abasto
 
-Está en la migración 0047, por aplicar en el piloto.
+Está en la migración 0047, por aplicar en el piloto. Los pasos están en [supabase/APLICAR.md, sección 25](../supabase/APLICAR.md#25-abasto-0047).
 
 | Tabla o función | Qué guarda o da | Quién |
 |---|---|---|
@@ -320,7 +320,7 @@ Está en la migración 0038, **aplicada el 26 de diciembre de 2026**. Los pasos 
 
 ### 6.3 Incidencias de clientes
 
-Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Lo que registra el equipo a petición del cliente está en la 0046, por aplicar en el piloto. Van aparte de `incidencias` (sección 5.3), que es solo de los centros. En las pantallas se llaman «casos».
+Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Lo que registra el equipo a petición del cliente está en la 0046, por aplicar en el piloto ([supabase/APLICAR.md, sección 24](../supabase/APLICAR.md#24-atención-a-clientes-0046)). Van aparte de `incidencias` (sección 5.3), que es solo de los centros. En las pantallas se llaman «casos».
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|

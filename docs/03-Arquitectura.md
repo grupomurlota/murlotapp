@@ -85,6 +85,7 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 2. La app le da un folio y la categoría decide quién la atiende: sanitaria y producción, el MVZ; entregas, la logística del centro que atiende la granja; administrativa, Administración; todas, Comercial.
 3. Quien la atiende ve el aviso en su campana y contesta en la app. El portal le dice al cliente "Le respondieron" y se lo avisa en su campana (5.8). WhatsApp y correo van después (RF-AVI-03).
 4. Al quedar resuelta, el cliente la cierra y puede calificarla; si contesta, vuelve a estar en atención. Después alimentará los indicadores y, si aplica, una mejora de SOP.
+5. Si el cliente llamó, escribió por fuera o recibió una visita, quien atiende esa categoría registra el caso en el Mando con `registrar_incidencia`. Sigue el mismo camino: el primer mensaje cuenta como del cliente, así que corre el reloj y sale en la campana. El cliente ve que se registró a su petición, sin el nombre de quien lo hizo.
 
 ### 5.3 Solicitud de insumos o aves
 
@@ -93,6 +94,8 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 3. Comercial, Compras o la logística del centro programan la entrega y la marcan como entregada; el cliente ve la fecha y el estado. La evidencia se guarda en las entregas de pedidos recurrentes (5.6); en una solicitud queda para después.
 4. Si el insumo no lo vende Murlota, la app muestra el proveedor recomendado y ese renglón no se cotiza.
 5. Para corregir una cotización se retira y se manda otra. Una aceptada ya no se retira.
+6. Comercial y Compras registran una solicitud a petición del cliente. La del cliente y la del equipo se guardan con la misma función, para que las reglas sean las mismas.
+7. Una cotización vence al pasar su fecha. No hay tarea programada: la base lo calcula al leer y la solicitud no cambia de estado. El administrador del cliente puede pedir otra, y el equipo lo ve en la lista.
 
 ### 5.4 Informe semanal
 
@@ -134,7 +137,15 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 
 1. Al abrir el portal, al volver a la app y al regresar la señal, la app pide `portal_avisos(organización)`. La base los calcula en ese momento con lo de los últimos 30 días; no se guardan ni hay tarea programada.
 2. Al abrir la página de avisos, `portal_marcar_avisos_vistos` guarda hasta cuándo los vio esa persona en esa organización.
-3. Ningún aviso lleva montos, cantidades, nombres del equipo ni lo que se escribió en un caso. Que la cotización está lista solo le llega al administrador del cliente.
+3. Ningún aviso lleva montos, cantidades, nombres del equipo ni lo que se escribió en un caso. Que la cotización está lista o que ya no está vigente solo le llega al administrador del cliente.
+
+### 5.9 Propuesta de compra (Abasto)
+
+1. Nadie la guarda: `abasto_de_la_red()` la calcula cada vez que alguien abre la pantalla, con las bitácoras y los conteos que ya registraron los centros. Corre con los permisos de quien pregunta.
+2. Por centro y producto: lo que usa en cuatro semanas, menos lo que le queda y lo que va en camino. Si no hay datos suficientes, contesta el motivo y ninguna cantidad.
+3. Lo único que se guarda es lo que cambia una persona, con `guardar_abasto()`: cuánto pedir, una nota y lo que va en camino. Las entradas que registra el centro lo van descontando.
+4. Las vacunas van en aves por vacunar. Cuántos frascos son lo escriben Compras o el MVZ.
+5. La app suma los centros y arma la hoja para imprimir y el archivo CSV (`src/lib/mando/abasto.ts`). Ninguno lleva montos.
 
 ## 6. Datos y seguridad
 

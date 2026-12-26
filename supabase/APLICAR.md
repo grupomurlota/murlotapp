@@ -47,7 +47,9 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 37. `supabase/migrations/0042_portal_pedidos.sql`: los pedidos recurrentes de empresas, sus entregas con fotos y el origen del huevo. Sin montos. Necesita 0039 y 0040, y PostgreSQL 14 o más nuevo. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
 38. `supabase/migrations/0043_portal_programas.sql`: los programas de gobiernos y fundaciones, sus beneficiarios por clave, sus capacitaciones, sus documentos y el bucket privado `programas`. Necesita 0037 y 0038. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.** Los pasos de las dos están en la [sección 22](#22-portal-pedidos-de-empresas-y-programas-0042-y-0043).
 39. `supabase/migrations/0045_portal_avisos.sql`: los avisos de los clientes en el portal. Suma a los del equipo las entregas por registrar, y no deja que dos personas encimen la misma entrega. Necesita 0043. Los pasos están en la [sección 23](#23-avisos-de-los-clientes-0045).
-40. Las migraciones que vengan después, siempre en orden numérico.
+40. `supabase/migrations/0046_atencion_a_clientes.sql`: el equipo registra casos y solicitudes a petición de un cliente, y una cotización vencida se puede pedir de nuevo. Agrega columnas y funciones, y redefine las que lee el portal. Necesita 0045 y va **antes** de la app nueva. Los pasos están en la [sección 24](#24-atención-a-clientes-0046).
+41. `supabase/migrations/0047_abasto.sql`: la propuesta de compra a cuatro semanas y lo que Compras ajusta. Solo agrega. Necesita 0028, 0034 y 0040. Los pasos están en la [sección 25](#25-abasto-0047).
+42. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -1987,3 +1989,138 @@ select to_regclass('public.avisos_portal_vistos') is not null as ya_aplicada,
 - **La app:** antes, pide a la logística de cada centro que abra la app con señal y confirme que «Por enviar» está vacío. La versión anterior no sabe enviar una entrega guardada sin señal: se queda en el celular hasta que vuelva la versión nueva, y mientras tanto «Por enviar» dice que no falta nada. Después puedes volver al despliegue anterior: funciona con la base nueva y no enseña la campana del portal.
 - **La base se queda como está.** Las entregas por registrar siguen saliendo en la campana del equipo.
 - **Si la campana del equipo fallara** después de 0045, regresa la función de 0040: copia de `0040_portal_solicitudes.sql` el bloque de `mis_avisos` completo y córrelo. Dejan de salir las entregas por registrar; lo demás sigue igual. Para volver a ponerla, copia de `0045_portal_avisos.sql` solo su bloque de `mis_avisos`: el archivo completo no se puede correr dos veces.
+
+---
+
+## 24. Atención a clientes: 0046
+
+> **Estado de `murlotapp-piloto`:** por aplicar.
+
+Con esto, el equipo registra en Mando → Clientes el caso o la solicitud de un cliente que llamó, escribió o recibió una visita, y el cliente lo ve en su portal. Además, una cotización que pasó de su fecha se dice como vencida y el administrador del cliente puede pedir otra. **El portal sigue como esté:** aplicar esto no lo abre.
+
+Va después de 0045 (sección 23) y **antes de la app**. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva. **Al revés no:** si la app nueva sale antes que 0046, en Mando no cargan Incidencias ni Solicitudes, y en Centros no carga Clientes. No se pierde nada: vuelven al aplicarla.
+
+Si 0045, 0046 y 0047 siguen por aplicar, van las tres en ese orden, cada una con sus revisiones, y al final una sola versión de la app.
+
+### 24.1 Antes de empezar
+
+Revisa en qué punto vas. Solo lee; debe decir `ya_aplicada` en `false` y `lista_para_aplicar` en `true`. Si no, detente y pide ayuda.
+
+```sql
+select to_regprocedure('public.registrar_incidencia(jsonb)') is not null as ya_aplicada,
+       to_regclass('public.avisos_portal_vistos') is not null
+         and to_regprocedure('public.portal_avisos(uuid)') is not null as lista_para_aplicar;
+```
+
+### 24.2 La base
+
+1. Aplica `supabase/migrations/0046_atencion_a_clientes.sql`, como dice la sección 1. Si el editor avisa «This query includes destructive operations», es esperado: al aplicarla no se borra nada.
+2. Revisa las columnas. Solo lee; deben salir 3 renglones, con `acepta_vacio` en `YES`: `medio` en `incidencias_cliente`, y `cotizacion_pedida_en` y `medio` en `solicitudes`.
+
+   ```sql
+   select table_name as tabla, column_name as columna, is_nullable as acepta_vacio
+     from information_schema.columns
+    where table_schema = 'public' and table_name in ('incidencias_cliente', 'solicitudes')
+      and column_name in ('medio', 'cotizacion_pedida_en')
+    order by 1, 2;
+   ```
+
+3. Revisa las funciones. Solo lee; deben salir 12 renglones, con `visitante` en `false`. `app` dice `false` solo en `estado_de_cotizacion`, `guardar_solicitud` y `revisar_cliente_atendido`. Si algo no coincide, detente y pide ayuda.
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('revisar_cliente_atendido', 'registrar_incidencia', 'guardar_solicitud', 'registrar_solicitud',
+                        'portal_crear_solicitud', 'estado_de_cotizacion', 'portal_pedir_cotizacion_nueva',
+                        'cotizaciones_por_renovar', 'portal_incidencias', 'portal_solicitudes', 'portal_solicitud', 'portal_avisos')
+    order by 1;
+   ```
+
+4. Revisa que lo anterior no cambió. Solo lee; los dos números deben ser `0`: nada de lo que ya había quedó como registrado por el equipo.
+
+   ```sql
+   select (select count(*) from public.incidencias_cliente where medio is not null) as casos,
+          (select count(*) from public.solicitudes where medio is not null or cotizacion_pedida_en is not null) as solicitudes;
+   ```
+
+5. Corre otra vez las tres revisiones de la [sección 7](#7-verificar-que-rls-está-activo-en-todas-las-tablas).
+
+### 24.3 La app nueva
+
+1. Publica la versión nueva de la app.
+2. Con Comercial, abre Clientes → Incidencias y Clientes → Solicitudes: deben abrir sin error. Sin un aviso de privacidad publicado, en lugar del botón dicen «falta que Dirección publique el aviso de privacidad». Es lo esperado.
+3. Con el responsable o la logística de un centro, abre Más → Clientes: debe abrir sin error y sin botón para registrar.
+4. Con el aviso publicado y **un** cliente de prueba, registra un caso y una solicitud desde el Mando. El cliente debe verlos como registrados a su petición, sin el nombre de quien los registró.
+
+### 24.4 Para regresar
+
+- **La app:** puedes volver al despliegue anterior; funciona con la base nueva y no enseña los botones para registrar. En un caso ya registrado por el equipo, esa versión firma el primer mensaje con el nombre de quien lo registró, solo a la vista del equipo.
+- **La base se queda como está.** No borres las columnas: dicen cómo llegó cada caso.
+- **Si la campana del portal fallara** después de 0046, copia de `0045_portal_avisos.sql` solo su bloque de `portal_avisos`, cambia su primera línea de `create function` a `create or replace function` y córrelo. Dejan de salir los avisos de lo registrado a petición del cliente y de la cotización vencida; lo demás sigue igual. Para volver a ponerlos, copia el mismo bloque de `0046_atencion_a_clientes.sql`: el archivo completo no se puede correr dos veces.
+
+---
+
+## 25. Abasto: 0047
+
+> **Estado de `murlotapp-piloto`:** por aplicar.
+
+Con esto, Mando → Abasto deja de decir que está en preparación: propone qué pedir para cuatro semanas con lo que cada centro registró, y Compras lo ajusta. Nada de esto lleva montos. La base solo gana una tabla y dos funciones; no cambia nada de lo que ya hay.
+
+Va después de 0046 (sección 24) y antes de la app. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva; si la app nueva sale antes que 0047, Abasto dice «Todavía no está listo» y lo demás funciona.
+
+### 25.1 Antes de empezar
+
+Revisa en qué punto vas. Solo lee; debe decir `ya_aplicada` en `false` y `lista_para_aplicar` en `true`. Si no, detente y pide ayuda.
+
+```sql
+select to_regclass('public.abasto_ajustes') is not null as ya_aplicada,
+       to_regclass('public.v_tramos_inventario') is not null
+         and to_regclass('public.v_incidencias') is not null
+         and to_regclass('public.lineas_solicitud') is not null as lista_para_aplicar;
+```
+
+### 25.2 La base
+
+1. Aplica `supabase/migrations/0047_abasto.sql`, como dice la sección 1. Si el editor avisa «This query includes destructive operations», es esperado: al aplicarla no se borra nada.
+2. Revisa la tabla. Solo lee; debe salir un renglón, con `con_rls` y `lee` en `true`; `agrega`, `edita`, `borra` y `visitante` en `false`; y `politicas` en 1. Se escribe solo con `guardar_abasto()`.
+
+   ```sql
+   select c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c
+    where c.oid = 'public.abasto_ajustes'::regclass;
+   ```
+
+3. Revisa las funciones. Solo lee; deben salir 2 renglones, con `app` en `true` y `visitante` en `false`. `con_permisos_de_la_base` dice `false` en `abasto_de_la_red`, que lee con los permisos de cada quien, y `true` en `guardar_abasto`, que primero revisa el rol. Si algo no coincide, detente y pide ayuda.
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante, p.prosecdef as con_permisos_de_la_base
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.proname in ('abasto_de_la_red', 'guardar_abasto')
+    order by 1;
+   ```
+
+4. Corre otra vez las tres revisiones de la [sección 7](#7-verificar-que-rls-está-activo-en-todas-las-tablas).
+
+### 25.3 La app nueva
+
+1. Publica la versión nueva de la app.
+2. Con Compras de toda la red, abre Mando → Abasto: debe abrir sin error. Mientras los centros tengan pocos conteos y bitácoras, casi todo sale en «Faltan datos», con lo que falta. Es lo esperado.
+3. Con Compras, toca «Cambiar» en un producto, escribe una nota de prueba, guárdala y luego bórrala. Con el MVZ, «Cambiar» debe salir solo en las vacunas.
+4. Con Administración, no deben salir las vacunas ni lo que piden los centros, y los alimentos dicen que su rol no ve cuánto se sirve.
+5. Con Comercial, Abasto no debe salir en el menú.
+6. **Antes de comprar con esta lista,** compara un producto con el conteo a mano de su centro.
+
+### 25.4 Para regresar
+
+- **La app:** puedes volver al despliegue anterior; funciona con la base nueva y Abasto vuelve a decir que está en preparación.
+- **La base se queda como está.** No borres la tabla: guarda lo que Compras ajustó. Nada más la usa.
+- **Un ajuste equivocado** se corrige en la pantalla: al vaciar la cantidad, vuelve a valer la propuesta. Quién cambió qué queda en la auditoría.
