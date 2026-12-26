@@ -226,6 +226,7 @@ function Pendientes({ datos, recargar }: { datos: DatosPendientesRed; recargar: 
               onBorrador={(b) => setBorradores((previos) => ({ ...previos, [p.id]: b }))}
               envio={envios[p.id] ?? SIN_ENVIO}
               onEnvio={(envio) => setEnvios((e) => ({ ...e, [p.id]: envio }))}
+              alLlegarElAnterior={recargar}
               ultimoCambio={() => ultimos.current.get(p.id) ?? null}
               alGuardar={(c) => {
                 anotarUltimo(p.id, c.hecho_en)
@@ -327,6 +328,7 @@ function Pendientes({ datos, recargar }: { datos: DatosPendientesRed; recargar: 
           onBorrador={setNuevo}
           envio={envios[AGREGAR] ?? SIN_ENVIO}
           onEnvio={(envio) => setEnvios((e) => ({ ...e, [AGREGAR]: envio }))}
+          alLlegarElAnterior={recargar}
           alGuardar={alAgregar}
           alCancelar={() => {
             setNuevo(null)

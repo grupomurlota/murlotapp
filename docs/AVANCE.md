@@ -1460,6 +1460,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **Casos:** si se perdió la señal al enviar y se corrigió el texto, una nota interna ya no queda dos veces. Si llegó el primer mensaje, la app lo dice y conserva lo escrito.
 - **Datos por revisar, en el Mando:** si ya se había guardado un primer motivo, dice cuál quedó.
 - **Avisos del portal:** si no llegó la marca de «visto», se manda otra vez antes de la siguiente lectura.
+- **Mando → Pendientes:** si se pierde la respuesta al guardar y se corrige el texto, ya no quedan dos pendientes ni dos notas. Si lo anterior sí se había guardado, lo dice.
 - **Administración:** las pestañas van en un renglón que se desliza, igual que en Clientes. Usuarios se lee con letra al 200 %, y en la barra del Mando el nombre ya no sale cortado a 320 px.
 
 ### Cómo probarlo
@@ -1472,8 +1473,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 ### Lo que todavía no hace
 
 - **En Mando,** una respuesta a un cliente sin enviar no se guarda: si se cierra el caso, se pierde.
-- **Mando → Pendientes:** si se pierde la respuesta al guardar y se corrige el texto antes de reintentar, pueden quedar dos pendientes o dos notas.
 - **La marca de «visto» del portal** se reintenta solo con la app abierta. Si se cierra antes, esos avisos vuelven a salir como nuevos.
 - **Por enviar** todavía dice la rutina y la parvada de lo que capturó otra persona en ese celular; de sus conteos y respuestas, solo cuántos son.
-- **Sin probar** en un celular real, con lector de pantalla ni en impresora. Falta ver en iPhone y en Android que el teclado traiga el signo menos, y revisar a 320 px Salir, Por enviar y «Revisa y envía». Administración y la barra del Mando ya se vieron en un navegador de computadora, a 320 y 360 px.
+- **Sin probar** en un celular real, con lector de pantalla ni en impresora. Falta ver en iPhone y en Android que el teclado traiga el signo menos, y revisarlo todo a 320 px con letra muy grande. En un navegador de computadora, a 320 px, ya se vieron Salir, Por enviar, «Revisa y envía», Administración y la barra del Mando.
 - Pasar a los originales del Brain los cambios de docs/02 y 05.

@@ -8,6 +8,8 @@ interface Props {
   respuesta: RespuestaSinEnviar
   /** `auth.uid()` de quien la escribió. */
   uid: string
+  /** Trabaja en más de un centro: el caso solo se abre desde el suyo. */
+  variosCentros?: boolean
   alDescartar: () => void
 }
 
@@ -15,7 +17,7 @@ interface Props {
  * Una respuesta a un cliente escrita y sin enviar (RF-POR-04). Se envía desde su caso, que pide señal. Aquí se puede leer
  * sin señal y descartar: si el caso ya se cerró, no hay otro lugar para quitarla.
  */
-export function RespuestaEscrita({ respuesta: { casoId, texto }, uid, alDescartar }: Props) {
+export function RespuestaEscrita({ respuesta: { casoId, texto }, uid, variosCentros = false, alDescartar }: Props) {
   const boton = useRef<HTMLButtonElement>(null)
   const [confirmando, setConfirmando] = useState(false)
   const [fallo, setFallo] = useState(false)
@@ -32,7 +34,7 @@ export function RespuestaEscrita({ respuesta: { casoId, texto }, uid, alDescarta
       titulo="Respuesta a un cliente"
       nivel={3}
       detalle={<span className="line-clamp-3 wrap-anywhere">{texto}</span>}
-      masDetalle="Con señal, abre el caso y toca «Enviar respuesta»."
+      masDetalle={`Con señal, abre el caso y toca «Enviar respuesta».${variosCentros ? ' Si no aparece, cambia de centro arriba.' : ''}`}
     >
       <div className="flex flex-col gap-3">
         <EnlaceBoton to={`/centros/clientes/${encodeURIComponent(casoId)}`} variante="secundario" tamano="captura" ancho>

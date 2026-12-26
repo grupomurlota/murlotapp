@@ -467,7 +467,7 @@ export function PaginaPendientes() {
             })}
             {respuestas.map((r) => (
               <li key={r.casoId}>
-                <RespuestaEscrita respuesta={r} uid={uid} alDescartar={volverALeer} />
+                <RespuestaEscrita respuesta={r} uid={uid} variosCentros={centrosDeSesion.length > 1} alDescartar={volverALeer} />
               </li>
             ))}
           </ListaFilas>

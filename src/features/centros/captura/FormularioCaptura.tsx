@@ -870,7 +870,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     if (c.tipo === 'parvada') return catalogo.parvadas.find((p) => p.id === valor)?.codigo ?? 'Sin dato'
     if (c.tipo === 'area') return catalogo.areas.find((a) => a.id === valor)?.nombre ?? 'Sin dato'
     if (c.tipo === 'centro') return centros.find((x) => x.valor === valor)?.etiqueta ?? 'Sin dato'
-    if (c.tipo === 'fecha') return fechaConAnio(String(valor))
+    if (c.tipo === 'fecha' && !errores.has(c.id)) return fechaConAnio(String(valor))
     return c.opciones?.find((o) => o.valor === valor)?.etiqueta ?? String(valor)
   }
   const fotos = fotosDe(plantilla, valores).length

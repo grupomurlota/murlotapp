@@ -11,7 +11,7 @@ import { fechaHoyMexico, type CentroResumen } from '../../lib/supabase/tipos'
 import { CampoCasilla, CampoOpciones } from '../admin/Campos'
 import { nuevoId } from '../centros/captura/logica'
 import type { EnvioPendiente } from './borradorPendiente'
-import { registrarPendiente, type AreaPendiente, type NuevoPendiente } from './usePendientesRed'
+import { LLEGO_EL_ANTERIOR, registrarPendiente, type AreaPendiente, type NuevoPendiente } from './usePendientesRed'
 
 export interface BorradorPendiente {
   centro_id: string
@@ -35,12 +35,14 @@ interface Props {
   onBorrador: (borrador: BorradorPendiente) => void
   envio: EnvioPendiente
   onEnvio: (envio: EnvioPendiente) => void
+  /** Se guardó un intento anterior y no lo de ahora: hay que leer los datos otra vez. */
+  alLlegarElAnterior: () => void
   alGuardar: (pendiente: NuevoPendiente) => void
   alCancelar: () => void
 }
 
 /** Agregar un pendiente a un centro desde el Mando. Sin foto: las fotos se toman en Centros. */
-export function AgregarPendiente({ id, centros, areas, borrador: b, onBorrador, envio, onEnvio, alGuardar, alCancelar }: Props) {
+export function AgregarPendiente({ id, centros, areas, borrador: b, onBorrador, envio, onEnvio, alLlegarElAnterior, alGuardar, alCancelar }: Props) {
   const { cliente } = useSesion()
   const [revisar, setRevisar] = useState(false)
   const ocupado = envio.guardando !== null
@@ -67,10 +69,14 @@ export function AgregarPendiente({ id, centros, areas, borrador: b, onBorrador, 
       le_toca_a: leToca,
     }
     const firma = JSON.stringify(datos)
-    const intento = envio.intento?.firma === firma ? envio.intento : { firma, id: nuevoId(), hecho_en: new Date().toISOString() }
+    const intento = envio.intento?.firma === firma ? envio.intento : envio.intento ? { firma, id: envio.intento.id, hecho_en: new Date().toISOString(), reusado: true as const } : { firma, id: nuevoId(), hecho_en: new Date().toISOString() }
     const pendiente: NuevoPendiente = { id: intento.id, ...datos, abierta_el: fechaHoyMexico(new Date(intento.hecho_en)) }
     onEnvio({ guardando: 'datos', error: null, intento })
-    const error = await registrarPendiente(cliente, pendiente)
+    const error = await registrarPendiente(cliente, pendiente, intento.reusado)
+    if (error === LLEGO_EL_ANTERIOR) {
+      onEnvio({ guardando: null, error: null, anterior: true })
+      return alLlegarElAnterior()
+    }
     if (error) return onEnvio({ guardando: null, error, intento })
     alGuardar(pendiente)
   }
@@ -151,6 +157,11 @@ export function AgregarPendiente({ id, centros, areas, borrador: b, onBorrador, 
           <CampoCasilla etiqueta="Es urgente" disabled={ocupado} checked={b.urgente} onChange={(e) => cambiar({ urgente: e.target.checked })} />
           {b.urgente || b.categoria === 'sanitaria' ? <p className="text-base font-bold">Si es urgente, llama también.</p> : null}
         </div>
+        {envio.anterior ? (
+          <Aviso tipo="atencion" titulo="Lo que mandaste antes sí se guardó" anunciar>
+            Revísalo en la lista. Guarda esto solo si hace falta.
+          </Aviso>
+        ) : null}
         {envio.error ? (
           <Aviso tipo="error" titulo="No se pudo guardar">
             {envio.error}
