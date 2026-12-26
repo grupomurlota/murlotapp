@@ -8,6 +8,8 @@ export const PREFIJO_BORRADOR_CASO = 'murlotapp.borradorCaso.'
 export interface Intento {
   firma: string
   id: string
+  /** Ese identificador ya se había mandado con otro texto: al terminar se revisa cuál quedó. */
+  reusado?: true
 }
 
 export interface BorradorCaso {

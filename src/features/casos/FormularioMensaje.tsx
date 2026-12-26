@@ -30,16 +30,17 @@ interface Props {
   clave?: string
   enviar: (mensaje: MensajeNuevo) => Promise<void>
   /**
-   * Si ese mensaje ya está en la conversación; si está, también la recarga. Se pregunta antes de enviar algo distinto
-   * de un intento que quedó sin respuesta.
+   * Lo que quedó guardado con ese identificador, o nulo si no llegó; si llegó, también recarga la pantalla. Se pregunta
+   * antes de enviar algo distinto de un intento que quedó sin respuesta, y después de reusar su identificador.
    */
-  llego?: (id: string) => Promise<boolean>
+  llego: (id: string) => Promise<{ texto: string; fotos?: readonly string[] } | null>
 }
 
 /**
  * Escribir y enviar un mensaje o una nota de un caso. Pide señal: no pasa por la cola de envíos. Si falla, lo escrito y
  * las fotos se quedan, y enviar otra vez lo mismo lleva el mismo identificador. Si cambió, primero se pregunta si lo
- * anterior llegó (`llego`): si llegó, no se envía y se dice; si no, lo nuevo ocupa su lugar.
+ * anterior llegó (`llego`): si llegó, no se envía y se dice; si no, lo nuevo ocupa su lugar. Si el anterior llegó justo
+ * en medio, la base se queda con ese y también se dice.
  */
 export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted = false, conFotos = true, variante, clave, enviar, llego }: Props) {
   const id = useId()
@@ -79,21 +80,26 @@ export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted =
     }
     const firma = JSON.stringify([texto.trim(), fotos.map((f) => f.id)])
     const anterior = intento.current
+    const avisarQueLlego = () => {
+      intento.current = null
+      guardarBorrador(clave, { texto, intento: null })
+      setYaLlego(true)
+    }
     setEnviando(true)
     try {
-      if (llego && anterior && anterior.firma !== firma) {
-        if (await llego(anterior.id)) {
-          intento.current = null
-          guardarBorrador(clave, { texto, intento: null })
-          setYaLlego(true)
-          return
-        }
+      if (anterior && anterior.firma !== firma) {
+        if (await llego(anterior.id)) return avisarQueLlego()
         // Mismo identificador: si el anterior llegara tarde, no quedan los dos.
-        intento.current = { firma, id: anterior.id }
-      } else if (anterior?.firma !== firma) intento.current = { firma, id: nuevoId() }
-      const { id: idMensaje } = intento.current!
+        intento.current = { firma, id: anterior.id, reusado: true }
+      }
+      const { id: idMensaje, reusado } = (intento.current ??= { firma, id: nuevoId() })
       guardarBorrador(clave, { texto, intento: intento.current })
       await enviar({ id: idMensaje, texto: texto.trim(), fotos })
+      if (reusado) {
+        const quedo = await llego(idMensaje)
+        const esEste = quedo?.texto === texto.trim() && (quedo.fotos ?? []).length === fotos.length && fotos.every((f) => quedo.fotos?.some((ruta) => ruta.includes(f.id)))
+        if (!esEste) return avisarQueLlego()
+      }
       intento.current = null
       guardarBorrador(clave, null)
       setTexto('')
@@ -144,9 +150,11 @@ export function FormularioMensaje({ etiqueta, ayuda, textoEnviar, exito, usted =
       ) : null}
       {yaLlego ? (
         <Aviso tipo="atencion" tamano="captura" anunciar>
-          {usted
-            ? 'Su mensaje anterior sí llegó. Revise la conversación y envíe este solo si hace falta.'
-            : 'Tu respuesta anterior sí llegó. Revisa la conversación y envía esta solo si hace falta.'}
+          {!conFotos
+            ? 'Tu nota anterior sí se guardó. Revísala arriba y guarda esta solo si hace falta.'
+            : usted
+              ? 'Su mensaje anterior sí llegó. Revise la conversación y envíe este solo si hace falta.'
+              : 'Tu respuesta anterior sí llegó. Revisa la conversación y envía esta solo si hace falta.'}
         </Aviso>
       ) : null}
       <MensajeCampo id={`${id}-error`} tipo="error" mensajes={error ? [error] : []} />

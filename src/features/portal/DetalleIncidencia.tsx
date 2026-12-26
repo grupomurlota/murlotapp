@@ -187,9 +187,9 @@ function Acciones({ caso, recargar }: { caso: DetalleCasoPortal; recargar: () =>
   const llego = async (id: string) => {
     const { data, error } = await cliente!.rpc('portal_incidencia', { p_id: caso.id })
     if (error) throw error
-    const esta = (data as DetalleCasoPortal).mensajes.some((m) => m.id === id)
+    const esta = (data as DetalleCasoPortal).mensajes.find((m) => m.id === id)
     if (esta) recargar()
-    return esta
+    return esta ?? null
   }
   return (
     <Seccion titulo="Contestar">
