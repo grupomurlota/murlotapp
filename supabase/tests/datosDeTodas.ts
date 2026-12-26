@@ -69,6 +69,21 @@ export async function sembrarTodasLasTablas(base: BaseDePrueba, toda: string): P
     `insert into public.abasto_ajustes (centro_id, insumo_id, nota) select $1, id, 'Nota inventada ${MARCA_INTERNA}' from public.insumos where nombre = 'Alimento postura'`,
     [VER],
   )
+  // Un viaje de 0 km, algo que ya se aclaró, y una visita al centro con su salida.
+  await capturaDe('R-14', { vehiculo: 'Camioneta parada', km_inicial: 10, km_final: 10 })
+  await base.db.query(
+    `insert into public.datos_revisados (id, centro_id, regla, claves, motivo, hecho_en) values (gen_random_uuid(), $1, 'km', '{km:inventada}', 'Motivo inventado ${MARCA_INTERNA}', now())`,
+    [VER],
+  )
+  await base.db.query(
+    `with visita as (
+       insert into public.visitas_centro (id, centro_id, nombre, viene_de, otra_granja, desinfeccion, entro_en)
+       values (gen_random_uuid(), $1, 'Visitante ${MARCA_INTERNA}', 'Empresa ${MARCA_INTERNA}', 'no', true, now()) returning id, centro_id
+     )
+     insert into public.visitas_centro_salidas (id, visita_id, centro_id, salio_en) select gen_random_uuid(), id, centro_id, now() from visita`,
+    [VER],
+  )
+  await base.db.query('insert into public.ajustes_visitas (dias_otra_granja) values (5)')
   // Lo propio: también se reconoce por persona, no solo por rol.
   await consultar(toda, `insert into public.dispositivos (persona_id, nombre) values ($1, 'Celular inventado')`, [toda])
   await consultar(toda, 'select public.marcar_avisos_vistos(now())')
