@@ -1,8 +1,9 @@
-import { db as baseLocal, type BaseMurlotApp, type CapturaLocal } from './db'
+import { db as baseLocal, TIPO_INCIDENCIA_CAMBIO, type BaseMurlotApp, type CapturaLocal, type EnvioCola, type PayloadRegistro } from './db'
 
 /**
  * Qué captura debe llegar primero al servidor. La parvada que nace al separar aves tiene como id el de la
- * captura que la separó: mientras esa captura no llegue, el servidor rechaza todo lo de la parvada nueva.
+ * captura que la separó: mientras esa captura no llegue, el servidor rechaza todo lo de la parvada nueva. Lo mismo
+ * pasa con los cambios a un pendiente del centro que todavía no llega.
  */
 
 const CODIGO_MOVIMIENTOS = 'R-07'
@@ -44,4 +45,20 @@ export function esperaOtraAnulacion(c: CapturaLocal, pendientes: readonly Captur
 /** ¿La captura tiene que esperar a que se cree una de esas parvadas? */
 export function esperaParvada(c: CapturaLocal, sinCrear: ReadonlySet<string>): boolean {
   return dependeDe(c).some((id) => sinCrear.has(id))
+}
+
+/** El pendiente al que pertenece un cambio de la cola. */
+export function pendienteDelCambio(e: Pick<EnvioCola, 'payload'>): string {
+  return String((e.payload as PayloadRegistro | null)?.fila?.incidencia_id ?? '')
+}
+
+/**
+ * De esos envíos, los cambios que esperan a su pendiente: sigue en la cola de este celular, por enviar o rechazado, lo
+ * haya agregado quien sea. Si el pendiente no está en la cola, ya está en el servidor.
+ */
+export async function cambiosEnEspera(envios: readonly EnvioCola[], base: BaseMurlotApp = baseLocal): Promise<Set<string>> {
+  const cambios = envios.filter((e) => e.tipo === TIPO_INCIDENCIA_CAMBIO)
+  if (cambios.length === 0) return new Set()
+  const altas = await base.cola.bulkGet(cambios.map(pendienteDelCambio))
+  return new Set(cambios.filter((_, i) => altas[i] && altas[i].estado !== 'enviado').map((e) => e.id))
 }
