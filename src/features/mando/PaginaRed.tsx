@@ -17,13 +17,14 @@ import { DatosDeLas } from './DatosDeLas'
 import { FilaAlerta } from './FilaAlerta'
 import { textoMedicion } from './formatoAlertas'
 import { agruparAlertas, cifraGrupo, cuandoGrupo, fraseRed, motivoAlertas, tituloEnCentro } from './gruposAlertas'
+import { MapaRed } from './MapaRed'
 import { porArrancar, semaforoCentro } from './semaforo'
 import { useDatosMando, type DatosMando, type ResumenCentro } from './useDatosMando'
 
 /** Cuántas alertas se adelantan en Red; las demás están en Alertas. */
 const PRIMERAS = 3
 
-/** Mando → Red (RF-MAN-01, RF-MAN-02): una frase con el estado de la red, los centros y lo que va primero. */
+/** Mando → Red (RF-MAN-01, RF-MAN-02): una frase con el estado de la red, el mapa, los centros y lo que va primero. */
 export function PaginaRed() {
   const { carga, recargar, actualizando, fallo } = useDatosMando()
   if (carga.estado === 'cargando') {
@@ -111,6 +112,8 @@ function Red({ datos }: { datos: DatosMando }) {
           </EnlaceBoton>
         ) : null}
       </div>
+
+      <MapaRed datos={datos} />
 
       <div className={`grid gap-x-10 gap-y-8 ${datos.centros.length > 1 ? 'xl:grid-cols-2' : ''}`}>
         {datos.centros.map((r, i) => (

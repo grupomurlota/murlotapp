@@ -323,7 +323,7 @@ Revisado así en el navegador el 20 de diciembre: Red, Alertas (atender), Indica
 
 ### Supuestos
 
-- Con dos centros, la Red usa tarjetas en lugar del mapa de México.
+- Red lleva el mapa de México (RF-MAN-01) arriba de la lista de centros, dibujado en la app, sin internet. Los puntos salen del estado y municipio de cada centro, que en la semilla son supuestos: falta confirmarlos en Administración → Centros. Solo se conocen los municipios de la semilla; con otro municipio, el punto va al centro de su estado y se dice debajo del mapa.
 - Semáforo: Crítico si hay alertas críticas abiertas; Atención si hay avisos abiertos o ayer faltaron rutinas; si no, Al día.
 - Umbrales provisionales:
 
