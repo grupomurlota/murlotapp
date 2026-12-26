@@ -65,7 +65,11 @@ export interface Transporte {
    * id: reenviar el mismo movimiento no lo duplica.
    */
   registrarCaja?(movimiento: MovimientoCajaEnvio): Promise<void>
+  /** Inserta un pendiente del centro o un cambio, idempotente por id: reenviar la misma fila no la duplica. */
+  insertarRegistro?(tabla: TablaRegistro, fila: Record<string, unknown>): Promise<void>
 }
+
+export type TablaRegistro = 'incidencias' | 'incidencias_cambios'
 
 /** Movimiento de caja chica tal como se inserta en finanzas. */
 export interface MovimientoCajaEnvio {
@@ -172,6 +176,13 @@ export function crearTransporteSupabase(obtenerCliente: () => SupabaseClient | n
       if (error) {
         const e = error as { message?: string; code?: string }
         throw new ErrorTransporte(e.message || 'No se pudo registrar el movimiento.', { status: status ?? 0, code: e.code ?? '' })
+      }
+    },
+    async insertarRegistro(tabla, fila) {
+      const { error, status } = await cliente().from(tabla).upsert(fila, { onConflict: 'id', ignoreDuplicates: true })
+      if (error) {
+        const e = error as { message?: string; code?: string }
+        throw new ErrorTransporte(e.message || 'No se pudo guardar.', { status: status ?? 0, code: e.code ?? '' })
       }
     },
     async usuarioActual() {

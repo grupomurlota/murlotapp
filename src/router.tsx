@@ -33,9 +33,10 @@ import { PaginaAbasto } from './features/mando/PaginaAbasto'
 import { PaginaAdministracion } from './features/mando/PaginaAdministracion'
 import { PaginaAlertas } from './features/mando/PaginaAlertas'
 import { PaginaIndicadores } from './features/mando/PaginaIndicadores'
+import { PaginaPendientesRed } from './features/mando/PaginaPendientesRed'
 import { PaginaRed } from './features/mando/PaginaRed'
 import { PaginaReportes } from './features/mando/PaginaReportes'
-import { ROLES_ADMINISTRACION, ROLES_REPORTES } from './lib/supabase/roles'
+import { ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES } from './lib/supabase/roles'
 import type { ManejoRuta } from './lib/useTituloRuta'
 import { Raiz } from './Raiz'
 
@@ -141,6 +142,15 @@ export const rutas: RouteObject[] = [
               { path: 'red', element: <PaginaRed />, handle: titulo('Red', { tituloPropio: true }) },
               { path: 'indicadores', element: <PaginaIndicadores />, handle: titulo('Indicadores') },
               { path: 'alertas', element: <PaginaAlertas />, handle: titulo('Alertas') },
+              {
+                path: 'pendientes',
+                element: (
+                  <RequiereRol roles={ROLES_PENDIENTES_RED} otraRuta="/mando/red">
+                    <PaginaPendientesRed />
+                  </RequiereRol>
+                ),
+                handle: titulo('Pendientes'),
+              },
               { path: 'abasto', element: <PaginaAbasto />, handle: titulo('Abasto') },
               {
                 path: 'reportes',

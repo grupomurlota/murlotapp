@@ -5,7 +5,7 @@ import { vi } from 'vitest'
 import { LayoutCentros } from '../src/features/centros/LayoutCentros'
 import { PaginaPendientes } from '../src/features/centros/PaginaPendientes'
 import { operacionVacia } from '../src/lib/offline/operacion'
-import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EnvioCola } from '../src/lib/offline/db'
+import { db, TIPO_CAJA_CHICA, TIPO_INCIDENCIA, TIPO_INCIDENCIA_CAMBIO, type CapturaLocal, type EnvioCola } from '../src/lib/offline/db'
 import type { EstadoCola } from '../src/lib/offline/useEstadoCola'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
@@ -394,6 +394,70 @@ describe('Pendientes: caja chica', () => {
     expect(await screen.findByText(/No pudimos leer lo guardado en tu celular/)).toBeInTheDocument()
     expect(screen.queryByText('¡Todo enviado!')).toBeNull()
     vi.mocked(db.cola.where).mockRestore()
+  })
+})
+
+describe('Por enviar: pendientes del centro', () => {
+  const envio = (id: string, cambios: Partial<EnvioCola> = {}, autorId = 'persona-b'): EnvioCola => ({
+    id,
+    tipo: TIPO_INCIDENCIA,
+    payload: { autorId, fotoId: `foto-${id}`, fila: { id, centro_id: CENTRO.id, categoria: 'abasto', texto: `Focos ${id} (inventado)`, estado: 'abierta' } },
+    intentos: 0,
+    estado: 'pendiente',
+    ultimoError: null,
+    siguienteIntento: null,
+    creadoEn: '2026-12-18T16:05:00.000Z',
+    ...cambios,
+  })
+  const cambio = (id: string, incidenciaId: string): EnvioCola =>
+    envio(id, { tipo: TIPO_INCIDENCIA_CAMBIO, payload: { autorId: 'persona-b', fila: { id, incidencia_id: incidenciaId, centro_id: CENTRO.id, estado: 'resuelta', nota: 'Ya llegó (inventado)' } } })
+  const renglon = async (texto: string) => (await screen.findByRole('heading', { name: texto })).closest('article') as HTMLElement
+
+  beforeEach(() => {
+    personaSesion = 'persona-b'
+  })
+
+  it('uno en espera muestra su texto y no se puede descartar; lo de otra persona no sale', async () => {
+    await db.cola.bulkPut([envio('i1'), envio('i2', {}, 'persona-a'), envio('i3', { estado: 'enviado' })])
+    montar()
+    const suyo = await renglon('Focos i1 (inventado)')
+    expect(suyo).toHaveTextContent('Pendiente del centro, CIIDENNA Prueba')
+    expect(within(suyo).getByText('Por enviar')).toBeInTheDocument()
+    expect(within(suyo).queryByRole('button')).toBeNull()
+    expect(screen.queryByText('¡Todo enviado!')).toBeNull()
+    expect(screen.queryByText(/Focos i[23]/)).toBeNull()
+  })
+
+  it('uno rechazado dice por qué, se envía otra vez o se descarta con confirmación, junto con el cambio que lo esperaba', async () => {
+    await db.cola.bulkPut([envio('i1', { estado: 'error', ultimoError: 'No tienes permiso para enviar esto.' }), cambio('c1', 'i1')])
+    const user = userEvent.setup()
+    montar()
+    await screen.findAllByRole('heading', { name: 'Focos i1 (inventado)' })
+    const [alta, suCambio] = screen.getAllByRole('article') as HTMLElement[]
+    expect(alta).toHaveTextContent('No tienes permiso para enviar esto.')
+    expect(within(alta!).queryByRole('button', { name: /Enviar sin foto/ })).toBeNull()
+    expect(suCambio).toHaveTextContent('Cambio a un pendiente del centro')
+    expect(suCambio).toHaveTextContent('Estado: Recibido. Nota: Ya llegó (inventado)')
+    expect(suCambio).toHaveTextContent('Espera a que se envíe su pendiente.')
+
+    await user.click(within(alta!).getByRole('button', { name: /Enviar otra vez/ }))
+    await waitFor(async () => expect(await db.cola.get('i1')).toMatchObject({ estado: 'pendiente', ultimoError: null }))
+    expect(sincronizar.intentarEnviar).toHaveBeenCalled()
+
+    await db.cola.update('i1', { estado: 'error', ultimoError: 'No tienes permiso para enviar esto.' })
+    await user.click(await screen.findByRole('button', { name: /^Descartar/ }))
+    expect(await db.cola.count()).toBe(2)
+    await user.click(screen.getByRole('button', { name: 'Sí, descartar' }))
+    expect(await screen.findByText('¡Todo enviado!')).toBeInTheDocument()
+    expect(await db.cola.count()).toBe(0)
+  })
+
+  it('si lo rechazado fue la foto, se puede enviar sin ella', async () => {
+    await db.cola.put(envio('i1', { estado: 'error', ultimoError: 'El servidor no aceptó la foto (formato o tamaño).', fotoRechazada: true }))
+    const user = userEvent.setup()
+    montar()
+    await user.click(await screen.findByRole('button', { name: /Enviar sin foto/ }))
+    await waitFor(async () => expect(await db.cola.get('i1')).toMatchObject({ estado: 'pendiente', payload: { fotoId: null } }))
   })
 })
 

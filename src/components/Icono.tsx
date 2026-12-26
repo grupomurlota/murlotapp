@@ -56,6 +56,12 @@ const TRAZOS = {
       <path d="M12 10v4M12 17h0" />
     </>
   ),
+  lista: (
+    <>
+      {/* Lista de cosas por hacer: dos hechas y una que falta */}
+      <path d="m3 6 1.5 1.5L7.5 4.5M3 12.5 4.5 14l3-3M4.5 19h1M11 6h10M11 12.5h10M11 19h10" />
+    </>
+  ),
   abasto: (
     <>
       <path d="M2 6h11v10H2zM13 10h4l3 3v3h-7" />

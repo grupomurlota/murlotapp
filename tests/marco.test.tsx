@@ -284,6 +284,20 @@ describe('Marco del Mando', () => {
     expect(await within(menu).findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
     expect(within(menu).queryByRole('link', { name: 'Reportes' })).not.toBeInTheDocument()
   })
+
+  it('Pendientes va después de Alertas para quien los ve', async () => {
+    abrir('/mando/red', [membresia('admin_app', null)])
+    const menu = await screen.findByRole('navigation', { name: 'Secciones del Mando' })
+    const enlaces = within(menu).getAllByRole('link').map((e) => e.textContent)
+    expect(enlaces.slice(0, 4)).toEqual(['Red', 'Indicadores', 'Alertas', 'Pendientes'])
+  })
+
+  it.each(['comercial', 'administracion'] as const)('Pendientes no existe para %s: ni en el menú ni por la dirección', async (rol) => {
+    abrir('/mando/pendientes', [membresia(rol, null)])
+    const menu = await screen.findByRole('navigation', { name: 'Secciones del Mando' })
+    expect(await within(menu).findByRole('link', { name: 'Red', current: 'page' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('link', { name: 'Pendientes' })).not.toBeInTheDocument()
+  })
 })
 
 describe('MarcoAcceso', () => {

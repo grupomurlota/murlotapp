@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { CambioIncidencia, Incidencia } from '../dominio/incidencias'
 import type { InformeSemanal } from '../mando/informe'
 import type {
   Area,
@@ -21,11 +22,12 @@ import type {
  *   servidor confirma (y 7 días más, para «ayer» y el historial local). La cola de envío de capturas
  *   vive aquí; la lógica está en `cola.ts` y `sincronizar.ts`.
  * - `fotos`: fotos comprimidas en espera de subir a Storage. Tras subir se borra el blob y queda la ruta.
- * - `cola` (versión 1): envíos genéricos de otros tipos (bloque 3), mismo esquema que antes.
+ * - `cola` (versión 1): envíos genéricos de otros tipos (caja chica y pendientes del centro), mismo esquema que antes.
  * - `candados` (versión 2): marca «una sola pestaña envía a la vez» cuando no existe navigator.locks.
  * - `anteriores` (versión 2): última captura conocida por (rutina, área o parvada), para comparar con «ayer».
  * - `conteos` (versión 4): el conteo de la bodega que cada persona lleva a medias en cada centro.
  * - `informes` (versión 5): los últimos informes semanales de cada centro, uno por persona (ver `informe.ts`).
+ * - `pendientesCentro` (versión 6): lo último descargado de los pendientes de cada centro (ver `pendientesCentro.ts`).
  *
  * Nunca guarda contraseñas. SUPUESTO: un movimiento de caja chica capturado sin señal guarda su
  * monto en la `cola` solo hasta que el servidor lo confirma; al enviarse se borra el monto del
@@ -47,6 +49,8 @@ export interface EnvioCola {
   siguienteIntento: string | null
   /** Marca de tiempo ISO de cuando se guardó en el celular. */
   creadoEn: string
+  /** Pendientes del centro: lo que el servidor no aceptó fue la foto, así que se puede enviar sin ella. */
+  fotoRechazada?: boolean
 }
 
 /** Tipo de envío de la cola genérica para la caja chica (RF-CEN-14). */
@@ -69,6 +73,27 @@ export interface PayloadCajaLocal {
   /** `auth.uid()` de quien lo capturó: solo se envía con su sesión. */
   autorId: string | null
   enviadoEn?: string
+}
+
+/** Un pendiente del centro que se agregó. Su `id` en la cola es el del pendiente. */
+export const TIPO_INCIDENCIA = 'incidencia'
+/** Un cambio a un pendiente: estado, prioridad, a quién le toca o una nota. Sale después de su pendiente. */
+export const TIPO_INCIDENCIA_CAMBIO = 'incidencia_cambio'
+
+/** Lo que guarda la cola para un pendiente del centro o un cambio. */
+export interface PayloadRegistro {
+  /** `auth.uid()` de quien lo hizo: solo se envía con su sesión. */
+  autorId: string | null
+  /** La fila como se inserta en su tabla. */
+  fila: Record<string, unknown>
+  /** Foto en la tabla `fotos`; sube antes que la fila. */
+  fotoId?: string | null
+  enviadoEn?: string
+}
+
+/** ¿Es un pendiente del centro o un cambio? */
+export function esRegistro(e: Pick<EnvioCola, 'tipo'>): boolean {
+  return e.tipo === TIPO_INCIDENCIA || e.tipo === TIPO_INCIDENCIA_CAMBIO
 }
 
 /** ¿El envío de la cola es de esta persona? (mismo criterio que `esDe` para capturas). */
@@ -238,6 +263,17 @@ export interface InformeGuardado {
   descargadoEn: string
 }
 
+/** Los pendientes de un centro como los tenía el servidor en la última descarga. */
+export interface PendientesGuardados {
+  centroId: string
+  /** Marca de tiempo ISO de cuando empezó la descarga. */
+  sincronizadoEn: string
+  /** Ids de lo que este celular ya había enviado al empezar: todo eso ya está contado en la descarga. */
+  enviadas: string[]
+  incidencias: Incidencia[]
+  cambios: CambioIncidencia[]
+}
+
 /** Cuándo se descargó por última vez el catálogo de un centro. */
 export interface SincronizacionCentro {
   centroId: string
@@ -269,6 +305,7 @@ export class BaseMurlotApp extends Dexie {
   operacion!: EntityTable<OperacionCentro, 'centroId'>
   conteos!: Dexie.Table<ConteoBorrador, [string, string]>
   informes!: Dexie.Table<InformeGuardado, [string, string, string]>
+  pendientesCentro!: EntityTable<PendientesGuardados, 'centroId'>
 
   constructor(nombre = 'murlotapp') {
     super(nombre)
@@ -301,6 +338,10 @@ export class BaseMurlotApp extends Dexie {
     // Versión 5: solo agrega una tabla.
     this.version(5).stores({
       informes: '[centroId+personaId+corte], [centroId+personaId]',
+    })
+    // Versión 6: solo agrega una tabla; la cola y lo demás se conservan.
+    this.version(6).stores({
+      pendientesCentro: 'centroId',
     })
   }
 }
