@@ -122,7 +122,7 @@ describe('Salir', () => {
     expect(screen.queryByText(/3/)).toBeNull()
     expect(signOut).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Salir' }))
-    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Entrar a MurlotApp' })).toBeVisible()
     expect(signOut).toHaveBeenCalledOnce()
     expect(await db.capturas.count()).toBe(9)
     expect(obtenerMotor().iniciado).toBe(false)
@@ -362,7 +362,7 @@ describe('Salir', () => {
     signOut.mockRejectedValue(new Error('Failed to fetch'))
     await titulo()
     await user.click(screen.getByRole('button', { name: 'Salir' }))
-    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Entrar a MurlotApp' })).toBeVisible()
   })
 
   it.each(['desactivada', 'contrasena_temporal', 'activa'])('se puede salir con la cuenta en «%s» y sin roles', async (estadoAcceso) => {
@@ -371,7 +371,7 @@ describe('Salir', () => {
     await titulo()
     expect(router.state.location.pathname).toBe('/salir')
     await userEvent.setup().click(screen.getByRole('button', { name: 'Salir' }))
-    expect(await screen.findByRole('heading', { name: 'Entra a tu centro' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Entrar a MurlotApp' })).toBeVisible()
   })
 
   it('«Quedarme» regresa a Centros sin cerrar la sesión y el envío queda encendido', async () => {

@@ -19,12 +19,13 @@ export function esErrorDeRed(error: unknown): boolean {
   return /failed to fetch|networkerror|network request failed|load failed/i.test(e.message ?? '')
 }
 
+/** En Entrar no se sabe si es alguien del equipo o un cliente: van sin «tú» ni «usted». */
 export const MENSAJES_ACCESO = {
-  credenciales: 'El correo o usuario y la contraseña no coinciden. Revisa e intenta de nuevo.',
-  sinSenal: 'No hay señal. Conéctate a internet para entrar.',
-  desactivada: 'Tu cuenta está desactivada. Habla con quien administra la app.',
-  demasiados: 'Hubo demasiados intentos. Espera unos minutos y vuelve a intentar.',
-  otro: 'No pudimos entrar. Intenta de nuevo en un momento.',
+  credenciales: 'El correo o usuario y la contraseña no coinciden. Hay que revisarlos e intentar de nuevo.',
+  sinSenal: 'No hay señal. Se necesita internet para entrar.',
+  desactivada: 'La cuenta está desactivada. La puede reactivar quien administra la app.',
+  demasiados: 'Hubo demasiados intentos. Hay que esperar unos minutos para volver a intentar.',
+  otro: 'No pudimos entrar. Se puede intentar de nuevo en un momento.',
 } as const
 
 export function mensajeErrorEntrar(error: unknown): string {
