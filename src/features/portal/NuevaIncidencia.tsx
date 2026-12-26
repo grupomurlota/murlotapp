@@ -1,21 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
 import { CampoEleccion } from '../../components/CampoEleccion'
 import { CampoTexto } from '../../components/CampoTexto'
+import { Confirmar } from '../../components/Confirmar'
 import { PasoCaptura } from '../../components/PasoCaptura'
 import { CATEGORIAS_CASO, LARGO_MENSAJE, NOMBRE_CATEGORIA_CASO, type CategoriaCaso, type UrgenciaCaso } from '../../lib/dominio/casos'
-import { useEnLinea } from '../../lib/offline/useEnLinea'
+import { fechaConAnio } from '../../lib/dominio/fechas'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
-import { useCarga } from '../admin/useCarga'
+import { esErrorDeRed } from '../admin/errores'
 import { mensajeErrorCaso, subirFotos, type FotoNueva } from '../casos/enviar'
 import { FotosMensaje } from '../casos/FotosMensaje'
 import { nuevoId } from '../centros/captura/logica'
-import { usePortal } from './contextoPortal'
+import { guardarReporte, leerReporte, type BorradorReporte } from './borradorReporte'
+import { useContactoPortal, usePortal } from './contextoPortal'
 import type { RecienAbierto } from './DetalleIncidencia'
-import type { GranjaPortal } from './tiposPortal'
+import { EnlaceTelefono } from './EnlaceTelefono'
+import { useGranjas } from './useGranjas'
+
+type Escrito = Pick<BorradorReporte, 'categoria' | 'granja' | 'texto' | 'urgencia' | 'fecha'>
 
 const TITULOS = ['¿Qué pasa?', 'Fotos', '¿Es urgente?']
 const NINGUNA = 'ninguna'
@@ -25,36 +31,65 @@ const INTENTOS_DE_FOLIO = 3
 /**
  * Reportar un problema en tres pasos (RF-POR-04): qué pasa, fotos y urgencia. `?categoria=sanitaria` llega con el tipo
  * elegido. El paso va en la dirección (`?paso=2`): «atrás» en el celular regresa un paso y no se pierde lo escrito.
+ * Lo escrito, sin las fotos, también se guarda en el celular hasta que se envía.
  */
 export function NuevaIncidencia() {
-  const { cliente } = useSesion()
   const { organizacion } = usePortal()
+  return <Reporte key={organizacion.id} org={organizacion.id} />
+}
+
+function Reporte({ org }: { org: string }) {
+  const { cliente, sesion } = useSesion()
+  const uid = sesion?.user.id ?? ''
+  const contacto = useContactoPortal()
   const navegar = useNavigate()
   const [parametros, setParametros] = useSearchParams()
-  // Al volver la señal se piden otra vez.
-  const enLinea = useEnLinea()
-  const cargar = useCallback(async (): Promise<GranjaPortal[]> => {
-    if (!enLinea) throw new Error('Sin señal.')
-    const { data, error } = await cliente!.rpc('portal_mi_granja', { p_org: organizacion.id })
-    if (error) throw error
-    return (data ?? []) as GranjaPortal[]
-  }, [cliente, organizacion.id, enLinea])
-  const { datos: granjas, error: sinGranjas, recargar, fijar } = useCarga(cargar)
+  const { datos: vistas, error: sinGranjas, recargar, fijar, cargar } = useGranjas()
+  const granjas = vistas?.granjas
 
-  const [categoria, setCategoria] = useState<CategoriaCaso | null>(() => CATEGORIAS_CASO.find((c) => c === parametros.get('categoria')) ?? null)
-  const [texto, setTexto] = useState('')
-  const [granja, setGranja] = useState<string | null>(null)
+  /** Lo que se había quedado escrito en este celular; nulo si no hay o si se empezó de nuevo. */
+  const [retomado, setRetomado] = useState(() => leerReporte(uid, org))
+  const [empezando, setEmpezando] = useState(false)
+  const nuevo = (): Escrito => ({ categoria: CATEGORIAS_CASO.find((c) => c === parametros.get('categoria')) ?? null, granja: null, texto: '', urgencia: 'normal', fecha: '' })
+  const [escrito, setEscrito] = useState<Escrito>(() => retomado ?? nuevo())
+  const { categoria, texto, urgencia } = escrito
+  // Una granja que ya no está en la lista se vuelve a elegir.
+  const granja = !granjas || escrito.granja === NINGUNA || granjas.some((g) => g.id === escrito.granja) ? escrito.granja : null
   const [fotos, setFotos] = useState<FotoNueva[]>([])
   const [procesando, setProcesando] = useState(false)
-  const [urgencia, setUrgencia] = useState<UrgenciaCaso>('normal')
   const [intentado, setIntentado] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [enCelular, setEnCelular] = useState(retomado !== null)
   /** El último intento: enviar otra vez lo mismo lleva los mismos identificadores; si cambió algo, otros. */
-  const intento = useRef({ firma: '', caso: '', mensaje: '' })
+  const intento = useRef(retomado?.intento ?? null)
   /** El último intento no tuvo respuesta: no se sabe si llegó. */
-  const sinRespuesta = useRef(false)
-  useSinGuardar(texto.trim() !== '' || fotos.length > 0)
+  const sinRespuesta = useRef(retomado?.sinRespuesta ?? false)
+  useSinGuardar((texto.trim() !== '' && !enCelular) || fotos.length > 0 || enviando)
+
+  /** Falso si no quedó guardado en el celular. */
+  const anotar = ({ categoria, granja, texto, urgencia, fecha }: Escrito): boolean => {
+    const guardado = guardarReporte(uid, org, { categoria, granja, texto, urgencia, fecha, intento: intento.current, sinRespuesta: sinRespuesta.current })
+    setEnCelular(guardado)
+    return guardado
+  }
+  const cambiar = (cambio: Partial<Escrito>) => {
+    const ahora = { ...escrito, ...cambio, fecha: new Date().toISOString() }
+    setEscrito(ahora)
+    anotar(ahora)
+  }
+  const empezarDeNuevo = () => {
+    intento.current = null
+    sinRespuesta.current = false
+    guardarReporte(uid, org, null)
+    setEnCelular(false)
+    setEscrito(nuevo())
+    setFotos([])
+    setRetomado(null)
+    setEmpezando(false)
+    setIntentado(false)
+    setError(null)
+  }
 
   const varias = (granjas?.length ?? 0) > 1
   const errores = {
@@ -98,9 +133,9 @@ export function NuevaIncidencia() {
     setEnviando(true)
     setError(null)
     // Sin su granja, el caso no le llega a su centro. Si tampoco ahora se pueden traer, va sin ella.
-    const suyas = granjas ?? (await cargar().catch(() => null))
-    if (!granjas && suyas) fijar(() => suyas)
-    const hayVarias = (suyas?.length ?? 0) > 1
+    const suyas = vistas ?? (await cargar().catch(() => null))
+    if (!vistas && suyas) fijar(() => suyas)
+    const hayVarias = (suyas?.granjas.length ?? 0) > 1
     // Las granjas pudieron llegar después del primer paso.
     if (primero || (hayVarias && !granja)) {
       setEnviando(false)
@@ -108,18 +143,26 @@ export function NuevaIncidencia() {
       ir(1)
       return
     }
-    const granjaId = hayVarias ? (granja === NINGUNA ? null : granja) : (suyas?.[0]?.id ?? null)
-    const datos = { organizacion_id: organizacion.id, granja_id: granjaId, categoria, urgencia, texto: texto.trim() }
-    const firma = JSON.stringify([datos, fotos.map((f) => f.id)])
-    const abrir = (state: RecienAbierto) => navegar(`/portal/incidencias/${intento.current.caso}`, { replace: true, state })
+    const granjaId = hayVarias ? (granja === NINGUNA ? null : granja) : (suyas?.granjas[0]?.id ?? null)
+    const datos = { organizacion_id: org, granja_id: granjaId, categoria, urgencia, texto: texto.trim() }
+    // Primero lo escrito: así se sabe si lo que cambió fueron solo las fotos.
+    const loEscrito = `${JSON.stringify(datos)} `
+    const firma = loEscrito + fotos.map((f) => f.id).join()
+    const abrir = (caso: string, state: RecienAbierto) => {
+      guardarReporte(uid, org, null)
+      void navegar(`/portal/incidencias/${caso}`, { replace: true, state })
+    }
+    let guardado = enCelular
     try {
-      if (intento.current.firma !== firma) {
-        if (sinRespuesta.current) {
+      const anterior = intento.current
+      if (anterior?.firma !== firma) {
+        if (anterior && sinRespuesta.current) {
           // El envío anterior no contestó y después cambió algo: si sí llegó, otro envío abriría un segundo caso.
-          const { data, error: fallo } = await cliente!.rpc('portal_incidencia', { p_id: intento.current.caso })
+          const { data, error: fallo } = await cliente!.rpc('portal_incidencia', { p_id: anterior.caso })
           if (fallo && fallo.code !== '42501') throw fallo
           if (data) {
-            void abrir({ recien: true, sinCambios: true })
+            // Al volver a abrir la app las fotos ya no están: eso no es un cambio de la persona.
+            abrir(anterior.caso, anterior.firma.startsWith(loEscrito) && fotos.length === 0 ? { recien: true } : { recien: true, sinCambios: true })
             return
           }
           sinRespuesta.current = false
@@ -127,21 +170,30 @@ export function NuevaIncidencia() {
         intento.current = { firma, caso: nuevoId(), mensaje: nuevoId() }
       }
       for (let vez = 1; ; vez++) {
-        const { caso, mensaje } = intento.current
-        const rutas = await subirFotos(cliente!, organizacion.id, caso, fotos)
+        const { caso, mensaje } = intento.current!
+        const rutas = await subirFotos(cliente!, org, caso, fotos)
+        // Antes de enviar: si la app se cierra sin respuesta, al volver se usa el mismo identificador.
         sinRespuesta.current = true
+        guardado = anotar(escrito)
         const { error: fallo } = await cliente!.rpc('portal_abrir_incidencia', { p: { ...datos, id: caso, mensaje_id: mensaje, fotos: rutas } })
         if (!fallo) {
-          void abrir({ recien: true })
+          abrir(caso, { recien: true })
           return
         }
         // Con código, la base contestó que no lo guardó.
-        if (fallo.code) sinRespuesta.current = false
+        if (fallo.code) {
+          sinRespuesta.current = false
+          anotar(escrito)
+        }
         if (fallo.code !== '23505' || vez === INTENTOS_DE_FOLIO) throw fallo
         intento.current = { firma, caso: nuevoId(), mensaje: nuevoId() }
       }
     } catch (fallo) {
-      setError(mensajeErrorCaso(fallo, true))
+      setError(
+        guardado && esErrorDeRed(fallo)
+          ? `No hay señal. Lo que escribió queda guardado en este celular: envíelo cuando vuelva.${fotos.length > 0 ? ' Las fotos no.' : ''}`
+          : mensajeErrorCaso(fallo, true),
+      )
       setEnviando(false)
     }
   }
@@ -153,7 +205,36 @@ export function NuevaIncidencia() {
       titulo={TITULOS[paso - 1]!}
       refTitulo={titulo}
       onAtras={paso > 1 && !enviando && !procesando ? () => void navegar(-1) : undefined}
-      avisos={error ? <Aviso tipo="error" tamano="captura" titulo={error} /> : null}
+      avisos={
+        <>
+          {retomado && empezando && paso === 1 ? (
+            <Confirmar
+              tamano="captura"
+              pregunta="¿Empezar de nuevo?"
+              textoConfirmar="Sí, borrar lo escrito"
+              alConfirmar={empezarDeNuevo}
+              alCancelar={() => setEmpezando(false)}
+            >
+              Se borra lo que escribió y no se envía.
+            </Confirmar>
+          ) : retomado ? (
+            <Aviso
+              tipo="info"
+              tamano="captura"
+              accion={
+                paso === 1 ? (
+                  <Boton variante="enlace" onClick={() => setEmpezando(true)}>
+                    Empezar de nuevo
+                  </Boton>
+                ) : undefined
+              }
+            >
+              {`Aquí está lo que escribió el ${fechaConAnio(fechaHoyMexico(new Date(retomado.fecha)))}. Las fotos no se guardan: agréguelas otra vez.`}
+            </Aviso>
+          ) : null}
+          {error ? <Aviso tipo="error" tamano="captura" titulo={error} /> : null}
+        </>
+      }
       accion={
         paso < 3 ? (
           <Boton tamano="captura" ancho ocupado={procesando} textoOcupado="Preparando foto…" onClick={siguiente}>
@@ -175,7 +256,7 @@ export function NuevaIncidencia() {
             obligatorio
             opciones={CATEGORIAS_CASO.map((c) => ({ valor: c, etiqueta: NOMBRE_CATEGORIA_CASO[c] }))}
             valor={categoria}
-            onCambio={(v) => setCategoria(v as CategoriaCaso)}
+            onCambio={(v) => cambiar({ categoria: v as CategoriaCaso })}
             errores={intentado ? errores.categoria : []}
           />
           {varias && granjas ? (
@@ -186,7 +267,7 @@ export function NuevaIncidencia() {
               obligatorio
               opciones={[...granjas.map((g) => ({ valor: g.id, etiqueta: g.nombre })), { valor: NINGUNA, etiqueta: 'No es de una granja' }]}
               valor={granja}
-              onCambio={(v) => setGranja(String(v))}
+              onCambio={(v) => cambiar({ granja: String(v) })}
               errores={intentado ? errores.granja : []}
             />
           ) : null}
@@ -211,7 +292,7 @@ export function NuevaIncidencia() {
             maxLength={LARGO_MENSAJE}
             ayuda="Diga desde cuándo y a cuántas aves o cosas les pasa."
             valor={texto}
-            onCambio={setTexto}
+            onCambio={(v) => cambiar({ texto: v })}
             errores={intentado ? errores.texto : []}
           />
         </>
@@ -232,11 +313,14 @@ export function NuevaIncidencia() {
               { valor: 'urgente', etiqueta: 'Es urgente' },
             ]}
             valor={urgencia}
-            onCambio={(v) => setUrgencia(v as UrgenciaCaso)}
+            onCambio={(v) => cambiar({ urgencia: v as UrgenciaCaso })}
           />
-          <p role="status" className="font-bold empty:hidden">
-            {urgencia === 'urgente' ? 'Envíelo y llame también por teléfono.' : null}
-          </p>
+          <div>
+            <p role="status" className="font-bold empty:hidden">
+              {urgencia === 'urgente' ? `Envíelo y llame también ${contacto ? 'por teléfono' : 'a su contacto en Grupo Murlota'}.` : null}
+            </p>
+            {urgencia === 'urgente' && contacto ? <EnlaceTelefono contacto={contacto} /> : null}
+          </div>
           <p>Le respondemos en horario de oficina.</p>
         </>
       )}

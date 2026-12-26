@@ -20,7 +20,8 @@ import { FormularioMensaje, type MensajeNuevo } from '../casos/FormularioMensaje
 import { InsigniaEstadoCaso } from '../casos/InsigniaEstadoCaso'
 import { useAlVolver } from '../casos/useAlVolver'
 import { cuandoFue } from '../centros/formatoHora'
-import { useRevisarPortal } from './contextoPortal'
+import { useContactoPortal, useRevisarPortal } from './contextoPortal'
+import { EnlaceTelefono } from './EnlaceTelefono'
 import { ESTADO_PARA_CLIENTE, type DetalleCasoPortal } from './incidenciasPortal'
 import { marcarVisto } from './vistos'
 
@@ -40,6 +41,7 @@ export function DetalleIncidencia() {
 function Detalle({ id }: { id: string }) {
   const { cliente, sesion } = useSesion()
   const revisar = useRevisarPortal()
+  const contacto = useContactoPortal()
   const enLinea = useEnLinea()
   const { state } = useLocation()
   const { recien, sinCambios } = (state ?? {}) as Partial<RecienAbierto>
@@ -103,7 +105,7 @@ function Detalle({ id }: { id: string }) {
         </Aviso>
       ) : recien ? (
         <Aviso tipo="exito" tamano="captura" titulo="Recibimos su reporte">
-          Su folio es {caso.folio}.{caso.urgencia === 'urgente' ? ' Como es urgente, llame también por teléfono.' : ''} Le respondemos en horario de oficina.
+          Su folio es {caso.folio}. Le respondemos en horario de oficina.
         </Aviso>
       ) : null}
       <div className="flex flex-col gap-1">
@@ -117,6 +119,13 @@ function Detalle({ id }: { id: string }) {
           {caso.urgencia === 'urgente' && caso.estado !== 'cerrada' ? <Insignia estado="alerta" texto="Urgente" /> : null}
         </div>
       </div>
+      {/* Ya resuelto no hace falta llamar. */}
+      {caso.urgencia === 'urgente' && caso.estado !== 'resuelta' && caso.estado !== 'cerrada' ? (
+        <div className="text-lg leading-snug">
+          <p className="font-bold">Como es urgente, llame también {contacto ? 'por teléfono' : 'a su contacto en Grupo Murlota'}.</p>
+          {contacto ? <EnlaceTelefono contacto={contacto} /> : null}
+        </div>
+      ) : null}
       <Seccion titulo="Conversación">
         <Conversacion mensajes={caso.mensajes} quien={(m) => (caso.medio && m === caso.mensajes[0] ? 'Lo que nos contó' : m.del_cliente ? 'Su mensaje' : 'Equipo Murlota')} />
       </Seccion>

@@ -67,6 +67,12 @@ const TEMAS_PORTAL: TemaPortal[] = [
     pregunta: 'Olvidé mi contraseña',
     respuesta: 'Pida una contraseña temporal a su contacto en Grupo Murlota.',
   },
+  {
+    id: 'cuenta-datos',
+    pantalla: 'Su cuenta',
+    pregunta: '¿Cómo pido ver, corregir o borrar mis datos?',
+    respuesta: 'Siga lo que dice el aviso de privacidad. Lo puede leer en Cuenta.',
+  },
 ]
 
 /** Las dudas que le tocan a ese tipo de cliente, en el orden de la lista. */

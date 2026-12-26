@@ -28,13 +28,13 @@ function Puerta({ cliente, uid, children }: { cliente: SupabaseClient; uid: stri
   const { inicio, fallo, elegida, elegir, revisar } = useInicioPortal(cliente, uid)
   const valor = useMemo(() => {
     if (inicio?.estado !== 'abierto') return null
-    const { organizaciones, aviso } = inicio
+    const { organizaciones, aviso, contacto } = inicio
     const organizacion = organizaciones.find((o) => o.id === elegida) ?? organizaciones[0]!
-    return { portal: { organizacion, organizaciones, elegir }, aviso, revisar }
+    return { portal: { organizacion, organizaciones, elegir }, aviso, contacto, revisar }
   }, [inicio, elegida, elegir, revisar])
 
   if (valor) return <ContextoPortal value={valor}>{children}</ContextoPortal>
-  if (inicio?.estado === 'aviso') return <PantallaAviso cliente={cliente} aviso={inicio.aviso} revisar={revisar} />
+  if (inicio?.estado === 'aviso') return <PantallaAviso cliente={cliente} aviso={inicio.aviso} contacto={inicio.contacto ?? null} revisar={revisar} />
   if (inicio || fallo) return <PantallaPortalCerrado sinRespuesta={!inicio} revisar={revisar} />
   return <Cargando pantallaCompleta />
 }

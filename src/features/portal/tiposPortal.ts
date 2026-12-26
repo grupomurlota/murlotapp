@@ -6,11 +6,20 @@ export interface AvisoPortal {
   texto: string
 }
 
+/** A dónde llamar. */
+export interface ContactoPortal {
+  /** 10 números, sin espacios. */
+  telefono: string
+  horario: string | null
+}
+
 /** Lo que contesta `portal_inicio()`. */
 export interface InicioPortal {
   estado: 'cerrado' | 'aviso' | 'abierto'
   organizaciones: OrganizacionPortal[]
   aviso: AvisoPortal | null
+  /** Nulo si Dirección no ha puesto teléfono. No viene si la base, o lo guardado, es anterior a la app. */
+  contacto?: ContactoPortal | null
 }
 
 export const TIPOS_DOCUMENTO = {

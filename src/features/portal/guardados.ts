@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PREFIJO_BIBLIOTECA, PREFIJO_PORTAL } from '../../lib/supabase/sesion'
-import type { DocumentoPortal } from './tiposPortal'
+import type { DocumentoPortal, GranjaPortal } from './tiposPortal'
 
 /**
- * La biblioteca en el celular, para leer sin señal: una caché del navegador por persona, con la última lista de
- * cada organización y los PDF que la persona guardó. Se borra al salir (`sesion.tsx`) y al cerrarse el portal;
+ * La biblioteca y las granjas en el celular, para leer sin señal: una caché del navegador por persona, con la última
+ * lista de cada organización, los PDF que la persona guardó y lo último que vio en Mi granja. Se borra al salir (`sesion.tsx`) y al cerrarse el portal;
  * un PDF también se borra cuando su versión ya no viene en la lista.
  */
 
@@ -22,6 +22,7 @@ export interface BibliotecaGuardada {
 const NADA: BibliotecaGuardada = { documentos: null, pdf: [], porRenovar: [] }
 const RAIZ = '/biblioteca-guardada/'
 const LISTA = 'lista'
+const GRANJA = 'granja'
 const direccion = (org: string, nombre: string) => `${RAIZ}${org}/${nombre}`
 
 /** Al salir o cerrarse el portal, esta llave se quita antes que la caché. */
@@ -60,7 +61,7 @@ async function contenido(caja: Cache): Promise<[string, string][]> {
 
 async function leer(caja: Cache, org: string): Promise<BibliotecaGuardada> {
   const lista = (await (await caja.match(direccion(org, LISTA)))?.json()) as Omit<BibliotecaGuardada, 'pdf'> | undefined
-  const pdf = (await contenido(caja)).filter(([de, nombre]) => de === org && nombre !== LISTA).map(([, nombre]) => nombre)
+  const pdf = (await contenido(caja)).filter(([de, nombre]) => de === org && nombre !== LISTA && nombre !== GRANJA).map(([, nombre]) => nombre)
   return { ...NADA, ...lista, pdf }
 }
 
@@ -110,6 +111,26 @@ export async function leerPdf(uid: string, org: string, archivo: string): Promis
   }
 }
 
+export interface GranjasGuardadas {
+  granjas: GranjaPortal[]
+  vistasEn: string
+}
+
+/** Lo que acaba de contestar `portal_mi_granja`. Si no se puede guardar, la pantalla funciona igual con señal. */
+export async function guardarGranjas(uid: string, org: string, granjas: GranjaPortal[]): Promise<void> {
+  const guardadas: GranjasGuardadas = { granjas, vistasEn: new Date().toISOString() }
+  await escribir(uid, (caja) => caja.put(direccion(org, GRANJA), new Response(JSON.stringify(guardadas)))).catch(() => undefined)
+}
+
+export async function leerGranjas(uid: string, org: string): Promise<GranjasGuardadas | null> {
+  try {
+    const respuesta = await caches.match(direccion(org, GRANJA), { cacheName: PREFIJO_BIBLIOTECA + uid })
+    return ((await respuesta?.json()) as GranjasGuardadas | undefined) ?? null
+  } catch {
+    return null
+  }
+}
+
 export async function borrarGuardados(uid: string): Promise<void> {
   try {
     await caches.delete(PREFIJO_BIBLIOTECA + uid)
@@ -125,7 +146,7 @@ export async function revisarGuardados(cliente: SupabaseClient, uid: string, org
     const guardadas = await escribir(uid, async (caja) => {
       const todo = await contenido(caja)
       for (const [org, nombre] of todo) if (!organizaciones.includes(org)) await caja.delete(direccion(org, nombre))
-      return organizaciones.filter((org) => todo.some(([de]) => de === org))
+      return organizaciones.filter((org) => todo.some(([de, nombre]) => de === org && nombre !== GRANJA))
     })
     for (const org of guardadas) {
       const { data, error } = await cliente.rpc('portal_biblioteca', { p_org: org })

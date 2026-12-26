@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { Aviso } from '../../components/Aviso'
 import { Boton, EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
@@ -7,14 +7,11 @@ import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { Seccion } from '../../components/Seccion'
 import { Selector } from '../../components/Selector'
 import { fechaConAnio } from '../../lib/dominio/fechas'
-import { useEnLinea } from '../../lib/offline/useEnLinea'
-import { useSesion } from '../../lib/supabase/sesionContexto'
-import type { PaqueteGranja } from '../../lib/supabase/tipos'
-import { useCarga } from '../admin/useCarga'
+import { fechaHoyMexico, type PaqueteGranja } from '../../lib/supabase/tipos'
 import { ListaCorta } from '../centros/operacion/ListaCorta'
 import { numero } from '../centros/operacion/formato'
-import { usePortal, useRevisarPortal } from './contextoPortal'
 import type { GranjaPortal, SeguimientoPortal } from './tiposPortal'
+import { useGranjas } from './useGranjas'
 
 const NOMBRE_PAQUETE: Record<PaqueteGranja, string> = {
   autoconsumo: 'Autoconsumo',
@@ -32,21 +29,10 @@ function tituloSeguimiento({ tipo, modalidad }: SeguimientoPortal): string {
   return modalidad === 'remota' ? 'Visita a distancia' : modalidad === 'presencial' ? 'Visita en su granja' : 'Visita'
 }
 
-/** Inicio del productor: sus aves, sus visitas y capacitaciones. Lo que no se sabe no se muestra. */
+/** Inicio del productor: sus aves, sus visitas y capacitaciones. Lo que no se sabe no se muestra. Sin señal, lo último que vio. */
 export function MiGranja() {
-  const { cliente } = useSesion()
-  const { organizacion } = usePortal()
-  const revisar = useRevisarPortal()
-  // Al volver la señal se pide otra vez.
-  const enLinea = useEnLinea()
-  const cargar = useCallback(async (): Promise<GranjaPortal[]> => {
-    if (!enLinea) throw new Error('Sin señal.')
-    const { data, error } = await cliente!.rpc('portal_mi_granja', { p_org: organizacion.id })
-    if (error?.code === '42501') void revisar()
-    if (error) throw error
-    return (data ?? []) as GranjaPortal[]
-  }, [cliente, organizacion.id, revisar, enLinea])
-  const { datos, cargando, error, recargar } = useCarga(cargar)
+  const { datos: vistas, cargando, error, recargar, enLinea } = useGranjas()
+  const datos = vistas?.granjas
   const [elegida, setElegida] = useState<string | null>(null)
   const granja = datos?.find((g) => g.id === elegida) ?? datos?.[0]
 
@@ -70,6 +56,22 @@ export function MiGranja() {
           }
         >
           {enLinea ? 'No pudimos traer los datos de su granja.' : 'Los datos de su granja aparecen cuando vuelva la señal.'}
+        </Aviso>
+      ) : null}
+      {vistas?.vistasEn ? (
+        <Aviso
+          tipo="atencion"
+          icono={enLinea ? undefined : 'sinSenal'}
+          accion={
+            enLinea && !cargando ? (
+              <Boton variante="enlace" onClick={recargar}>
+                Reintentar
+              </Boton>
+            ) : undefined
+          }
+        >
+          {enLinea ? (cargando ? '' : 'No se pudo actualizar. ') : 'Sin conexión. '}
+          {`Esto es lo que vimos el ${fechaConAnio(fechaHoyMexico(new Date(vistas.vistasEn)))}.`}
         </Aviso>
       ) : null}
       {cargando && !datos ? <Cargando /> : null}
