@@ -116,9 +116,10 @@ it('la frecuencia y lo que se puede hacer con una entrega', () => {
     'El día 7 de cada mes',
     'El día 31 de cada mes, o el último',
   ])
-  expect(opcionesDeEntrega({ estado: 'entregada', fecha_efectiva: dia(-7) })).toEqual(['entregada'])
-  expect(opcionesDeEntrega({ estado: 'entregada', fecha_efectiva: dia(-8) })).toEqual([])
-  expect(opcionesDeEntrega({ estado: 'cancelada', fecha_efectiva: dia(-8) })).toEqual(['programada'])
+  const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString()
+  expect(opcionesDeEntrega({ estado: 'entregada', entregada_en: hace(6.9) })).toEqual(['entregada'])
+  expect(opcionesDeEntrega({ estado: 'entregada', entregada_en: hace(7.1) })).toEqual([])
+  expect(opcionesDeEntrega({ estado: 'cancelada', entregada_en: null })).toEqual(['programada'])
 })
 
 describe('Portal: Mis pedidos', () => {

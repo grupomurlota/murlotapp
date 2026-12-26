@@ -37,6 +37,8 @@ function montar({ inicio = abierto as unknown, ruta = '/portal', roles = ['clien
   falso.control.respuestasRpc.portal_inicio = bien(inicio)
   falso.control.respuestasRpc.portal_mi_granja = bien(granjas)
   falso.control.respuestasRpc.portal_mi_centro = bien({ centros: [] })
+  falso.control.respuestasRpc.portal_mis_pedidos = bien({ pedidos: [], proximas: [], entregas: [] })
+  falso.control.respuestasRpc.portal_mi_programa = bien([])
   falso.control.respuestasRpc.portal_incidencias = bien(casos)
   const { router, ...app } = montarApp(falso.comoSupabase, ruta)
   return { ...falso, ...app, ruta: () => router.state.location.pathname, user: userEvent.setup() }
@@ -166,11 +168,15 @@ describe('Las secciones del portal', () => {
     expect(screen.queryByRole('navigation', { name: 'Secciones del portal' })).toBeNull()
   })
 
-  it('una empresa ve un saludo y todas las secciones', async () => {
-    montar({ inicio: { ...abierto, organizaciones: [{ ...GRANJA, tipo: 'empresa' }] } })
-    expect(await screen.findByRole('heading', { name: 'Hola, Rosa Prueba' })).toBeVisible()
-    const contenido = within(screen.getByRole('main'))
-    for (const parte of [/^Biblioteca/, /^Incidencias/, /^Solicitudes/, /^Cuenta/]) expect(contenido.getByRole('link', { name: parte })).toBeVisible()
+  it.each([
+    ['empresa', 'Mis pedidos'],
+    ['gobierno', 'Mi programa'],
+    ['fundacion', 'Mi programa'],
+    ['socio_ciidenna', 'Mi centro'],
+  ])('el Inicio de %s es «%s», y también lleva a Cuenta', async (tipo, titulo) => {
+    montar({ inicio: { ...abierto, organizaciones: [{ ...GRANJA, tipo }] } })
+    expect(await screen.findByRole('heading', { name: titulo, level: 1 })).toBeVisible()
+    expect(within(screen.getByRole('main')).getByRole('link', { name: /^Cuenta/ })).toBeVisible()
   })
 })
 

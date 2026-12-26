@@ -2,11 +2,25 @@
  * Lo que la demostración siembra para los clientes inventados (`datosPortal.ts`) y lo que ve cada quien, con las
  * funciones y los permisos de verdad. También qué borra «Reiniciar datos de demostración» del navegador.
  */
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Bandeja } from '../src/lib/dominio/avisos'
 import { borrarDatosLocalesDeLaApp } from '../src/features/demo/borrarDatosLocales'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo, type ClienteDemo } from '../src/lib/demo/clienteDemo'
-import { ORGANIZACION_PRODUCTORA_DEMO as PRODUCTORA, ORGANIZACION_SOCIA_DEMO as SOCIA } from '../src/lib/demo/personas'
+import {
+  ORGANIZACION_EMPRESA_DEMO as EMPRESA,
+  ORGANIZACION_GOBIERNO_DEMO as GOBIERNO,
+  ORGANIZACION_PRODUCTORA_DEMO as PRODUCTORA,
+  ORGANIZACION_SOCIA_DEMO as SOCIA,
+} from '../src/lib/demo/personas'
+import { cargarEntregas, cargarPedidos, cargarRecepciones, registrarEntrega } from '../src/features/clientes/datosPedidos'
+import { agregarBeneficiarios, cargarPrograma, cargarProgramas, guardarDocumentoPrograma, guardarPrograma } from '../src/features/clientes/datosProgramas'
+import { subirPdf, rutaPdf } from '../src/features/clientes/datosBiblioteca'
+import { bajarPdf } from '../src/features/portal/guardados'
+import type { MisPedidosPortal } from '../src/features/portal/MisPedidos'
+import type { ProgramaPortal } from '../src/features/portal/programasPortal'
+import { sumarDiasFecha } from '../src/lib/dominio/fechas'
+import { fechaHoyMexico } from '../src/lib/supabase/tipos'
 
 let base: BaseDemo
 
@@ -79,6 +93,82 @@ it('la socia ve semanas firmadas y una sin firmar, el catálogo y la biblioteca,
   expect(await pedir<unknown[]>(beatriz, 'portal_catalogo', { p_org: SOCIA })).toHaveLength(4)
   expect(await pedir<unknown[]>(beatriz, 'portal_incidencias', { p_org: SOCIA })).toEqual([])
   expect((await beatriz.rpc('portal_incidencias', { p_org: PRODUCTORA })).error?.code).toBe('42501')
+})
+
+const HOY = fechaHoyMexico()
+const comoApp = (cliente: ClienteDemo) => cliente as unknown as SupabaseClient
+
+it('la empresa ve sus pedidos; logística de CDMX registra la atrasada con su origen y la empresa la ve sin el productor', async () => {
+  const ofelia = await entrarAlPortal('ofelia.zarate')
+  const antes = await pedir<MisPedidosPortal>(ofelia, 'portal_mis_pedidos', { p_org: EMPRESA })
+  expect(antes.pedidos.map((p) => [p.nombre, p.frecuencia, p.lineas.length])).toEqual([['Cocina Ejemplo Sur', 'mensual', 1], ['Comedor Ejemplo Norte', 'semanal', 2]])
+  expect(antes.proximas[0]).toMatchObject({ nombre: 'Comedor Ejemplo Norte', fecha: HOY, cambio_de: null })
+  expect(antes.proximas).toContainEqual(expect.objectContaining({ fecha: sumarDiasFecha(HOY, 5), cambio_de: sumarDiasFecha(HOY, 4) }))
+  expect(antes.entregas.map((e) => [e.estado, e.origen?.length])).toEqual([['cancelada', 0], ['entregada', 2], ['entregada', 1], ['entregada', 1]])
+
+  const rocio = comoApp(await entrar('rocio.galvan'))
+  const { data: cdmx } = await rocio.from('centros').select('id').eq('codigo', 'CDMX').single()
+  const entregas = await cargarEntregas(rocio, cdmx!.id as string)
+  const atrasada = entregas.find((e) => e.estado === 'programada' && e.fecha_efectiva < HOY)!
+  expect(atrasada).toMatchObject({ entrega_id: null, fecha: sumarDiasFecha(HOY, -3), pedidas: [expect.objectContaining({ cantidad: 6 }), expect.objectContaining({ cantidad: 2 })] })
+  const recepcion = (await cargarRecepciones(rocio, atrasada.pedido_id)).find((r) => r.comunidad === 'San Ejemplo')!
+  const cambio = {
+    estado: 'entregada' as const, fecha_efectiva: HOY, lineas: atrasada.pedidas, nota_cliente: null, nota_interna: 'Nota inventada del equipo', fotos: [],
+    origenes: [{ captura_id: recepcion.captura_id, productor: recepcion.productor, comunidad: recepcion.comunidad!, municipio: recepcion.municipio!, estado: recepcion.estado! }],
+  }
+  const foto = { id: crypto.randomUUID(), blob: new Blob(['foto inventada'], { type: 'image/jpeg' }) }
+  await registrarEntrega(rocio, crypto.randomUUID(), atrasada, cambio, [foto] as Parameters<typeof registrarEntrega>[4])
+
+  const { entregas: ya } = await pedir<MisPedidosPortal>(ofelia, 'portal_mis_pedidos', { p_org: EMPRESA })
+  expect(ya[0]).toMatchObject({ estado: 'entregada', fecha: HOY, origen: [{ comunidad: 'San Ejemplo' }], fotos: [expect.stringMatching(new RegExp(`^${EMPRESA}/`))] })
+  expect(JSON.stringify(ya)).not.toMatch(/Mezquite|Nota inventada/)
+  expect((await ofelia.storage.from('portal').download(ya[0]!.fotos![0]!)).error).toBeNull()
+  // Recién registrada, se puede corregir; y Comercial la ve en el Mando con sus dos pedidos.
+  expect((await cargarEntregas(rocio, cdmx!.id as string)).find((e) => e.fecha === atrasada.fecha)?.entregada_en).toEqual(expect.any(String))
+  expect((await cargarPedidos(comoApp(await entrar('paulina.cervantes')))).map((p) => p.lineas.length)).toEqual([1, 2])
+  expect((await ofelia.rpc('portal_mis_pedidos', { p_org: PRODUCTORA })).error?.code).toBe('42501')
+})
+
+it('el gobierno ve su programa en conteos: 6 meses se mide, 12 todavía no, y baja su documento', async () => {
+  const damian = await entrarAlPortal('damian.ocampo')
+  const [programa, ...otros] = await pedir<ProgramaPortal[]>(damian, 'portal_mi_programa', { p_org: GOBIERNO })
+  expect(otros).toEqual([])
+  expect(programa).toMatchObject({
+    metas: { granjas: 20, aves: 600, capacitaciones: 5 },
+    avance: { beneficiarios: 14, granjas_entregadas: 11, aves_entregadas: 330, granjas_visitadas: 9, capacitaciones: 3 },
+    meses_6: { cumplen: 8, medidas: 7, activas: 6 },
+    meses_12: null,
+  })
+  expect(programa!.municipios.map((m) => [m.municipio, m.beneficiarios])).toEqual([['San Ejemplo', 5], ['Villa Ejemplo', 6], [null, 3]])
+  expect(JSON.stringify(programa)).not.toMatch(/EJ-0|Gallinero de ejemplo/)
+  expect((await bajarPdf(comoApp(damian), programa!.documentos[0]!.archivo, 'programas')).type).toBe('application/pdf')
+})
+
+it('Comercial crea un programa, pega beneficiarios y sube un borrador que el cliente no ve', async () => {
+  const paulina = comoApp(await entrar('paulina.cervantes'))
+  const { programas, red } = await cargarProgramas(paulina)
+  expect(programas[0]).toMatchObject({ organizacion_id: GOBIERNO, meses_12: { cumplen: 3, medidas: 3, activas: 2 } })
+  // Las 11 del programa y la de la productora.
+  expect(red).toMatchObject({ granjas_entregadas: 12, meses_6: { medidas: 7 } })
+
+  const id = crypto.randomUUID()
+  const datos = { nombre: 'Programa Nuevo Inventado', convenio: null, inicio: HOY, fin: null, estado: 'activo' as const, meta_granjas: null, meta_aves: null, meta_capacitaciones: null }
+  await guardarPrograma(paulina, id, datos, GOBIERNO)
+  const renglones = [{ clave: 'NV-1', municipio: 'Villa Ejemplo' }, { clave: 'NV-2', municipio: 'Villa Ejemplo' }]
+  expect([await agregarBeneficiarios(paulina, id, renglones), await agregarBeneficiarios(paulina, id, renglones)]).toEqual([2, 0])
+  const documento = crypto.randomUUID()
+  const carpeta = `${id}/${documento}`
+  const version = await subirPdf(paulina, carpeta, 1, new File(['%PDF-1.4 inventado'], 'inventado.pdf', { type: 'application/pdf' }), 'programas')
+  await guardarDocumentoPrograma(paulina, id, documento, { titulo: 'Borrador inventado', tipo: 'otro' }, { version, archivo: rutaPdf(carpeta, version) }, true)
+  const ficha = await cargarPrograma(paulina, id)
+  expect(ficha.programa?.avance.beneficiarios).toBe(2)
+  expect(ficha.beneficiarios.map((b) => b.clave)).toEqual(['NV-1', 'NV-2'])
+  expect(ficha.documentos).toEqual([expect.objectContaining({ version: 1, publicado_en: null })])
+
+  const damian = await entrarAlPortal('damian.ocampo')
+  const suyos = await pedir<ProgramaPortal[]>(damian, 'portal_mi_programa', { p_org: GOBIERNO })
+  expect(suyos.find((p) => p.id === id)?.documentos).toEqual([])
+  expect((await damian.storage.from('programas').download(rutaPdf(carpeta, version))).error).not.toBeNull()
 })
 
 it('el equipo ve el borrador y el retirado, y a Comercial le avisa del caso sin contestar', async () => {

@@ -12,8 +12,8 @@ import { insertarFilas } from './datosInsertar'
 import { ORGANIZACION_PRODUCTORA_DEMO, PERSONAS_DEMO } from './personas'
 
 /** El folio sale de los primeros 8 caracteres del id: por eso cada uno empieza distinto. */
-const conFolio = (n: number) => `de000${n}-0000-4000-8000-000000000${n}`
-const fijo = (n: number) => `de000000-0000-4000-8000-000000000${n}`
+export const conFolio = (n: number) => `de000${n}-0000-4000-8000-000000000${n}`
+export const fijo = (n: number) => `de000000-0000-4000-8000-000000000${n}`
 
 const DOCUMENTO_PDF = fijo(721)
 const PRODUCTO = { alimento: fijo(731), cajas: fijo(732), capacitacion: fijo(733), bebedero: fijo(734) }
@@ -22,18 +22,19 @@ const SOLICITUD = conFolio(751)
 const COTIZACION = conFolio(752)
 
 const PARA_LOS_DOS = ['productor', 'socio_ciidenna']
+const CON_AVES = [...PARA_LOS_DOS, 'gobierno', 'fundacion']
 
-const persona = (correo: string): string => {
+export const persona = (correo: string): string => {
   const p = PERSONAS_DEMO.find((x) => x.email.startsWith(correo))
   if (!p) throw new Error(`Falta la persona de demostración ${correo}.`)
   return p.id
 }
 
 /** `AAAA-MM-DD` más (o menos) días. */
-const dia = (hoy: string, dias: number) => new Date(Date.parse(`${hoy}T00:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10)
+export const dia = (hoy: string, dias: number) => new Date(Date.parse(`${hoy}T00:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10)
 
 /** Un PDF de una hoja con esos renglones; el primero es el título. Solo texto en español (Latin-1). */
-export function pdfDeEjemplo(renglones: readonly string[]): Uint8Array {
+function pdfDeEjemplo(renglones: readonly string[]): Uint8Array {
   const texto = renglones
     .map((r, i) => `/F1 ${i === 0 ? 20 : 12} Tf (${r.replace(/[\\()]/g, '\\$&')}) Tj 0 -${i === 0 ? 36 : 22} Td`)
     .join('\n')
@@ -57,10 +58,20 @@ export function pdfDeEjemplo(renglones: readonly string[]): Uint8Array {
   return Uint8Array.from(pdf, (c) => c.charCodeAt(0))
 }
 
-const QUIEN_Y_CUANDO = [
+export const QUIEN_Y_CUANDO = [
   ['creado_en', 'timestamptz'], ['creado_por', 'uuid'], ['actualizado_en', 'timestamptz'], ['actualizado_por', 'uuid'],
 ] as const
-const firmado = (quien: string, creado: string, cambiado = creado) => ({ creado_en: creado, creado_por: quien, actualizado_en: cambiado, actualizado_por: quien })
+export const firmado = (quien: string, creado: string, cambiado = creado) => ({ creado_en: creado, creado_por: quien, actualizado_en: cambiado, actualizado_por: quien })
+
+/** Guarda ese PDF en un bucket privado, como si lo hubiera subido `quien`. */
+export async function guardarPdfDemo(db: EjecutorSql, bucket: string, ruta: string, id: string, quien: string, cuando: string, renglones: readonly string[]): Promise<void> {
+  const pdf = pdfDeEjemplo(renglones)
+  await db.query(
+    `insert into storage.objects (id, bucket_id, name, owner, metadata, created_at, updated_at) values ($1, $2, $3, $4, $5::text::jsonb, $6, $6)`,
+    [id, bucket, ruta, quien, JSON.stringify({ mimetype: 'application/pdf', size: pdf.byteLength, cacheControl: '3600' }), cuando],
+  )
+  await db.query(`insert into demo_interno.archivos (bucket_id, name, tipo, datos) values ($1, $2, 'application/pdf', $3::bytea)`, [bucket, ruta, pdf])
+}
 
 export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<void> {
   const cuando = (dias: number, hora: string) => `${dia(hoy, dias)}T${hora}:00-06:00`
@@ -71,7 +82,7 @@ export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<v
   await db.exec('set session_replication_role = replica')
   try {
     // Biblioteca: tres publicados, un borrador y uno retirado.
-    const documento = { resumen: null, audiencia: PARA_LOS_DOS, archivo: null, texto: null, enlace: null, retirado_en: null }
+    const documento = { resumen: null, audiencia: CON_AVES, archivo: null, texto: null, enlace: null, retirado_en: null }
     await insertarFilas(
       db,
       'public.documentos_biblioteca',
@@ -106,7 +117,7 @@ export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<v
         },
       ],
     )
-    const pdf = pdfDeEjemplo([
+    await guardarPdfDemo(db, 'biblioteca', `${DOCUMENTO_PDF}/1.pdf`, fijo(726), comercial, cuando(-41, '12:00'), [
       'Manual de ejemplo: cuidados de cada día',
       'Documento INVENTADO para la demostración. No es un manual de Grupo Murlota.',
       '1. Lave los bebederos y revise que el agua corra limpia.',
@@ -114,12 +125,6 @@ export async function sembrarPortalDemo(db: EjecutorSql, hoy: string): Promise<v
       '3. Cuente las aves y anote si alguna se ve decaída.',
       '4. Si algo le preocupa, repórtelo desde Incidencias.',
     ])
-    const ruta = `${DOCUMENTO_PDF}/1.pdf`
-    await db.query(
-      `insert into storage.objects (id, bucket_id, name, owner, metadata, created_at, updated_at) values ($1, 'biblioteca', $2, $3, $4::text::jsonb, $5, $5)`,
-      [fijo(726), ruta, comercial, JSON.stringify({ mimetype: 'application/pdf', size: pdf.byteLength, cacheControl: '3600' }), cuando(-41, '12:00')],
-    )
-    await db.query(`insert into demo_interno.archivos (bucket_id, name, tipo, datos) values ('biblioteca', $1, 'application/pdf', $2::bytea)`, [ruta, pdf])
 
     // Casos de la productora: uno sin contestar, uno contestado y uno resuelto que todavía no cierra.
     const caso = { organizacion_id: ORGANIZACION_PRODUCTORA_DEMO, granja_id: GRANJA_DEMO, urgencia: 'normal', asignada_a: null, primera_respuesta_en: null, resuelta_en: null }

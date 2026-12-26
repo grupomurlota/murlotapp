@@ -113,6 +113,8 @@ export interface Entrega {
   fecha: string
   fecha_efectiva: string
   estado: EstadoEntrega
+  /** Cuándo se registró como entregada. */
+  entregada_en: string | null
   /** Lo que se entregó. Mientras no se entrega, lo que pide el pedido. */
   lineas: LineaEntrega[]
   /** Lo que pide el pedido hoy. */
@@ -156,12 +158,12 @@ export async function cargarEntregas(cliente: SupabaseClient, centroId: string |
 export const claveEntrega = (e: Pick<Entrega, 'pedido_id' | 'fecha'>) => `${e.pedido_id}/${e.fecha}`
 
 /**
- * Qué se puede hacer con ella: una entregada solo se corrige, y una cancelada solo se vuelve a programar.
- * SUPUESTO: los días para corregir se cuentan desde el día en que se entregó.
+ * Qué se puede hacer con ella: una entregada solo se corrige, y una cancelada solo se vuelve a programar. Los días
+ * para corregir se cuentan desde que se registró, como en la base.
  */
-export function opcionesDeEntrega(e: Pick<Entrega, 'estado' | 'fecha_efectiva'>, hoy = fechaHoyMexico()): EstadoEntrega[] {
+export function opcionesDeEntrega(e: Pick<Entrega, 'estado' | 'entregada_en'>): EstadoEntrega[] {
   if (e.estado === 'cancelada') return ['programada']
-  if (e.estado === 'entregada') return sumarDiasFecha(e.fecha_efectiva, DIAS_PARA_CORREGIR) >= hoy ? ['entregada'] : []
+  if (e.estado === 'entregada') return Date.now() - Date.parse(e.entregada_en ?? '') <= DIAS_PARA_CORREGIR * 86_400_000 ? ['entregada'] : []
   return ['entregada', 'programada', 'cancelada']
 }
 

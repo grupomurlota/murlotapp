@@ -252,12 +252,12 @@ describe('Mando · Clientes', () => {
 
   const COMUNES = ['Clientes', 'Biblioteca']
   it.each([
-    ['direccion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo', 'Apertura del portal']],
-    ['admin_app', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
-    ['comercial', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
-    ['administracion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
-    ['compras', [...COMUNES, 'Solicitudes', 'Catálogo']],
-    ['mvz', [...COMUNES, 'Incidencias', 'Apertura del portal']],
+    ['direccion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Pedidos', 'Programas', 'Catálogo', 'Apertura del portal']],
+    ['admin_app', [...COMUNES, 'Incidencias', 'Solicitudes', 'Pedidos', 'Programas', 'Catálogo']],
+    ['comercial', [...COMUNES, 'Incidencias', 'Solicitudes', 'Pedidos', 'Programas', 'Catálogo']],
+    ['administracion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Pedidos', 'Programas', 'Catálogo']],
+    ['compras', [...COMUNES, 'Solicitudes', 'Pedidos', 'Programas', 'Catálogo']],
+    ['mvz', [...COMUNES, 'Incidencias', 'Programas', 'Apertura del portal']],
   ])('%s ve solo sus partes', async (rol, partes) => {
     montar(rol, crearBase())
     const pestanas = within(await screen.findByRole('navigation', { name: 'Partes de Clientes' }))

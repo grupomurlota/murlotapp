@@ -14,12 +14,15 @@ import { BandejaSolicitudes } from './BandejaSolicitudes'
 import { BibliotecaMando } from './BibliotecaMando'
 import { CatalogoProductos } from './CatalogoProductos'
 import { cargarClientes, permisosClientes, type Cliente } from './datosClientes'
+import { permisosPedidos } from './datosPedidos'
 import { permisosSolicitudes } from './datosSolicitudes'
 import { FichaCliente } from './FichaCliente'
 import { ListaClientes } from './ListaClientes'
+import { PedidosRecurrentes } from './PedidosRecurrentes'
+import { ProgramasMando } from './ProgramasMando'
 import { VacunasPortal } from './VacunasPortal'
 
-type Permisos = ReturnType<typeof permisosClientes> & { solicitudes: boolean }
+type Permisos = ReturnType<typeof permisosClientes> & { solicitudes: boolean; pedidos: boolean }
 
 /** Las partes de la sección, en el orden de las pestañas. La primera es la que se abre. */
 const PARTES: readonly { id: string; etiqueta: string; ve: (permisos: Permisos) => boolean }[] = [
@@ -27,6 +30,8 @@ const PARTES: readonly { id: string; etiqueta: string; ve: (permisos: Permisos) 
   { id: 'biblioteca', etiqueta: 'Biblioteca', ve: () => true },
   { id: 'incidencias', etiqueta: 'Incidencias', ve: (p) => p.casos },
   { id: 'solicitudes', etiqueta: 'Solicitudes', ve: (p) => p.solicitudes },
+  { id: 'pedidos', etiqueta: 'Pedidos', ve: (p) => p.pedidos },
+  { id: 'programas', etiqueta: 'Programas', ve: () => true },
   { id: 'catalogo', etiqueta: 'Catálogo', ve: (p) => p.solicitudes },
   { id: 'apertura', etiqueta: 'Apertura del portal', ve: (p) => p.apertura || p.vacunas },
 ]
@@ -50,7 +55,7 @@ function Contenido({ cliente }: { cliente: SupabaseClient }) {
   /** El que se acaba de dar de alta: su ficha lo dice al abrir. */
   const [recien, setRecien] = useState<string | null>(null)
 
-  const permisos: Permisos = { ...permisosClientes(membresias), solicitudes: permisosSolicitudes(membresias).ver }
+  const permisos: Permisos = { ...permisosClientes(membresias), solicitudes: permisosSolicitudes(membresias).ver, pedidos: permisosPedidos(membresias).ver }
   const partes = PARTES.filter((p) => p.ve(permisos))
   const abierta = partes.find((p) => p.id === parametros.get('parte')) ?? partes[0]
   const clienteId = parametros.get('cliente')
@@ -105,6 +110,10 @@ function Contenido({ cliente }: { cliente: SupabaseClient }) {
         <BandejaIncidencias cliente={cliente} organizaciones={datos.clientes} />
       ) : abierta.id === 'solicitudes' ? (
         <BandejaSolicitudes cliente={cliente} />
+      ) : abierta.id === 'pedidos' ? (
+        <PedidosRecurrentes cliente={cliente} organizaciones={datos.clientes} hayAviso={hayAviso} />
+      ) : abierta.id === 'programas' ? (
+        <ProgramasMando cliente={cliente} organizaciones={datos.clientes} hayAviso={hayAviso} />
       ) : abierta.id === 'catalogo' ? (
         <CatalogoProductos cliente={cliente} />
       ) : (

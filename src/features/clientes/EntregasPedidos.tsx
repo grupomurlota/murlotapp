@@ -58,7 +58,7 @@ export function EntregasPedidos({ cliente, entregas, puedeRegistrar, alCambiar, 
         {abierta === clave ? (
           <Detalle
             entrega={e}
-            textoBoton={!puedeRegistrar || opcionesDeEntrega(e, hoy).length === 0 ? null : e.estado === 'entregada' ? 'Corregir' : e.estado === 'cancelada' ? 'Volver a programar' : 'Registrar o cambiar'}
+            textoBoton={!puedeRegistrar || opcionesDeEntrega(e).length === 0 ? null : e.estado === 'entregada' ? 'Corregir' : e.estado === 'cancelada' ? 'Volver a programar' : 'Registrar o cambiar'}
             alRegistrar={(boton) => {
               disparador.current = boton
               setExito(null)

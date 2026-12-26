@@ -253,11 +253,11 @@ describe('registrar una entrega', () => {
       pedido_id: id, carpeta: `${empresa}/${id}`, folio: `P-${id.slice(0, 8).toUpperCase()}`, nombre: 'Comedor (inventado)', lugar_entrega: 'Bodega (inventada)',
       indicaciones: 'Por la mañana (inventado)', centro_id: VER, fecha: hoy, fecha_efectiva: hoy, lineas: [LINEA],
     }
-    expect(await agenda(u.logistica!, id, hoy, hoy)).toEqual([{ ...comun, entrega_id: null, estado: 'programada', nota_cliente: null, nota_interna: null, fotos: [], origenes: [] }])
+    expect(await agenda(u.logistica!, id, hoy, hoy)).toEqual([{ ...comun, entrega_id: null, estado: 'programada', entregada_en: null, nota_cliente: null, nota_interna: null, fotos: [], origenes: [] }])
     const origen = { captura_id: null, productor: 'Productora Inventada', comunidad: 'Comunidad Inventada', municipio: 'Municipio Inventado', estado: 'Veracruz' }
     const entrega_id = await registrar(u.logistica!, entrega(id, { lineas: [{ ...LINEA, cantidad: 1 }], nota_cliente: 'Llegó una caja menos (inventado)', nota_interna: 'Nota (inventada)', origenes: [origen] }))
     expect(await agenda(u.responsable!, id, hoy, hoy)).toEqual([
-      { ...comun, lineas: [{ ...LINEA, cantidad: 1 }], entrega_id, estado: 'entregada', nota_cliente: 'Llegó una caja menos (inventado)', nota_interna: 'Nota (inventada)', fotos: [], origenes: [origen] },
+      { ...comun, lineas: [{ ...LINEA, cantidad: 1 }], entrega_id, estado: 'entregada', entregada_en: expect.any(String), nota_cliente: 'Llegó una caja menos (inventado)', nota_interna: 'Nota (inventada)', fotos: [], origenes: [origen] },
     ])
   })
 

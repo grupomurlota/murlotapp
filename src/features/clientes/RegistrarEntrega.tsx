@@ -55,7 +55,7 @@ interface Props {
 export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, disparador }: Props) {
   const id = useId()
   const hoy = fechaHoyMexico()
-  const opciones = opcionesDeEntrega(e, hoy)
+  const opciones = opcionesDeEntrega(e)
   const yaEntregada = e.estado === 'entregada'
   // Lo que pide el pedido, y lo que se entregó aunque ya no esté en él.
   const productos = [...e.pedidas, ...e.lineas.filter((l) => !e.pedidas.some((p) => p.nombre === l.nombre && p.unidad === l.unidad))]

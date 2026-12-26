@@ -34,6 +34,7 @@ import { PaginaFormularioParvada } from './features/centros/operacion/PaginaForm
 import { PaginaIncubacion } from './features/centros/operacion/PaginaIncubacion'
 import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from './features/centros/operacion/PaginasLogistica'
 import { PaginaVacunas } from './features/centros/operacion/PaginaVacunas'
+import { EntregasCentro } from './features/clientes/EntregasCentro'
 import { PaginaClientes } from './features/clientes/PaginaClientes'
 import { LayoutMando } from './features/mando/LayoutMando'
 import { PaginaAbasto } from './features/mando/PaginaAbasto'
@@ -176,6 +177,15 @@ export const rutas: RouteObject[] = [
                   </RequiereRol>
                 ),
                 handle: titulo('Clientes', A_MAS),
+              },
+              {
+                path: 'clientes/entregas',
+                element: (
+                  <RequiereRol roles={ROLES_CASOS_CENTRO} otraRuta="/centros/mas">
+                    <EntregasCentro />
+                  </RequiereRol>
+                ),
+                handle: titulo('Entregas a clientes', { volver: { a: '/centros/clientes', nombre: 'Clientes' } }),
               },
               {
                 path: 'clientes/:id',

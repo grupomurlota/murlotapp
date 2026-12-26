@@ -445,7 +445,7 @@ end;
 $$;
 
 -- [{entrega_id | null, pedido_id, carpeta, folio, nombre, lugar_entrega, indicaciones, centro_id, fecha,
---   fecha_efectiva, estado, lineas, nota_cliente, nota_interna, fotos,
+--   fecha_efectiva, estado, entregada_en, lineas, nota_cliente, nota_interna, fotos,
 --   origenes: [{captura_id, productor, comunidad, municipio, estado}]}]
 -- Las de los pedidos que puede ver quien llama, guardadas y calculadas, por fecha efectiva. Sin p_centro, todas.
 -- «lineas» es lo entregado; si todavía no se entrega o se canceló, lo que pide el pedido. «carpeta» es la de sus fotos.
@@ -481,6 +481,7 @@ begin
       'fecha', a.fecha,
       'fecha_efectiva', a.fecha_efectiva,
       'estado', a.estado,
+      'entregada_en', e.entregada_en,
       'lineas', case when a.estado = 'entregada' then e.lineas else public.lineas_de_pedido(p.id) end,
       'nota_cliente', e.nota_cliente,
       'nota_interna', e.nota_interna,

@@ -13,7 +13,7 @@ import { frecuenciaEnPalabras, lugarEnPalabras, resumenLineas, type EstadoPedido
 import { cantidadConUnidad } from '../../lib/dominio/solicitudes'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { ListaCorta } from '../centros/operacion/ListaCorta'
-import { usePortal, type OrganizacionPortal } from './contextoPortal'
+import { usePortal } from './contextoPortal'
 import { ErrorPedido } from './ErrorPedido'
 import { pedirPortal, usePedidoPortal } from './usePedidoPortal'
 
@@ -58,10 +58,6 @@ export interface MisPedidosPortal {
 /** Inicio de una empresa (RF-POR-10): su próxima entrega, sus pedidos y lo que ya se entregó, con su origen. */
 export function MisPedidos() {
   const { organizacion } = usePortal()
-  return <Contenido key={organizacion.id} organizacion={organizacion} />
-}
-
-function Contenido({ organizacion }: { organizacion: OrganizacionPortal }) {
   const pedir = useCallback((c: SupabaseClient) => pedirPortal<MisPedidosPortal>(c, 'portal_mis_pedidos', { p_org: organizacion.id }), [organizacion.id])
   const pedido = usePedidoPortal(pedir)
   const { datos } = pedido

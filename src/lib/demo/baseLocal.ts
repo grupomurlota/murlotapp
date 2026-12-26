@@ -10,7 +10,8 @@
  *   3. supabase/seed/seed.sql y supabase/seed/demo.sql
  *   4. los clientes inventados, con el portal abierto (src/lib/demo/datosClientes.ts), y las personas de
  *      demostración (auth.users + personas + membresias), como superusuario; después, su biblioteca, casos y
- *      solicitudes (src/lib/demo/datosPortal.ts)
+ *      solicitudes (src/lib/demo/datosPortal.ts), y los pedidos de una empresa y el programa de un gobierno
+ *      (src/lib/demo/datosPedidosProgramas.ts)
  *   5. el historial inventado de src/lib/demo/datos.ts
  *
  * Este módulo es ligero: PGlite, el SQL y los datos de demostración se cargan con import()
@@ -34,6 +35,7 @@ import type { RolApp } from '../supabase/roles'
 import { fechaHoyMexico } from '../supabase/tipos'
 import { Candado } from './candado'
 import { sembrarClientesDemo } from './datosClientes'
+import { sembrarPedidosYProgramasDemo } from './datosPedidosProgramas'
 import { sembrarPortalDemo } from './datosPortal'
 import { ErrorDemo } from './errores'
 
@@ -290,6 +292,7 @@ async function construir(
   await sembrarClientesDemo(db, hoy)
   await insertarPersonas(db, personas)
   await sembrarPortalDemo(db, hoy)
+  await sembrarPedidosYProgramasDemo(db, hoy)
   await generarDatos(db, { hoy })
   // La huella va al final: si algo falla a medias, la siguiente vez se reconstruye.
   await db.query(
