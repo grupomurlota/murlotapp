@@ -1455,7 +1455,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 - **Capturar:** una pregunta que puede ir bajo cero, como una temperatura agregada en Rutinas, abre el teclado con el signo menos, y su botón − baja de cero.
 - **«Revisa y envía»** dice qué se manda también en vacunas, vacunas aplazadas, inventario y entregas: parvada, vacuna, producto, destino y fecha.
-- **Salir** avisa si hay respuestas a clientes sin enviar. Se quedan en el celular, pero no se envían solas.
+- **Salir** avisa si hay respuestas a clientes escritas en Centros y sin enviar. Se quedan en el celular, pero no se envían solas.
 - **Por enviar** enseña esas respuestas con su texto, y se pueden descartar. Ya no dice «¡Todo enviado!» si otra persona dejó ahí un conteo o una respuesta: solo dice cuántos hay a medias.
 - **Casos:** si se perdió la señal al enviar y se corrigió el texto, una nota interna ya no queda dos veces. Si llegó el primer mensaje, la app lo dice y conserva lo escrito.
 - **Datos por revisar, en el Mando:** si ya se había guardado un primer motivo, dice cuál quedó.
@@ -1465,12 +1465,13 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 ### Cómo probarlo
 
 1. En modo demostración, entra como Graciela (responsable, Veranda) y registra una vacuna: el último paso dice la parvada y la vacuna.
-2. Entra como Paulina (Comercial), abre un caso en Clientes → Incidencias, escribe una respuesta sin enviarla y toca Salir: dice que hay una sin enviar. Vuelve a entrar: el texto sigue en su caso.
-3. Entra como Ernesto (administra la app) en un celular angosto y desliza las pestañas de Administración.
+2. Entra como Ernesto (administra la app) en un celular angosto y desliza las pestañas de Administración.
+3. Las respuestas sin enviar, en Salir y en Por enviar, solo están en las pruebas automáticas: en la demostración nadie contesta casos desde Centros.
 4. Automáticas: `npx vitest run tests/componentes.test.tsx tests/captura.formulario.test.tsx tests/salir.test.tsx tests/pendientes.test.tsx tests/incidencias.clientes.test.tsx tests/mando.revisiones.test.tsx tests/avisosPortal.test.tsx tests/admin.usuarios.test.tsx tests/letraGrande.test.tsx`.
 
 ### Lo que todavía no hace
 
+- **En Mando,** una respuesta a un cliente sin enviar no se guarda: si se cierra el caso, se pierde.
 - **Mando → Pendientes:** si se pierde la respuesta al guardar y se corrige el texto antes de reintentar, pueden quedar dos pendientes o dos notas.
 - **La marca de «visto» del portal** se reintenta solo con la app abierta. Si se cierra antes, esos avisos vuelven a salir como nuevos.
 - **Por enviar** todavía dice la rutina y la parvada de lo que capturó otra persona en ese celular; de sus conteos y respuestas, solo cuántos son.
