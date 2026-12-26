@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { contenidoDe, contenidoParaRegresar, type ContenidoPlantilla, type Libertades } from '../../src/lib/routines/cambiosPlantilla'
+import { sqlAlto } from '../../scripts/importar-catalogo'
 import type { Plantilla } from '../../src/lib/routines/tipos'
 import { sembrarTodasLasTablas } from './datosDeTodas'
 import { crearBaseDePrueba, type BaseDePrueba } from './harness'
@@ -559,5 +560,15 @@ describe('envíos con versiones distintas', () => {
   it('quién captura es igual en todas las versiones de cada rutina', async () => {
     const r = await base.db.query<{ codigo: string }>(`select codigo from public.plantillas_rutina group by codigo having count(distinct (select array_agg(x order by x) from unnest(roles_captura) x)) > 1`)
     expect(r.rows).toEqual([])
+  })
+})
+
+describe('una migración de plantillas hecha después de un cambio en la app', () => {
+  it('pasa si nadie cambió la rutina; si ya se cambió, se detiene y lo dice', async () => {
+    const [v] = (await base.db.query<{ codigo: string }>(`select codigo from public.plantillas_rutina where vigente and version < 100 and codigo in ('R-02', 'R-03', 'R-16', 'R-24', 'R-27') order by codigo limit 1`)).rows
+    const alto = sqlAlto([v as Plantilla])
+    await base.db.exec(alto)
+    await cambiar(v!.codigo, (c) => (c.nombre = 'Nombre inventado'))
+    await expect(base.db.exec(alto)).rejects.toThrow(`Esta rutina se cambió en la app. Junta los cambios antes de aplicar. (${v!.codigo})`)
   })
 })
