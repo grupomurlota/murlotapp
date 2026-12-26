@@ -244,11 +244,14 @@ export interface PlantillaRutinaFila {
  * tablas, recibe lo suyo de las funciones `portal_*` (`src/features/portal/tiposPortal.ts`).
  * ---------------------------------------------------------------------------------------- */
 
-/** Una sola fila: el interruptor general del portal y el de las próximas vacunas. */
+/** Una sola fila: el interruptor general del portal, el de las próximas vacunas y a dónde llaman los clientes. */
 export interface PortalConfig {
   id: true
   abierto: boolean
   vacunas_aprobadas: boolean
+  /** 10 números; nulo si no hay. */
+  telefono_atencion: string | null
+  horario_atencion: string | null
   cambiado_por: string | null
   cambiado_en: string | null
 }

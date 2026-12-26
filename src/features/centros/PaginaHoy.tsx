@@ -12,6 +12,7 @@ import { estaCerrada, type Incidencia } from '../../lib/dominio/incidencias'
 import { corteDelInforme } from '../../lib/dominio/informe'
 import { loteEnElCelular, lotesPorAtender } from '../../lib/dominio/incubacion'
 import { plantillaPorId } from '../../lib/offline/cache'
+import { useDatosPorRevisar } from '../../lib/offline/datosRevisados'
 import { esDe } from '../../lib/offline/db'
 import type { ValoresCaptura } from '../../lib/routines/tipos'
 import { validarCaptura } from '../../lib/routines/validar'
@@ -59,6 +60,7 @@ export function PaginaHoy() {
   const firmaInforme = tieneAlgunRol(roles, ROLES_FIRMAN_INFORME)
   const corte = corteDelInforme(hoy)
   const estadoInforme = useEstadoFirma(firmaInforme ? (centro?.id ?? null) : null, corte, catalogo)
+  const porRevisar = useDatosPorRevisar(operacion?.porRevisar ?? [])
   // Con señal, la refresca en segundo plano.
   useOperacionCentro(centro?.id ?? null, hoy)
   const { incidencias } = usePendientesCentro(tieneAlgunRol(roles, ROLES_VEN_PENDIENTES) ? (centro?.id ?? null) : null, hoy)
@@ -167,6 +169,7 @@ export function PaginaHoy() {
         faltaFirmar ? avisoInforme(corte) : null,
         deOtrosDias ? avisoDiasAnteriores(diasConFaltantes(catalogo, centro, hoy, roles, deOtrosDias).reduce((n, d) => n + d.rutinas.length, 0)) : null,
         faltaContar ? AVISO_CONTEO : null,
+        avisoPorRevisar(porRevisar?.length ?? 0),
         avisoPendientes(incidencias, hoy),
       ].filter((a) => a !== null)}
     />
@@ -363,6 +366,20 @@ function avisoDiasAnteriores(faltan: number): AvisoHoy | null {
     tono: 'normal',
     titulo: faltan === 1 ? 'Falta 1 rutina de días anteriores' : `Faltan ${faltan} rutinas de días anteriores`,
     a: '/centros/dias-anteriores',
+    textoAccion: 'Ver',
+  }
+}
+
+/** Números que se repiten o que no cuadran (RF-CEN-07). No es una alerta: va en neutro. */
+function avisoPorRevisar(cuantos: number): AvisoHoy | null {
+  if (cuantos === 0) return null
+  return {
+    id: 'revisar',
+    icono: 'cambiar',
+    tono: 'normal',
+    titulo: `${plural(cuantos, 'dato', 'datos')} por revisar`,
+    detalle: 'Pueden estar bien. Solo échales un ojo.',
+    a: '/centros/choques',
     textoAccion: 'Ver',
   }
 }

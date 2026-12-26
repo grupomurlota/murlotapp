@@ -49,7 +49,9 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 39. `supabase/migrations/0045_portal_avisos.sql`: los avisos de los clientes en el portal. Suma a los del equipo las entregas por registrar, y no deja que dos personas encimen la misma entrega. Necesita 0043. Los pasos están en la [sección 23](#23-avisos-de-los-clientes-0045).
 40. `supabase/migrations/0046_atencion_a_clientes.sql`: el equipo registra casos y solicitudes a petición de un cliente, y una cotización vencida se puede pedir de nuevo. Agrega columnas y funciones, y redefine las que lee el portal. Necesita 0045 y va **antes** de la app nueva. Los pasos están en la [sección 24](#24-atención-a-clientes-0046).
 41. `supabase/migrations/0047_abasto.sql`: la propuesta de compra a cuatro semanas y lo que Compras ajusta. Solo agrega. Necesita 0028, 0034 y 0040. Los pasos están en la [sección 25](#25-abasto-0047).
-42. Las migraciones que vengan después, siempre en orden numérico.
+42. `supabase/migrations/0048_apertura_y_contacto.sql`: el teléfono de atención del portal, que nace vacío, y qué le falta a cada cliente antes de abrirle. Agrega dos columnas y dos funciones, y redefine `portal_inicio`. Necesita 0043. Los pasos están en la [sección 26](#26-teléfono-de-atención-y-qué-le-falta-a-cada-cliente-0048).
+43. `supabase/migrations/0049_revisiones_y_visitas.sql`: los datos por revisar y las visitas al centro. Solo agrega. Necesita 0034. Los pasos están en la [sección 27](#27-datos-por-revisar-y-visitas-al-centro-0049).
+44. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -2000,7 +2002,7 @@ Con esto, el equipo registra en Mando → Clientes el caso o la solicitud de un 
 
 Va después de 0045 (sección 23) y **antes de la app**. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva. **Al revés no:** si la app nueva sale antes que 0046, en Mando no cargan Incidencias ni Solicitudes, y en Centros no carga Clientes. No se pierde nada: vuelven al aplicarla.
 
-Si 0045, 0046 y 0047 siguen por aplicar, van las tres en ese orden, cada una con sus revisiones, y al final una sola versión de la app.
+Si 0045, 0046, 0047, 0048 y 0049 siguen por aplicar, van las cinco en ese orden, cada una con sus revisiones, y al final una sola versión de la app.
 
 ### 24.1 Antes de empezar
 
@@ -2124,3 +2126,167 @@ select to_regclass('public.abasto_ajustes') is not null as ya_aplicada,
 - **La app:** puedes volver al despliegue anterior; funciona con la base nueva y Abasto vuelve a decir que está en preparación.
 - **La base se queda como está.** No borres la tabla: guarda lo que Compras ajustó. Nada más la usa.
 - **Un ajuste equivocado** se corrige en la pantalla: al vaciar la cantidad, vuelve a valer la propuesta. Quién cambió qué queda en la auditoría.
+
+---
+
+## 26. Teléfono de atención y qué le falta a cada cliente: 0048
+
+> **Estado de `murlotapp-piloto`:** por aplicar.
+
+Con esto, Dirección pone el teléfono y el horario a los que llaman los clientes, y antes de abrirle a uno la app dice qué le falta: su cuenta, su granja, su pedido, su programa o su centro, documentos y productos. Junto a cada cuenta de cliente dice en qué va. **El portal sigue como esté:** aplicar esto no lo abre, y el teléfono nace vacío.
+
+Va después de 0047 (sección 25) y antes de la app. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva; si la app nueva sale antes que 0048, no se pierde nada: no enseña el teléfono ni lo que falta, y lo demás funciona.
+
+### 26.1 Antes de empezar
+
+Revisa en qué punto vas. Solo lee; debe decir `ya_aplicada` en `false` y `lista_para_aplicar` en `true`. Si no, detente y pide ayuda.
+
+```sql
+select to_regprocedure('public.preparacion_del_portal()') is not null as ya_aplicada,
+       to_regclass('public.portal_config') is not null
+         and to_regclass('public.contrasenas_temporales') is not null
+         and to_regclass('public.productos_catalogo') is not null
+         and to_regclass('public.pedidos_huevo') is not null
+         and to_regclass('public.programas') is not null
+         and to_regprocedure('public.biblioteca_de(uuid)') is not null as lista_para_aplicar;
+```
+
+Anota también cómo está el portal. Solo lee; al terminar debe decir lo mismo.
+
+```sql
+select abierto, vacunas_aprobadas, (select count(*) from public.clientes_portal where abierto) as clientes_abiertos
+  from public.portal_config;
+```
+
+### 26.2 La base
+
+1. Aplica `supabase/migrations/0048_apertura_y_contacto.sql`, como dice la sección 1. Si el editor avisa «This query includes destructive operations», es esperado: al aplicarla no se borra nada.
+2. Vuelve a correr la segunda consulta de 26.1: debe decir lo mismo que antes. Después revisa el teléfono. Solo lee; `telefono_atencion` y `horario_atencion` deben salir vacíos (`NULL`).
+
+   ```sql
+   select telefono_atencion, horario_atencion from public.portal_config;
+   ```
+
+3. Revisa las funciones. Solo lee; deben salir 3 renglones, con `app` y `con_permisos_de_la_base` en `true` y `visitante` en `false`. Si algo no coincide, detente y pide ayuda.
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante, p.prosecdef as con_permisos_de_la_base
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('fijar_contacto_portal', 'portal_inicio', 'preparacion_del_portal')
+    order by 1;
+   ```
+
+4. Corre otra vez las tres revisiones de la [sección 7](#7-verificar-que-rls-está-activo-en-todas-las-tablas).
+
+### 26.3 La app nueva
+
+1. Publica la versión nueva de la app.
+2. Con Dirección, abre Mando → Clientes → Apertura del portal: debe salir «Teléfono de atención» vacío y, si ya hay clientes, cada uno dice «Listo para abrir» o «Le falta: …». No abras nada.
+3. **El teléfono lo pone Dirección** cuando decida cuál es (docs/AVANCE.md, P-068). Mientras esté vacío, un reporte urgente le pide al cliente llamar a su contacto en Grupo Murlota.
+4. Con quien administra la app, abre un cliente que ya tenga una cuenta: junto a ella dice si falta cambiar la contraseña temporal, si ya venció o si falta aceptar el aviso.
+
+### 26.4 Para regresar
+
+- **El teléfono:** en la misma pantalla, déjalo vacío y guarda. El portal deja de enseñarlo, y su horario también se borra.
+- **La app:** puedes volver al despliegue anterior; funciona con la base nueva y no enseña el teléfono.
+- **La base se queda como está.** Las dos columnas y las dos funciones nuevas no cambian nada de lo que había.
+- **Si los clientes no pudieran entrar** después de 0048, copia de `0036_portal_cimientos.sql` solo su bloque de `portal_inicio`, cambia su primera línea de `create function` a `create or replace function` y córrelo. El portal deja de enseñar el teléfono; lo demás sigue igual. Para volver a ponerlo, copia el mismo bloque de `0048_apertura_y_contacto.sql`: el archivo completo no se puede correr dos veces.
+
+---
+
+## 27. Datos por revisar y visitas al centro: 0049
+
+> **Estado de `murlotapp-piloto`:** por aplicar.
+
+Con esto, cada centro ve los números que se repiten o que no cuadran, y dice por qué están bien; y el responsable anota quién entra al centro, también sin señal. No son alertas: no cambian las alertas ni los avisos, y no detienen ninguna captura. La base gana cuatro tablas y dos vistas; no cambia nada de lo que ya hay.
+
+Va después de 0048 (sección 26) y antes de la app. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva; si la app nueva sale antes que 0049, no se pierde nada: los datos por revisar dicen en Centros que no se pudieron leer y no salen en el Mando, y las visitas esperan en el celular hasta que la apliques.
+
+**Las visitas guardan nombres de personas.** Antes de registrar la primera de verdad, Dirección decide qué aviso de privacidad se pone en la entrada y cuánto tiempo se guardan los nombres (docs/AVANCE.md, P-076). Hoy nada los borra solo.
+
+### 27.1 Antes de empezar
+
+Revisa en qué punto vas. Solo lee; debe decir `ya_aplicada` en `false` y `lista_para_aplicar` en `true`. Si no, detente y pide ayuda.
+
+```sql
+select to_regclass('public.visitas_centro') is not null as ya_aplicada,
+       to_regclass('public.v_capturas_rutina') is not null
+         and to_regprocedure('public.numero_captura(jsonb)') is not null
+         and to_regprocedure('public.revisar_autor_de_envio()') is not null as lista_para_aplicar;
+```
+
+### 27.2 La base
+
+1. Aplica `supabase/migrations/0049_revisiones_y_visitas.sql`, como dice la sección 1. Si el editor avisa «This query includes destructive operations», es esperado: al aplicarla no se borra nada.
+2. Revisa las tablas. Solo lee; deben salir 4 renglones, con `con_rls`, `lee` y `agrega` en `true`, y `borra` y `visitante` en `false`. `edita` dice `true` solo en `ajustes_visitas`. `politicas` es 3 en `ajustes_visitas` y 2 en las demás.
+
+   ```sql
+   select c.relname as tabla, c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('authenticated', c.oid, 'update') as edita,
+          has_table_privilege('authenticated', c.oid, 'delete') as borra,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c
+    where c.relnamespace = 'public'::regnamespace
+      and c.relname in ('ajustes_visitas', 'datos_revisados', 'visitas_centro', 'visitas_centro_salidas')
+    order by 1;
+   ```
+
+3. Revisa las vistas. Solo lee; deben salir 2 renglones, con `con_permisos_de_quien_consulta` y `lee` en `true`, y `visitante` en `false`.
+
+   ```sql
+   select c.relname as vista, coalesce('security_invoker=true' = any (c.reloptions), false) as con_permisos_de_quien_consulta,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('anon', c.oid, 'select') as visitante
+     from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relname in ('v_datos_por_revisar', 'v_visitas_centro')
+    order by 1;
+   ```
+
+4. Revisa que todo empieza vacío. Solo lee; los tres números deben ser `0`. Los días desde otra granja empiezan sin definir: los pone el MVZ en la app.
+
+   ```sql
+   select (select count(*) from public.datos_revisados) as revisados,
+          (select count(*) from public.visitas_centro) as visitas,
+          (select count(*) from public.ajustes_visitas) as ajustes;
+   ```
+
+5. Corre otra vez las tres revisiones de la [sección 7](#7-verificar-que-rls-está-activo-en-todas-las-tablas).
+
+En el SQL Editor, `v_datos_por_revisar` siempre sale vacía: solo enseña lo que toca a la persona que tiene la sesión. Se revisa en la app.
+
+### 27.3 La app nueva
+
+1. Publica la versión nueva de la app.
+2. Con el responsable de un centro, abre Más → Datos por revisar: debe abrir sin error. Si hay renglones, compara uno con su captura antes de tocar «Está bien así»: lo aclarado no vuelve a salir. Una parvada sin huevo ni muertes no debe salir por repetir el alimento o el agua.
+3. Con el responsable, en modo avión, abre Capturar → Registrar una visita y anota una **de prueba**, con el nombre `Visita de prueba`. Quita el modo avión: debe salir sola de «Por enviar». Después toca «Registrar salida».
+4. Con el MVZ, abre Mando → Indicadores, entra a ese centro y busca «Visitas al centro»: ahí está la de prueba. Con personal de campo o logística no debe salir en ningún lado.
+5. Con el MVZ, abre Mando → Administración → Umbrales: «Días desde otra granja» debe estar vacío. Déjalo así hasta que lo defina (P-074).
+6. Borra la visita de prueba con la consulta de 27.4.
+
+### 27.4 Para regresar
+
+- **La app:** antes, pide a cada responsable que abra la app con señal y confirme que «Por enviar» está vacío. La versión anterior no sabe enviar visitas ni datos revisados: se quedan en el celular hasta que vuelva la versión nueva, y mientras tanto «Por enviar» dice que no falta nada. Después puedes volver al despliegue anterior: funciona con la base nueva.
+- **La base se queda como está.** No borres las tablas: guardan quién entró y por qué un dato estaba bien.
+- **Para borrar la visita de prueba,** corre esto. Borra también su salida y no se puede deshacer. Debe regresar un renglón por cada visita con ese nombre exacto:
+
+  ```sql
+  delete from public.visitas_centro where nombre = 'Visita de prueba' returning id, entro_en;
+  ```
+
+- **Si los centros dejaran de actualizarse** después de 0049 y fuera por los datos por revisar, quita solo esa vista. No guarda nada: la app sigue y esa pantalla dice que no se pudo leer.
+
+  ```sql
+  drop view public.v_datos_por_revisar;
+  ```
+
+  Para volver a ponerla, copia de `0049_revisiones_y_visitas.sql` su bloque, desde `create view public.v_datos_por_revisar` hasta el primer punto y coma, y córrelo junto con esto:
+
+  ```sql
+  revoke all on table public.v_datos_por_revisar from public, anon, authenticated;
+  grant select on public.v_datos_por_revisar to authenticated, service_role;
+  ```

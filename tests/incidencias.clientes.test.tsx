@@ -2,13 +2,14 @@
  * Casos de clientes (RF-POR-04, RF-POR-05 y RF-MAN-05) de punta a punta, sobre la base de demostración: el portal, la
  * bandeja del Mando y Centros con los permisos de verdad. Todo inventado.
  */
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { App } from '../src/App'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo } from '../src/lib/demo/clienteDemo'
 import { rutas, type RouterApp } from '../src/router'
+import { guardarReporte, leerReporte } from '../src/features/portal/borradorReporte'
 
 const id = (n: number) => `d0000000-0000-4000-8000-0000000000${n}`
 const RED = null
@@ -28,6 +29,8 @@ const mensajes = (texto: string) => sql<{ id: string; incidencia_id: string; fot
 
 beforeAll(async () => {
   base = await abrirBaseDemo({ enMemoria: true, personas: PERSONAS, generarDatos: async () => undefined })
+  // La demostración trae uno inventado; aquí empieza sin él, como nace la base.
+  await sql('update public.portal_config set telefono_atencion = null, horario_atencion = null where id')
   const { version } = (await sql<{ version: number }>('insert into public.avisos_privacidad (texto) values ($1) returning version', ['Aviso inventado para pruebas. '.repeat(10)]))[0]!
   org = (await sql<{ id: string }>(`insert into public.organizaciones (nombre, tipo) values ('Productor Inventado', 'productor') returning id`))[0]!.id
   await sql('insert into public.granjas_cliente (organizacion_id, nombre, paquete, centro_id) select $1, n, $2, (select id from public.centros where codigo = $3) from unnest($4::text[]) n', [
@@ -101,7 +104,7 @@ async function abrir(quien: string, ruta: string, fallas: Record<string, { error
   }) as unknown as Demo['rpc']
   const router = createMemoryRouter(rutas, { initialEntries: [ruta] }) as unknown as RouterApp
   render(<App cliente={cliente as never} router={router} />)
-  return { user: userEvent.setup({ applyAccept: false }), router, enviados, donde: () => router.state.location.pathname + router.state.location.search }
+  return { user: userEvent.setup({ applyAccept: false }), router, cliente, enviados, donde: () => router.state.location.pathname + router.state.location.search }
 }
 
 const foto = () => new File([new Uint8Array(10)], 'foto.jpg', { type: 'image/jpeg' })
@@ -124,9 +127,10 @@ describe('El cliente reporta un problema', () => {
     expect(await screen.findByRole('img', { name: 'Foto 1' })).toBeInTheDocument()
     await user.click(await boton('Siguiente'))
     await user.click(await screen.findByRole('radio', { name: 'Es urgente' }))
-    expect(screen.getByText('Envíelo y llame también por teléfono.')).toBeVisible()
+    // Sin teléfono de atención, no manda llamar a ninguno.
+    expect(screen.getByText('Envíelo y llame también a su contacto en Grupo Murlota.')).toBeVisible()
     await user.click(await boton('Enviar'))
-    expect(await screen.findByText(/No hay señal\. Lo que escribió sigue aquí/)).toBeVisible()
+    expect(await screen.findByText('No hay señal. Lo que escribió queda guardado en este celular: envíelo cuando vuelva. Las fotos no.')).toBeVisible()
     expect(donde()).toContain('paso=3')
 
     await user.click(await boton('Enviar'))
@@ -470,4 +474,142 @@ describe('Un caso a petición del cliente', () => {
     expect(await screen.findByText('Dos aves cojean')).toBeVisible()
     expect(await mensajes('Dos aves cojean')).toHaveLength(1)
   })
+})
+
+describe('El reporte se queda en el celular', () => {
+  const NUEVA = '/portal/incidencias/nueva'
+  const RETOMADO = /^Aquí está lo que escribió el \d+ de \p{L}+ de \d{4}\. Las fotos no se guardan: agréguelas otra vez\.$/u
+  const campo = () => screen.findByLabelText(/Cuéntenos qué pasa/)
+  beforeEach(() => localStorage.clear())
+
+  async function escribir(texto: string, fallas: Parameters<typeof abrir>[2] = {}) {
+    const montado = await abrir('rosa', `${NUEVA}?categoria=equipo`, fallas)
+    await montado.user.click(await screen.findByRole('radio', { name: 'El Tejocote' }))
+    await montado.user.type(await campo(), texto)
+    return montado
+  }
+  async function enviar(user: Awaited<ReturnType<typeof abrir>>['user']) {
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Enviar'))
+  }
+
+  it('al volver a abrir la app sigue ahí, se dice en Inicio y en Incidencias, y se puede empezar de nuevo', async () => {
+    await escribir('Se rompió el bebedero')
+    await abrir('rosa', '/portal')
+    expect(await screen.findByText('Tiene un reporte sin enviar')).toBeVisible()
+    const { user, donde } = await abrir('rosa', '/portal/incidencias')
+    await user.click(await screen.findByRole('link', { name: 'Seguir con el reporte' }))
+    expect(donde()).toBe(NUEVA)
+    expect(await campo()).toHaveValue('Se rompió el bebedero')
+    expect(screen.getByRole('radio', { name: /Equipo/ })).toBeChecked()
+    expect(await screen.findByRole('radio', { name: 'El Tejocote' })).toBeChecked()
+    expect(screen.getByText(RETOMADO)).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Empezar de nuevo' }))
+    expect(document.querySelectorAll('.bg-yema')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(await campo()).toHaveValue('Se rompió el bebedero')
+    await user.click(screen.getByRole('button', { name: 'Empezar de nuevo' }))
+    await user.click(screen.getByRole('button', { name: 'Sí, borrar lo escrito' }))
+    expect(await campo()).toHaveValue('')
+    expect(screen.queryByText(RETOMADO)).toBeNull()
+    expect(leerReporte(id(15), org)).toBeNull()
+  })
+
+  it('no lo ve otra persona', async () => {
+    await escribir('Solo de Rosa')
+    await abrir('gregorio', '/portal/incidencias')
+    expect(await screen.findByRole('link', { name: 'Reportar un problema' })).toBeVisible()
+    expect(screen.queryByText('Tiene un reporte sin enviar')).toBeNull()
+  })
+
+  it.each([false, true])('si se perdió la respuesta y se cerró la app, enviarlo otra vez no abre otro caso (con fotos: %s)', async (conFoto) => {
+    const texto = conFoto ? 'Motor quemado con foto' : 'Motor quemado'
+    const primera = await escribir(texto, { portal_abrir_incidencia: [{ error: SIN_SENAL, guarda: true }] })
+    if (conFoto) {
+      await primera.user.click(await boton('Siguiente'))
+      await primera.user.upload(await screen.findByLabelText('Agregar fotos'), foto())
+      await screen.findByRole('img', { name: 'Foto 1' })
+      await primera.user.click(await boton('Siguiente'))
+      await primera.user.click(await boton('Enviar'))
+    } else await enviar(primera.user)
+    expect(await screen.findByText(/queda guardado en este celular/)).toBeVisible()
+
+    const { user, donde } = await abrir('rosa', NUEVA)
+    expect(await campo()).toHaveValue(texto)
+    await screen.findByRole('radio', { name: 'El Tejocote' })
+    await enviar(user)
+    expect(await screen.findByText('Recibimos su reporte')).toBeVisible()
+    const guardados = await mensajes(texto)
+    expect(guardados).toHaveLength(1)
+    expect(guardados[0]!.fotos).toHaveLength(conFoto ? 1 : 0)
+    expect(donde()).toBe(`/portal/incidencias/${guardados[0]!.incidencia_id}`)
+    expect(leerReporte(id(15), org)).toBeNull()
+  })
+
+  it('si después de volver cambió algo, abre el que sí llegó y lo dice', async () => {
+    const primera = await escribir('Foco fundido', { portal_abrir_incidencia: [{ error: SIN_SENAL, guarda: true }] })
+    await enviar(primera.user)
+    await screen.findByText(/queda guardado en este celular/)
+    const { user } = await abrir('rosa', NUEVA)
+    await user.type(await campo(), ' y cable suelto')
+    await screen.findByRole('radio', { name: 'El Tejocote' })
+    await enviar(user)
+    expect(await screen.findByText('Su primer envío sí llegó, sin sus últimos cambios')).toBeVisible()
+    expect(await mensajes('Foco fundido')).toHaveLength(1)
+    expect(await mensajes('Foco fundido y cable suelto')).toHaveLength(0)
+  })
+
+  it('si la sesión vence sola se queda; al tocar «Salir» se borra', async () => {
+    const primera = await escribir('Puerta floja')
+    await act(async () => void (await primera.cliente.auth.signOut()))
+    await waitFor(() => expect(primera.donde()).toMatch(/^\/entrar/))
+    expect(leerReporte(id(15), org)?.texto).toBe('Puerta floja')
+
+    const { user } = await abrir('rosa', '/salir')
+    await user.click(await boton('Salir'))
+    await waitFor(() => expect(leerReporte(id(15), org)).toBeNull())
+    // Un envío que contesta después de salir no lo vuelve a dejar.
+    expect(guardarReporte(id(15), org, { categoria: null, granja: null, texto: 'Tarde', urgencia: 'normal', fecha: '', intento: null, sinRespuesta: false })).toBe(false)
+    expect(leerReporte(id(15), org)).toBeNull()
+  })
+
+  it('si el celular no lo pudo guardar, no dice que quedó guardado', async () => {
+    const { user } = await escribir('Techo roto', { portal_abrir_incidencia: [{ error: SIN_SENAL }] })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('lleno')
+    })
+    await enviar(user)
+    expect(await screen.findByText(/Lo que escribió sigue aquí mientras no salga de esta pantalla/)).toBeVisible()
+  })
+})
+
+it('con teléfono de atención, un caso urgente dice a dónde llamar, también después de enviarlo', async () => {
+  localStorage.clear()
+  await sql(`update public.portal_config set telefono_atencion = '5500000000', horario_atencion = 'De 9 a 5' where id`)
+  try {
+    const { user } = await abrir('rosa', '/portal/incidencias/nueva?categoria=seguridad')
+    await user.click(await screen.findByRole('radio', { name: 'No es de una granja' }))
+    await user.type(screen.getByLabelText(/Cuéntenos qué pasa/), 'Cerca caída')
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Siguiente'))
+    expect(screen.queryByRole('link', { name: /Llamar al/ })).toBeNull()
+    await user.click(await screen.findByRole('radio', { name: 'Es urgente' }))
+    expect(screen.getByText('Envíelo y llame también por teléfono.')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Llamar al 55 0000 0000' })).toHaveAttribute('href', 'tel:+525500000000')
+    expect(screen.getByText('Horario: De 9 a 5')).toBeVisible()
+    await user.click(await boton('Enviar'))
+    expect(await screen.findByText('Recibimos su reporte')).toBeVisible()
+    expect(screen.getByText('Como es urgente, llame también por teléfono.')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Llamar al 55 0000 0000' })).toBeVisible()
+    // Ya resuelto, no.
+    const [caso] = await mensajes('Cerca caída')
+    await sql(`update public.incidencias_cliente set estado = 'resuelta' where id = $1`, [caso!.incidencia_id])
+    await abrir('rosa', `/portal/incidencias/${caso!.incidencia_id}`)
+    expect(await screen.findByRole('heading', { name: '¿Quedó resuelto?' })).toBeVisible()
+    expect(screen.queryByText(/Como es urgente/)).toBeNull()
+  } finally {
+    await sql('update public.portal_config set telefono_atencion = null, horario_atencion = null where id')
+  }
 })

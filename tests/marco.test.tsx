@@ -97,7 +97,7 @@ describe('Rutas', () => {
     }
   })
 
-  it('solo las capturas, el conteo de la bodega y agregar un pendiente quitan la barra de abajo', () => {
+  it('solo las capturas, el conteo de la bodega agregar un pendiente y registrar una visita quitan la barra de abajo', () => {
     expect(espacio('/centros').filter((r) => r.handle.sinBarra).map((r) => r.path)).toEqual([
       'capturar/nueva/:codigo',
       'capturar/:tareaId',
@@ -105,6 +105,7 @@ describe('Rutas', () => {
       'inventario/conteo',
       'informe/:corte/firmar',
       'pendientes-centro/nuevo',
+      'visitas/nueva',
     ])
   })
 })

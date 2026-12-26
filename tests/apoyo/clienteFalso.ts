@@ -48,8 +48,10 @@ function consultaFalsa(
   const consulta = {
     select: () => consulta,
     eq: () => consulta,
+    in: () => consulta,
     is: () => consulta,
     gte: () => consulta,
+    lt: () => consulta,
     lte: () => consulta,
     order: () => consulta,
     limit: () => consulta,

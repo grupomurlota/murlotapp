@@ -736,6 +736,16 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
     })
   }
 
+  // Una racha (datos por revisar): una parvada de reproductoras de Veranda, sin malos días, repite los mismos números en sus últimas 4 bitácoras de antes de hoy.
+  const veranda = ctx.centros.find((c) => c.codigo === 'VER')
+  const repetida = reproductoras.find((p) => p.centro_id === veranda?.id && ![...fijas.keys()].some((k) => k.startsWith(p.id)))
+  const racha = capturas.filter((c) => c.codigo === 'R-01' && c.parvada_id === repetida?.id && c.fecha < ctx.hoy).slice(-4)
+  for (const c of racha.slice(1)) {
+    const { foto, observaciones } = c.datos
+    c.datos = limpiar({ ...racha[0]!.datos, foto, observaciones } as ValoresCaptura)
+    c.campos_actualizados_en = Object.fromEntries(Object.keys(c.datos).map((k) => [k, c.capturado_en]))
+  }
+
   await insertarFilas(ctx.db, 'public.capturas', COLUMNAS_CAPTURA, capturas.map((c) => ({ ...c })), 'on conflict (id) do nothing')
   await insertarFotos(ctx, fotos)
   await insertarConflictos(ctx, capturas)

@@ -2,14 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
-import { EstadoVacio } from '../../components/EstadoVacio'
 import { Icono } from '../../components/Icono'
+import { Seccion } from '../../components/Seccion'
 import { SinCortar } from '../../components/SinCortar'
 import { plantillaPorId, type CatalogoCentro } from '../../lib/offline/cache'
+import { useOperacionCentro } from '../../lib/offline/operacion'
 import { idDispositivo } from '../../lib/offline/sincronizar'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
+import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { fechaHoyMexico, type CentroResumen } from '../../lib/supabase/tipos'
+import { DatosPorRevisar } from './DatosPorRevisar'
 import { cuandoFue } from './formatoHora'
+import { ROLES_CONFLICTOS } from './permisosCentros'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 /** Fila de `conflictos_sincronizacion` (migración 0006). */
@@ -109,23 +114,44 @@ function mismo(a: unknown, b: unknown): boolean {
 }
 
 /**
+ * Datos por revisar: arriba, los números que se repiten o que no cuadran (RF-CEN-07), que se ven sin señal; abajo, los
+ * choques entre celulares, para quien los revisa.
+ */
+export function PaginaConflictos() {
+  const { centro, catalogo, operacion, aviso } = useCatalogoActivo()
+  const { roles } = useSesion()
+  // Con señal, la refresca en segundo plano.
+  const descarga = useOperacionCentro(centro?.id ?? null, fechaHoyMexico())
+  if (aviso || !centro) return <>{aviso}</>
+  return (
+    <div className="flex flex-col gap-8">
+      <DatosPorRevisar operacion={operacion} descarga={descarga} />
+      {tieneAlgunRol(roles, ROLES_CONFLICTOS) ? (
+        <Seccion titulo="Datos distintos">
+          <DatosDistintos centro={centro} catalogo={catalogo} />
+        </Seccion>
+      ) : null}
+    </div>
+  )
+}
+
+/**
  * Datos distintos (choques, RF-CEN-05): cuando dos celulares editaron lo mismo sin señal, gana el último
  * cambio por campo y aquí queda constancia para el responsable del centro o el MVZ, que lo marca
  * revisado. Necesita señal (se lee del servidor); la base decide quién los ve y quién los marca.
  */
-export function PaginaConflictos() {
+function DatosDistintos({ centro, catalogo }: { centro: CentroResumen; catalogo: CatalogoCentro | null }) {
   const { cliente, persona, sesion } = useSesion()
-  const { centro, catalogo, aviso } = useCatalogoActivo()
   const enLinea = useEnLinea()
   const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' })
   const [intento, setIntento] = useState(0)
   const [marcando, setMarcando] = useState<string | null>(null)
   const [errorMarcar, setErrorMarcar] = useState<string | null>(null)
-  const centroId = centro?.id ?? null
+  const centroId = centro.id
   const titulos = useRef(new Map<string, HTMLElement>())
 
   useEffect(() => {
-    if (!cliente || !centroId) return
+    if (!cliente) return
     let activo = true
     const cargar = async () => {
       const { data, error } = await cliente
@@ -163,8 +189,6 @@ export function PaginaConflictos() {
     setEstado({ tipo: 'cargando' })
     setIntento((n) => n + 1)
   }, [])
-
-  if (aviso || !centro) return <>{aviso}</>
 
   const marcarRevisado = async (conflicto: Conflicto) => {
     if (!cliente || marcando) return
@@ -209,7 +233,7 @@ export function PaginaConflictos() {
         >
           No se guardan en tu celular. Toca Reintentar cuando tengas señal.
         </Aviso>
-        <Boton tamano="captura" ancho onClick={recargar}>
+        <Boton variante="secundario" tamano="captura" ancho onClick={recargar}>
           <Icono nombre="reintentar" className="size-6" />
           Reintentar
         </Boton>
@@ -219,7 +243,7 @@ export function PaginaConflictos() {
 
   const { conflictos, capturas } = estado
   if (conflictos.length === 0) {
-    return <EstadoVacio vacia nota="Nada por revisar" detalle="Si dos celulares anotan un dato distinto en la misma captura, lo verás aquí." />
+    return <p className="text-lg leading-snug">Ninguno. Si dos celulares anotan un dato distinto en la misma captura, lo verás aquí.</p>
   }
 
   const plantillaDe = (capturaId: string) => {
@@ -243,7 +267,7 @@ export function PaginaConflictos() {
     <div className="flex flex-col gap-4 text-lg leading-snug">
       <p>Dos celulares anotaron un dato distinto en la misma captura. Se quedó el que se anotó más tarde: revisa que sea el correcto.</p>
       <p role="status" className="font-titulo text-xl font-extrabold text-noche">
-        {sinRevisar === 0 ? 'Ya revisaste todo' : `${sinRevisar} por revisar`}
+        {sinRevisar === 0 ? 'Ya revisaste estos' : `${sinRevisar} por revisar`}
       </p>
       {errorMarcar ? <Aviso tipo="error" tamano="captura" titulo={errorMarcar} /> : null}
       <ul role="list" className="border-t-4 border-noche">
@@ -259,7 +283,7 @@ export function PaginaConflictos() {
             <li key={c.id} className="border-t-2 border-linea first:border-t-0">
               <article className="flex flex-col gap-3 py-4">
                 <div>
-                  <h2
+                  <h3
                     ref={(el) => {
                       if (el) titulos.current.set(c.id, el)
                       else titulos.current.delete(c.id)
@@ -268,7 +292,7 @@ export function PaginaConflictos() {
                     className="scroll-mt-2 text-xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-tinta"
                   >
                     {etiqueta}
-                  </h2>
+                  </h3>
                   <p className="text-base text-tinta-2">
                     <SinCortar>{[nombreRutina(c.captura_id), lugarDe(c.captura_id)].filter(Boolean).join(', ')}</SinCortar>
                   </p>

@@ -1,5 +1,5 @@
 import { ROLES_ABASTO, ROLES_AVISOS, ROLES_CAMBIAN_ABASTO, ROLES_CAMBIAN_PENDIENTES_RED, ROLES_PENDIENTES_RED, ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
-import { ROLES_FIRMAN_INFORME, ROLES_INVENTARIO, ROLES_VEN_INFORME } from '../centros/permisosCentros'
+import { ROLES_DATOS_POR_REVISAR, ROLES_FIRMAN_INFORME, ROLES_INVENTARIO, ROLES_VEN_INFORME, ROLES_VISITAS } from '../centros/permisosCentros'
 import { ROLES_ATIENDEN } from '../mando/atencion'
 
 /**
@@ -109,6 +109,24 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_PENDIENTES_CENTRO,
     pregunta: '¿Es lo mismo que «Por enviar»?',
     respuesta: 'No. Pendientes del centro es lo que falta resolver en tu centro. Por enviar es lo que está guardado en tu celular y espera señal.',
+  },
+  {
+    id: 'datos-por-revisar',
+    espacio: 'centros',
+    pantalla: 'Datos por revisar',
+    roles: ROLES_DATOS_POR_REVISAR,
+    pregunta: '¿Qué son los datos por revisar?',
+    respuesta:
+      'Números que se repiten varios días o que no cuadran con el anterior. No son alertas y pueden estar bien. Si está bien, toca «Está bien así» y di por qué: ya no vuelve a salir. Si no, corrígelo en el celular donde se capturó.',
+  },
+  {
+    id: 'visitas-registrar',
+    espacio: 'centros',
+    pantalla: 'Visitas al centro',
+    roles: ROLES_VISITAS,
+    pregunta: '¿Cómo registro una visita al centro?',
+    respuesta:
+      'En Capturar toca «Registrar una visita». Anota el nombre, de dónde viene, si estuvo en otra granja con aves y si se desinfectó. No pidas identificación ni teléfono. Cuando se vaya, toca «Registrar salida» en «Visitas al centro», en Más. También funciona sin señal.',
   },
   {
     id: 'entregas-sin-senal',

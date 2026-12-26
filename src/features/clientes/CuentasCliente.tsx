@@ -7,8 +7,8 @@ import { Cargando } from '../../components/Cargando'
 import { Confirmar } from '../../components/Confirmar'
 import { Icono } from '../../components/Icono'
 import { Seccion } from '../../components/Seccion'
-import { sumarDiasFecha } from '../../lib/dominio/fechas'
-import { ROLES_CUENTAS, tieneAlgunRol } from '../../lib/supabase/roles'
+import { fechaConAnio, sumarDiasFecha } from '../../lib/dominio/fechas'
+import { ROLES_CUENTAS, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
@@ -22,6 +22,7 @@ import { SIN_RESPUESTA, textoDeLaFuncion } from '../admin/respuestaCuentas'
 import { CajaContrasena, type Temporal } from '../admin/SeccionUsuarios'
 import { useCarga } from '../admin/useCarga'
 import { useConservarFoco, useFocoAlAbrir } from '../admin/useFocoFormulario'
+import { cargarPreparacion, type Preparacion } from './datosClientes'
 
 const ETIQUETA: Record<RolCliente, string> = { cliente_admin: 'Administrador', cliente_usuario: 'Usuario' }
 
@@ -38,23 +39,55 @@ interface Cuenta {
   activa: boolean
   /** Las que tiene en esta organización, sin terminar. */
   membresias: MembresiaCliente[]
+  /** En qué va. Sin él, no se dice. */
+  avance?: Preparacion['cuentas'][number]
+}
+
+/** Quién ve en qué va cada cuenta: los mismos de `preparacion_del_portal()` (0048). */
+const VEN_AVANCE: RolApp[] = ['direccion', 'comercial', 'admin_app']
+
+function textoAvance({ estado, vence_en }: Preparacion['cuentas'][number]): string | null {
+  switch (estado) {
+    case 'temporal':
+      return `Falta que cambie su contraseña temporal.${vence_en ? ` Vence el ${fechaConAnio(fechaHoyMexico(new Date(vence_en)))}.` : ''}`
+    case 'vencida':
+      return 'Su contraseña temporal venció. Hay que darle otra.'
+    case 'por_aceptar':
+      return 'Falta que acepte el aviso de privacidad.'
+    case 'lista':
+      return 'Ya aceptó el aviso.'
+    case 'equipo':
+      return 'También es del equipo: no entra al portal.'
+    default:
+      // Desactivada: ya lo dice junto a su nombre.
+      return null
+  }
 }
 
 const esDeCliente = (rol: string) => (ROLES_CLIENTE as readonly string[]).includes(rol)
 const sinTerminar = (m: { hasta: string | null }) => !m.hasta || m.hasta >= fechaHoyMexico()
 
-async function leerCuentas(cliente: SupabaseClient, organizacionId: string): Promise<Cuenta[]> {
+async function leerCuentas(cliente: SupabaseClient, organizacionId: string, conAvance: boolean): Promise<Cuenta[]> {
   const m = await cliente.from('membresias').select('id, persona_id, rol, desde, hasta').eq('organizacion_id', organizacionId)
   if (m.error) throw m.error
   const membresias = (m.data as (MembresiaCliente & { hasta: string | null })[]).filter((x) => esDeCliente(x.rol) && sinTerminar(x))
   if (membresias.length === 0) return []
-  const p = await cliente
-    .from('personas')
-    .select('id, nombre, correo, activa')
-    .in('id', [...new Set(membresias.map((x) => x.persona_id))])
-    .order('nombre')
+  const [p, preparacion] = await Promise.all([
+    cliente
+      .from('personas')
+      .select('id, nombre, correo, activa')
+      .in('id', [...new Set(membresias.map((x) => x.persona_id))])
+      .order('nombre'),
+    // Si no se pudo leer, la ficha sigue sin ese dato.
+    conAvance ? cargarPreparacion(cliente).catch(() => null) : null,
+  ])
   if (p.error) throw p.error
-  return (p.data as Omit<Cuenta, 'membresias'>[]).map((x) => ({ ...x, membresias: membresias.filter((y) => y.persona_id === x.id) }))
+  const avances = preparacion?.find((o) => o.organizacion_id === organizacionId)?.cuentas
+  return (p.data as Omit<Cuenta, 'membresias' | 'avance'>[]).map((x) => ({
+    ...x,
+    membresias: membresias.filter((y) => y.persona_id === x.id),
+    avance: avances?.find((a) => a.persona_id === x.id),
+  }))
 }
 
 interface CuentaExistente {
@@ -112,11 +145,11 @@ interface Props {
 export function CuentasCliente(props: Props) {
   const { cliente, roles } = useSesion()
   // Con `key`, lo escrito para una organización nunca se guarda en otra.
-  return cliente ? <Cuentas key={props.organizacionId} {...props} cliente={cliente} puedeEditar={tieneAlgunRol(roles, ROLES_CUENTAS)} /> : null
+  return cliente ? <Cuentas key={props.organizacionId} {...props} cliente={cliente} puedeEditar={tieneAlgunRol(roles, ROLES_CUENTAS)} conAvance={tieneAlgunRol(roles, VEN_AVANCE)} /> : null
 }
 
-function Cuentas({ organizacionId, puedeAgregar = true, cliente, puedeEditar }: Props & { cliente: SupabaseClient; puedeEditar: boolean }) {
-  const { datos, cargando, error, recargar } = useCarga(useCallback(() => leerCuentas(cliente, organizacionId), [cliente, organizacionId]))
+function Cuentas({ organizacionId, puedeAgregar = true, cliente, puedeEditar, conAvance }: Props & { cliente: SupabaseClient; puedeEditar: boolean; conAvance: boolean }) {
+  const { datos, cargando, error, recargar } = useCarga(useCallback(() => leerCuentas(cliente, organizacionId, conAvance), [cliente, organizacionId, conAvance]))
   const [temporales, setTemporales] = useState<Temporal[]>([])
   /** Lo que se está haciendo, y con quién. */
   const [enCurso, setEnCurso] = useState<{ que: Pregunta | 'crear' | 'reactivar'; id?: string } | null>(null)
@@ -281,7 +314,12 @@ function Cuentas({ organizacionId, puedeAgregar = true, cliente, puedeEditar }: 
               <RenglonAcciones
                 key={c.id}
                 titulo={c.nombre}
-                detalle={[c.correo ?? 'Sin correo', ...new Set(c.membresias.map((m) => ETIQUETA[m.rol]))].join(' · ')}
+                detalle={
+                  <>
+                    <span className="block">{[c.correo ?? 'Sin correo', ...new Set(c.membresias.map((m) => ETIQUETA[m.rol]))].join(' · ')}</span>
+                    {c.avance ? <span className="block text-tinta empty:hidden">{textoAvance(c.avance)}</span> : null}
+                  </>
+                }
                 estado={c.activa ? null : <InsigniaActivo activo={false} textoInactivo="Desactivada" />}
                 acciones={
                   puedeEditar ? (

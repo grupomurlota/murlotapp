@@ -106,3 +106,28 @@ it('Dirección ve las cuentas y no las cambia', async () => {
   expect(screen.getByText('Rosa Prueba')).toBeInTheDocument()
   expect(screen.queryByRole('button')).toBeNull()
 })
+
+it('dice en qué va cada cuenta a Dirección, Comercial y quien administra la app; a los demás, no', async () => {
+  const yo = (await base.db.query<{ id: string }>(`select id from public.personas where correo = 'rosa@ejemplo.test'`)).rows[0]!.id
+  await abrirFicha(granja, 'lucia.ortega', ['direccion'])
+  expect(screen.getByText(/^Falta que cambie su contraseña temporal\. Vence el \d+ de \p{L}+ de \d{4}\.$/u)).toBeInTheDocument()
+
+  await base.db.query(`update public.contrasenas_temporales set creado_en = now() - interval '8 days' where persona_id = $1`, [yo])
+  await abrirFicha(granja)
+  expect(screen.getByText('Su contraseña temporal venció. Hay que darle otra.')).toBeInTheDocument()
+  await abrirFicha(granja, 'lucia.ortega', ['mvz'])
+  expect(screen.getByText('Rosa Prueba')).toBeInTheDocument()
+  expect(screen.queryByText(/contraseña temporal/)).toBeNull()
+
+  await base.db.query('delete from public.contrasenas_temporales where persona_id = $1', [yo])
+  await base.db.query(`update auth.users set raw_app_meta_data = '{}' where id = $1`, [yo])
+  await abrirFicha(granja)
+  expect(screen.getByText('Falta que acepte el aviso de privacidad.')).toBeInTheDocument()
+  await base.db.query('insert into public.aceptaciones_aviso (persona_id, version) select $1, max(version) from public.avisos_privacidad', [yo])
+  await abrirFicha(granja)
+  expect(screen.getByText('Ya aceptó el aviso.')).toBeInTheDocument()
+
+  await base.db.query(`insert into public.membresias (persona_id, centro_id, rol) select $1, id, 'campo' from public.centros where codigo = 'VER'`, [yo])
+  await abrirFicha(granja)
+  expect(screen.getByText('También es del equipo: no entra al portal.')).toBeInTheDocument()
+})

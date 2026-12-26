@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
+import { borrarLocales } from '../borrarLocales'
+import { borrarVisitas, borrarVisitasAlSalir } from '../offline/borrarVisitas'
 import { CLAVE_SESION, supabase as clientePorDefecto } from './cliente'
 import { destinoDeAcceso } from './destinoAcceso'
 import { ErrorAccesoPausado, alPausarAcceso, conAccesoActivo, type EstadoAcceso } from './estadoAcceso'
@@ -19,6 +21,8 @@ export const PREFIJO_PORTAL = 'murlotapp.portal.'
 export const PREFIJO_BIBLIOTECA = 'murlota-biblioteca:'
 /** Hasta dónde leyó cada cliente sus incidencias en ese celular (`vistos.ts`). */
 export const PREFIJO_PORTAL_VISTOS = 'murlotapp.portalVistos.'
+/** El reporte que cada cliente escribió y no ha enviado (`borradorReporte.ts`). Sigue el uid, un punto y la organización. */
+export const PREFIJO_PORTAL_BORRADOR = 'murlotapp.portalBorrador.'
 
 interface Perfil {
   persona: Persona | null
@@ -425,6 +429,14 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
     escribirLocal(CLAVE_CENTRO_ANTERIOR, null)
   }, [uid, uidAlAbrir, centroAnterior, centrosDeTrabajo, seSabenSusCentros])
 
+  // Quien deja de ser responsable de un centro ya no guarda en el celular quién lo visitó. En pausa no se sabe: se espera.
+  const seSabenSusRoles = cargaActual !== null && !errorPerfil && (estadoAcceso === null || estadoAcceso.estado === 'activa')
+  useEffect(() => {
+    if (!uid || !seSabenSusRoles) return
+    const suyos = membresias.flatMap((m) => (m.rol === 'responsable_centro' && m.centro_id ? [m.centro_id] : []))
+    borrarVisitas(uid, suyos).catch(() => undefined)
+  }, [uid, seSabenSusRoles, membresias])
+
   const destinoAcceso = destinoDeAcceso({
     estado: estadoAcceso?.estado ?? null,
     marcaEnToken: leerMustChangePassword(sesion),
@@ -461,6 +473,7 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       escribirLocal(PREFIJO_PERFIL + uid, null)
       escribirLocal(PREFIJO_PORTAL + uid, null)
       escribirLocal(PREFIJO_PORTAL_VISTOS + uid, null)
+      borrarLocales([`${PREFIJO_PORTAL_BORRADOR}${uid}.`])
     }
     const entradasAntes = entradas.current
     if (cliente) {
@@ -484,12 +497,15 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       const borrarBiblioteca = async () => {
         if (uid) await globalThis.caches?.delete(PREFIJO_BIBLIOTECA + uid)
       }
-      await conLimite(Promise.all([borrarBiblioteca(), cerrar()]), sinSenal() ? LIMITE_SALIR_SIN_SENAL_MS : LIMITE_SALIR_MS)
+      const visitas = uid ? borrarVisitasAlSalir(uid).catch(() => undefined) : null
+      await conLimite(Promise.all([borrarBiblioteca(), visitas, cerrar()]), sinSenal() ? LIMITE_SALIR_SIN_SENAL_MS : LIMITE_SALIR_MS)
     }
     // Mientras terminaba ya entró alguien en este celular: lo guardado y la sesión son de esa persona.
     if (entradas.current !== entradasAntes) return
     // Por si supabase-js no alcanzó a borrarla (sin señal): que no se vuelva a usar sin conexión.
     escribirLocal(CLAVE_SESION, null)
+    // Otra vez, por si algo se descargó mientras se cerraba.
+    if (uid) borrarVisitasAlSalir(uid).catch(() => undefined)
     usarSesion(null)
     aplicar(null)
   }, [cliente, uid, aplicar, usarSesion])

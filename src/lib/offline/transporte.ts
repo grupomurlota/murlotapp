@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BUCKET_PORTAL } from '../dominio/casos'
 import { leerEstadoAcceso, type EstadoAcceso } from '../supabase/estadoAcceso'
-import type { ResultadoEnvioCaptura } from './db'
+import type { ResultadoEnvioCaptura, TablaRegistro } from './db'
 import { CODIGO_FOTO_RECHAZADA, ErrorTransporte } from './errores'
 
 /**
@@ -67,13 +67,11 @@ export interface Transporte {
    * id: reenviar el mismo movimiento no lo duplica.
    */
   registrarCaja?(movimiento: MovimientoCajaEnvio): Promise<void>
-  /** Inserta un pendiente del centro o un cambio, idempotente por id: reenviar la misma fila no la duplica. */
+  /** Inserta un registro (pendiente del centro, visita, dato revisado…), idempotente por id: reenviar la misma fila no la duplica. */
   insertarRegistro?(tabla: TablaRegistro, fila: Record<string, unknown>): Promise<void>
   /** Llama a `registrar_entrega`. Repetir el propio envío no duplica: la entrega se reconoce por su pedido y su fecha. */
   registrarEntrega?(p: object): Promise<void>
 }
-
-export type TablaRegistro = 'incidencias' | 'incidencias_cambios'
 
 /** Movimiento de caja chica tal como se inserta en finanzas. */
 export interface MovimientoCajaEnvio {

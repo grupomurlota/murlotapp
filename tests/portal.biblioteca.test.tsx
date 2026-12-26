@@ -4,6 +4,8 @@ import { Blob as BlobDeNode } from 'node:buffer'
 import { createMemoryRouter } from 'react-router'
 import { vi } from 'vitest'
 import { App } from '../src/App'
+import { guardarGranjas, leerGranjas, leerGuardados, ponerAlDia } from '../src/features/portal/guardados'
+import { PREFIJO_PORTAL } from '../src/lib/supabase/sesion'
 import { rutas, type RouterApp } from '../src/router'
 import { crearCachesFalsas } from './apoyo/cachesFalsas'
 import { UID_PRUEBA, crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
@@ -148,5 +150,13 @@ describe('Biblioteca del portal', () => {
     await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
     expect(await screen.findByRole('heading', { name: /todavía no está abierto/ })).toBeVisible()
     await waitFor(() => expect(celular.cajas.size).toBe(0))
+  })
+
+  it('la granja guardada en el celular no cuenta como PDF, y poner al día la biblioteca no la borra', async () => {
+    localStorage.setItem(PREFIJO_PORTAL + UID_PRUEBA, '{}')
+    await guardarGranjas(UID_PRUEBA, GRANJA.id, [])
+    expect(await leerGuardados(UID_PRUEBA, GRANJA.id)).toEqual({ documentos: null, pdf: [], porRenovar: [] })
+    expect((await ponerAlDia(UID_PRUEBA, GRANJA.id, [])).pdf).toEqual([])
+    expect(await leerGranjas(UID_PRUEBA, GRANJA.id)).toEqual({ granjas: [], vistasEn: expect.any(String) })
   })
 })

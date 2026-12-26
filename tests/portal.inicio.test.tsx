@@ -1,9 +1,12 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { vi } from 'vitest'
+import { claveReporte } from '../src/features/portal/borradorReporte'
 import { recorridoPortal } from '../src/features/recorrido/pasos'
 import { esSoloCliente, rutaInicio } from '../src/lib/supabase/roles'
 import { PREFIJO_PORTAL } from '../src/lib/supabase/sesion'
 import type { TipoCliente } from '../src/lib/supabase/tipos'
+import { crearCachesFalsas } from './apoyo/cachesFalsas'
 import { ERROR_SIN_SENAL, UID_PRUEBA, crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
 import { montarApp } from './apoyo/montar'
 
@@ -235,5 +238,105 @@ describe('Inicio y Cuenta', () => {
     await app.user.click(screen.getByRole('button', { name: 'Salir' }))
     await waitFor(() => expect(app.ruta()).toBe('/entrar'))
     expect(guardado()).toBeNull()
+  })
+})
+
+describe('El teléfono de atención en el aviso', () => {
+  it('sale con su horario; sin teléfono, o con una base anterior, no', async () => {
+    const primera = montar({ inicio: { ...porAceptar, contacto: { telefono: '2290000000', horario: 'De 9 a 5' } } })
+    expect(await screen.findByText('¿Tiene dudas? Llámenos.')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Llamar al 229 000 0000' })).toHaveAttribute('href', 'tel:+522290000000')
+    expect(screen.getByText('Horario: De 9 a 5')).toBeVisible()
+    primera.unmount()
+    for (const contacto of [null, undefined]) {
+      const otra = montar({ inicio: { ...porAceptar, contacto } })
+      expect(await screen.findByRole('button', { name: 'Acepto' })).toBeVisible()
+      expect(screen.queryByText(/Llámenos/)).toBeNull()
+      otra.unmount()
+    }
+  })
+})
+
+describe('Lo que se guarda en el celular', () => {
+  let celular: ReturnType<typeof crearCachesFalsas>
+  const enLinea = (valor: boolean) => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => valor })
+  const granjasGuardadas = () => [...celular.cajas.values()].flatMap((c) => [...c.keys()]).filter((url) => url.endsWith('/granja'))
+  const VIMOS = String.raw`Esto es lo que vimos el \d+ de \p{L}+ de \d{4}\.`
+
+  beforeEach(() => {
+    celular = crearCachesFalsas()
+    vi.stubGlobal('caches', celular.caches)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(navigator, 'onLine')
+  })
+  async function verla() {
+    const app = montar()
+    await screen.findByText('22 semanas')
+    await waitFor(() => expect(granjasGuardadas()).toHaveLength(1))
+    return app
+  }
+
+  it('Mi granja abre sin señal con la fecha de lo que vio; al volver la señal se actualiza', async () => {
+    ;(await verla()).unmount()
+    enLinea(false)
+    const { control } = montar()
+    control.respuestasRpc.portal_inicio = { data: null, error: ERROR_SIN_SENAL }
+    expect(await screen.findByText(new RegExp(`^Sin conexión\\. ${VIMOS}$`, 'u'))).toBeVisible()
+    expect(screen.getByText('22 semanas')).toBeVisible()
+    expect(document.querySelectorAll('.bg-yema')).toHaveLength(1)
+
+    control.respuestasRpc.portal_mi_granja = bien([{ ...DATOS_GRANJA, semanas_edad: 23 }])
+    enLinea(true)
+    await act(async () => void window.dispatchEvent(new Event('online')))
+    expect(await screen.findByText('23 semanas')).toBeVisible()
+    expect(screen.queryByText(/Esto es lo que vimos/)).toBeNull()
+  })
+
+  it('con señal, si falla lo dice y se puede reintentar; el reporte nuevo usa esas granjas', async () => {
+    ;(await verla()).unmount()
+    const { control, user } = montar({ granjas: null })
+    control.respuestasRpc.portal_mi_granja = { data: null, error: { code: '57014', message: 'tardó' } }
+    expect(await screen.findByText(new RegExp(`^No se pudo actualizar\\. ${VIMOS}$`, 'u'))).toBeVisible()
+    await user.click(screen.getByRole('link', { name: 'Algo pasa con mis aves' }))
+    expect(await screen.findByLabelText(/Cuéntenos qué pasa/)).toBeVisible()
+    expect(screen.queryByText(/No pudimos traer sus granjas/)).toBeNull()
+    await user.click(screen.getByRole('link', { name: /^Volver/ }))
+    control.respuestasRpc.portal_mi_granja = bien([DATOS_GRANJA])
+    await user.click(await screen.findByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(screen.queryByText(/Esto es lo que vimos/)).toBeNull())
+  })
+
+  it('se borra al salir', async () => {
+    const { user } = await verla()
+    await user.click(screen.getByRole('link', { name: /^Cuenta/ }))
+    await user.click(await screen.findByRole('link', { name: 'Salir' }))
+    await user.click(await screen.findByRole('button', { name: 'Salir' }))
+    await waitFor(() => expect(granjasGuardadas()).toEqual([]))
+  })
+
+  it('al cerrarse el portal se borran la granja y el reporte; con otro aviso por aceptar, se quedan', async () => {
+    const { control } = await verla()
+    const reporte = claveReporte(UID_PRUEBA, GRANJA.id)
+    localStorage.setItem(reporte, '{"texto":"Inventado"}')
+    control.respuestasRpc.portal_inicio = bien(porAceptar)
+    await volverALaApp()
+    expect(await screen.findByRole('button', { name: 'Acepto' })).toBeVisible()
+    expect([granjasGuardadas().length, localStorage.getItem(reporte)]).toEqual([1, '{"texto":"Inventado"}'])
+    control.respuestasRpc.portal_inicio = bien(cerrado)
+    await volverALaApp()
+    expect(await screen.findByRole('heading', { name: /todavía no está abierto/ })).toBeVisible()
+    await waitFor(() => expect(granjasGuardadas()).toEqual([]))
+    expect(localStorage.getItem(reporte)).toBeNull()
+  })
+
+  it('cuando una organización deja de ser suya se borra lo de esa, y nada más', async () => {
+    const [suyo, deOtra, deOtraPersona] = [claveReporte(UID_PRUEBA, GRANJA.id), claveReporte(UID_PRUEBA, SOCIA.id), claveReporte('otra-persona', SOCIA.id)]
+    for (const clave of [suyo, deOtra, deOtraPersona]) localStorage.setItem(clave, '{"texto":"Inventado"}')
+    montar()
+    expect(await screen.findByText('Tiene un reporte sin enviar')).toBeVisible()
+    await waitFor(() => expect(localStorage.getItem(deOtra)).toBeNull())
+    expect([localStorage.getItem(suyo), localStorage.getItem(deOtraPersona)]).not.toContain(null)
   })
 })

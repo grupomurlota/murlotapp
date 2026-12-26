@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { PREFIJO_PORTAL } from '../../lib/supabase/sesion'
+import { borrarLocales } from '../../lib/borrarLocales'
+import { PREFIJO_PORTAL, PREFIJO_PORTAL_BORRADOR } from '../../lib/supabase/sesion'
+import { claveReporte } from './borradorReporte'
 import { borrarGuardados, revisarGuardados } from './guardados'
 import type { InicioPortal } from './tiposPortal'
 
@@ -58,8 +60,10 @@ export function useInicioPortal(cliente: SupabaseClient, uid: string) {
       if (!montado.current || numero < respondida.current) return true
       respondida.current = numero
       guardar(uid, data.estado === 'abierto' ? { inicio: data, elegida: leerGuardado(uid)?.elegida ?? null } : null)
-      // Los documentos guardados en el celular siguen lo que diga la base. Con un aviso por aceptar, esperan.
-      if (data.estado === 'abierto') void revisarGuardados(cliente, uid, data.organizaciones.map((o) => o.id))
+      // Lo demás guardado en el celular sigue lo que diga la base. Con un aviso por aceptar, espera.
+      const suyas = data.organizaciones.map((o) => o.id)
+      if (data.estado !== 'aviso') borrarLocales([`${PREFIJO_PORTAL_BORRADOR}${uid}.`], suyas.map((org) => claveReporte(uid, org)))
+      if (data.estado === 'abierto') void revisarGuardados(cliente, uid, suyas)
       else if (data.estado === 'cerrado') void borrarGuardados(uid)
       setInicio(data)
       setFallo(false)

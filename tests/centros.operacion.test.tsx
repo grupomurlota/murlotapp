@@ -485,7 +485,7 @@ it('Más: renglones con palabras simples, sin anuncios de lo que falta', async (
   await guardar()
   montar(<PaginaMas />)
   expect(await screen.findByRole('link', { name: /Por enviar/ })).toHaveTextContent('Nada en espera')
-  expect(screen.getByRole('link', { name: /Datos distintos/ })).toHaveAttribute('href', '/centros/choques')
+  expect(screen.getByRole('link', { name: /Datos por revisar/ })).toHaveAttribute('href', '/centros/choques')
   expect(screen.getByRole('link', { name: 'Salir' })).toHaveAttribute('href', '/salir')
   expect(screen.getByRole('link', { name: /^Pendientes del centro/ })).toHaveTextContent('Lo que falta, lo que hay que enviar y lo que hay que arreglar')
   expect(screen.getByRole('link', { name: /^Clientes/ })).toHaveAttribute('href', '/centros/clientes')

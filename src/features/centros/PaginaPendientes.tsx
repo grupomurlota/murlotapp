@@ -14,7 +14,7 @@ import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../..
 import { conteoContados, listarConteos } from '../../lib/offline/conteos'
 import { fechaLarga } from '../../lib/dominio/fechas'
 import type { Incidencia } from '../../lib/dominio/incidencias'
-import { db, esDeCola, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal, type PayloadEntrega, type PayloadRegistro } from '../../lib/offline/db'
+import { db, esDeCola, TIPO_INCIDENCIA, TIPO_INCIDENCIA_CAMBIO, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal, type PayloadEntrega, type PayloadRegistro } from '../../lib/offline/db'
 import { cambiosEnEspera, esperaParvada, parvadasSinCrear } from '../../lib/offline/dependencias'
 import type { MovimientoParvada } from '../../lib/offline/operacion'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
@@ -34,6 +34,8 @@ import { NOMBRE_MOVIMIENTO } from './operacion/formato'
 import { fechaCorta } from './operacion/textos'
 import { RegistroSinEnviar } from './RegistroSinEnviar'
 
+const esPendiente = (e: EnvioCola) => e.tipo === TIPO_INCIDENCIA || e.tipo === TIPO_INCIDENCIA_CAMBIO
+
 interface Listas {
   pendientes: CapturaLocal[]
   borradores: CapturaLocal[]
@@ -41,17 +43,17 @@ interface Listas {
   conteos: ConteoBorrador[]
   /** De otra persona que usó este celular: aquí no se tocan. */
   deOtraPersona: CapturaLocal[]
-  /** Las entregas, los movimientos de caja chica y los pendientes del centro de otra persona, sin decir qué son. */
+  /** Las entregas, los movimientos de caja chica y los demás registros de otra persona, sin decir qué son. */
   enviosDeOtra: { enEspera: number; conError: number }
   /** Movimientos de caja chica de la persona, de todos los centros. */
   caja: EnvioCola[]
-  /** Pendientes del centro y sus cambios, de la persona y de todos los centros. */
+  /** Pendientes del centro con sus cambios, visitas y datos revisados, de la persona y de todos los centros. */
   registros: EnvioCola[]
   /** Entregas de pedidos, de la persona y de todos los centros. */
   entregas: EnvioCola[]
   /** El pendiente de cada registro. */
   pendienteDe: Map<string, Incidencia>
-  /** Registros que esperan a que llegue su pendiente. */
+  /** Registros que esperan a que llegue su pendiente o su entrada. */
   esperanPendiente: Set<string>
   /** Parvadas nuevas cuya separación no ha llegado al servidor. */
   sinCrear: Set<string>
@@ -219,7 +221,7 @@ export function PaginaPendientes() {
           <EstadoVacio
             celebracion
             nota="¡Todo enviado!"
-            detalle="No tienes capturas, pendientes del centro, entregas ni movimientos de caja chica esperando señal en este celular."
+            detalle="No tienes capturas, pendientes del centro, visitas, datos revisados, entregas ni movimientos de caja chica esperando señal en este celular."
           />
         ) : (
           // Con algo a medias o de otra persona no se celebra: daría a entender que ya no falta nada.
@@ -284,25 +286,27 @@ export function PaginaPendientes() {
         </Seccion>
       ) : null}
 
-      {registros.length > 0 ? (
-        <Seccion
-          titulo="Pendientes del centro"
-          detalle={cuantosFaltan(registros)}
-        >
-          <ListaFilas>
-            {primeroConError(registros).map((e) => (
-              <li key={e.id}>
-                <RegistroSinEnviar
-                  envio={e}
-                  centro={centroEnPalabras(String((e.payload as PayloadRegistro).fila.centro_id))}
-                  pendiente={pendienteDe.get(e.id)}
-                  espera={esperanPendiente.has(e.id)}
-                />
-              </li>
-            ))}
-          </ListaFilas>
-        </Seccion>
-      ) : null}
+      {[
+        { titulo: 'Pendientes del centro', suyos: registros.filter(esPendiente) },
+        { titulo: 'Visitas y datos revisados', suyos: registros.filter((e) => !esPendiente(e)) },
+      ].map(({ titulo, suyos }) =>
+        suyos.length > 0 ? (
+          <Seccion key={titulo} titulo={titulo} detalle={cuantosFaltan(suyos)}>
+            <ListaFilas>
+              {primeroConError(suyos).map((e) => (
+                <li key={e.id}>
+                  <RegistroSinEnviar
+                    envio={e}
+                    centro={centroEnPalabras(String((e.payload as PayloadRegistro).fila.centro_id))}
+                    pendiente={pendienteDe.get(e.id)}
+                    espera={esperanPendiente.has(e.id)}
+                  />
+                </li>
+              ))}
+            </ListaFilas>
+          </Seccion>
+        ) : null,
+      )}
 
       {entregas.length > 0 ? (
         <Seccion titulo="Entregas a clientes" detalle={cuantosFaltan(entregas)}>
@@ -499,7 +503,7 @@ export function PaginaPendientes() {
             {enviosDeOtra.enEspera + enviosDeOtra.conError > 0 ? (
               <FilaLista
                 huevo="por_enviar"
-                titulo="Entregas, caja chica y pendientes del centro"
+                titulo="Entregas, caja chica, visitas, datos revisados y pendientes del centro"
                 detalle={faltanEnPalabras(enviosDeOtra.conError, enviosDeOtra.enEspera)}
               />
             ) : null}

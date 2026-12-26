@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie'
 import type { Bandeja } from '../dominio/avisos'
 import type { CambioIncidencia, Incidencia } from '../dominio/incidencias'
 import type { CambioEntrega, Entrega, EstadoEntrega } from '../dominio/pedidos'
+import type { VisitaCentro } from '../dominio/visitasCentro'
 import type { InformeSemanal } from '../mando/informe'
 import type {
   Area,
@@ -24,7 +25,7 @@ import type {
  *   servidor confirma (y 7 días más, para «ayer» y el historial local). La cola de envío de capturas
  *   vive aquí; la lógica está en `cola.ts` y `sincronizar.ts`.
  * - `fotos`: fotos comprimidas en espera de subir a Storage. Tras subir se borra el blob y queda la ruta.
- * - `cola` (versión 1): envíos genéricos de otros tipos (caja chica, pendientes del centro y entregas de pedidos), mismo esquema que antes.
+ * - `cola` (versión 1): envíos genéricos de otros tipos (caja chica, pendientes del centro, entregas de pedidos, visitas al centro y datos revisados), mismo esquema que antes.
  * - `candados` (versión 2): marca «una sola pestaña envía a la vez» cuando no existe navigator.locks.
  * - `anteriores` (versión 2): última captura conocida por (rutina, área o parvada), para comparar con «ayer».
  * - `conteos` (versión 4): el conteo de la bodega que cada persona lleva a medias en cada centro.
@@ -32,6 +33,7 @@ import type {
  * - `pendientesCentro` (versión 6): lo último descargado de los pendientes de cada centro (ver `pendientesCentro.ts`).
  * - `avisos` (versión 7): la última bandeja de avisos de cada centro, una por persona (ver `avisos.ts`).
  * - `entregas` (versión 8): las entregas por hacer de cada centro, una copia por persona (ver `entregasCentro.ts`).
+ * - `visitasCentro` (versión 9): las últimas visitas a cada centro, una copia por persona (ver `visitasCentro.ts`).
  *
  * Nunca guarda contraseñas. SUPUESTO: un movimiento de caja chica capturado sin señal guarda su
  * monto en la `cola` solo hasta que el servidor lo confirma; al enviarse se borra el monto del
@@ -84,7 +86,25 @@ export const TIPO_INCIDENCIA = 'incidencia'
 /** Un cambio a un pendiente: estado, prioridad, a quién le toca o una nota. Sale después de su pendiente. */
 export const TIPO_INCIDENCIA_CAMBIO = 'incidencia_cambio'
 
-/** Lo que guarda la cola para un pendiente del centro o un cambio. */
+/** Una visita al centro (RF-CEN-19). Su `id` en la cola es el de la visita. */
+export const TIPO_VISITA = 'visita'
+/** La salida de una visita. Sale después de su entrada. */
+export const TIPO_VISITA_SALIDA = 'visita_salida'
+/** «Está bien así» en un dato por revisar (RF-CEN-07). */
+export const TIPO_DATO_REVISADO = 'dato_revisado'
+
+/** Lo que se inserta tal cual, y en qué tabla. */
+export const TABLA_DE_REGISTRO = {
+  [TIPO_INCIDENCIA]: 'incidencias',
+  [TIPO_INCIDENCIA_CAMBIO]: 'incidencias_cambios',
+  [TIPO_VISITA]: 'visitas_centro',
+  [TIPO_VISITA_SALIDA]: 'visitas_centro_salidas',
+  [TIPO_DATO_REVISADO]: 'datos_revisados',
+} as const
+export type TipoRegistro = keyof typeof TABLA_DE_REGISTRO
+export type TablaRegistro = (typeof TABLA_DE_REGISTRO)[TipoRegistro]
+
+/** Lo que guarda la cola para un registro: un pendiente del centro, un cambio, una visita, su salida o un dato revisado. */
 export interface PayloadRegistro {
   /** `auth.uid()` de quien lo hizo: solo se envía con su sesión. */
   autorId: string | null
@@ -95,9 +115,9 @@ export interface PayloadRegistro {
   enviadoEn?: string
 }
 
-/** ¿Es un pendiente del centro o un cambio? */
+/** ¿Se inserta tal cual en su tabla? */
 export function esRegistro(e: Pick<EnvioCola, 'tipo'>): boolean {
-  return e.tipo === TIPO_INCIDENCIA || e.tipo === TIPO_INCIDENCIA_CAMBIO
+  return e.tipo in TABLA_DE_REGISTRO
 }
 
 /** Lo que se registró de una entrega de un pedido: se entregó, cambia de fecha o no va (RF-POR-10). */
@@ -321,6 +341,18 @@ export interface EntregasGuardadas {
   entregas: Entrega[]
 }
 
+/** Las últimas visitas a un centro. Son de cada persona: traen nombres. */
+export interface VisitasGuardadas {
+  centroId: string
+  /** `auth.uid()` de quien las descargó; vacío si no se sabe. */
+  personaId: string
+  /** Marca de tiempo ISO de cuando empezó la descarga. */
+  descargadoEn: string
+  visitas: VisitaCentro[]
+  /** Los días que pide el MVZ desde otra granja con aves. Nulo: sin definir. */
+  diasOtraGranja: number | null
+}
+
 /** Cuándo se descargó por última vez el catálogo de un centro. */
 export interface SincronizacionCentro {
   centroId: string
@@ -355,6 +387,7 @@ export class BaseMurlotApp extends Dexie {
   pendientesCentro!: EntityTable<PendientesGuardados, 'centroId'>
   avisos!: Dexie.Table<AvisosGuardados, [string, string]>
   entregas!: Dexie.Table<EntregasGuardadas, [string, string]>
+  visitasCentro!: Dexie.Table<VisitasGuardadas, [string, string]>
 
   constructor(nombre = 'murlotapp') {
     super(nombre)
@@ -399,6 +432,10 @@ export class BaseMurlotApp extends Dexie {
     // Versión 8: solo agrega una tabla; la cola, las fotos y lo demás se conservan.
     this.version(8).stores({
       entregas: '[centroId+personaId]',
+    })
+    // Versión 9: solo agrega una tabla.
+    this.version(9).stores({
+      visitasCentro: '[centroId+personaId]',
     })
   }
 }

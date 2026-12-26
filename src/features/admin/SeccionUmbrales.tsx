@@ -12,6 +12,7 @@ import { useMargenBarra } from '../../lib/useMargenBarra'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { DESCRIPCION_INDICADOR, NOMBRE_INDICADOR, conUnidad, esIndicadorConocido } from '../mando/formatoAlertas'
 import type { Umbral } from '../mando/useDatosMando'
+import { AjusteVisitas } from './AjusteVisitas'
 import { AvisosGuardado, ErrorCarga } from './Avisos'
 import { CampoCasilla, CampoOpciones } from './Campos'
 import {
@@ -304,6 +305,8 @@ export function SeccionUmbrales({ cliente, puedeEditar }: { cliente: SupabaseCli
           ))}
         </ul>
       )}
+
+      <AjusteVisitas cliente={cliente} puedeEditar={puedeEditar} />
 
       {/* La región existe desde antes para que el lector de pantalla diga que hay algo sin guardar. */}
       <p role="status" className="sr-only">

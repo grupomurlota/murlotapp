@@ -14,10 +14,12 @@ import type {
   TipoCliente,
   TipoSeguimiento,
 } from '../../lib/supabase/tipos'
+import { plural } from '../../components/trenteraConteo'
+import { siExiste } from '../../lib/offline/operacion'
 import { exigirCambio, filas } from '../admin/datosCatalogos'
 import { mensajeErrorCatalogo } from '../admin/errores'
 import { ROLES_VEN_CASOS } from './datosCasos'
-import type { BloqueCentro } from '../portal/tiposPortal'
+import type { BloqueCentro, ContactoPortal } from '../portal/tiposPortal'
 
 /**
  * Consultas de Mando → Clientes: organizaciones, granjas, visitas y capacitaciones, y la apertura del portal.
@@ -86,6 +88,8 @@ export interface DatosClientes {
   /** El último aviso publicado; nulo si todavía no hay ninguno. */
   aviso: AvisoPrivacidad | null
   portalAbierto: boolean
+  /** A dónde llaman los clientes. Sin definir si la base es anterior a la app; nulo si todavía no hay teléfono. */
+  contacto: ContactoPortal | null | undefined
   /** El MVZ aprobó que los clientes vean las próximas vacunas. */
   vacunasAprobadas: boolean
   aperturas: AperturaCliente[]
@@ -137,11 +141,60 @@ export async function cargarClientes(cliente: SupabaseClient): Promise<DatosClie
   const [clientes, aviso, config, aperturas] = await Promise.all([
     listarClientes(cliente),
     ultimoAviso(cliente),
-    cliente.from('portal_config').select('abierto, vacunas_aprobadas').then(filas<Pick<PortalConfig, 'abierto' | 'vacunas_aprobadas'>>),
+    cliente.from('portal_config').select('*').then(filas<PortalConfig>),
     cliente.from('clientes_portal').select('organizacion_id, abierto, bloques_centro').then(filas<AperturaCliente>),
   ])
-  return { clientes, aviso, portalAbierto: config[0]?.abierto ?? false, vacunasAprobadas: config[0]?.vacunas_aprobadas ?? false, aperturas }
+  const telefono = config[0]?.telefono_atencion
+  return {
+    clientes,
+    aviso,
+    portalAbierto: config[0]?.abierto ?? false,
+    contacto: telefono ? { telefono, horario: config[0]?.horario_atencion ?? null } : telefono === undefined ? undefined : null,
+    vacunasAprobadas: config[0]?.vacunas_aprobadas ?? false,
+    aperturas,
+  }
 }
+
+/** En qué va una cuenta de cliente. Vale lo primero que se cumpla, en este orden. */
+export type EstadoCuentaCliente = 'desactivada' | 'equipo' | 'vencida' | 'temporal' | 'por_aceptar' | 'lista'
+
+/** Cada renglón de `preparacion_del_portal()`. */
+export interface Preparacion {
+  organizacion_id: string
+  /** Ya hay algo que enseñar en su primera pantalla. */
+  inicio: boolean
+  documentos: number
+  productos: number
+  /** `vence_en`: solo la contraseña temporal; nulo si no tiene fecha. */
+  cuentas: { persona_id: string; estado: EstadoCuentaCliente; vence_en: string | null }[]
+}
+
+/** Qué tiene ya cada cliente. Nulo si la base es anterior a la app: las pantallas siguen sin este dato. */
+export const cargarPreparacion = (cliente: SupabaseClient): Promise<Preparacion[] | null> =>
+  siExiste(Promise.resolve(cliente.rpc('preparacion_del_portal')).then(filas<Preparacion>), null)
+
+const FALTA_EN_INICIO: Record<TipoCliente, string> = {
+  productor: 'registrar su granja',
+  empresa: 'un pedido activo',
+  gobierno: 'su programa',
+  fundacion: 'su programa',
+  socio_ciidenna: 'su centro y qué ve de él',
+}
+
+/** Lo que le falta a un cliente antes de abrirle el portal, en palabras. Vacío: no le falta nada. */
+export function queLeFalta(tipo: TipoCliente, { inicio, documentos, productos, cuentas }: Preparacion): string[] {
+  const vencidas = cuentas.filter((c) => c.estado === 'vencida').length
+  return [
+    cuentas.every((c) => c.estado === 'desactivada' || c.estado === 'equipo') ? 'una cuenta para entrar' : null,
+    vencidas > 0 ? `otra contraseña temporal para ${plural(vencidas, 'persona', 'personas')}` : null,
+    inicio ? null : FALTA_EN_INICIO[tipo],
+    documentos > 0 ? null : 'documentos en su biblioteca',
+    productos > 0 ? null : 'productos para pedir',
+  ].filter((x) => x !== null)
+}
+
+/** Alguien de ese cliente puede entrar en cuanto se le abra, aunque antes cambie su contraseña o acepte el aviso. */
+export const puedeEntrar = ({ cuentas }: Preparacion) => cuentas.some((c) => ['temporal', 'por_aceptar', 'lista'].includes(c.estado))
 
 /** Una vacuna del plan, como la ven los clientes. */
 export interface VacunaPlan {
@@ -206,6 +259,10 @@ export async function publicarAviso(cliente: SupabaseClient, texto: string): Pro
 }
 
 export const cambiarPortal = (cliente: SupabaseClient, abrir: boolean) => llamar(cliente, 'cambiar_portal', { p_abrir: abrir })
+
+/** Sin teléfono, la base también quita el horario. */
+export const fijarContacto = (cliente: SupabaseClient, telefono: string, horario: string) =>
+  llamar(cliente, 'fijar_contacto_portal', { p_telefono: telefono, p_horario: horario })
 
 export const aprobarVacunas = (cliente: SupabaseClient, aprobar: boolean) => llamar(cliente, 'aprobar_vacunas_portal', { p: aprobar })
 

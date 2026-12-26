@@ -16,11 +16,13 @@
  * - R-08 inventario de las últimas semanas: conteo los lunes y entradas en bultos; CDMX queda con pocos
  *   días de alimento (para la alerta del bloque 4) y los demás con suficiente; Veranda, con tres
  *   ingredientes contados.
- * - R-14 salidas de vehículo en CDMX con kilometraje que siempre sube; catálogo de vehículos.
+ * - R-14 salidas de vehículo en CDMX con kilometraje que siempre sube, y de vez en cuando salta porque faltó anotar un
+ *   viaje (datos por revisar); catálogo de vehículos.
  * - R-15 entregas y R-16 acopio de cuatro productores inventados (uno con merma que sube).
  * - Caja chica: SOLO en finanzas.movimientos_caja, montos pequeños inventados, de las últimas semanas.
  * - Pendientes del centro: cinco abiertos y dos cerrados en Veranda, y uno por enviar en CDMX, con su
  *   historia y sin fotos.
+ * - Visitas al centro: dos en Veranda, una sin salida anotada.
  *
  * Reglas de `datos.ts`: todo inventado; determinista (semillas por texto, ids UUID v5); respeta
  * `ctx.desde`; corre como superusuario con los disparadores apagados.
@@ -355,6 +357,31 @@ async function agregarPendientes(ctx: ContextoDemo, ver: string, cdmx: string): 
   return incidencias.length + cambios.length
 }
 
+/** Dos visitas INVENTADAS: una de hace 6 días sin salida y la de ayer, que venía de otra granja. */
+async function agregarVisitas(ctx: ContextoDemo, centroId: string): Promise<number> {
+  const quien = persona(ctx, centroId, ['responsable_centro'])
+  const visita = (hace: number, hora: number, datos: Record<string, unknown>) => {
+    const fecha = sumar(ctx.hoy, -hace)
+    const entro = iso(marca(fecha, hora, 40))
+    return { id: id(`visita|${centroId}|${fecha}`), centro_id: centroId, ...datos, entro_en: entro, creado_en: entro, creado_por: quien, actualizado_en: entro, actualizado_por: quien }
+  }
+  const visitas = [
+    visita(6, 9, { nombre: 'Ernesto Ejemplo', viene_de: 'Transportes Inventados', otra_granja: 'no', desinfeccion: true }),
+    visita(1, 10, { nombre: 'Lucía Muestra', viene_de: 'Laboratorio Ficticio', otra_granja: 'si', ultima_granja: 'Granja Imaginaria', ultima_granja_el: sumar(ctx.hoy, -3), desinfeccion: true }),
+  ]
+  const comunes = [['creado_en', 'timestamptz'], ['creado_por', 'uuid'], ['actualizado_en', 'timestamptz'], ['actualizado_por', 'uuid']] as const
+  await insertarFilas(ctx.db, 'public.visitas_centro', [
+    ['id', 'uuid'], ['centro_id', 'uuid'], ['nombre', 'text'], ['viene_de', 'text'], ['otra_granja', 'text'], ['ultima_granja', 'text'],
+    ['ultima_granja_el', 'date'], ['desinfeccion', 'boolean'], ['entro_en', 'timestamptz'], ...comunes,
+  ], visitas, 'on conflict (id) do nothing')
+  const { id: visitaId, ...ayer } = visitas[1]!
+  const salio = iso(marca(sumar(ctx.hoy, -1), 12, 15))
+  await insertarFilas(ctx.db, 'public.visitas_centro_salidas', [
+    ['id', 'uuid'], ['visita_id', 'uuid'], ['centro_id', 'uuid'], ['salio_en', 'timestamptz'], ...comunes,
+  ], [{ ...ayer, id: id(`visita-salida|${visitaId}`), visita_id: visitaId, salio_en: salio, creado_en: salio, actualizado_en: salio }], 'on conflict (id) do nothing')
+  return 3
+}
+
 /** Días hacia atrás de lo que solo se mira de cerca: la bodega y la caja chica. */
 const DIAS_RECIENTES = 42
 
@@ -609,9 +636,11 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
   const destinos = ['CEDIS', 'Planta de alimento', CLIENTES[1], CLIENTES[2], 'Veranda']
   // El kilometraje se acumula desde una fecha fija, así siempre sube aunque la base se ponga al día.
   for (let f = EPOCA_KM, i = 0; f <= hoy; f = sumar(f, 1), i += 1) {
-    if (diaSemana(f) === 0) continue
     const v = vehiculos[i % vehiculos.length]
     if (!v) continue
+    // Un viaje largo que nadie anotó: se nota en el siguiente de ese vehículo.
+    if (i % 11 === 0) v.km += 1_800
+    if (diaSemana(f) === 0) continue
     const azar = az(`r14|${f}`)
     const recorridos = azar.entero(35, 180)
     const inicial = v.km
@@ -699,5 +728,5 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
     ['comprobante_ruta', 'text'], ['responsable_id', 'uuid'], ['creado_en', 'timestamptz'], ['creado_por', 'uuid'], ['actualizado_en', 'timestamptz'], ['actualizado_por', 'uuid'],
   ], caja, 'on conflict (id) do nothing')
   await insertarFotos(ctx, comprobantes)
-  return insertadas + caja.length + (await agregarPendientes(ctx, ver.id, cdmx.id))
+  return insertadas + caja.length + (await agregarPendientes(ctx, ver.id, cdmx.id)) + (await agregarVisitas(ctx, ver.id))
 }

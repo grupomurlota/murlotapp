@@ -86,6 +86,7 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 3. Quien la atiende ve el aviso en su campana y contesta en la app. El portal le dice al cliente "Le respondieron" y se lo avisa en su campana (5.8). WhatsApp y correo van después (RF-AVI-03).
 4. Al quedar resuelta, el cliente la cierra y puede calificarla; si contesta, vuelve a estar en atención. Después alimentará los indicadores y, si aplica, una mejora de SOP.
 5. Si el cliente llamó, escribió por fuera o recibió una visita, quien atiende esa categoría registra el caso en el Mando con `registrar_incidencia`. Sigue el mismo camino: el primer mensaje cuenta como del cliente, así que corre el reloj y sale en la campana. El cliente ve que se registró a su petición, sin el nombre de quien lo hizo.
+6. Mientras el cliente no envía su reporte, lo escrito queda en su celular, sin las fotos y con los identificadores del último intento: si se pierde la respuesta y lo manda otra vez, no se abre otro caso. No se envía solo. Se borra al enviarse, al salir y al cerrarse el portal.
 
 ### 5.3 Solicitud de insumos o aves
 
@@ -148,12 +149,31 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 5. Los días de alimento de «Existencias por centro» salen de las mismas cifras que la propuesta, y se muestra el alimento que se acaba primero.
 6. La app suma los centros y arma la hoja para imprimir y el archivo CSV (`src/lib/mando/abasto.ts`). Ninguno lleva montos.
 
+### 5.10 Abrir el portal a un cliente
+
+1. `preparacion_del_portal()` calcula al momento qué tiene ya cada cliente y en qué va cada una de sus cuentas, con las mismas reglas que usa el portal. No lleva nombres, correos ni montos.
+2. La app lo dice en palabras: «Listo para abrir» o «Le falta: …». Solo informa: Dirección decide y abre. Si no se pudo leer, lo dice y deja reintentar.
+3. El teléfono de atención lo escribe Dirección con `fijar_contacto_portal()`. Llega al cliente en `portal_inicio()`, solo si su portal está abierto. Sin teléfono, la app no manda llamar a ningún número.
+
+### 5.11 Datos por revisar
+
+1. No hay tarea programada: `v_datos_por_revisar` busca, cada vez que se lee, los números que se repiten o que no cuadran en los últimos 14 días. Al corregir la captura, el renglón se quita solo. Repetir solo aves, alimento, agua o temperatura es normal y no sale.
+2. El celular la baja con el resto de la operación del centro, así que se ve sin señal.
+3. «Está bien así» guarda el motivo en `datos_revisados` y sale por la cola, como lo demás. Lo aclarado no vuelve a salir mientras los números sean los mismos.
+4. No es una alerta: no detiene capturas, no entra a los avisos y no dice quién capturó.
+
+### 5.12 Visita al centro
+
+1. El responsable la anota en la puerta. Se guarda en el celular con su identificador y sale por la cola: primero la entrada y luego la salida, que es otro registro. Si dos celulares anotan la salida, cuenta la primera. Ya enviadas, los nombres quedan solo en la copia de esa persona, que se borra al salir o al dejar de ser responsable del centro (`src/lib/offline/borrarVisitas.ts`).
+2. La hora es la del celular. Si va adelantada, la base la baja a la hora en que llegó.
+3. La app dice hace cuántos días estuvo en otra granja con aves, sin juzgarlo. Solo avisa si pasaron menos días de los que haya puesto el MVZ en `ajustes_visitas`, que empieza sin definir, y nunca impide registrar.
+
 ## 6. Datos y seguridad
 
 - **Permisos por fila** en todas las tablas: cada consulta solo devuelve lo del centro u organización de la persona y lo que su rol permite (ver matriz en Requisitos).
 - **Finanzas** en un esquema aparte; solo Dirección y Administración leen montos.
 - **Llaves:** la llave de servicio de Supabase, las de WhatsApp, correo y Google viven en variables de entorno del servidor, nunca en el código ni en el celular.
-- **Auditoría:** un registro de cambios (tabla `auditoria`) guarda quién cambió qué y el valor anterior.
+- **Auditoría:** un registro de cambios (tabla `auditoria`) guarda quién cambió qué y el valor anterior. Las visitas al centro no se copian ahí, para que los nombres se puedan borrar; su registro ya dice quién lo hizo y cuándo.
 - **Fotos:** se guardan con su metadato interno; las que ve un cliente, también las que manda el equipo, se suben ya sin ubicación.
 - **Respaldo:** copia diaria automática de la base de datos y de los archivos, y una prueba de restauración cada trimestre.
 - **Entornos:** desarrollo local, pruebas (con datos inventados) y producción, en proyectos de Supabase separados.

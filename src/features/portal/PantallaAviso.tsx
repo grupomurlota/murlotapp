@@ -3,16 +3,18 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { Aviso } from '../../components/Aviso'
 import { Boton, EnlaceBoton } from '../../components/Boton'
 import { MarcoAcceso } from '../acceso/MarcoAcceso'
-import type { AvisoPortal } from './tiposPortal'
+import { EnlaceTelefono } from './EnlaceTelefono'
+import type { AvisoPortal, ContactoPortal } from './tiposPortal'
 
 interface Props {
   cliente: SupabaseClient
   aviso: AvisoPortal | null
+  contacto: ContactoPortal | null
   revisar: () => Promise<boolean>
 }
 
 /** Aviso de privacidad por aceptar. «Acepto» va al final, después del texto completo; sin texto no aparece. */
-export function PantallaAviso({ cliente, aviso, revisar }: Props) {
+export function PantallaAviso({ cliente, aviso, contacto, revisar }: Props) {
   const [ocupado, setOcupado] = useState(false)
   const [cambio, setCambio] = useState(false)
   const [error, setError] = useState(false)
@@ -68,6 +70,12 @@ export function PantallaAviso({ cliente, aviso, revisar }: Props) {
           </Boton>
         </>
       )}
+      {contacto ? (
+        <div>
+          <p className="text-lg leading-snug text-tinta">¿Tiene dudas? Llámenos.</p>
+          <EnlaceTelefono contacto={contacto} />
+        </div>
+      ) : null}
       <EnlaceBoton to="/salir" variante="secundario" tamano="captura" ancho>
         Salir
       </EnlaceBoton>

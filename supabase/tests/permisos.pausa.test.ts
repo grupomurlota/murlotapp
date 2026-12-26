@@ -665,12 +665,15 @@ describe('una cuenta en pausa no lee ni escribe nada', () => {
         r[t] = await codigo(consultar(toda, `insert into ${t} (${columnas[t]}) select ${columnas[t]} from jsonb_populate_record(null::${t}, $1::text::jsonb)`, [filas[t]]))
       return r
     }
-    // En estas, un disparador responde antes que la política: caja chica y pendientes se reintentan, y la
+    // En estas, un disparador responde antes que la política: lo que se hace en el celular se reintenta, y la
     // tarea no encuentra su rutina, que en pausa tampoco se ve.
     const antes = {
       'finanzas.movimientos_caja': 'PT401',
       'public.incidencias': 'PT401',
       'public.incidencias_cambios': 'PT401',
+      'public.datos_revisados': 'PT401',
+      'public.visitas_centro': 'PT401',
+      'public.visitas_centro_salidas': 'PT401',
       'public.tareas_rutina': '23503',
     }
     await poner(toda, 'activa')

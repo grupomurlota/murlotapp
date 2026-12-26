@@ -20,10 +20,12 @@ import { useSinGuardar } from '../../lib/useSinGuardar'
 import { ROLES_ATIENDEN } from './atencion'
 import { AtenderAlerta, type Envio, type EstadoAtencion } from './AtenderAlerta'
 import { DatosDeLas } from './DatosDeLas'
+import { DatosPorRevisarRed } from './DatosPorRevisarRed'
 import { FilaAlerta } from './FilaAlerta'
 import { textoMedicion } from './formatoAlertas'
 import { agruparAlertas, antiguedadGrupo, asuntoDe, cifraGrupo, cuentaAlertas, detalleGrupo, fraseAlertas, type GrupoAlertas } from './gruposAlertas'
 import { useDatosMando, type Alerta, type DatosMando } from './useDatosMando'
+import { useDatosPorRevisarRed } from './useDatosPorRevisarRed'
 
 type Filtro = 'abiertas' | 'atendidas' | 'todas'
 const TODOS = 'todos'
@@ -78,6 +80,7 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
   const [soloMias, setSoloMias] = useState(false)
   // Red abre esta pantalla ya filtrada por centro, o con una alerta abierta.
   const [centro, setCentro] = useState(() => datos.centros.find((c) => c.centro.codigo === parametros.get('centro'))?.centro.id ?? TODOS)
+  const revision = useDatosPorRevisarRed(centro === TODOS ? null : centro)
   const [verFiltros, setVerFiltros] = useState(false)
   const [verAvisos, setVerAvisos] = useState(false)
   const [grupoAbierto, setGrupoAbierto] = useState<string | null>(null)
@@ -369,7 +372,7 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
             }
           />
         ) : (
-          <EstadoVacio vacia nota="Nada por atender" detalle="No hay alertas abiertas. Aquí aparecen cuando algo se sale de su límite." />
+          <EstadoVacio vacia nota={revision.pendientes.length > 0 ? 'Sin alertas abiertas' : 'Nada por atender'} detalle="No hay alertas abiertas. Aquí aparecen cuando algo se sale de su límite." />
         )
       ) : null}
 
@@ -414,6 +417,7 @@ function Alertas({ datos, recargar }: { datos: DatosMando; recargar: () => void 
         )
       ) : null}
       <p className="text-base text-tinta-2">Se revisan los últimos 14 días; en rutinas sin capturar, los últimos 7.</p>
+      <DatosPorRevisarRed revision={revision} centros={nombres} />
     </div>
   )
 }

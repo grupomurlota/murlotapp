@@ -10,6 +10,7 @@ import { ContextoIncidencias, type useIncidenciasPortal } from '../src/features/
 import { PaginaAyudaPortal } from '../src/features/portal/PaginaAyudaPortal'
 import { PaginaInicioPortal } from '../src/features/portal/PaginaInicioPortal'
 import { Imprimir } from '../src/features/informe/Papel'
+import type { ContactoPortal } from '../src/features/portal/tiposPortal'
 import { recorridoPortal } from '../src/features/recorrido/pasos'
 import { Recorrido } from '../src/features/recorrido/Recorrido'
 import { leerMemoria } from '../src/lib/recorrido/memoria'
@@ -28,7 +29,7 @@ const cliente = {
 } as unknown as SupabaseClient
 
 /** Ayuda, Inicio y el recorrido en un marco como el del portal. */
-function montar(tipo: TipoCliente) {
+function montar(tipo: TipoCliente, contacto: ContactoPortal | null = null) {
   const organizacion: OrganizacionPortal = { id: '00000000-0000-4000-8000-0000000000c1', nombre: 'Cliente Inventado', tipo, rol: 'cliente_usuario' }
   const incidencias = { casos: [], nuevas: new Set<string>(), error: null, recargar: () => undefined, enLinea: true } as ReturnType<typeof useIncidenciasPortal>
   const marco = (
@@ -42,7 +43,7 @@ function montar(tipo: TipoCliente) {
   )
   render(
     <SesionContexto value={{ cliente, sesion: crearSesionFalsa(), roles: ['cliente_usuario'], destinoAcceso: null, sesionSinConexion: false } as unknown as EstadoSesion}>
-      <ContextoPortal value={{ portal: { organizacion, organizaciones: [organizacion], elegir: () => undefined }, aviso: null, revisar: async () => true }}>
+      <ContextoPortal value={{ portal: { organizacion, organizaciones: [organizacion], elegir: () => undefined }, aviso: null, contacto, revisar: async () => true }}>
         <ContextoIncidencias value={incidencias}>
           <MemoryRouter initialEntries={['/portal/ayuda']}>
             <Routes>
@@ -75,6 +76,20 @@ it.each<[TipoCliente, string[]]>([
   expect(screen.getByText(/Se guardan 30 días/)).toBeVisible()
   expect(within(screen.getByRole('region', { name: 'Instalar la app' })).getAllByRole('listitem')).toHaveLength(3)
   expect([...document.querySelectorAll('.bg-yema')].map((b) => b.textContent)).toEqual(['Repetir recorrido'])
+})
+
+it('dice cómo pedir ver, corregir o borrar los datos, a cualquier cliente', () => {
+  for (const tipo of TIPOS) expect(temasPortal(tipo).find((t) => t.pregunta === '¿Cómo pido ver, corregir o borrar mis datos?')?.respuesta).toMatch(/aviso de privacidad/)
+})
+
+it('«Hablar con nosotros» sale solo si hay teléfono', () => {
+  montar('empresa', { telefono: '5500000000', horario: null })
+  const seccion = within(screen.getByRole('region', { name: 'Hablar con nosotros' }))
+  expect(seccion.getByRole('link', { name: 'Llamar al 55 0000 0000' })).toHaveAttribute('href', 'tel:+525500000000')
+  expect(seccion.queryByText(/Horario/)).toBeNull()
+  cleanup()
+  montar('empresa')
+  expect(screen.queryByRole('region', { name: 'Hablar con nosotros' })).toBeNull()
 })
 
 it('«Repetir recorrido» lo abre en Inicio, y al terminarlo se recuerda', async () => {
