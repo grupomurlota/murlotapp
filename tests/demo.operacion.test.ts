@@ -180,6 +180,43 @@ describe('operación diaria inventada', () => {
     expect(conMonto).toHaveLength(0)
   })
 
+  it('Veranda trae cinco pendientes abiertos y dos cerrados con historia; CDMX, uno por enviar', async () => {
+    const lista = await consulta<{ centro: string; categoria: string; estado: string; prioridad: string; cambios: number }>(
+      `select ce.codigo as centro, i.categoria, i.estado, i.prioridad,
+              (select count(*)::int from public.incidencias_cambios c where c.incidencia_id = i.id) as cambios
+         from public.incidencias i join public.centros ce on ce.id = i.centro_id`,
+    )
+    const abiertos = lista.filter((p) => p.estado === 'abierta' || p.estado === 'en_atencion')
+    const ver = abiertos.filter((p) => p.centro === 'VER')
+    expect(ver).toHaveLength(5)
+    expect(ver.filter((p) => p.prioridad === 'urgente')).toHaveLength(1)
+    expect(ver.filter((p) => p.categoria === 'abasto' && p.estado === 'en_atencion')).toHaveLength(1)
+    const cerrados = lista.filter((p) => !abiertos.includes(p))
+    expect(cerrados.map((p) => p.centro)).toEqual(['VER', 'VER'])
+    for (const p of cerrados) expect(p.cambios).toBeGreaterThan(0)
+    expect(abiertos.filter((p) => p.centro === 'CDMX').map((p) => p.categoria)).toEqual(['envio'])
+  })
+
+  it('cada pendiente quedó como dice su último cambio, sin fotos y con fechas que ya pasaron', async () => {
+    // Con los disparadores apagados al sembrar, la base no lo calculó: aquí se compara con su regla.
+    const malos = await consulta(
+      `select i.texto from public.incidencias i
+         left join lateral (select c.estado, (c.hecho_en at time zone 'America/Mexico_City')::date as dia from public.incidencias_cambios c
+                             where c.incidencia_id = i.id and c.estado is not null order by c.hecho_en desc, c.id desc limit 1) e on true
+         left join lateral (select c.prioridad from public.incidencias_cambios c
+                             where c.incidencia_id = i.id and c.prioridad is not null order by c.hecho_en desc, c.id desc limit 1) p on true
+        where i.estado <> coalesce(e.estado, 'abierta')
+           or i.prioridad <> coalesce(p.prioridad, 'normal')
+           or i.cerrada_el is distinct from case when i.estado in ('resuelta', 'cancelada') then e.dia end
+           or i.foto_ruta is not null or i.creado_por is null or i.abierta_el > $1::date
+           or exists (select 1 from public.incidencias_cambios c
+                       where c.incidencia_id = i.id
+                         and (c.centro_id <> i.centro_id or c.creado_por is null or c.hecho_en < i.creado_en or c.hecho_en >= $1::date))`,
+      [HOY],
+    )
+    expect(malos).toEqual([])
+  })
+
   it('Rocío (logística CDMX) ve sus salidas y su caja; Ramiro (MVZ) no ve vehículos ni caja', async () => {
     const rocio = await entrarComo('rocio')
     const salidas = await rocio.from('v_salidas_vehiculo').select('id')
@@ -215,11 +252,13 @@ describe('operación diaria inventada', () => {
   })
 
   it('al ponerse al día al día siguiente no duplica y todo sigue cuadrando', async () => {
-    const leerAves = async () => ({
+    const leerFijos = async () => ({
       parvadas: await parvadasGeneradas(),
       movimientos: await consulta('select id::text as id, tipo, fecha, aves, diferencia from public.v_movimientos_parvada order by id'),
+      pendientes: await consulta('select * from public.incidencias order by id'),
+      cambios: await consulta('select * from public.incidencias_cambios order by id'),
     })
-    const avesAntes = await leerAves()
+    const fijosAntes = await leerFijos()
     const antes = await consulta<{ n: number }>('select count(*)::int as n from public.capturas where tarea_id is null')
     const manana = sumarDias(HOY, 1)
     await generarDatosDemo(base.db, { hoy: manana, desde: HOY })
@@ -227,7 +266,7 @@ describe('operación diaria inventada', () => {
     const despues = await consulta<{ n: number }>('select count(*)::int as n from public.capturas where tarea_id is null')
     expect(despues[0]?.n).toBeGreaterThanOrEqual(antes[0]?.n ?? 0)
     await revisarKilometraje()
-    expect(await leerAves()).toEqual(avesAntes)
+    expect(await leerFijos()).toEqual(fijosAntes)
     await revisarAves()
   })
 

@@ -95,9 +95,15 @@ describe('Qué trae', () => {
     abrir('campo', '/centros/ayuda')
     await enAyuda()
     // Nada de Mando.
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Hoy', 'Capturar', 'Inventario', 'Informe semanal', 'Por enviar', 'Tu cuenta'])
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Hoy', 'Capturar', 'Inventario', 'Pendientes del centro', 'Informe semanal', 'Por enviar', 'Tu cuenta'])
     // Quien no cuenta la bodega no ve sus dudas; quien no ve Productos, tampoco.
     expect(temasPara('centros', ['formacion']).map((t) => t.pantalla)).not.toContain('Inventario')
+    expect(duda('¿Cómo aviso que falta algo?')).toBeInTheDocument()
+    expect(temasPara('centros', ['formacion']).map((t) => t.pantalla)).not.toContain('Pendientes del centro')
+    // Quien administra la app ve los pendientes de la red, pero no los cambia.
+    expect(temasPara('mando', ['admin_app']).map((t) => t.id)).toContain('pendientes-dias')
+    expect(temasPara('mando', ['admin_app']).map((t) => t.id)).not.toContain('pendientes-atender')
+    expect(temasPara('mando', ['comercial']).map((t) => t.pantalla)).not.toContain('Pendientes')
     // Quien no firma el informe no ve cuándo se firma.
     expect(temasPara('centros', ['campo']).map((t) => t.id)).not.toContain('informe-firmar-tarde')
     expect(temasPara('mando', ['mvz']).map((t) => t.id)).not.toContain('administracion-productos')

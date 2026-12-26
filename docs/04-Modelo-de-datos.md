@@ -196,6 +196,25 @@ Están en las migraciones 0030 a 0032, aplicadas el 25 de diciembre de 2026. Los
 - **Vacunas de una parvada cerrada:** `vacunas_de_parvadas_cerradas` (0032) trae las que tocaban antes del día del cierre, porque `v_calendario_vacunas` solo tiene las activas. Repite sus reglas; una prueba compara las dos. Las dos funciones son internas.
 - **Sin montos.** La caja chica del tablero se lee aparte, del esquema `finanzas`.
 
+### 5.3 Pendientes del centro
+
+Están en la migración 0034, **construida y sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 18](../supabase/APLICAR.md#18-pendientes-del-centro-0034).
+
+| Tabla, vista o función | Qué guarda o da | Campos clave |
+|---|---|---|
+| `incidencias` | Lo que falta, lo que hay que enviar o lo que hay que arreglar en un centro | centro, área, `categoria` (abasto, envio, equipo, mantenimiento, sanitaria, seguridad, otra), texto, cantidad (texto, nunca un monto), `para_el`, `prioridad` (normal, urgente), `le_toca_a` (centro, compras, logistica, direccion, mvz), `estado` (abierta, en_atencion, resuelta, cancelada), `foto_ruta`, `abierta_el`, `cerrada_el` |
+| `incidencias_cambios` | La historia de cada uno | incidencia, centro, estado, prioridad, a quién le toca, nota, `hecho_en` (hora del celular). Lo que no cambió va nulo |
+| `v_incidencias` | Los pendientes con `dias_abierta` | Los mismos |
+
+- **Nadie edita un pendiente.** Cada cambio es una fila nueva y la base recalcula cómo queda: en cada campo manda el último valor por `hecho_en`. Así da lo mismo en qué orden lleguen los cambios. Con sesión solo se lee y se agrega.
+- **Sin duplicados:** el id lo crea el celular en las dos tablas.
+- **Días abiertos:** desde `abierta_el`, el día en que se anotó y no en que se envió, hasta el cierre o hasta hoy, con la fecha de México. La regla está dos veces, en `dias_abierta` y en `src/lib/dominio/incidencias.ts`; si cambia una, cambia la otra.
+- **Una hora adelantada** se recorta a la del servidor, para que ese celular no gane siempre.
+- **Cancelar** lleva nota.
+- **Fotos:** solo se acepta una que subió la misma persona, en la carpeta de ese centro y fuera de `finanzas`. La ve quien ve el pendiente (`puedo_ver_evidencia`).
+- **Solicitudes de insumos (R-24):** cada una crea un pendiente con **el mismo id que su captura**, de categoría `abasto` y que le toca a Compras. Corregir la solicitud corrige el pendiente mientras siga abierto. Si el pendiente fallara, la captura se guarda igual. Las que ya existían entran abiertas al aplicar la migración.
+- **Quién:** la matriz está en docs/02, sección 9.
+
 ## 6. Clientes, programas y portal
 
 | Tabla | Qué guarda | Campos clave |
@@ -210,7 +229,7 @@ Están en las migraciones 0030 a 0032, aplicadas el 25 de diciembre de 2026. Los
 | `solicitudes` | Pedidos de clientes | folio, organización, `estado` (recibida, cotizada, confirmada, programada, entregada, cancelada), fecha deseada, lugar de entrega, notas |
 | `lineas_solicitud` | Productos de la solicitud | solicitud, producto, cantidad, unidad |
 | `cotizaciones` | Cotización de una solicitud (esquema finanzas) | solicitud, montos, vigencia, aceptada por, fecha |
-| `incidencias` | Casos de clientes e internos | folio, organización o centro, granja, `categoria` (sanitaria, produccion, equipo, entrega, calidad, administrativa, seguridad), prioridad, `estado` (abierta, en atención, esperando al cliente, resuelta, cerrada), asignada a, primera respuesta en, cerrada en, calificación |
+| `incidencias` | Los casos de clientes, en la misma tabla de los pendientes del centro (sección 5.3) | La fase 2 agrega: organización, granja, folio, primera respuesta en, calificación, más categorías (produccion, entrega, calidad, administrativa) y el estado «esperando al cliente»; `centro_id` pasa a ser opcional |
 | `mensajes_incidencia` | Conversación | incidencia, autor, texto, adjuntos, interno (sí o no) |
 | `pedidos_huevo` | Pedidos recurrentes de empresas | organización, frecuencia, presentación, cantidad, días de entrega, vigencia |
 | `trazabilidad_lotes` | Origen del huevo entregado | entrega, recepciones de acopio de origen (productoras y comunidades) |
@@ -242,6 +261,7 @@ Solo Dirección y Administración leen este esquema; quien captura caja chica ve
 | `v_aves_disponibles` | Aves que llegan a 12 semanas por fecha contra lo comprometido | Mando, comercial |
 | `v_cumplimiento_rutinas` | Tareas hechas contra esperadas por centro y día (base de la trentera del mes) | Mando |
 | `v_dias_alimento` | Días de alimento restantes por centro (por etapa, más adelante) | Mando, compras, agentes |
+| `v_incidencias` | Los pendientes de los centros con sus días abiertos (sección 5.3) | Mando |
 | `v_incidencias_tiempos` | Primera respuesta y cierre por categoría | Mando |
 | `v_sobrevivencia_granjas` | Granjas activas a 6 y 12 meses | Mando, portal de programas |
 | `indicadores_red(corte, semanas)` | Función. Las cifras de cada centro por semana, de 1 a 26 semanas (sección 5.2) | Mando: Indicadores y Reportes |
