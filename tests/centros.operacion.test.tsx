@@ -668,6 +668,8 @@ describe('Aplazar o aclarar una vacuna', () => {
     await user.type(screen.getByLabelText(/Nueva fecha/), '2027-01-04')
     await user.click(screen.getByRole('radio', { name: 'No llegó el biológico' }))
     await user.click(screen.getByRole('button', { name: /Siguiente/ }))
+    // Antes de enviar se lee de qué parvada y vacuna es, y para cuándo queda.
+    expect(screen.getAllByRole('definition').map((d) => d.textContent)).toEqual(['CRE-DEMO-01', 'Viruela', 'Se aplaza', '4 de enero de 2027'])
     // No es una vacunación: el botón no puede decir que se envía una.
     await user.click(await screen.findByRole('button', { name: 'Enviar registro' }))
     await screen.findByRole('link', { name: 'Volver a Hoy' })

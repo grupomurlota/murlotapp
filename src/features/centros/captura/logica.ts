@@ -227,13 +227,19 @@ export function conAvesCalculadas(codigo: string, avisos: Problema[], referencia
   })
 }
 
-/** Lo que identifica un movimiento de parvada antes de enviarlo: de quién es, cuál es y a dónde van las aves. */
-const IDENTIFICAN_MOVIMIENTO = ['parvada', 'tipo', 'parvada_destino', 'a_corral', 'codigo_nuevo', 'cliente_granja', 'centro_destino']
+/** Lo que identifica un registro antes de enviarlo: de quién es, cuál es y a dónde va. */
+const IDENTIFICAN: Record<string, readonly string[]> = {
+  'R-05': ['parvada', 'vacuna'],
+  'R-07': ['parvada', 'tipo', 'parvada_destino', 'a_corral', 'codigo_nuevo', 'cliente_granja', 'centro_destino'],
+  'R-08': ['producto', 'tipo_movimiento', 'origen_destino'],
+  'R-15': ['destino_tipo', 'destino'],
+  'R-27': ['parvada', 'vacuna', 'decision', 'nueva_fecha', 'fecha_aplicacion'],
+}
 
 /** Los campos de «Revisa y envía» que dicen qué se manda; solo los que se ven y tienen valor. */
 export function camposQueIdentifican(plantilla: Pick<Plantilla, 'codigo' | 'campos'>, valores: ValoresCaptura): Campo[] {
-  if (plantilla.codigo !== 'R-07') return []
-  return plantilla.campos.filter((c) => IDENTIFICAN_MOVIMIENTO.includes(c.id) && !vacio(valores[c.id]) && campoVisible(plantilla, c, valores))
+  const ids = IDENTIFICAN[plantilla.codigo] ?? []
+  return plantilla.campos.filter((c) => ids.includes(c.id) && !vacio(valores[c.id]) && campoVisible(plantilla, c, valores))
 }
 
 /** Lo que hay que saber antes de escribir los números de un paso. */

@@ -11,7 +11,7 @@ import { retenerActualizacion } from '../../../lib/actualizacion'
 import { esDobleToque } from '../../../lib/dobleToque'
 import { aplicarEventos, eventosDeCaptura } from '../../../lib/dominio/aves'
 import { esCapturaTardia } from '../../../lib/dominio/capturaTardia'
-import { fechaLarga } from '../../../lib/dominio/fechas'
+import { fechaConAnio, fechaLarga } from '../../../lib/dominio/fechas'
 import { buscarInsumo } from '../../../lib/dominio/insumos'
 import { incubadoraFija, PASO_DE_CARGA_NUEVA, pasoPedido, type PasoPedido } from '../../../lib/dominio/incubacion'
 import { plantillaPorId, type CatalogoCentro } from '../../../lib/offline/cache'
@@ -870,6 +870,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     if (c.tipo === 'parvada') return catalogo.parvadas.find((p) => p.id === valor)?.codigo ?? 'Sin dato'
     if (c.tipo === 'area') return catalogo.areas.find((a) => a.id === valor)?.nombre ?? 'Sin dato'
     if (c.tipo === 'centro') return centros.find((x) => x.valor === valor)?.etiqueta ?? 'Sin dato'
+    if (c.tipo === 'fecha') return fechaConAnio(String(valor))
     return c.opciones?.find((o) => o.valor === valor)?.etiqueta ?? String(valor)
   }
   const fotos = fotosDe(plantilla, valores).length
