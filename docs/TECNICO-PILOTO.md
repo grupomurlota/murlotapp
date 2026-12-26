@@ -23,6 +23,8 @@ src/
   features/centros/      Espacio Centros (celular, barra inferior: Hoy · Capturar · Parvadas · Inventario · Más)
   features/mando/        Espacio Mando (menú lateral noche)
   features/admin/        Administración (usuarios, umbrales, catálogos)
+  features/clientes/     Mando → Clientes: organizaciones, granjas, visitas, cuentas y apertura del portal
+  features/portal/       Portal de clientes (celular, barra inferior: Inicio · Cuenta), en «usted»
   features/recorrido/    Recorrido de primer uso: pasos por rol, tarjeta, velo y cuándo se ve
   features/ayuda/        Ayuda (dudas por pantalla) e instalar la app
   lib/supabase/          Cliente, tipos de la base, sesión y roles
@@ -133,6 +135,7 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
   - Los últimos dos informes semanales firmados llevan su copia (`datosInformes.ts`); los de antes van firmados sin copia, porque calcular cada una tarda más que sembrar todo lo demás.
   - El generador corre con los disparadores apagados: lo que en la base hace un disparador lo inserta él. Por ejemplo, la parvada que nace de una separación (con el id de su captura) y los datos de un cierre.
   - Los pendientes del centro se siembran con su historia y ya en su estado final, calculado con `aplicarCambios`, la misma regla del celular. Las solicitudes R-24 que haga la persona en la demostración sí crean su pendiente, porque ahí los disparadores están encendidos.
+  - Los clientes se siembran al construir la base (`datosClientes.ts`), con los disparadores encendidos: una productora con su granja, una socia, un aviso de ejemplo sin aceptar y el portal abierto. Solo la demostración empieza así. Sus personas llevan `organizacionId` y no llevan centro.
   - Cada Edge Function nueva tiene su manejador local en el modo demostración. Excepción: `correos`. La llama Supabase Auth, no la app, así que no tiene manejador local; el código para entrar se simula en `src/lib/demo/authDemo.ts`.
 - **Pantalla:** aviso fijo "Modo demostración: datos inventados, guardados solo en este dispositivo", entrada con botones por persona y rol (sin contraseña) y botón "Reiniciar datos de demostración".
 - **Detalles de implementación:** la base de demostración la usa una sola pestaña a la vez (candado `navigator.locks` + `BroadcastChannel`; gana la última que se abre y la otra pide recargar). Al abrirla otro día, el historial se pone al día sin tocar lo capturado. `schema()` solo acepta `public` y `finanzas` (otro esquema responde `PGRST106`). Un manejador de `functions.invoke` no debe llamar al cliente desde dentro de `comoServicio` (el candado no es reentrante). El cliente aún no soporta `or()`, `not()`, `match()`, `contains()` ni alias en `select`: se agregan con su prueba cuando un bloque los necesite.
@@ -182,7 +185,7 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 - **Si la base todavía no trae `indicadores_red`** (`PGRST202`), Indicadores abre el detalle por centro y Reportes, el informe por centro.
 - **Imprimir.** `window.print` imprime toda la página: lo que no va lleva `print:hidden`. Por eso Reportes muestra la hoja de la red o el informe de un centro (`?centro=VER`), nunca los dos. `Imprimir` y `EncabezadoImpreso` están en `src/features/informe/Papel.tsx`, y `useTituloAlImprimir` pone el nombre del PDF; en una pantalla solo debe haber uno. La hoja de la red usa `zoom` en papel para caber en una carta: si le agregas algo, vuelve a guardarla en PDF con los cinco centros.
 - Edge Functions: el código compartido vive en `supabase/functions/_shared/*.ts` **sin imports**, para que lo usen Deno, la app (gemelos del modo demostración) y las pruebas. `supabase/functions/*/index.ts` no entra al lint ni a `tsc` (es Deno).
-- `admin-usuarios`: la llave de servicio solo para `auth.admin` y `exigir_cambio_de_contrasena`. Personas y membresías se escriben con el cliente de quien llama (`aplicarMembresias`, `guardarPersona`) para que apliquen RLS y auditoría. Gemelo: `src/lib/demo/funcionAdminUsuarios.ts`, registrado al crear el cliente de demostración.
+- `admin-usuarios`: la llave de servicio solo para `auth.admin` y `exigir_cambio_de_contrasena`. Personas y membresías se escriben con el cliente de quien llama (`aplicarMembresias`, `guardarPersona`) para que apliquen RLS y auditoría. Gemelo: `src/lib/demo/funcionAdminUsuarios.ts`, registrado al crear el cliente de demostración. La acción `crear_cliente` da de alta una cuenta de cliente en una organización: antes pregunta `puedo_crear_cliente` con la sesión de quien administra. Las demás acciones sirven igual para clientes.
 - Exporte: `_shared/exporte.ts` tiene la lista cerrada de vistas (`revisarVistas` rechaza finanzas, cuentas y auditoría) y quita columnas de dinero (`aTabla`).
 
 ## 14. Código por correo (función `correos`)
@@ -231,3 +234,12 @@ Mientras no haya proyecto de Supabase, la app funciona completa con una base loc
 - **Dexie versión 6** agrega `pendientesCentro`: por centro, los abiertos, los cerrados de 14 días y sus cambios. Se descarga aparte de la operación. Si la base no tiene la tabla, la lista sale vacía y lo anotado espera.
 - **Mando** (`usePendientesRed.ts`) lee `v_incidencias` y guarda solo en línea. Reintentar usa el mismo id; `23505` cuenta como guardado.
 - **No regreses a una versión anterior de la app** si algún celular ya guardó pendientes. El motor anterior no conoce esos tipos: no los envía y se despierta cada 250 ms, lo que gasta la batería. Publica una versión que oculte las entradas y conserve la cola. Pasos en `supabase/APLICAR.md`, sección 18.4.
+
+## 17. Portal de clientes
+
+- **El cliente no recibe políticas en las tablas.** Lee y escribe con funciones `public.portal_*`: `security definer`, `search_path` vacío, `perform public.exigir_cliente(organización)` como primera línea y campos nombrados uno por uno. Solo `portal_inicio` y `portal_aceptar_aviso` corren antes de tener acceso.
+- **Una función `portal_*` nueva lleva su caso** en `supabase/tests/portal/casos.<tema>.ts`. `permisos.portal.test.ts` los junta solo y falla si a una función le falta el suyo. Una tabla nueva lleva un renglón en `supabase/tests/datosDeTodas.ts`.
+- **Entrada:** `RequierePortal` pregunta `portal_inicio` al abrir, al volver a la app y al regresar la señal. Solo se guarda en el celular la respuesta «abierto» (`murlotapp.portal.<persona>`). Dentro, `usePortal()` da la organización elegida; si una función contesta `42501`, `useRevisarPortal()` vuelve a preguntar.
+- **«Tú» o «usted»:** `useTrato()` y `textosTrato.ts`, solo en las pantallas que comparten equipo y clientes.
+- **Una parte nueva** agrega su renglón en `SECCIONES` (`BarraPortal.tsx`) y en `PARTES` (`PaginaInicioPortal.tsx`); en el Mando, en `PARTES` de `PaginaClientes.tsx`.
+- **Recorrido completo:** `tests/demo.portal.test.tsx` va del alta de un cliente a su primera entrada, con la app completa y las migraciones de verdad.

@@ -52,7 +52,7 @@ El color nunca va solo: cada estado lleva también ícono y palabra ("Pendiente"
 - **Trentera del día (Centros):** cada rutina de hoy es un huevo en una charola. Cuando se envía, el huevo queda verde con palomita; a medias, se llena hasta la mitad; con aviso, se pinta café con un signo de admiración; lo que falta es un hueco vacío. Solo se dibujan los huecos que hacen falta.
 - **Trentera del mes (Mando):** cada centro tiene una charola de 30 huevos, uno por día de los últimos 30. Completo, parcial o faltante se ve de un vistazo, sin gráficas.
 - **La semana en Red** cuenta de lunes a ayer; los lunes muestra la semana pasada completa. El día de hoy va aparte, para que una mañana sin capturas no parezca atraso. Solo suma lo hecho a tiempo; si algo se capturó otro día, lo dice debajo ("1 capturada después").
-- **Trentera de la granja (Portal):** para el productor, sus capacitaciones, vacunas y visitas forman una charola que se va llenando durante el primer año.
+- **En el portal no hay trentera por ahora:** el productor no captura todos los días, así que no hay dato que pintar.
 
 ## 4. Navegación por espacio
 
@@ -70,11 +70,13 @@ Arriba hay una sola barra de 56 px: sello, centro, campana de avisos y estado de
 
 **Inicio** · **Biblioteca** · **Incidencias** · **Solicitudes** · **Cuenta**
 
+Cada botón aparece cuando su parte está lista. Hoy están Inicio y Cuenta. Arriba van el sello y el nombre de la organización; en Cuenta se cambia de organización, si tiene varias, y se cambia la contraseña, se lee el aviso aceptado y se sale. No hay recorrido inicial.
+
 El Inicio cambia según el tipo de cliente:
 
 | Tipo | Inicio |
 |---|---|
-| Productor | Mi granja: edad de la parvada, próxima vacuna, último aviso, botón grande "Algo pasa con mis aves" |
+| Productor | Mi granja: edad de las aves, paquete, entrega, centro que le atiende, visitas y capacitaciones con lo recomendado, y próximas vacunas cuando el MVZ las apruebe. El botón "Algo pasa con mis aves" llega con las incidencias |
 | Empresa | Mis pedidos: próxima entrega, pedidos recurrentes, origen del último lote, botón "Reportar un problema" |
 | Gobierno o fundación | Mi programa: beneficiarios, granjas entregadas, capacitaciones, sobrevivencia a 6 y 12 meses, documentos |
 | Socio de CIIDENNA | Mi centro: trentera del mes, indicadores clave, solicitudes de abasto |
@@ -113,7 +115,11 @@ El Inicio cambia según el tipo de cliente:
 | Elegir un producto | Centros | Que todos usen el mismo nombre | Buscador y lista, primero lo que ya se mueve en el centro. "Otro" deja escribir y avisa que no contará para los días de alimento hasta que Compras lo ligue. Si lo escrito es otro nombre de un producto de la lista, se guarda el de la lista. Sin la lista en el celular, es un cuadro de texto |
 | Productos | Mando | Que lo capturado se reconozca | Arriba, "Nombres por ligar (2)": cuántas capturas, en cuántos centros y la última fecha. "Ligar a…" dice qué va a cambiar antes de hacerlo, y se puede desligar. Si otra persona ya lo ligó a otro producto, avisa a cuál y vuelve a preguntar. Abajo, el catálogo con su unidad, la etapa del alimento y sus otros nombres. En Administración cada quien ve solo sus secciones; Compras, solo esta |
 | Bandeja de clientes | Mando | Que nada se quede sin respuesta | Incidencias y solicitudes con folio, tiempo transcurrido y responsable; filtros por categoría |
-| Mi granja | Portal | Saber cómo va mi granja | Trentera de la granja, próximas vacunas, últimas visitas, materiales de mi paquete |
+| Clientes | Mando | Tener a cada cliente con su granja | Lista con el estado del portal de cada uno. La ficha junta datos, granjas, visitas y capacitaciones, y cuentas; un formulario abierto a la vez, con el único botón amarillo. Antes de crear un cliente avisa si hay uno con nombre parecido. Cada campo dice si lo lee el cliente o solo el equipo. Sin aviso de privacidad publicado no hay altas, y lo dice |
+| Apertura del portal | Mando | Abrir solo cuando todo está listo | Solo Dirección. Pegar el aviso, leerlo como lo verá el cliente y publicarlo; abrir o cerrar el portal y a cada cliente, con confirmación |
+| Aviso de privacidad | Portal | Leer antes de aceptar | El texto completo y, al final, "Acepto". Si cambió mientras lo leía, muestra el nuevo y lo dice |
+| Portal cerrado | Portal | Saber que no es un error | "El portal todavía no está abierto para usted", con "Revisar otra vez" y "Salir" |
+| Mi granja | Portal | Saber cómo va mi granja | Datos de la entrega, edad de las aves, próximas vacunas (si están aprobadas) y visitas con sus recomendaciones. Lo que no se sabe no se muestra. Con varias granjas se elige una |
 | Abrir incidencia | Portal | Pedir ayuda | Tres pasos: qué pasa (opciones con dibujo), fotos o video corto, urgencia; folio y tiempo esperado de respuesta |
 | Solicitud | Portal | Pedir aves o insumos | Catálogo de mi tipo de cliente, cantidad, fecha y lugar; seguimiento por estados; cotización para aceptar |
 | Biblioteca | Portal | Encontrar el manual correcto | Búsqueda, filtros por tema, descarga para leer sin señal, fecha de la versión |

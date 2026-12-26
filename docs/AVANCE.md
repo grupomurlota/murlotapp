@@ -30,7 +30,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - `main` publicada en Vercel y conectada a Supabase real (con las entregas A, B y C de acceso).
 - Acceso, etapa 1: publicada completa. La base tiene 0012 y 0013 aplicadas el 22 de diciembre de 2026.
 - Acceso, etapa 2: listas la migración 0014 y la función `correos`, que manda por correo el código para entrar (ver «Acceso · Etapa 2» al final). Se ponen en el proyecto con `supabase/APLICAR.md`, sección 12.
-- Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 8).
+- Bloques 0 a 4 y modo demostración terminados. Siguiente paso: las etapas 2 a 5 de acceso y probar en un celular (ver «Para Jorge»). Las cuentas del personal esperan a que estén publicadas las cinco etapas de acceso (docs/08, sección 9).
 - Mejoras de Centros (limpieza por áreas, vacunas sin registro, fechas de incubación y avisos en Hoy): publicadas el 24 de diciembre de 2026 (PR 13; ver «Centros · Mejoras de captura» al final).
 - Parvadas que cuadran (separar, juntar, contar, cerrar y anular): publicadas el 24 de diciembre de 2026, con sus migraciones 0020 a 0022 aplicadas (PR 14; ver «Parvadas · Que las aves cuadren» al final).
 - Captura y alertas (apertura y cierre, días anteriores, vacunas aplazadas, base del nacimiento y caída de postura): publicadas el 24 de diciembre de 2026, con sus migraciones 0023 a 0026 aplicadas (PR 15; ver «Centros y Mando · Captura y alertas» al final).
@@ -39,6 +39,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Arreglos menores de Centros, Mando y Administración, y separaciones que se anulan antes de que llegue una captura: **publicados** el 25 de diciembre de 2026, con la migración 0033 aplicada (PR 17; ver «Arreglos antes de publicar» al final).
 - Pendientes del centro (lo que falta, lo que hay que enviar y lo que hay que arreglar): **construido, sin publicar**. La migración 0034 no está aplicada (ver «Centros y Mando · Pendientes del centro» al final).
 - Avisos dentro de la app y mapa de la red: **construidos, sin publicar**. La migración 0035 no está aplicada (ver «Centros y Mando · Avisos dentro de la app» al final).
+- Portal de clientes, primera parte (cimientos, sección Clientes del Mando, cuentas y Mi granja): **construida, sin publicar y con el portal cerrado**. Las migraciones 0036 y 0037 no están aplicadas (ver «Portal de clientes · Primera parte» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -395,7 +396,7 @@ Corrige los diez defectos de `docs/08-Diseno-acceso-y-recorrido.md`, sección 3.
 ### Pendiente
 
 - Hacer la prueba completa con una cuenta inventada (APLICAR §11.4) antes de dar de alta al personal.
-- Etapas 2 a 5 del diseño de acceso (docs/08, sección 8).
+- Etapas 2 a 5 del diseño de acceso (docs/08, sección 9).
 - Un movimiento de caja chica rechazado se puede reintentar, pero no corregir ni descartar en el celular.
 - Copiar al Brain los cambios de docs/00, 01, 02, 04 y 07, y la versión completa de docs/08 (la del repositorio es un resumen).
 
@@ -900,3 +901,53 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - Los pendientes en Centros se abren en `/centros/pendientes-centro`, que llega con la otra rama: hay que publicarlas juntas.
 - Revisarlo en un navegador y en un celular de gama de entrada, a 360 px y con letra al 200 %. Hasta ahora solo tiene pruebas automáticas.
 - Pasar a los originales del Brain los cambios de docs/02, 04 y 05.
+
+---
+
+## Portal de clientes · Primera parte (26 de diciembre de 2026)
+
+**Construida, sin publicar.** Cambia la base con las migraciones 0036 y 0037, que todavía no se aplican y van después de la 0035, y la función `admin-usuarios` (`supabase/APLICAR.md`, sección 20). Cubre RF-POR-02, RF-POR-14 y RF-CEN-18, y de RF-POR-01 y RF-POR-09 lo que toca a productores. **El portal nace cerrado:** se puede publicar todo sin que entre ningún cliente.
+
+### Qué quedó
+
+- **Mando → Clientes,** para los roles de toda la red: alta y edición de clientes, granjas, visitas y capacitaciones. Avisa si ya hay un cliente con nombre parecido.
+- **Cuentas del portal,** en la ficha de cada cliente: alta con contraseña temporal, agregar a quien ya tiene cuenta, contraseña nueva, desactivar y quitar. Solo quien administra la app. En Administración → Usuarios ya no salen quienes solo son clientes.
+- **Apertura del portal,** solo Dirección: publicar el aviso de privacidad, y abrir o cerrar el portal y a cada cliente. Sin aviso no se abre ni se dan de alta clientes.
+- **Portal,** en «usted»: aviso de privacidad por aceptar, Mi granja para productores, un saludo para los demás y Cuenta. Abre sin señal con lo último que se supo.
+- **Permisos:** un cliente no lee tablas del portal; recibe una lista cerrada de datos de su organización. Las pruebas recorren todas las tablas y todas las funciones del portal.
+- **Demostración:** Teresa (productora, con su granja) y Beatriz (socia), con un aviso de ejemplo. Solo ahí el portal empieza abierto.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Teresa: acepta el aviso y mira Mi granja.
+2. Entra como Ernesto (administra la app): en Clientes, da de alta un cliente, su granja y su cuenta. Copia la contraseña temporal.
+3. Entra como Lucía (Dirección): en Clientes → Apertura del portal, abre a ese cliente. Después entra con su correo y su contraseña temporal.
+4. Como Lucía, cierra el portal y vuelve a entrar como Teresa: ya no pasa.
+5. Automáticas: `npx vitest run supabase/tests/permisos.portal.test.ts supabase/tests/permisos.portalGranjas.test.ts tests/demo.portal.test.tsx tests/portal.inicio.test.tsx tests/clientes.test.tsx tests/clientes.cuentas.test.tsx`.
+
+### Supuestos
+
+- Quien tiene un rol interno vigente no entra al portal, aunque también sea cliente.
+- El cliente ve todas sus granjas, también una inactiva. No ve el número de aves de cada visita ni cómo califica el equipo a su granja.
+- En la app, el paquete, las aves entregadas y la fecha de entrega son obligatorios: una granja se registra cuando ya se entregó.
+- A la primera cuenta de un cliente se le propone el rol Administrador; a las demás, Usuario. Para cambiarlo hay que quitarla y volver a agregarla.
+- Sin fecha de nacimiento de las aves no se muestra edad.
+- Mi granja no se guarda en el celular: sin señal, el portal abre y dice que los datos aparecen cuando vuelva.
+
+### Preguntas para Murlota
+
+1. **Dirección:** ¿quién aprueba el texto del aviso de privacidad? Sin él, el portal no se puede abrir.
+2. **Dirección:** ¿Comercial debe poder crear cuentas de clientes? La matriz de docs/02 dice que sí; hoy las crea quien administra la app.
+3. **MVZ:** ¿qué plan de vacunas pueden ver los clientes? Mientras no lo apruebe, no se muestran.
+4. **Dirección:** ¿Formación debe registrar visitas y capacitaciones? Hoy no entra al Mando.
+5. **Dirección:** ¿quién atiende a un cliente que pide ver, corregir o borrar sus datos? El aviso debe decirlo (RNF-08).
+
+### Pendiente
+
+- Aplicar 0036 y 0037, desplegar la función y publicar la app, con autorización.
+- **Revisarlo en un navegador y en un celular de gama de entrada,** a 360 px y con letra muy grande: el aviso largo, Mi granja, Cuenta, la contraseña temporal, la ficha del cliente y la apertura. Hasta ahora solo tiene pruebas automáticas.
+- Falta la pantalla con la que el MVZ aprueba las vacunas para clientes; la función de la base ya está.
+- La pantalla Entrar dice «Entra a tu centro», también a un cliente. Conviene un texto neutro antes de abrir.
+- Responsable y logística pueden leer las granjas de su centro, pero todavía no tienen dónde verlas en Centros.
+- Siguen la biblioteca, las incidencias, las solicitudes y Mi centro.
+- Pasar a los originales del Brain los cambios de docs/02, 04, 05 y 08.
