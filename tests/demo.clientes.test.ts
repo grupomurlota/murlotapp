@@ -188,6 +188,23 @@ it('el equipo ve el borrador y el retirado, y a Comercial le avisa del caso sin 
   expect((await (await entrar('hector.villasenor')).schema('finanzas').from('cotizaciones').select('id')).data).toHaveLength(1)
 })
 
+it('cada cliente de la demostración tiene avisos, y al equipo que entrega le avisa de las entregas por registrar', async () => {
+  for (const [nombre, org, tipo] of [
+    ['teresa.olvera', PRODUCTORA, 'caso'],
+    ['beatriz.landa', SOCIA, 'documento'],
+    ['ofelia.zarate', EMPRESA, 'entrega'],
+    ['damian.ocampo', GOBIERNO, 'documento'],
+  ] as const) {
+    const { avisos } = await pedir<Bandeja>(await entrarAlPortal(nombre), 'portal_avisos', { p_org: org })
+    expect(avisos.map((a) => a.tipo), nombre).toContain(tipo)
+  }
+  const cdmx = (await base.db.query<{ id: string }>(`select id from public.centros where codigo = 'CDMX'`)).rows[0]!.id
+  for (const [nombre, p_centro] of [['paulina.cervantes', null], ['noemi.fuentes', null], ['rocio.galvan', cdmx]] as const) {
+    const { avisos } = await pedir<Bandeja>(await entrar(nombre), 'mis_avisos', { p_centro })
+    expect(avisos.map((a) => a.tipo), nombre).toContain('entregas_clientes')
+  }
+})
+
 it('reiniciar la demostración borra del navegador lo del portal, los borradores y la biblioteca guardada', async () => {
   const deLaApp = ['murlotapp.portal.x', 'murlotapp.portalVistos.x', 'murlotapp.borradorCaso.x.y']
   for (const clave of [...deLaApp, 'otra-cosa']) localStorage.setItem(clave, '1')

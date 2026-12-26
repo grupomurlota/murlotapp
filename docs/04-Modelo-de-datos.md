@@ -225,6 +225,9 @@ Están en la migración 0035, aplicada el 26 de diciembre de 2026. Los pasos est
 | `avisos_vistos` | Hasta cuándo vio cada persona cada bandeja | persona, centro (nulo en la de Mando), `visto_hasta` |
 | `marcar_avisos_vistos(hasta, centro)` | Mueve esa marca, solo la propia. Nunca la regresa ni pasa de la hora de la base | |
 
+Los avisos de los clientes en el portal van aparte: están en la [sección 6.8](#68-avisos-del-cliente).
+
+
 - **Los avisos no se guardan.** Se calculan de las alertas, los pendientes, las firmas del informe (R-21), los datos distintos y los nombres por ligar. Al resolverse el asunto, el aviso deja de salir.
 - **Permisos:** la función corre con los de quien pregunta, así que no puede traer nada que esa persona no vea. Encima, cada aviso va solo a los roles a los que les toca:
 
@@ -241,9 +244,11 @@ Están en la migración 0035, aplicada el 26 de diciembre de 2026. Los pasos est
 | Nombres de productos por ligar | | Compras |
 | Casos de clientes sin contestar (0040) | Logística, los de entregas de su centro | Comercial, MVZ y Administración, los que cada uno atiende |
 | Solicitudes de clientes por atender (0040) | Logística, las confirmadas de su centro | Administración, las recibidas; Comercial y Compras, las confirmadas |
+| Entregas de clientes por registrar, las de hoy y las atrasadas (0045) | Logística, las de su centro | Comercial y Compras |
 
 - **La fecha** de un aviso es cuándo lo supo la base, no el día del dato: una captura que llega tarde sí sale como nueva.
 - **Casos y solicitudes de clientes** van en un solo renglón por tema, con cuántos son. Un caso cuenta si no está resuelto y lo último lo escribió el cliente. No llevan lo que escribió ni montos.
+- **Entregas de clientes por registrar** también va en un solo renglón. Es nuevo cada día que toca una entrega, y sale mientras la más reciente sea de los últimos 14 días. Cuenta las de los últimos 60.
 - **Se juntan** más de 3 del mismo tema y centro en un renglón, sin mezclar lo nuevo con lo ya visto.
 - **Si un tema falla,** los demás salen y `faltaron` dice cuál. La app avisa y no marca nada como visto.
 - **Sin montos.**
@@ -332,7 +337,7 @@ Están en la migración 0040, **aplicada el 26 de diciembre de 2026**. Necesita 
 | Función | Qué hace | Quién |
 |---|---|---|
 | `portal_catalogo(organización)` | Los productos encendidos para su tipo. El proveedor solo viene si Murlota no vende el producto | Un cliente de esa organización |
-| `portal_crear_solicitud`, `portal_solicitudes`, `portal_solicitud`, `portal_cancelar_solicitud` | Pedir, ver y cancelar (recibida o cotizada). Sin montos | Un cliente de esa organización |
+| `portal_crear_solicitud`, `portal_solicitudes`, `portal_solicitud`, `portal_cancelar_solicitud` | Pedir, ver y cancelar (recibida o cotizada). Sin montos. Desde 0045, `portal_solicitud` dice de qué granja es | Un cliente de esa organización |
 | `portal_cotizacion(solicitud)`, `portal_aceptar_cotizacion(cotización)` | Ver y aceptar la suya, sin la nota interna. Retirada o vencida, no se acepta | Solo el administrador de esa organización |
 | `enviar_cotizacion`, `retirar_cotizacion` | Mandar (pasa a cotizada) y retirar (regresa a recibida). Una aceptada ya no se retira | Administración de toda la red |
 | `avanzar_solicitud(id, estado, fecha)` | Programar, marcar la entrega o cancelar. Solo se programa lo que el cliente aceptó | Comercial y Compras de toda la red; logística, las de granjas de su centro |
@@ -367,7 +372,7 @@ Están en la migración 0042, aplicada en el piloto el 26 de diciembre de 2026. 
 | `portal_mis_pedidos(organización)` | Pedidos, próximas entregas y las entregadas o canceladas, con fotos y origen. Sin el productor, la nota interna ni quién la registró | Un cliente de esa organización |
 | `guardar_pedido` | Crea o cambia un pedido con sus productos | Comercial de toda la red y quien administra la app |
 | `entregas_del_equipo(centro, desde, hasta)` | Las entregas guardadas y las calculadas | Los roles de red que ven pedidos; responsable y logística, las de su centro |
-| `registrar_entrega` | Entregar, cambiar de fecha o cancelar. Se cambia a un día de los próximos 14. Una entregada se corrige hasta 7 días después de registrarla; ya no se cancela ni se cambia de fecha | Comercial y Compras de toda la red; logística del centro que entrega |
+| `registrar_entrega` | Entregar, cambiar de fecha o cancelar. Se cambia a un día de los próximos 14. Una entregada se corrige hasta 7 días después de registrarla; ya no se cancela ni se cambia de fecha. Desde 0045, si quien la manda la vio sin entregar y otra persona ya la registró, no la encima: contesta un error | Comercial y Compras de toda la red; logística del centro que entrega |
 | `recepciones_para_origen(pedido)` | Las recepciones de acopio de las que puede venir el huevo | Quien puede registrar esa entrega |
 
 - **Leen los pedidos:** Dirección, Compras, Comercial, Administración y quien administra la app, de toda la red; responsable y logística, los de su centro. El centro ve el nombre del lugar, no el de la organización.
@@ -396,6 +401,28 @@ Están en la migración 0043, aplicada en el piloto el 26 de diciembre de 2026.
 - **En el portal,** esa cifra sale con 5 granjas medidas o más, sus aves solo si las suman 5 granjas o más, y los municipios con menos de 3 beneficiarios van juntos. Su lista de granjas (`portal_mi_granja`) llega vacía.
 - **Un beneficiario dado de baja no cuenta** en ninguna cifra.
 - **Archivos:** bucket privado `programas`, solo PDF de hasta 10 MB, en `<programa>/<documento>/<versión>.pdf`. No se cambian ni se borran. El cliente solo baja la versión vigente de un documento publicado.
+
+### 6.8 Avisos del cliente
+
+Están en la migración 0045, por aplicar en el piloto. Los pasos están en [supabase/APLICAR.md, sección 23](../supabase/APLICAR.md#23-avisos-de-los-clientes-0045).
+
+| Tabla o función | Qué guarda o da | Quién |
+|---|---|---|
+| `portal_avisos(organización)` | Los de los últimos 30 días, 50 cuando mucho, con la misma forma que `mis_avisos` | Un cliente de esa organización |
+| `avisos_portal_vistos` | Hasta cuándo vio cada persona los de cada organización: persona, organización y `visto_hasta` | Nadie con sesión la lee ni la escribe |
+| `portal_marcar_avisos_vistos(organización, hasta)` | Mueve esa marca, solo la propia. Nunca la regresa ni pasa de la hora de la base | Un cliente de esa organización |
+
+| Aviso | A quién le llega |
+|---|---|
+| Le respondieron en un caso o se resolvió | Todos |
+| Su cotización está lista | Solo el administrador de la organización, y mientras no se retire |
+| Su solicitud se programó, se entregó o la canceló el equipo | Todos |
+| Una entrega de su pedido se hizo, se canceló o cambió de fecha | Empresas |
+| Un documento nuevo o una versión nueva | Todos, los de Biblioteca; gobiernos y fundaciones, además, los de sus programas |
+| Una visita o una capacitación de su granja | Productores |
+
+- **No se guardan ni se mandan.** Se calculan al abrir el portal, con señal. No van por correo ni por WhatsApp.
+- **Nunca llevan** lo que se escribió en un caso, notas, el productor, nombres del equipo, cantidades ni montos.
 
 ## 7. Avisos y auditoría
 
