@@ -136,4 +136,20 @@ export async function sembrarTodasLasTablas(base: BaseDePrueba, toda: string): P
      select gen_random_uuid(), id, '[{"descripcion": "Concepto ${MARCA_INTERNA}", "cantidad": 1, "unidad": "pieza", "importe": 1}]', 1, public.hoy_mx(), 'Nota inventada ${MARCA_INTERNA}'
        from solicitud`,
   )
+  // Un pedido recurrente de esa organización, con una entrega y su origen.
+  await base.db.query(
+    `with pedido as (
+       insert into public.pedidos_huevo (id, organizacion_id, nombre, frecuencia, dias, inicio)
+       select gen_random_uuid(), id, 'Comedor ${MARCA_INTERNA}', 'semanal', '{1}', public.hoy_mx() from public.organizaciones where nombre = 'Granja ${MARCA_INTERNA}'
+       returning id
+     ), linea as (
+       insert into public.lineas_pedido (pedido_id, producto_id, nombre, unidad, cantidad)
+       select pe.id, pr.id, pr.nombre, pr.unidad, 1 from pedido pe, public.productos_catalogo pr where pr.nombre = 'Producto ${MARCA_INTERNA}'
+     ), entrega as (
+       insert into public.entregas_pedido (id, pedido_id, fecha, fecha_efectiva, estado, nota_interna)
+       select gen_random_uuid(), id, public.hoy_mx(), public.hoy_mx(), 'cancelada', 'Nota inventada ${MARCA_INTERNA}' from pedido
+       returning id
+     )
+     insert into public.origenes_entrega (entrega_id, productor) select id, 'Productor ${MARCA_INTERNA}' from entrega`,
+  )
 }
