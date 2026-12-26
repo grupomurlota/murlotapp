@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { RolApp } from '../../lib/supabase/roles'
-import type { Membresia } from '../../lib/supabase/tipos'
+import type { Membresia, TipoCliente } from '../../lib/supabase/tipos'
 import { exigirCambio, filas } from '../admin/datosCatalogos'
 import { BUCKET_BIBLIOTECA } from '../portal/guardados'
 import type { TipoDocumento } from '../portal/tiposPortal'
-import { guardar, type PAQUETES, type TipoCliente } from './datosClientes'
+import { guardar, type PAQUETES } from './datosClientes'
 
 /** Consultas de Mando → Clientes → Biblioteca (RF-POR-03). Quién ve y quién cambia lo decide la base. */
 

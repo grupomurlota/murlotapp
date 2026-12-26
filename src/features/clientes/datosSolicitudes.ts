@@ -3,9 +3,9 @@ import { leerTodo } from '../../../supabase/functions/_shared/paginas'
 import { fechaCorta } from '../../lib/dominio/fechas'
 import { NOMBRE_ESTADO_SOLICITUD, type CategoriaCatalogo, type ConceptoCotizacion, type EstadoSolicitud } from '../../lib/dominio/solicitudes'
 import type { RolApp } from '../../lib/supabase/roles'
-import { fechaHoyMexico, type Membresia } from '../../lib/supabase/tipos'
+import { fechaHoyMexico, type Membresia, type TipoCliente } from '../../lib/supabase/tipos'
 import { filas } from '../admin/datosCatalogos'
-import { guardar, type TipoCliente } from './datosClientes'
+import { guardar } from './datosClientes'
 
 /**
  * Consultas del equipo sobre solicitudes, catálogo y cotizaciones. Todo va con la sesión de quien entró; quién ve
