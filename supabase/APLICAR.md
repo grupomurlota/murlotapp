@@ -40,10 +40,10 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 30. `supabase/migrations/0035_avisos.sql`: la bandeja de avisos de cada persona, calculada con sus permisos, y hasta cuándo la vio. Solo agrega. Necesita 0030 y 0034. Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026. Los pasos están en la [sección 19](#19-avisos-dentro-de-la-app-0035).
 31. `supabase/migrations/0036_portal_cimientos.sql`: la base de permisos del portal de clientes, el aviso de privacidad, los interruptores para abrirlo y las reglas de las cuentas de cliente. El portal queda **cerrado**. Necesita 0035. Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.
 32. `supabase/migrations/0037_portal_granjas.sql`: las granjas de clientes, sus visitas y capacitaciones, y lo que cada cliente ve en «Mi granja». Necesita 0036. Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026. Los pasos de las dos están en la [sección 20](#20-portal-de-clientes-0036-y-0037).
-33. `supabase/migrations/0038_portal_biblioteca.sql`: los documentos para clientes, a quién se le muestra cada uno y el bucket privado `biblioteca`. Solo agrega. Necesita 0037. **Todavía no se aplica.**
-34. `supabase/migrations/0039_portal_incidencias.sql`: los casos de clientes, con su conversación, las notas del equipo, el tiempo objetivo y el bucket privado `portal` para las fotos. Necesita 0037. **Todavía no se aplica.**
-35. `supabase/migrations/0040_portal_solicitudes.sql`: el catálogo sin precios, las solicitudes y las cotizaciones, que viven en `finanzas`. Suma a los avisos del equipo los casos y las solicitudes de clientes. Necesita 0039. **Todavía no se aplica.**
-36. `supabase/migrations/0041_portal_mi_centro.sql`: las semanas firmadas que ve un socio de su centro, y que solo Dirección cambie el socio de un centro. Necesita 0032 y 0036. **Todavía no se aplica.** Los pasos de las cuatro están en la [sección 21](#21-portal-biblioteca-incidencias-solicitudes-y-mi-centro-0038-a-0041).
+33. `supabase/migrations/0038_portal_biblioteca.sql`: los documentos para clientes, a quién se le muestra cada uno y el bucket privado `biblioteca`. Solo agrega. Necesita 0037. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
+34. `supabase/migrations/0039_portal_incidencias.sql`: los casos de clientes, con su conversación, las notas del equipo, el tiempo objetivo y el bucket privado `portal` para las fotos. Necesita 0037. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
+35. `supabase/migrations/0040_portal_solicitudes.sql`: el catálogo sin precios, las solicitudes y las cotizaciones, que viven en `finanzas`. Suma a los avisos del equipo los casos y las solicitudes de clientes. Necesita 0039. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
+36. `supabase/migrations/0041_portal_mi_centro.sql`: las semanas firmadas que ve un socio de su centro, y que solo Dirección cambie el socio de un centro. Necesita 0032 y 0036. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.** Los pasos de las cuatro están en la [sección 21](#21-portal-biblioteca-incidencias-solicitudes-y-mi-centro-0038-a-0041).
 37. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
@@ -1550,7 +1550,7 @@ Solo con el sí de Murlota, y cuando ya estén el aviso de privacidad aprobado, 
 
 ## 21. Portal, biblioteca, incidencias, solicitudes y Mi centro: 0038 a 0041
 
-> **Estado de `murlotapp-piloto`:** todavía no se aplica. Probado solo en la base local de las pruebas.
+> **Estado de `murlotapp-piloto`:** 0038 a 0041 están aplicadas desde el 26 de diciembre de 2026 y pasaron las revisiones de la base de 21.2 a 21.5. Falta 21.6 (los archivos), que pide subir archivos de prueba. El portal sigue cerrado.
 
 Con esto, el portal tiene Biblioteca, Incidencias y Solicitudes, y un socio ve las semanas firmadas de su centro. En el Mando, Clientes gana sus pestañas, y en Centros, el responsable y logística ven lo de las granjas que atienden. **El portal sigue como esté:** aplicar esto no lo abre.
 

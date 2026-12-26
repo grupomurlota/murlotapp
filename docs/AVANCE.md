@@ -40,7 +40,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Pendientes del centro (lo que falta, lo que hay que enviar y lo que hay que arreglar): **publicados** el 26 de diciembre de 2026, con la migración 0034 aplicada (PR 18; ver «Centros y Mando · Pendientes del centro» al final).
 - Avisos dentro de la app y mapa de la red: **publicados** el 26 de diciembre de 2026, con la migración 0035 aplicada (PR 18; ver «Centros y Mando · Avisos dentro de la app» al final).
 - Portal de clientes, primera parte (cimientos, sección Clientes del Mando, cuentas y Mi granja): la base tiene 0036 y 0037 y la función `admin-usuarios` desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal está cerrado y no hay aviso de privacidad publicado** (ver «Portal de clientes · Primera parte» al final).
-- Portal de clientes, segunda parte (biblioteca, incidencias, solicitudes y cotizaciones, y Mi centro): **construida, sin aplicar ni publicar**. Necesita las migraciones 0038 a 0041 (ver «Portal de clientes · Segunda parte» al final).
+- Portal de clientes, segunda parte (biblioteca, incidencias, solicitudes y cotizaciones, y Mi centro): la base tiene 0038 a 0041 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Segunda parte» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -950,7 +950,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Portal de clientes · Segunda parte (26 de diciembre de 2026)
 
-**Construida, sin aplicar ni publicar.** Cambia la base con las migraciones 0038 a 0041, que van en ese orden y después de la 0037 (`supabase/APLICAR.md`, sección 21). La función `admin-usuarios` no cambia. Cubre RF-POR-03 a RF-POR-08, RF-MAN-05 y RF-ADM-03; de RF-POR-01, RF-POR-09, RF-POR-12, RF-AVI-01 y RF-BRA-01, lo que se dice abajo. El portal sigue cerrado.
+**Migraciones 0038 a 0041 aplicadas el 26 de diciembre de 2026; la app se publica con ellas** (`supabase/APLICAR.md`, sección 21). La función `admin-usuarios` no cambia. Cubre RF-POR-03 a RF-POR-08, RF-MAN-05 y RF-ADM-03; de RF-POR-01, RF-POR-09, RF-POR-12, RF-AVI-01 y RF-BRA-01, lo que se dice abajo. El portal sigue cerrado.
 
 ### Qué quedó
 
@@ -1008,7 +1008,6 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- Aplicar 0038 a 0041 y publicar la app, con autorización.
 - **Comprobar en Supabase real** lo que las pruebas no alcanzan: el tamaño y el tipo de archivo que aceptan los dos espacios de archivos, y quién puede bajarlos (`supabase/APLICAR.md`, sección 21.6).
 - **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: la barra de cuatro botones, las fotos de un caso, los PDF guardados sin señal y la cotización. Hasta ahora solo tiene pruebas automáticas.
 - Antes de abrir el portal: aviso de privacidad aprobado, documentos, catálogo, tiempos objetivo y lo que ve cada socio.

@@ -281,7 +281,7 @@ Están en las migraciones 0036 y 0037, aplicadas el 26 de diciembre de 2026, con
 
 ### 6.2 Biblioteca
 
-Está en la migración 0038, **construida y sin aplicar**. Los pasos de 0038 a 0041 están en [supabase/APLICAR.md, sección 21](../supabase/APLICAR.md#21-portal-biblioteca-incidencias-solicitudes-y-mi-centro-0038-a-0041).
+Está en la migración 0038, **aplicada el 26 de diciembre de 2026**. Los pasos de 0038 a 0041 están en [supabase/APLICAR.md, sección 21](../supabase/APLICAR.md#21-portal-biblioteca-incidencias-solicitudes-y-mi-centro-0038-a-0041).
 
 | Tabla o función | Qué guarda o da | Campos clave |
 |---|---|---|
@@ -295,7 +295,7 @@ Está en la migración 0038, **construida y sin aplicar**. Los pasos de 0038 a 0
 
 ### 6.3 Incidencias de clientes
 
-Están en la migración 0039, **construida y sin aplicar**. Van aparte de `incidencias` (sección 5.3), que es solo de los centros. En las pantallas se llaman «casos».
+Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Van aparte de `incidencias` (sección 5.3), que es solo de los centros. En las pantallas se llaman «casos».
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
@@ -320,7 +320,7 @@ Están en la migración 0039, **construida y sin aplicar**. Van aparte de `incid
 
 ### 6.4 Catálogo, solicitudes y cotizaciones
 
-Están en la migración 0040, **construida y sin aplicar**. Necesita la 0039.
+Están en la migración 0040, **aplicada el 26 de diciembre de 2026**. Necesita la 0039.
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
@@ -343,7 +343,7 @@ Están en la migración 0040, **construida y sin aplicar**. Necesita la 0039.
 
 ### 6.5 Mi centro, para un socio
 
-Está en la migración 0041, **construida y sin aplicar**. No agrega tablas.
+Está en la migración 0041, **aplicada el 26 de diciembre de 2026**. No agrega tablas.
 
 - **`portal_mi_centro(organización, semanas)`** da de 1 a 12 semanas completas de los centros cuyo `socio_id` es esa organización. Copia una por una las cifras de `cifras_de_la_red` (sección 5.2), así que coinciden con las de Dirección.
 - **Solo semanas con el informe firmado.** Las demás vienen sin cifras. Si después de la firma llega o se corrige una captura de esa semana, el socio ve la cifra nueva, no la copia firmada, y la pantalla no lo señala (por confirmar con Dirección).
@@ -373,7 +373,7 @@ Está en la migración 0041, **construida y sin aplicar**. No agrega tablas.
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
 | `finanzas.movimientos_caja` | Caja chica | centro, fecha, concepto, categoría, `tipo` (ingreso, gasto), monto, comprobante, responsable |
-| `finanzas.cotizaciones` | Montos de cotizaciones a clientes (0040, sin aplicar) | ver sección 6.4 |
+| `finanzas.cotizaciones` | Montos de cotizaciones a clientes (0040) | ver sección 6.4 |
 | `finanzas.costos_centro` | Costos por centro y mes | centro, mes, concepto, monto |
 
 Solo Dirección y Administración leen este esquema; quien captura caja chica ve sus propios movimientos, y el administrador de una organización cliente recibe su cotización por una función. Ningún exporte de este esquema sale de la carpeta 08 del Brain. Las cifras de facturación de la empresa no se guardan en MurlotApp.
