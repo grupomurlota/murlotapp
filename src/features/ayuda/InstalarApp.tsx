@@ -89,7 +89,7 @@ function InstalarEnIphone() {
     return (
       <Aviso
         tipo="atencion"
-        titulo="Tienes capturas a medias"
+        titulo="Hay capturas a medias"
         accion={
           <Boton variante="enlace" onClick={() => setVerPasos(true)}>
             Ver los pasos de todos modos
@@ -98,8 +98,8 @@ function InstalarEnIphone() {
       >
         {`Hay ${plural(conteo.borradores, 'captura', 'capturas')} a medias en este celular. `}
         {una
-          ? 'Se queda en Safari: la app instalada empieza sin ella. Termínala y envíala aquí antes de instalar, o sigue si ya no la necesitas.'
-          : 'Se quedan en Safari: la app instalada empieza sin ellas. Termínalas y envíalas aquí antes de instalar, o sigue si ya no las necesitas.'}
+          ? 'Se queda en Safari: la app instalada empieza sin ella. Conviene terminarla y enviarla aquí antes de instalar, o seguir si ya no hace falta.'
+          : 'Se quedan en Safari: la app instalada empieza sin ellas. Conviene terminarlas y enviarlas aquí antes de instalar, o seguir si ya no hacen falta.'}
       </Aviso>
     )
   }
@@ -135,12 +135,12 @@ function PrimeroEnvia({ cuantas }: { cuantas: number }) {
     )
   }
   return (
-    <Aviso tipo="atencion" titulo="Primero envía lo pendiente" accion={accion}>
+    <Aviso tipo="atencion" titulo="Primero hay que enviar lo pendiente" accion={accion}>
       {`Hay ${cuantas} por enviar en este celular. `}
       {cuantas === 1
         ? 'Está guardada en Safari y la app instalada no la verá. Quien la capturó '
         : 'Están guardadas en Safari y la app instalada no las verá. Quien las capturó '}
-      debe entrar aquí, en Safari, con señal, y esperar a que «Por enviar» quede vacío. Después vuelve a esta pantalla.
+      debe entrar aquí, en Safari, con señal, y esperar a que «Por enviar» quede vacío. Después se puede volver a esta pantalla.
     </Aviso>
   )
 }

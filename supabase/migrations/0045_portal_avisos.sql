@@ -16,8 +16,8 @@
 --   - La cotización lista solo le avisa al administrador de la organización, sin monto.
 --   - Cada tipo de cliente recibe solo lo que su Inicio le enseña: entregas, las empresas; documentos de programa,
 --     gobiernos y fundaciones; visitas y capacitaciones, los productores.
---   - Si el equipo cambia otro dato de una solicitud programada, el aviso vuelve a salir como nuevo. Igual con una entrega
---     guardada que sigue en su fecha: cualquier cambio posterior avisa que sí habrá entrega.
+--   - Si el equipo cambia otro dato de una solicitud programada o de una entrega que cambió de fecha, el aviso vuelve a
+--     salir como nuevo. «Sí habrá entrega» sale una vez, cuando la cancelada o movida vuelve a su fecha.
 --   - Lo entregado tampoco encima en silencio una cancelación o una fecha nueva: se rechaza, y quien lo manda lo confirma
 --     después de ver lo que anotó la otra persona.
 -- =============================================================================
@@ -169,13 +169,20 @@ begin
                      case when a.fecha = a.fecha_efectiva then 'Sí habrá entrega en ' else 'Cambió la fecha de una entrega de ' end || p.nombre,
                      case when a.fecha = a.fecha_efectiva then '' else 'Era el ' || public.fecha_corta(a.fecha) || '. ' end
                        || 'Será el ' || public.fecha_corta(a.fecha_efectiva) || '.',
-                     e.actualizado_en, '/portal'
+                     case when a.fecha = a.fecha_efectiva then r.en else e.actualizado_en end, '/portal'
                 from public.pedidos_huevo p
                cross join lateral public.agenda_de_pedido(p, v_hoy, v_hoy + 14) a
                 join public.entregas_pedido e on e.id = a.entrega_id
+               -- Cuándo dejó de estar cancelada o movida por última vez. De la auditoría solo se usa esa hora.
+               cross join lateral (
+                 select max(x.fecha) as en
+                   from public.auditoria x
+                  where x.tabla = 'public.entregas_pedido' and x.registro_id = e.id::text and x.accion = 'update'
+                    and (x.antes ->> 'estado' = 'cancelada' or x.antes ->> 'fecha_efectiva' <> x.antes ->> 'fecha')
+               ) r
                where v_tipo = 'empresa' and p.organizacion_id = p_org and a.estado = 'programada'
-                 -- Guardada por primera vez sin cambiar de fecha no es noticia.
-                 and (a.fecha <> a.fecha_efectiva or e.actualizado_en > e.creado_en)
+                 -- La que siempre ha estado en su fecha no es noticia, aunque le cambien otro dato.
+                 and (a.fecha <> a.fecha_efectiva or r.en is not null)
               union all
               select 'documento', 'documento:' || d.id || ':' || d.version,
                      case d.version when 1 then 'Hay un documento nuevo' else 'Actualizamos un documento' end,

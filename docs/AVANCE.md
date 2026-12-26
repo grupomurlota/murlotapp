@@ -1099,7 +1099,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - **Entregas por registrar:** van en un solo renglón, que cuenta como nuevo cada día que toca una entrega.
 - **En el celular de logística** se guardan las entregas por hacer de su centro, con el nombre del lugar y sus indicaciones. Hay que abrir la lista una vez con señal antes de salir.
 - **Si dos personas registran la misma entrega,** gana la primera que llega a la base. También si una la canceló y la otra sí la entregó: quien la entregó lo confirma después de ver la nota.
-- **Una entrega cancelada o movida que vuelve a su fecha** le avisa al cliente «Sí habrá entrega».
+- **Una entrega cancelada o movida que vuelve a su fecha** le avisa al cliente «Sí habrá entrega», una sola vez. Cambiarle otro dato no avisa.
 - **Sin señal,** el origen del huevo se escribe a mano: las recepciones de acopio no se guardan en el celular.
 
 ### Lo que todavía no hace

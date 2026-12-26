@@ -219,6 +219,24 @@ describe('qué avisa', () => {
     }
   })
 
+  it('cambiarle otro dato no avisa «Sí habrá entrega» si nunca se canceló ni se movió, ni lo repite si ya se avisó', async () => {
+    const pedido = await nuevoPedido()
+    const suya = { fecha: dia(1), fecha_efectiva: dia(1), estado: 'programada' }
+    await entregar(pedido, suya)
+    await pausa()
+    await entregar(pedido, { ...suya, nota_interna: 'Otra nota inventada' })
+    expect(await avisos(u.deEmpresa!, org.empresa)).toEqual([])
+
+    const regreso = { fecha: dia(2), fecha_efectiva: dia(2), estado: 'programada' }
+    await entregar(pedido, { ...regreso, estado: 'cancelada' })
+    await entregar(pedido, regreso)
+    const avisado = await avisos(u.deEmpresa!, org.empresa)
+    expect(avisado).toMatchObject([{ titulo: 'Sí habrá entrega en Comedor Inventado' }])
+    await pausa()
+    await entregar(pedido, { ...regreso, nota_interna: 'Otra nota inventada' })
+    expect(await avisos(u.deEmpresa!, org.empresa)).toEqual(avisado)
+  })
+
   it('los documentos publicados para su tipo; los de un programa, a su gobierno', async () => {
     const nuevo = await documento({ titulo: 'Manual inventado' })
     const corregido = await documento({ titulo: 'Guía inventada', version: 3 })

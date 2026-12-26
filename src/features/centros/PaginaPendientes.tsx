@@ -14,7 +14,7 @@ import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../..
 import { conteoContados, listarConteos } from '../../lib/offline/conteos'
 import { fechaLarga } from '../../lib/dominio/fechas'
 import type { Incidencia } from '../../lib/dominio/incidencias'
-import { db, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal, type PayloadEntrega, type PayloadRegistro } from '../../lib/offline/db'
+import { db, esDeCola, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal, type PayloadEntrega, type PayloadRegistro } from '../../lib/offline/db'
 import { cambiosEnEspera, esperaParvada, parvadasSinCrear } from '../../lib/offline/dependencias'
 import type { MovimientoParvada } from '../../lib/offline/operacion'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
@@ -41,6 +41,8 @@ interface Listas {
   conteos: ConteoBorrador[]
   /** De otra persona que usó este celular: se envían cuando vuelva a entrar; aquí no se tocan. */
   deOtraPersona: CapturaLocal[]
+  /** Cuántas entregas, movimientos de caja chica y pendientes del centro de otra persona faltan por enviar. */
+  enviosDeOtra: number
   /** Movimientos de caja chica de la persona, de todos los centros. */
   caja: EnvioCola[]
   /** Pendientes del centro y sus cambios, de la persona y de todos los centros. */
@@ -71,6 +73,7 @@ function useSinEnviar(personaId: string | null): Listas | 'error' | null {
         borradores: borradores.filter((c) => esDe(c, quien)),
         conteos: (await listarConteos()).filter((c) => esDe(c, quien)),
         deOtraPersona: [...pendientes, ...borradores].filter((c) => !esDe(c, quien)),
+        enviosDeOtra: await db.cola.where('estado').anyOf('pendiente', 'enviando', 'error').filter((e) => !esDeCola(e, quien)).count(),
         caja: await listarCajaSinEnviar(quien),
         registros,
         entregas: await listarEntregasSinEnviar(quien),
@@ -173,7 +176,7 @@ export function PaginaPendientes() {
       </Aviso>
     )
   }
-  const { pendientes, borradores, conteos, deOtraPersona, caja, registros, entregas, pendienteDe, esperanPendiente, sinCrear, centros } = listas
+  const { pendientes, borradores, conteos, deOtraPersona, enviosDeOtra, caja, registros, entregas, pendienteDe, esperanPendiente, sinCrear, centros } = listas
   const centroDe = (e: EnvioCola) => (e.payload as PayloadCajaLocal).movimiento.centro_id
   const centroEnPalabras = (id: string) => {
     const nombre = centrosDeSesion.find((c) => c.id === id)?.nombre ?? centros.get(id)
@@ -185,6 +188,7 @@ export function PaginaPendientes() {
   const conError = pendientes.filter((c) => c.estado === 'error')
   const porAbrir = conError.filter((c) => !esAnulacion(c))
   const enEspera = pendientes.filter((c) => c.estado !== 'error')
+  const totalDeOtra = deOtraPersona.length + enviosDeOtra
   const nadaEnEspera = pendientes.length + caja.length + registros.length + entregas.length === 0
 
   const reintentar = async () => {
@@ -200,7 +204,7 @@ export function PaginaPendientes() {
   return (
     <div className="flex flex-col gap-6">
       {nadaEnEspera ? (
-        borradores.length + conteos.length + deOtraPersona.length === 0 ? (
+        borradores.length + conteos.length + totalDeOtra === 0 ? (
           <EstadoVacio
             celebracion
             nota="¡Todo enviado!"
@@ -440,11 +444,11 @@ export function PaginaPendientes() {
         </Seccion>
       ) : null}
 
-      {deOtraPersona.length > 0 ? (
+      {totalDeOtra > 0 ? (
         <Seccion titulo="De otra persona en este celular">
           <p className="text-lg leading-snug">
-            {plural(deOtraPersona.length, 'captura espera', 'capturas esperan')} a que vuelva a entrar en este celular quien{' '}
-            {deOtraPersona.length === 1 ? 'la capturó' : 'las capturó'}. Se envían con su sesión, no con la tuya.
+            {plural(totalDeOtra, 'registro espera', 'registros esperan')} a que vuelva a entrar en este celular quien{' '}
+            {totalDeOtra === 1 ? 'lo guardó. Se envía' : 'los guardó. Se envían'} con su sesión, no con la tuya.
           </p>
           <ListaFilas>
             {deOtraPersona.map((c) => {
@@ -459,6 +463,9 @@ export function PaginaPendientes() {
                 />
               )
             })}
+            {enviosDeOtra > 0 ? (
+              <FilaLista huevo="por_enviar" titulo="Entregas, caja chica y pendientes del centro" detalle={`${enviosDeOtra} por enviar`} />
+            ) : null}
           </ListaFilas>
         </Seccion>
       ) : null}

@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onTestFinished, vi } from 'vitest'
 import { escucharInstalacion } from '../src/lib/instalar'
@@ -221,10 +221,24 @@ describe('En iPhone', () => {
     expect(screen.queryByText(/por enviar/)).toBeNull()
   })
 
+  it('sus avisos no hablan de «tú» ni de «usted»: los leen el equipo y los clientes', async () => {
+    const otra = 'k0000000-0000-4000-8000-000000000002'
+    for (const estado of ['pendiente', 'borrador'] as const) {
+      for (const cuantas of [1, 2]) {
+        await db.capturas.clear()
+        await db.capturas.bulkPut([captura(estado), captura(estado, { id: otra })].slice(0, cuantas))
+        await abrirInstalar()
+        const aviso = await screen.findByText(new RegExp(`Hay ${cuantas} `))
+        expect(aviso.parentElement!.textContent).not.toMatch(/(?<!\p{L})(tú|tu|tus|tienes|envía|envíalas?|termínalas?|sigue|vuelve|necesitas|usted|su)(?!\p{L})/iu)
+        cleanup()
+      }
+    }
+  })
+
   it('en iPhone con solo capturas a medias avisa, y los pasos salen al pedirlos', async () => {
     await db.capturas.put(captura('borrador'))
     const { user } = await abrirInstalar()
-    expect(await screen.findByText('Tienes capturas a medias')).toBeInTheDocument()
+    expect(await screen.findByText('Hay capturas a medias')).toBeInTheDocument()
     expect(screen.queryByRole('list')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Ver los pasos de todos modos' }))
     expect(screen.getByText(PASO_1)).toBeInTheDocument()

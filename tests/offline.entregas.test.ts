@@ -221,7 +221,7 @@ describe('Lo que el servidor no aceptó', () => {
     expect(await db.cola.count()).toBe(1)
     fallosRpc = [{ code: '42501', status: 403, message: 'no' }]
     await enviar()
-    expect(await fila()).toMatchObject({ estado: 'error', ultimoError: MENSAJES_ENTREGA.permiso, fotoRechazada: true })
+    expect(await fila()).toMatchObject({ estado: 'error', ultimoError: MENSAJES_ENTREGA.permiso, fotoRechazada: false })
     expect(payload(await fila()).p).toMatchObject({ id: 'e1', antes: 'entregada' })
 
     await descartarEntrega((await fila()).id)
@@ -237,6 +237,18 @@ describe('Lo que el servidor no aceptó', () => {
     await motor.esperarInactivo()
     expect(recibidas).toMatchObject([{ fotos: ['guardada.jpg'] }])
     expect(await db.fotos.count()).toBe(0)
+  })
+
+  it.each([
+    ['no puede registrar la entrega', { code: '42501', status: 403, message: 'No puedes registrar entregas de este pedido.' }, null, false],
+    ['no puede ni subir a ese pedido', null, { code: '42501', status: 403, message: 'new row violates row-level security policy' }, false],
+    ['la base no encuentra la foto', { code: '42501', status: 403, message: 'Una foto no se subió o no es de este pedido.' }, null, true],
+  ])('sabe si fueron las fotos: %s', async (_, rpc, subida, fueron) => {
+    if (rpc) fallosRpc = [rpc]
+    if (subida) fallosFoto = [subida]
+    await encolarEntrega(entrega(), cambio(), [foto('f1')], UID_PRUEBA)
+    await enviar()
+    expect(await fila()).toMatchObject({ estado: 'error', ultimoError: MENSAJES_ENTREGA.permiso, fotoRechazada: fueron })
   })
 
   it('si la base todavía no tiene la función, se reintenta sin detener a las demás', () => {

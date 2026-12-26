@@ -595,7 +595,7 @@ export class MotorSincronizacion {
           intentos,
           ultimoError: mensaje,
           siguienteIntento: reintentar ? new Date(pausa).toISOString() : null,
-          ...(tomado.tipo !== TIPO_CAJA_CHICA && !reintentar ? { fotoRechazada: await this.#fueLaFoto(tomado, mensaje) } : {}),
+          ...(tomado.tipo !== TIPO_CAJA_CHICA && !reintentar ? { fotoRechazada: await this.#fueLaFoto(tomado, error) } : {}),
         })
         if (reintentar && !soloEsta) {
           this.#pausar(pausa)
@@ -687,12 +687,14 @@ export class MotorSincronizacion {
     await this.#marcarEnviado(envio, { ...payload, p, fotoIds: [] }, fotoIds)
   }
 
-  /** ¿Lo que no se aceptó fue una foto? No subió, o el aviso del servidor habla de ella. */
-  async #fueLaFoto(envio: EnvioCola, mensaje: string): Promise<boolean> {
+  /** ¿Lo que no se aceptó fue una foto? El servidor habla de ella, o no subió y no fue por falta de permiso. */
+  async #fueLaFoto(envio: EnvioCola, error: unknown): Promise<boolean> {
     const { fotoId, fotoIds } = envio.payload as { fotoId?: string | null; fotoIds?: string[] }
     const ids = fotoIds ?? (fotoId ? [fotoId] : [])
     if (ids.length === 0) return false
-    return (await this.#base.fotos.bulkGet(ids)).some((f) => f?.estado !== 'subida') || /\bfotos?\b/i.test(mensaje)
+    const { code, message } = error as { code?: string; message?: string }
+    if (/\bfotos?\b/i.test(message ?? '')) return true
+    return code !== '42501' && (await this.#base.fotos.bulkGet(ids)).some((f) => f?.estado !== 'subida')
   }
 
   /** Lo que quedó «enviando» con el candado libre es de una pestaña que se cerró a la mitad. */

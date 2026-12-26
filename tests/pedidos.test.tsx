@@ -6,13 +6,14 @@ import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
 import type { Cliente } from '../src/features/clientes/datosClientes'
 import { opcionesDeEntrega, permisosPedidos } from '../src/features/clientes/datosPedidos'
+import { EntregaSinEnviar } from '../src/features/clientes/EntregaSinEnviar'
 import { EntregasCentro } from '../src/features/clientes/EntregasCentro'
 import { PedidosRecurrentes } from '../src/features/clientes/PedidosRecurrentes'
 import { ContextoPortal, type OrganizacionPortal } from '../src/features/portal/contextoPortal'
 import { MisPedidos, type MisPedidosPortal } from '../src/features/portal/MisPedidos'
 import { fechaLarga, sumarDiasFecha } from '../src/lib/dominio/fechas'
 import { frecuenciaEnPalabras } from '../src/lib/dominio/pedidos'
-import { db } from '../src/lib/offline/db'
+import { db, TIPO_ENTREGA, type EnvioCola } from '../src/lib/offline/db'
 import { comprimirFoto } from '../src/lib/offline/fotos'
 import { configurarSincronizacion, crearTransporteSupabase, detenerSincronizacion, obtenerMotor } from '../src/lib/offline/sincronizar'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
@@ -360,6 +361,28 @@ describe('Centros: entregas', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(enviado('registrar_entrega')).toHaveLength(2))
     expect(enviado('registrar_entrega')[1]).toMatchObject({ id: 'e1', estado: 'entregada', antes: 'cancelada', visto_en: '2026-12-21T18:00:00Z', lineas: [{ cantidad: 28 }] })
+  })
+
+  it('enviar sin fotos pregunta antes de borrarlas', async () => {
+    conSenal(false)
+    const envio: EnvioCola = {
+      id: 'x1', tipo: TIPO_ENTREGA, intentos: 1, estado: 'error', ultimoError: 'El servidor no aceptó una de las fotos (formato o tamaño).', siguienteIntento: null,
+      creadoEn: new Date().toISOString(), fotoRechazada: true, payload: { autorId: null, p: { pedido_id: PEDIDO, fecha: HOY, fotos: [] }, fotoIds: ['f1'], entrega: entrega(HOY) },
+    }
+    await db.cola.put(envio)
+    await db.fotos.put({ id: 'f1', colaId: 'x1', centroId: CENTRO, blob: new Blob(['x']), tipoMime: 'image/jpeg', tamanoBytes: 1, tomadaEn: envio.creadoEn, autorId: null, ruta: null, estado: 'pendiente' })
+    const { user } = montar(() => <EntregaSinEnviar envio={envio} />, [membresia('logistica', CENTRO)], {})
+    await user.click(screen.getByRole('button', { name: /^Enviar sin fotos/ }))
+    expect(screen.getByRole('alertdialog', { name: '¿Enviar la entrega de Cocina Inventada sin fotos?' })).toHaveTextContent('No se puede deshacer.')
+    expect(await db.fotos.count()).toBe(1)
+    await user.click(screen.getByRole('button', { name: 'No, conservarlas' }))
+    expect(screen.getByRole('button', { name: /^Enviar sin fotos/ })).toHaveFocus()
+    expect(await db.cola.get('x1')).toMatchObject({ estado: 'error', payload: { fotoIds: ['f1'] } })
+
+    await user.click(screen.getByRole('button', { name: /^Enviar sin fotos/ }))
+    await user.click(screen.getByRole('button', { name: 'Sí, enviar sin fotos' }))
+    await waitFor(async () => expect(await db.cola.get('x1')).toMatchObject({ estado: 'pendiente', payload: { fotoIds: [] } }))
+    expect(await db.fotos.count()).toBe(0)
   })
 
   it('sin señal y sin haberlas bajado nunca, lo dice', async () => {
