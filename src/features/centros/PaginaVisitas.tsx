@@ -16,7 +16,7 @@ import { FilaVisita } from './FilaVisita'
 import { horaDe } from './formatoHora'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
-export const QUIEN_VE_VISITAS = 'Estos nombres solo los ven el responsable del centro, el MVZ y Dirección.'
+const QUIEN_VE_VISITAS = 'Estos nombres solo los ven el responsable del centro, el MVZ y Dirección.'
 
 /** Visitas al centro (RF-CEN-19): quién está adentro y quién entró en los últimos días. Sirve sin señal. */
 export function PaginaVisitas() {

@@ -84,7 +84,7 @@ const AVISO = 'Aviso. Valor en porcentaje, aviso de mortalidad del día'
 const CRITICA = 'Crítica. Valor en porcentaje, crítica de mortalidad del día'
 const POSTURA_AVISO = 'Aviso. Valor en porcentaje, aviso de postura baja, solo reproductoras'
 const guardar = () => screen.getByRole('button', { name: /^Guardar / })
-const sinBarra = () => expect(screen.queryByRole('button', { name: /^Guardar/ })).toBeNull()
+const sinBarra = () => expect(screen.queryByRole('button', { name: /^Guardar / })).toBeNull()
 async function escribir(user: Usuario, nombre: string, texto: string) {
   await user.clear(campo(nombre))
   await user.type(campo(nombre), texto)
@@ -94,7 +94,7 @@ describe('Administración · Umbrales (RF-ADM-04)', () => {
   it('cada control dice de qué límite es y no hay nada que guardar al abrir', async () => {
     await montar()
     for (const tipo of ['textbox', 'checkbox'] as const) {
-      const nombres = screen.getAllByRole(tipo).map((c) => (c as HTMLInputElement).labels![0]!.textContent)
+      const nombres = within(screen.getByRole('list', { name: 'Límites por indicador' })).getAllByRole(tipo).map((c) => (c as HTMLInputElement).labels![0]!.textContent)
       expect(nombres).toHaveLength(4)
       expect(new Set(nombres).size).toBe(4)
     }
