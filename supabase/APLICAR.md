@@ -1935,7 +1935,7 @@ Además de lo que piden las secciones 20.4 y 21.8:
 
 Con esto, cada cliente ve en el portal una campana con lo que pasó en los últimos 30 días: respuestas a sus casos, su cotización, sus entregas, documentos y visitas. En la campana del equipo, Comercial, Compras y la logística de cada centro ven además las entregas de clientes por registrar. Y si dos personas registran, mueven o cancelan la misma entrega, a la segunda se le dice en lugar de encimar lo de la primera. **El portal sigue como esté:** aplicar esto no lo abre.
 
-Va después de 0043 (sección 22): primero 0045 y al final la app. No hay que volver a desplegar ninguna función. La app publicada funciona igual con la base nueva; si la app nueva sale antes que la base, el portal no enseña la campana y una entrega se puede encimar, como hoy.
+Va después de 0043 (sección 22): primero 0045 y al final la app. No hay que volver a desplegar ninguna función. La app publicada funciona igual con la base nueva; si la app nueva sale antes que la base, no se pierde nada, pero el portal no enseña la campana, una entrega se puede encimar, como hoy, y una entrega ya hecha se rechaza si el pedido cambió de días: se queda en el celular y entra con «Enviar otra vez» al aplicar 0045.
 
 ### 23.1 Antes de empezar
 
@@ -1984,6 +1984,6 @@ select to_regclass('public.avisos_portal_vistos') is not null as ya_aplicada,
 
 ### 23.4 Para regresar
 
-- **La app:** antes, pide a la logística de cada centro que abra la app con señal y confirme que «Por enviar» está vacío. La versión anterior no sabe enviar una entrega guardada sin señal: se queda en el celular hasta que vuelva la versión nueva. Después puedes volver al despliegue anterior: funciona con la base nueva y no enseña la campana del portal.
+- **La app:** antes, pide a la logística de cada centro que abra la app con señal y confirme que «Por enviar» está vacío. La versión anterior no sabe enviar una entrega guardada sin señal: se queda en el celular hasta que vuelva la versión nueva, y mientras tanto «Por enviar» dice que no falta nada. Después puedes volver al despliegue anterior: funciona con la base nueva y no enseña la campana del portal.
 - **La base se queda como está.** Las entregas por registrar siguen saliendo en la campana del equipo.
-- **Si la campana del equipo fallara** después de 0045, regresa la función de 0040: copia de `0040_portal_solicitudes.sql` el bloque de `mis_avisos` completo y córrelo. Dejan de salir las entregas por registrar; lo demás sigue igual.
+- **Si la campana del equipo fallara** después de 0045, regresa la función de 0040: copia de `0040_portal_solicitudes.sql` el bloque de `mis_avisos` completo y córrelo. Dejan de salir las entregas por registrar; lo demás sigue igual. Para volver a ponerla, copia de `0045_portal_avisos.sql` solo su bloque de `mis_avisos`: el archivo completo no se puede correr dos veces.
