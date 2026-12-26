@@ -73,6 +73,8 @@ export interface Clasificacion {
   reintentar: boolean
   /** Para la persona, de «tú», sin jerga. */
   mensaje: string
+  /** true: espera solo esta fila; lo demás de la cola sigue saliendo. */
+  soloEsta?: boolean
 }
 
 export const MENSAJES_ENVIO = {
@@ -91,6 +93,23 @@ export const MENSAJES_ENVIO = {
   rechazada: 'El servidor rechazó esta captura. Pide ayuda a tu responsable.',
   sinRpc: 'El servidor todavía no recibe capturas. Avisa a quien administra la app.',
 } as const
+
+type Mensajes = Record<keyof typeof MENSAJES_ENVIO, string>
+
+/** Los mismos avisos para un pendiente del centro o un cambio. */
+export const MENSAJES_REGISTRO = {
+  ...MENSAJES_ENVIO,
+  accesoPausado: 'Tu acceso está en pausa. Lo que anotaste sigue guardado y se envía cuando se active.',
+  permiso: 'No tienes permiso para enviar esto. Pide a tu responsable que revise tus permisos.',
+  validacion: 'El servidor no aceptó un dato.',
+  rutinaNoExiste: 'El pendiente o su área ya no existe en el servidor. Pide ayuda a tu responsable.',
+  parvadaNoExiste: 'El pendiente o su área ya no existe en el servidor. Pide ayuda a tu responsable.',
+  choque: 'Esto choca con algo ya guardado en el servidor. Pide ayuda a tu responsable.',
+  fotoFaltante: 'La foto ya no está en este celular.',
+  fotoRechazada: 'El servidor no aceptó la foto (formato o tamaño).',
+  rechazada: 'El servidor no aceptó esto. Pide ayuda a tu responsable.',
+  sinRpc: 'El servidor todavía no recibe pendientes. Se vuelve a intentar sola.',
+} as const satisfies Mensajes
 
 interface ErrorConDatos {
   name?: unknown
@@ -137,52 +156,69 @@ export function esSesionVencida(error: unknown): boolean {
 
 /** Decide si un error del envío se reintenta solo y qué se le dice a la persona. */
 export function clasificarError(error: unknown): Clasificacion {
-  if (error instanceof ErrorFotoFaltante) return { reintentar: false, mensaje: MENSAJES_ENVIO.fotoFaltante }
-  if (error instanceof ErrorAccesoPausado) return { reintentar: true, mensaje: MENSAJES_ENVIO.accesoPausado }
+  return clasificar(error, MENSAJES_ENVIO)
+}
+
+/** Lo que contesta el servidor cuando la app se publicó antes que la tabla. */
+const SIN_TABLA = new Set(['PGRST205', '42P01'])
+
+/**
+ * `clasificarError` para un pendiente del centro o un cambio: decide lo mismo, con sus propios avisos. Si la tabla
+ * todavía no existe, se reintenta sin detener a lo demás.
+ */
+export function clasificarErrorDeRegistro(error: unknown): Clasificacion {
+  const code = (error as ErrorConDatos | null | undefined)?.code
+  if (typeof code === 'string' && SIN_TABLA.has(code)) return { reintentar: true, mensaje: MENSAJES_REGISTRO.sinRpc, soloEsta: true }
+  return clasificar(error, MENSAJES_REGISTRO)
+}
+
+function clasificar(error: unknown, mensajes: Mensajes): Clasificacion {
+  if (error instanceof ErrorFotoFaltante) return { reintentar: false, mensaje: mensajes.fotoFaltante }
+  if (error instanceof ErrorAccesoPausado) return { reintentar: true, mensaje: mensajes.accesoPausado }
   if (error instanceof ErrorTiempoAgotado || error instanceof TypeError) {
     // fetch lanza TypeError («Failed to fetch», «Load failed») cuando no hay red.
-    return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
+    return { reintentar: true, mensaje: mensajes.sinSenal }
   }
-  if (typeof error !== 'object' || error === null) return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
+  if (typeof error !== 'object' || error === null) return { reintentar: true, mensaje: mensajes.sinSenal }
 
   const e = error as ErrorConDatos
-  if (e.name === 'AbortError' || e.name === 'TimeoutError') return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
+  if (e.name === 'AbortError' || e.name === 'TimeoutError') return { reintentar: true, mensaje: mensajes.sinSenal }
   const { code, status } = codigoYStatus(e)
   const detalle = typeof e.message === 'string' ? e.message.trim() : ''
 
-  if (code === CODIGO_FOTO_RECHAZADA) return { reintentar: false, mensaje: MENSAJES_ENVIO.fotoRechazada }
+  if (code === CODIGO_FOTO_RECHAZADA) return { reintentar: false, mensaje: mensajes.fotoRechazada }
 
   // Sesión vencida: supabase-js la renueva sola al volver la señal. Va antes que el permiso: PostgREST
   // responde 42501 con 401 (no 403) cuando la petición llegó sin sesión.
   if (code === 'PT401' || esSesionVencida(e)) {
-    return { reintentar: true, mensaje: MENSAJES_ENVIO.sesion }
+    return { reintentar: true, mensaje: mensajes.sesion }
   }
   // Permiso.
-  if (code === '42501' || status === 403) return { reintentar: false, mensaje: MENSAJES_ENVIO.permiso }
+  if (code === '42501' || status === 403) return { reintentar: false, mensaje: mensajes.permiso }
   // Validación de la RPC (22023 = invalid_parameter_value). SUPUESTO: la RPC enviar_captura escribe
   // sus mensajes de validación en español; se muestran tal cual como detalle.
   if (code === '22023') {
-    return { reintentar: false, mensaje: detalle ? `${MENSAJES_ENVIO.validacion} Detalle: ${detalle}` : MENSAJES_ENVIO.validacion }
+    return { reintentar: false, mensaje: detalle ? `${mensajes.validacion} Detalle: ${detalle}` : mensajes.validacion }
   }
-  if (code.startsWith('22')) return { reintentar: false, mensaje: MENSAJES_ENVIO.validacion }
-  if (code === '23503' && PARVADA_NO_EXISTE.test(detalle)) return { reintentar: false, mensaje: MENSAJES_ENVIO.parvadaNoExiste }
-  if (code === '23503') return { reintentar: false, mensaje: MENSAJES_ENVIO.rutinaNoExiste }
-  if (code.startsWith('23')) return { reintentar: false, mensaje: MENSAJES_ENVIO.choque }
-  if (code === 'PGRST202') return { reintentar: false, mensaje: MENSAJES_ENVIO.sinRpc }
+  if (code.startsWith('22')) return { reintentar: false, mensaje: mensajes.validacion }
+  if (code === '23503' && PARVADA_NO_EXISTE.test(detalle)) return { reintentar: false, mensaje: mensajes.parvadaNoExiste }
+  if (code === '23503') return { reintentar: false, mensaje: mensajes.rutinaNoExiste }
+  if (code.startsWith('23')) return { reintentar: false, mensaje: mensajes.choque }
+  if (code === 'PGRST202') return { reintentar: false, mensaje: mensajes.sinRpc }
   if (code.startsWith('08') || code === '57014' || code === '53300' || code === '40001' || code === '40P01') {
-    return { reintentar: true, mensaje: MENSAJES_ENVIO.servidor }
+    return { reintentar: true, mensaje: mensajes.servidor }
   }
 
   if (status !== null) {
-    if (status === 0 || status === 408) return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
-    if (status === 429 || status === 423) return { reintentar: true, mensaje: MENSAJES_ENVIO.ocupado }
-    if (status >= 500) return { reintentar: true, mensaje: MENSAJES_ENVIO.servidor }
-    if (status === 400 || status === 422) return { reintentar: false, mensaje: MENSAJES_ENVIO.validacion }
-    if (status === 409) return { reintentar: false, mensaje: MENSAJES_ENVIO.choque }
-    if (status >= 400) return { reintentar: false, mensaje: MENSAJES_ENVIO.rechazada }
+    if (status === 0 || status === 408) return { reintentar: true, mensaje: mensajes.sinSenal }
+    if (status === 429 || status === 423) return { reintentar: true, mensaje: mensajes.ocupado }
+    if (status >= 500) return { reintentar: true, mensaje: mensajes.servidor }
+    if (status === 400 || status === 422) return { reintentar: false, mensaje: mensajes.validacion }
+    if (status === 409) return { reintentar: false, mensaje: mensajes.choque }
+    if (status >= 400) return { reintentar: false, mensaje: mensajes.rechazada }
   }
   // SUPUESTO: un error que no se reconoce se reintenta solo (nada se pierde y no se molesta a la persona).
-  return { reintentar: true, mensaje: MENSAJES_ENVIO.sinSenal }
+  return { reintentar: true, mensaje: mensajes.sinSenal }
 }
 
 export const ESPERA_BASE_MS = 5_000

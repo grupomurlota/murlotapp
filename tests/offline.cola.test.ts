@@ -13,7 +13,18 @@ import type { BaseDemo } from '../src/lib/demo/baseLocal'
 import { statusDeError, textoStatus } from '../src/lib/demo/errores'
 import { BucketDemo } from '../src/lib/demo/storageDemo'
 import { encolarMovimientoCaja, type MovimientoCajaNuevo } from '../src/lib/offline/cajaChica'
-import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EnvioCola, type EstadoCola, type PlantillaGuardada } from '../src/lib/offline/db'
+import type { CambioIncidencia, Incidencia } from '../src/lib/dominio/incidencias'
+import {
+  db,
+  TIPO_CAJA_CHICA,
+  TIPO_INCIDENCIA,
+  TIPO_INCIDENCIA_CAMBIO,
+  type CapturaLocal,
+  type EnvioCola,
+  type EstadoCola,
+  type PlantillaGuardada,
+} from '../src/lib/offline/db'
+import { encolarCambioIncidencia, encolarIncidencia } from '../src/lib/offline/pendientesCentro'
 import {
   encolarCaptura,
   dependientesDe,
@@ -42,7 +53,7 @@ import {
   type PayloadCaptura,
   type Transporte,
 } from '../src/lib/offline/sincronizar'
-import { ErrorTransporte, MENSAJES_ENVIO } from '../src/lib/offline/errores'
+import { clasificarErrorDeRegistro, ErrorTransporte, MENSAJES_ENVIO, MENSAJES_REGISTRO } from '../src/lib/offline/errores'
 import { comprimirFoto, fotoAceptable, guardarFoto, leerFoto, urlLocalFoto } from '../src/lib/offline/fotos'
 import { leerEstadoCola, useEstadoCola } from '../src/lib/offline/useEstadoCola'
 import { alPausarAcceso } from '../src/lib/supabase/estadoAcceso'
@@ -1597,6 +1608,238 @@ describe('transporte real (supabase-js o demostración)', () => {
     const t = crearTransporteSupabase(() => null)
     const fallo = await t.enviarCaptura({ id: 'x' } as PayloadCaptura).catch((e: unknown) => e)
     expect(clasificarError(fallo).reintentar).toBe(true)
+  })
+})
+
+describe('Pendientes del centro en la cola', () => {
+  const PENDIENTE = 'e0000000-0000-4000-8000-000000000001'
+  const OTRO = 'e0000000-0000-4000-8000-000000000002'
+  const CAMBIO = 'f0000000-0000-4000-8000-000000000001'
+  const SIN_TABLA = [{ code: 'PGRST205', status: 404 }, { code: '42P01', status: 404 }]
+
+  let sesion: string | null
+  /** Error con el que contesta cada id; se quita para que vuelva a aceptar. */
+  let rechazos: Map<string, unknown>
+  let filas: Map<string, Record<string, unknown>>
+  /** Cuántas vueltas ha empezado el motor (cada una pregunta de quién es la sesión). */
+  let preguntas: number
+
+  beforeEach(() => {
+    sesion = PERSONA
+    rechazos = new Map()
+    filas = new Map()
+    preguntas = 0
+    nuevoMotor({
+      transporte: {
+        ...servidor.transporte,
+        async registrarCaja(m) {
+          servidor.llamadas.push(`caja:${m.id}`)
+          if (rechazos.has(m.id)) throw rechazos.get(m.id)
+        },
+        async insertarRegistro(tabla, fila) {
+          const id = String(fila.id)
+          servidor.llamadas.push(`${tabla}:${id}`)
+          if (rechazos.has(id)) throw rechazos.get(id)
+          if (!filas.has(id)) filas.set(id, structuredClone(fila))
+        },
+        async usuarioActual() {
+          preguntas += 1
+          return sesion
+        },
+      },
+    })
+  })
+
+  const incidencia = (cambios: Partial<Incidencia> = {}): Incidencia => ({
+    id: PENDIENTE, centro_id: CENTRO, area_id: null, categoria: 'mantenimiento', texto: 'Bisagra floja (inventado)', cantidad: null, para_el: null,
+    prioridad: 'normal', le_toca_a: 'centro', estado: 'abierta', foto_ruta: null, abierta_el: '2026-11-30', cerrada_el: null, creado_por: null, ...cambios,
+  })
+  const cambio = (cambios: Partial<CambioIncidencia> = {}): CambioIncidencia => ({
+    id: CAMBIO, incidencia_id: PENDIENTE, centro_id: CENTRO, estado: 'en_atencion', prioridad: null, le_toca_a: null, nota: null,
+    hecho_en: '2026-12-18T14:00:00.000Z', creado_por: null, ...cambios,
+  })
+  // Tomada ahora: una de hace más de 7 días, ya enviada, se borra al terminar la vuelta.
+  const foto = () => guardarFoto(fotoFalsa(), { centroId: CENTRO, tomadaEn: new Date().toISOString(), tomadaPor: PERSONA, campoId: 'foto' })
+  const caja = async (id: string) =>
+    encolarMovimientoCaja({ id, centroId: CENTRO, fecha: '2026-12-18', concepto: 'Escobas (inventado)', categoria: 'limpieza', tipo: 'gasto', monto: 1, autorId: PERSONA, fotoId: await foto() })
+  const sinSenal = async (guardar: () => Promise<unknown>) => {
+    senal = false
+    await guardar()
+    await motor.esperarInactivo()
+    senal = true
+  }
+  const registros = () => servidor.llamadas.filter((l) => l.startsWith('incidencias'))
+  const tiemposFalsos = () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date('2026-12-18T15:00:00.000Z'))
+  }
+
+  it('envía el pendiente con su foto: primero la foto, en el mes en que se anotó, y luego la fila', async () => {
+    const fotoId = await foto()
+    await sinSenal(() => encolarIncidencia(incidencia(), fotoId, PERSONA))
+    await motor.intentar()
+    const ruta = rutaFoto(CENTRO, '2026-11-30', fotoId)
+    expect(servidor.llamadas).toEqual([`foto:${ruta}`, `incidencias:${PENDIENTE}`])
+    expect(filas.get(PENDIENTE)).toMatchObject({ foto_ruta: ruta, creado_por: PERSONA, abierta_el: '2026-11-30' })
+    expect(await db.cola.get(PENDIENTE)).toMatchObject({ tipo: TIPO_INCIDENCIA, estado: 'enviado', payload: { fila: { foto_ruta: ruta } } })
+    expect((await leerFoto(fotoId))?.blob).toBeNull()
+  })
+
+  it('el cambio espera a su alta rechazada, sin gastar batería ni intentos', async () => {
+    tiemposFalsos()
+    rechazos.set(PENDIENTE, { code: '42501', status: 403 })
+    await sinSenal(async () => {
+      await encolarIncidencia(incidencia(), null, PERSONA)
+      await encolarCambioIncidencia(cambio(), PERSONA)
+      // Lo que guardó una versión más nueva de la app tampoco despierta al motor.
+      await db.cola.put({ id: 'x', tipo: 'de_otra_version', payload: null, intentos: 0, estado: 'pendiente', ultimoError: null, siguienteIntento: null, creadoEn: '2026-12-18T14:00:00.000Z' })
+    })
+    motor.iniciar()
+    await motor.esperarInactivo()
+    expect(registros()).toEqual([`incidencias:${PENDIENTE}`])
+    expect(await db.cola.get(PENDIENTE)).toMatchObject({ estado: 'error', ultimoError: MENSAJES_REGISTRO.permiso, fotoRechazada: false })
+    expect(await db.cola.get(CAMBIO)).toMatchObject({ tipo: TIPO_INCIDENCIA_CAMBIO, estado: 'pendiente', intentos: 0 })
+
+    const vueltas = preguntas
+    await vi.advanceTimersByTimeAsync(59_000)
+    await motor.esperarInactivo()
+    expect(preguntas).toBe(vueltas)
+    expect(registros()).toHaveLength(1)
+    expect((await db.cola.get('x'))?.estado).toBe('pendiente')
+  })
+
+  it.each([0, 3])('alta y cambio salen en la misma vuelta, en ese orden (%i intentos del alta)', async (intentos) => {
+    await sinSenal(async () => {
+      await encolarCambioIncidencia(cambio(), PERSONA)
+      await encolarIncidencia(incidencia(), null, PERSONA)
+      await db.cola.update(PENDIENTE, { intentos })
+    })
+    await motor.intentar()
+    expect(registros()).toEqual([`incidencias:${PENDIENTE}`, `incidencias_cambios:${CAMBIO}`])
+    expect(filas.get(CAMBIO)).toMatchObject({ incidencia_id: PENDIENTE, estado: 'en_atencion', creado_por: PERSONA })
+    expect(filas.get(CAMBIO)).not.toHaveProperty('foto_ruta')
+  })
+
+  it('sin señal espera; al volver se envía una vez', async () => {
+    motor.iniciar()
+    senal = false
+    await encolarIncidencia(incidencia(), null, PERSONA)
+    await encolarIncidencia(incidencia(), null, PERSONA)
+    await motor.esperarInactivo()
+    expect(registros()).toEqual([])
+    senal = true
+    window.dispatchEvent(new Event('online'))
+    await esperarA(async () => expect((await db.cola.get(PENDIENTE))?.estado).toBe('enviado'))
+    await reanudarEnvios()
+    expect(registros()).toHaveLength(1)
+  })
+
+  it('con sesión de otra persona no se envía, y un cambio suyo espera al pendiente ajeno', async () => {
+    const otra = 'd0000000-0000-4000-8000-0000000000bb'
+    sesion = otra
+    await sinSenal(async () => {
+      await encolarIncidencia(incidencia(), null, PERSONA)
+      await encolarCambioIncidencia(cambio(), otra)
+    })
+    await motor.intentar()
+    expect(registros()).toEqual([])
+    sesion = PERSONA
+    await motor.intentar()
+    sesion = otra
+    await motor.intentar()
+    expect(registros()).toEqual([`incidencias:${PENDIENTE}`, `incidencias_cambios:${CAMBIO}`])
+  })
+
+  it.each(SIN_TABLA)('la tabla todavía no existe (%o): se reintenta sola y no detiene la caja chica', async (error) => {
+    tiemposFalsos()
+    rechazos.set(PENDIENTE, error)
+    await sinSenal(async () => {
+      await encolarIncidencia(incidencia(), null, PERSONA)
+      // Con la misma hora se ordenan por id: la caja va después del pendiente.
+      await caja('z-caja')
+    })
+    motor.iniciar()
+    await motor.esperarInactivo()
+    expect(await db.cola.get(PENDIENTE)).toMatchObject({
+      estado: 'pendiente', intentos: 1, ultimoError: 'El servidor todavía no recibe pendientes. Se vuelve a intentar sola.', siguienteIntento: '2026-12-18T15:00:05.000Z',
+    })
+    expect((await db.cola.get('z-caja'))?.estado).toBe('enviado')
+
+    rechazos.clear()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await esperarA(async () => expect((await db.cola.get(PENDIENTE))?.estado).toBe('enviado'))
+    expect(registros()).toHaveLength(2)
+  })
+
+  it('un pendiente rechazado no detiene a los demás; Reintentar lo vuelve a mandar', async () => {
+    rechazos.set(PENDIENTE, { code: '22023', status: 400, message: 'La fecha no es válida.' })
+    await sinSenal(async () => {
+      await encolarIncidencia(incidencia(), null, PERSONA)
+      await encolarIncidencia(incidencia({ id: OTRO }), null, PERSONA)
+      await caja('caja-1')
+    })
+    await motor.intentar()
+    expect(await db.cola.get(PENDIENTE)).toMatchObject({ estado: 'error', ultimoError: 'El servidor no aceptó un dato. Detalle: La fecha no es válida.' })
+    expect([(await db.cola.get(OTRO))?.estado, (await db.cola.get('caja-1'))?.estado]).toEqual(['enviado', 'enviado'])
+    rechazos.clear()
+    await motor.reintentarAhora()
+    expect((await db.cola.get(PENDIENTE))?.estado).toBe('enviado')
+  })
+
+  it('un movimiento de caja que siempre falla no deja sin salir a los cambios', async () => {
+    rechazos.set('caja-1', { status: 503 })
+    await sinSenal(async () => {
+      await caja('caja-1')
+      await encolarCambioIncidencia(cambio(), PERSONA)
+    })
+    await motor.alVolverSenal()
+    await motor.alVolverSenal()
+    expect((await db.cola.get(CAMBIO))?.estado).toBe('enviado')
+  })
+
+  it('si lo rechazado fue la foto, lo dice', async () => {
+    servidor.control.fallosFoto.push(new ErrorTransporte('x', { status: 415, code: 'FOTO_RECHAZADA' }))
+    const fotoId = await foto()
+    await sinSenal(() => encolarIncidencia(incidencia(), fotoId, PERSONA))
+    await motor.intentar()
+    expect(await db.cola.get(PENDIENTE)).toMatchObject({ estado: 'error', ultimoError: MENSAJES_REGISTRO.fotoRechazada, fotoRechazada: true })
+    expect(registros()).toEqual([])
+  })
+
+  it('los avisos no hablan de capturas ni de rutinas, y se reintenta lo mismo que en una captura', () => {
+    for (const mensaje of Object.values(MENSAJES_REGISTRO)) expect(mensaje).not.toMatch(/captur|rutina|parvada/i)
+    for (const error of [new TypeError('x'), { code: '42501' }, { code: 'PT401' }, { code: '23503' }, { code: '23514' }, { status: 503 }, { status: 401 }, { status: 409 }, null]) {
+      expect(clasificarErrorDeRegistro(error)).toMatchObject({ reintentar: clasificarError(error).reintentar })
+    }
+  })
+
+  it('el transporte real inserta por id sin sobrescribir y sin pedir la fila de regreso', async () => {
+    const upsert = vi.fn(async () => ({ error: null as unknown, status: 201 }))
+    const from = vi.fn(() => ({ upsert }))
+    const real = crearTransporteSupabase(() => ({ from }) as unknown as SupabaseClient)
+    await real.insertarRegistro!('incidencias', { id: PENDIENTE })
+    expect(from).toHaveBeenCalledWith('incidencias')
+    expect(upsert).toHaveBeenCalledWith({ id: PENDIENTE }, { onConflict: 'id', ignoreDuplicates: true })
+    upsert.mockResolvedValueOnce({ error: { code: 'PGRST205', message: 'no existe' }, status: 404 })
+    await expect(real.insertarRegistro!('incidencias', { id: PENDIENTE })).rejects.toMatchObject({ code: 'PGRST205', status: 404 })
+  })
+
+  it('a los 7 días se borran los enviados; lo que falta por enviar y la caja chica se quedan', async () => {
+    const ahora = Date.parse('2026-12-18T15:00:00.000Z')
+    const hace = (dias: number) => new Date(ahora - dias * 24 * 60 * 60_000).toISOString()
+    const envio = (id: string, tipo: string, estadoCola: EstadoCola, enviadoEn?: string): EnvioCola => ({
+      id, tipo, estado: estadoCola, intentos: 1, ultimoError: null, siguienteIntento: null, creadoEn: hace(20), payload: { autorId: PERSONA, fila: {}, enviadoEn },
+    })
+    await db.cola.bulkPut([
+      envio('viejo', TIPO_INCIDENCIA, 'enviado', hace(8)),
+      envio('cambio-viejo', TIPO_INCIDENCIA_CAMBIO, 'enviado', hace(8)),
+      envio('reciente', TIPO_INCIDENCIA, 'enviado', hace(6)),
+      envio('sin-enviar', TIPO_INCIDENCIA, 'pendiente'),
+      envio('con-error', TIPO_INCIDENCIA_CAMBIO, 'error'),
+      envio('caja', TIPO_CAJA_CHICA, 'enviado', hace(8)),
+    ])
+    await limpiarCapturasViejas(db, ahora)
+    expect((await db.cola.toCollection().primaryKeys()).sort()).toEqual(['caja', 'con-error', 'reciente', 'sin-enviar'])
   })
 })
 

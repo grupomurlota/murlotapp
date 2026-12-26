@@ -1,10 +1,25 @@
 import { supabase } from '../supabase/cliente'
 import { avisarPausa, ErrorAccesoPausado, type EstadoAcceso } from '../supabase/estadoAcceso'
-import { db as baseLocal, esDe, esDeCola, TIPO_CAJA_CHICA, type BaseMurlotApp, type CapturaLocal, type EnvioCola, type FotoLocal, type PayloadCajaLocal } from './db'
+import {
+  db as baseLocal,
+  esDe,
+  esDeCola,
+  esRegistro,
+  TIPO_CAJA_CHICA,
+  TIPO_INCIDENCIA,
+  TIPO_INCIDENCIA_CAMBIO,
+  type BaseMurlotApp,
+  type CapturaLocal,
+  type EnvioCola,
+  type FotoLocal,
+  type PayloadCajaLocal,
+  type PayloadRegistro,
+} from './db'
 import { guardarAnterior } from './anterior'
-import { esperaOtraAnulacion, esperaParvada, parvadasSinCrear } from './dependencias'
+import { cambiosEnEspera, esperaOtraAnulacion, esperaParvada, parvadasSinCrear, pendienteDelCambio } from './dependencias'
 import {
   clasificarError,
+  clasificarErrorDeRegistro,
   dependeDeLaSesion,
   ESPERA_MAXIMA_MS,
   esperaReintento,
@@ -47,6 +62,8 @@ export { clasificarError, esperaReintento, ErrorTransporte, MENSAJES_ENVIO } fro
  *   empezó la vuelta.
  * - Lo de una parvada nueva espera a que llegue la separación que la creó (`dependencias.ts`). No gasta
  *   intentos ni detiene a las demás. Las anulaciones salen en el orden en que se hicieron.
+ * - La tabla `cola` lleva la caja chica y los pendientes del centro. Un cambio espera a que llegue su pendiente.
+ *   Un tipo que esta versión no conoce no se envía ni despierta al motor.
  */
 
 const NOMBRE_CANDADO = 'murlotapp-envio-capturas'
@@ -96,6 +113,22 @@ function enEspera(hasta: number, ahora: number): boolean {
 /** Lo mismo para la marca ISO de una fila. Sin marca, no espera. */
 function filaEnEspera(siguienteIntento: string | null | undefined, ahora: number): boolean {
   return !!siguienteIntento && enEspera(Date.parse(siguienteIntento), ahora)
+}
+
+/** Lo que esta versión sabe enviar de la tabla `cola`. */
+const seEnvia = (e: EnvioCola): boolean => e.tipo === TIPO_CAJA_CHICA || esRegistro(e)
+
+/**
+ * Primero lo de menos intentos y luego lo más antiguo. Un cambio nunca va antes que su pendiente: cuenta al menos los
+ * intentos de él.
+ */
+function enOrdenDeEnvio(pendientes: readonly EnvioCola[]): EnvioCola[] {
+  const deLaFila = new Map(pendientes.map((e) => [e.id, e.intentos]))
+  const esCambio = (e: EnvioCola) => e.tipo === TIPO_INCIDENCIA_CAMBIO
+  const intentos = (e: EnvioCola) => (esCambio(e) ? Math.max(e.intentos, deLaFila.get(pendienteDelCambio(e)) ?? 0) : e.intentos)
+  return [...pendientes].sort(
+    (a, b) => intentos(a) - intentos(b) || Number(esCambio(a)) - Number(esCambio(b)) || a.creadoEn.localeCompare(b.creadoEn),
+  )
 }
 
 function enLineaNavegador(): boolean {
@@ -491,7 +524,7 @@ export class MotorSincronizacion {
         return
       }
     }
-    // Bloque 3: otros envíos de la cola genérica (caja chica), con las mismas reglas.
+    // Los envíos de la cola genérica (caja chica y pendientes del centro), con las mismas reglas.
     if (!enEspera(this.#pausaHasta, this.#ahora())) {
       const resultado = await this.#enviarCola(usuario)
       if (resultado === 'sesion_cambio') {
@@ -508,64 +541,34 @@ export class MotorSincronizacion {
   }
 
   /**
-   * Envíos de la tabla genérica `cola` (por ahora, `caja_chica`): la foto del comprobante primero y
-   * después el movimiento, idempotente por id. Mismos reintentos y mismo «solo con la sesión de quien
-   * lo capturó» que las capturas. Regresa por qué se detuvo antes de tiempo, si la vuelta debe terminar.
+   * Envíos de la tabla genérica `cola`: cada tipo sabe cómo se manda; lo demás es igual para todos. Mismos
+   * reintentos y mismo «solo con la sesión de quien lo capturó» que las capturas. Regresa por qué se detuvo
+   * antes de tiempo, si la vuelta debe terminar.
    */
   async #enviarCola(usuario: string | undefined): Promise<'sesion_cambio' | 'otra_pestana' | undefined> {
     const base = this.#base
     const ahora = this.#ahora()
     const pendientes = (await base.cola.where('estado').equals('pendiente').toArray())
-      .filter((e) => e.tipo === TIPO_CAJA_CHICA)
+      .filter(seEnvia)
       .filter((e) => esDeCola(e, usuario) && !filaEnEspera(e.siguienteIntento, ahora))
-      .sort((a, b) => a.intentos - b.intentos || a.creadoEn.localeCompare(b.creadoEn))
-    for (const envio of pendientes) {
+    for (const envio of enOrdenDeEnvio(pendientes)) {
       if (!this.#enLinea()) return
       const tomado = await base.transaction('rw', base.cola, async () => {
         const actual = await base.cola.get(envio.id)
         if (!actual || actual.estado !== 'pendiente') return null
+        // Se revisa hasta este momento: su pendiente pudo salir en esta misma vuelta.
+        if ((await cambiosEnEspera([actual], base)).has(actual.id)) return null
         await base.cola.update(actual.id, { estado: 'enviando' })
         return actual
       })
       if (!tomado) continue
-      const payload = tomado.payload as PayloadCajaLocal
+      const { autorId } = tomado.payload as { autorId: string | null }
+      const registro = esRegistro(tomado)
       try {
-        if (!this.#transporte.registrarCaja) throw new ErrorTransporte('Este servidor no recibe caja chica.', { status: 0, code: 'PGRST202' })
-        const foto = await base.fotos.get(payload.fotoId)
-        if (!foto) throw new ErrorFotoFaltante(payload.fotoId)
-        // SUPUESTO: los comprobantes van en «centro/finanzas/…» (0006): solo los leen dirección,
-        // administración y quien los subió.
-        const ruta = foto.ruta ?? `${payload.movimiento.centro_id}/finanzas/${foto.id}.jpg`
-        if (foto.estado !== 'subida') {
-          if (!foto.blob) throw new ErrorFotoFaltante(foto.id)
-          if (!foto.ruta || foto.colaId !== tomado.id) await base.fotos.update(foto.id, { ruta, colaId: tomado.id })
-          await this.#exigirQuePuedaEnviar(payload.autorId)
-          await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob, payload.autorId), this.#limiteFoto)
-          await base.fotos.update(foto.id, { estado: 'subida' })
-        }
-        const movimiento: MovimientoCajaEnvio = {
-          ...payload.movimiento,
-          comprobante_ruta: ruta,
-          ...(payload.autorId ? { creado_por: payload.autorId } : {}),
-        }
-        await this.#exigirQuePuedaEnviar(payload.autorId)
-        await conTiempoLimite(this.#transporte.registrarCaja(movimiento), this.#limiteRpc)
-        await base.transaction('rw', [base.cola, base.fotos], async () => {
-          // Enviado: el monto ya no se guarda en el celular (vive solo en finanzas).
-          const { monto: _monto, ...sinMonto } = payload.movimiento
-          void _monto
-          await base.cola.update(tomado.id, {
-            estado: 'enviado',
-            ultimoError: null,
-            siguienteIntento: null,
-            intentos: tomado.intentos + 1,
-            payload: { ...payload, movimiento: sinMonto, enviadoEn: new Date(this.#ahora()).toISOString() },
-          })
-          await base.fotos.update(foto.id, { blob: null, estado: 'subida' })
-        })
+        await (registro ? this.#enviarRegistro(tomado) : this.#enviarCaja(tomado))
         this.#cambiosDeSesion = 0
       } catch (fallo) {
-        const error = await this.#revisarFallo(fallo, payload.autorId)
+        const error = await this.#revisarFallo(fallo, autorId)
         // Solo se cambia si sigue «enviando»: un movimiento que otra pestaña ya envió no vuelve a la cola
         // (su monto ya se borró del celular).
         const anotar = (cambios: Partial<EnvioCola>) =>
@@ -576,7 +579,7 @@ export class MotorSincronizacion {
           await anotar({ estado: 'pendiente', siguienteIntento: null })
           return error instanceof ErrorSesionCambio ? 'sesion_cambio' : 'otra_pestana'
         }
-        const { reintentar, mensaje } = clasificarError(error)
+        const { reintentar, mensaje, soloEsta } = registro ? clasificarErrorDeRegistro(error) : clasificarError(error)
         const intentos = tomado.intentos + 1
         const pausa = reintentar ? this.#ahora() + esperaReintento(intentos, this.#azar) : 0
         await anotar({
@@ -584,13 +587,90 @@ export class MotorSincronizacion {
           intentos,
           ultimoError: mensaje,
           siguienteIntento: reintentar ? new Date(pausa).toISOString() : null,
+          ...(registro && !reintentar ? { fotoRechazada: await this.#fueLaFoto(tomado, mensaje) } : {}),
         })
-        if (reintentar) {
+        if (reintentar && !soloEsta) {
           this.#pausar(pausa)
           return
         }
       }
     }
+  }
+
+  /** Sube la foto de un envío de la cola, si todavía no sube. Regresa su ruta, que se decide una sola vez. */
+  async #subirFotoDeCola(envio: EnvioCola, fotoId: string, autorId: string | null, rutaNueva: string): Promise<string> {
+    const base = this.#base
+    const foto = await base.fotos.get(fotoId)
+    if (!foto) throw new ErrorFotoFaltante(fotoId)
+    const ruta = foto.ruta ?? rutaNueva
+    if (foto.estado !== 'subida') {
+      if (!foto.blob) throw new ErrorFotoFaltante(foto.id)
+      if (!foto.ruta || foto.colaId !== envio.id) await base.fotos.update(foto.id, { ruta, colaId: envio.id })
+      await this.#exigirQuePuedaEnviar(autorId)
+      await conTiempoLimite(this.#transporte.subirFoto(ruta, foto.blob, autorId), this.#limiteFoto)
+      await base.fotos.update(foto.id, { estado: 'subida' })
+    }
+    return ruta
+  }
+
+  /** El servidor confirmó: la fila queda «enviado» con lo que se conserva, y se libera el espacio de la foto. */
+  async #marcarEnviado(envio: EnvioCola, payload: object, fotoId: string | null | undefined): Promise<void> {
+    const base = this.#base
+    await base.transaction('rw', [base.cola, base.fotos], async () => {
+      await base.cola.update(envio.id, {
+        estado: 'enviado',
+        ultimoError: null,
+        siguienteIntento: null,
+        intentos: envio.intentos + 1,
+        payload: { ...payload, enviadoEn: new Date(this.#ahora()).toISOString() },
+      })
+      if (fotoId) await base.fotos.update(fotoId, { blob: null, estado: 'subida' })
+    })
+  }
+
+  /** Caja chica: la foto del comprobante primero y después el movimiento, idempotente por id. */
+  async #enviarCaja(envio: EnvioCola): Promise<void> {
+    const payload = envio.payload as PayloadCajaLocal
+    if (!this.#transporte.registrarCaja) throw new ErrorTransporte('Este servidor no recibe caja chica.', { status: 0, code: 'PGRST202' })
+    // SUPUESTO: los comprobantes van en «centro/finanzas/…» (0006): solo los leen dirección,
+    // administración y quien los subió.
+    const ruta = await this.#subirFotoDeCola(envio, payload.fotoId, payload.autorId, `${payload.movimiento.centro_id}/finanzas/${payload.fotoId}.jpg`)
+    const movimiento: MovimientoCajaEnvio = {
+      ...payload.movimiento,
+      comprobante_ruta: ruta,
+      ...(payload.autorId ? { creado_por: payload.autorId } : {}),
+    }
+    await this.#exigirQuePuedaEnviar(payload.autorId)
+    await conTiempoLimite(this.#transporte.registrarCaja(movimiento), this.#limiteRpc)
+    // Enviado: el monto ya no se guarda en el celular (vive solo en finanzas).
+    const { monto: _monto, ...sinMonto } = payload.movimiento
+    void _monto
+    await this.#marcarEnviado(envio, { ...payload, movimiento: sinMonto }, payload.fotoId)
+  }
+
+  /** Un pendiente del centro, con su foto primero, o un cambio. */
+  async #enviarRegistro(envio: EnvioCola): Promise<void> {
+    const payload = envio.payload as PayloadRegistro
+    const { autorId, fotoId } = payload
+    if (!this.#transporte.insertarRegistro) throw new ErrorTransporte('Este servidor no recibe pendientes.', { status: 0, code: 'PGRST205' })
+    // Sin autor, `creado_por` no va: lo pone la base con la sesión.
+    const { creado_por: _autor, ...fila } = payload.fila
+    void _autor
+    if (autorId) fila.creado_por = autorId
+    if (fotoId) fila.foto_ruta = await this.#subirFotoDeCola(envio, fotoId, autorId, rutaFoto(String(fila.centro_id), String(fila.abierta_el), fotoId))
+    await this.#exigirQuePuedaEnviar(autorId)
+    await conTiempoLimite(
+      this.#transporte.insertarRegistro(envio.tipo === TIPO_INCIDENCIA ? 'incidencias' : 'incidencias_cambios', fila),
+      this.#limiteRpc,
+    )
+    await this.#marcarEnviado(envio, { ...payload, fila }, fotoId)
+  }
+
+  /** ¿Lo que no se aceptó del pendiente fue su foto? No subió, o el aviso del servidor habla de ella. */
+  async #fueLaFoto(envio: EnvioCola, mensaje: string): Promise<boolean> {
+    const { fotoId } = envio.payload as PayloadRegistro
+    if (!fotoId) return false
+    return (await this.#base.fotos.get(fotoId))?.estado !== 'subida' || /\bfotos?\b/i.test(mensaje)
   }
 
   /** Lo que quedó «enviando» con el candado libre es de una pestaña que se cerró a la mitad. */
@@ -747,11 +827,12 @@ export class MotorSincronizacion {
     // Lo que espera a su parvada no está listo: contarlo haría intentar sin parar mientras la separación no salga.
     const sinCrear = await parvadasSinCrear(this.#base)
     const capturas = (await this.#base.capturas.where('estado').equals('pendiente').toArray()).filter((c) => esDe(c, usuario))
+    // Tampoco está listo un cambio cuya alta no ha salido, ni lo que esta versión no sabe enviar.
+    const cola = (await this.#base.cola.where('estado').equals('pendiente').toArray()).filter((e) => seEnvia(e) && esDeCola(e, usuario))
+    const esperan = await cambiosEnEspera(cola, this.#base)
     const pendientes = [
       ...capturas.filter((c) => !esperaParvada(c, sinCrear) && !esperaOtraAnulacion(c, capturas)),
-      ...(await this.#base.cola.where('estado').equals('pendiente').toArray())
-        .filter((e) => esDeCola(e, usuario))
-        .map((e) => ({ siguienteIntento: e.siguienteIntento ?? undefined })),
+      ...cola.filter((e) => !esperan.has(e.id)).map((e) => ({ siguienteIntento: e.siguienteIntento ?? undefined })),
     ]
     if (pendientes.length === 0) return
     const ahora = this.#ahora()
@@ -775,7 +856,8 @@ export class MotorSincronizacion {
 /**
  * Limpieza: capturas «enviada» con más de 7 días (y sus fotos, ya sin blob) y fotos que nadie usa
  * con más de 7 días (se tomaron y se descartó el formulario). Borradores, pendientes y errores nunca
- * se borran solos, ni los comprobantes de envíos de la `cola` que todavía no se han enviado.
+ * se borran solos, ni las fotos de envíos de la `cola` que todavía no se han enviado. De la `cola` se borran los
+ * pendientes del centro enviados hace más de 7 días, que ya vienen en la descarga; la caja chica se queda.
  */
 export async function limpiarCapturasViejas(base: BaseMurlotApp = baseLocal, ahora: number = Date.now()): Promise<number> {
   const corte = new Date(ahora - DIAS_CONSERVAR_ENVIADAS * DIA_MS).toISOString()
@@ -784,10 +866,15 @@ export async function limpiarCapturasViejas(base: BaseMurlotApp = baseLocal, aho
     const fotosViejas = viejas.flatMap((c) => c.fotoIds)
     await base.capturas.bulkDelete(viejas.map((c) => c.id))
     await base.fotos.bulkDelete(fotosViejas)
+    await base.cola
+      .where('estado')
+      .equals('enviado')
+      .filter((e) => esRegistro(e) && ((e.payload as PayloadRegistro).enviadoEn ?? e.creadoEn) < corte)
+      .delete()
 
     const usadas = new Set<string>()
     await base.capturas.each((c) => c.fotoIds.forEach((id) => usadas.add(id)))
-    // Envíos sin terminar de la cola genérica (caja chica): su foto va en el payload o ligada por `colaId`.
+    // Envíos sin terminar de la cola genérica: su foto va en el payload o ligada por `colaId`.
     const sinEnviar = new Set<string>()
     await base.cola
       .filter((e) => e.estado !== 'enviado')
