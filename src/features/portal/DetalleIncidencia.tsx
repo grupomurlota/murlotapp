@@ -172,9 +172,16 @@ function Acciones({ caso, recargar }: { caso: DetalleCasoPortal; recargar: () =>
     if (error) throw error
     recargar()
   }
+  const llego = async (id: string) => {
+    const { data, error } = await cliente!.rpc('portal_incidencia', { p_id: caso.id })
+    if (error) throw error
+    const esta = (data as DetalleCasoPortal).mensajes.some((m) => m.id === id)
+    if (esta) recargar()
+    return esta
+  }
   return (
     <Seccion titulo="Contestar">
-      <FormularioMensaje usted etiqueta="Su mensaje" textoEnviar="Enviar mensaje" exito="Enviamos su mensaje. Le respondemos en horario de oficina." enviar={enviar} />
+      <FormularioMensaje usted etiqueta="Su mensaje" textoEnviar="Enviar mensaje" exito="Enviamos su mensaje. Le respondemos en horario de oficina." enviar={enviar} llego={llego} />
       {caso.estado === 'resuelta' ? (
         <Boton variante="secundario" tamano="captura" ancho onClick={() => setSigue(false)}>
           Ya quedó, cerrar el caso

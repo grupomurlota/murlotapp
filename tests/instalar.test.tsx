@@ -13,7 +13,7 @@ const CENTRO = { id: '00000000-0000-4000-8000-0000000000a1', codigo: 'CDMX', nom
 const BETO = '00000000-0000-4000-8000-0000000000b2'
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 
-const PASO_1 = 'Abre esta página en Safari y toca Compartir.'
+const PASO_1 = 'Abrir esta página en Safari y tocar Compartir.'
 
 function captura(estado: EstadoCaptura, cambios: Partial<CapturaLocal> = {}): CapturaLocal {
   return {
@@ -55,7 +55,7 @@ function avisoDelNavegador(outcome: 'accepted' | 'dismissed') {
 /** `/instalar` sin sesión, con la pantalla ya dibujada. */
 async function abrirInstalar() {
   const app = montarApp(crearClienteFalso().comoSupabase, '/instalar')
-  await screen.findByRole('heading', { level: 1, name: 'Instala la app' })
+  await screen.findByRole('heading', { level: 1, name: 'Instalar la app' })
   return { ...app, user: userEvent.setup() }
 }
 
@@ -89,7 +89,7 @@ describe('Según el navegador', () => {
   it('instalada: lo dice y no muestra pasos', async () => {
     vi.stubGlobal('matchMedia', (consulta: string) => ({ matches: consulta === '(display-mode: standalone)' }))
     await abrirInstalar()
-    expect(screen.getByText('Ya estás usando la app instalada.')).toBeInTheDocument()
+    expect(screen.getByText('Esta ya es la app instalada.')).toBeInTheDocument()
     expect(screen.queryByRole('list')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Instalar la app' })).toBeNull()
   })
@@ -103,10 +103,10 @@ describe('Según el navegador', () => {
 
     await user.click(boton)
     expect(prompt).toHaveBeenCalledOnce()
-    expect(await screen.findByText('Lista. Ábrela desde tu pantalla de inicio.')).toBeInTheDocument()
+    expect(await screen.findByText('Lista. Ya se puede abrir desde la pantalla de inicio.')).toBeInTheDocument()
     // Al terminar de instalar, el navegador avisa: el mensaje se queda.
     act(() => void window.dispatchEvent(new Event('appinstalled')))
-    expect(screen.getByText('Lista. Ábrela desde tu pantalla de inicio.')).toBeInTheDocument()
+    expect(screen.getByText('Lista. Ya se puede abrir desde la pantalla de inicio.')).toBeInTheDocument()
     expect(screen.queryByRole('list')).toBeNull()
   })
 
@@ -124,15 +124,15 @@ describe('Según el navegador', () => {
     const { prompt } = avisoDelNavegador('dismissed')
     prompt.mockRejectedValueOnce(new Error('ya se usó'))
     await user.click(await screen.findByRole('button', { name: 'Instalar la app' }))
-    expect(await screen.findByText('Abre el menú del navegador (los tres puntos).')).toBeInTheDocument()
+    expect(await screen.findByText('Abrir el menú del navegador (los tres puntos).')).toBeInTheDocument()
   })
 
   it('en otro navegador da los pasos en palabras', async () => {
     await abrirInstalar()
     expect(pasos()).toEqual([
-      'Abre el menú del navegador (los tres puntos).',
-      'Elige «Instalar app» o «Agregar a pantalla principal».',
-      'Confirma y abre MurlotApp desde tu pantalla de inicio.',
+      'Abrir el menú del navegador (los tres puntos).',
+      'Elegir «Instalar app» o «Agregar a pantalla principal».',
+      'Confirmar y abrir MurlotApp desde la pantalla de inicio.',
     ])
   })
 
@@ -161,8 +161,8 @@ describe('En iPhone', () => {
     await db.capturas.put(captura('enviada'))
     await abrirInstalar()
     expect(await screen.findByText(PASO_1)).toBeInTheDocument()
-    expect(pasos()).toEqual([PASO_1, 'Elige «Agregar a Inicio».', 'Toca «Agregar» y abre MurlotApp desde tu pantalla de inicio.'])
-    expect(screen.getByText(/guarda sus datos aparte de Safari: instala primero y entra después/)).toBeInTheDocument()
+    expect(pasos()).toEqual([PASO_1, 'Elegir «Agregar a Inicio».', 'Tocar «Agregar» y abrir MurlotApp desde la pantalla de inicio.'])
+    expect(screen.getByText(/guarda sus datos aparte de Safari: primero se instala y después se entra/)).toBeInTheDocument()
   })
 
   it('en iPhone con capturas por enviar no da los pasos ni cómo saltarse el aviso', async () => {

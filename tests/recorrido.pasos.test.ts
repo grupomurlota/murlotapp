@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ANCLAS_AMARILLAS, RECORRIDOS, recorridoDe, textoDe } from '../src/features/recorrido/pasos'
+import { ANCLAS_AMARILLAS, RECORRIDOS, recorridoDe, recorridoPortal, textoDe } from '../src/features/recorrido/pasos'
 import type { PasoRecorrido, TextoPaso } from '../src/features/recorrido/pasos'
 import type { Espacio, RolApp } from '../src/lib/supabase/roles'
+import type { TipoCliente } from '../src/lib/supabase/tipos'
 
 const recorridos = Object.values(RECORRIDOS)
 const pasos = recorridos.flatMap((recorrido) =>
@@ -53,9 +54,21 @@ describe('qué recorrido toca', () => {
   })
 })
 
+it.each<[TipoCliente, string, string[]]>([
+  ['productor', 'portal.productor', ['inicio', 'biblioteca', 'incidencias', 'solicitudes', 'ayuda']],
+  ['empresa', 'portal.empresa', ['inicio', 'incidencias', 'solicitudes', 'ayuda']],
+  ['gobierno', 'portal.programa', ['inicio', 'biblioteca', 'incidencias', 'ayuda']],
+  ['fundacion', 'portal.programa', ['inicio', 'biblioteca', 'incidencias', 'ayuda']],
+  ['socio_ciidenna', 'portal.socio', ['inicio', 'incidencias', 'solicitudes', 'ayuda']],
+])('en el portal, a un cliente de tipo %s le toca %s', (tipo, clave, anclas) => {
+  const recorrido = recorridoPortal(tipo)
+  expect(recorrido.clave).toBe(clave)
+  expect(recorrido.pasos.map((p) => p.anclas)).toEqual(anclas.map((a) => [`portal-${a}`]))
+})
+
 describe('los pasos', () => {
   it('ningún recorrido pasa de 5 pasos ni deja un título o un texto vacío', () => {
-    expect(recorridos).toHaveLength(7)
+    expect(recorridos).toHaveLength(11)
     for (const { clave, pasos: suyos } of recorridos) {
       expect(suyos.length, clave).toBeGreaterThan(0)
       expect(suyos.length, clave).toBeLessThanOrEqual(5)
@@ -74,7 +87,7 @@ describe('los pasos', () => {
       expect(clave).toMatch(/^[a-z]+(\.[a-z]+)+$/)
       expect(clave.length).toBeLessThanOrEqual(40)
       expect(version).toBe(1)
-      expect(ruta).toBe(espacio === 'centros' ? '/centros/hoy' : '/mando/red')
+      expect(ruta).toBe({ centros: '/centros/hoy', mando: '/mando/red', portal: '/portal' }[espacio])
     }
   })
 
@@ -100,8 +113,8 @@ describe('los pasos', () => {
 
   it('el último paso de cada recorrido dice dónde repetirlo', () => {
     for (const { clave, pasos: suyos } of recorridos) {
-      for (const { texto } of textosDe(suyos[suyos.length - 1]!)) {
-        expect(texto, clave).toContain('Ayuda')
+      for (const { titulo, texto } of textosDe(suyos[suyos.length - 1]!)) {
+        expect(`${titulo} ${texto}`, clave).toContain('Ayuda')
       }
     }
   })

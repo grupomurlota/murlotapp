@@ -27,6 +27,7 @@ export function AvancePrograma({ programa: { avance, metas, municipios, meses_6,
           <p className="text-lg leading-snug">Todavía no hay beneficiarios registrados.</p>
         ) : (
           <ListaCorta
+            enPapel
             nombre="municipios"
             filas={municipios.map((m) => (
               <FilaLista

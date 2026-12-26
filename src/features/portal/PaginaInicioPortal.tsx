@@ -27,11 +27,12 @@ export function PaginaInicioPortal() {
   const { nuevas } = useIncidencias()
   const Pantalla = PANTALLAS[organizacion.tipo]
   return (
-    <div className="flex flex-col gap-6">
+    <div data-recorrido-lista="portal" className="flex flex-col gap-6">
       {nuevas.size > 0 ? (
         <Aviso
           tipo="info"
           icono="campana"
+          className="print:hidden"
           titulo="Le respondieron"
           accion={
             <Link to="/portal/incidencias" className={clasesBoton({ variante: 'enlace' })}>
@@ -43,9 +44,12 @@ export function PaginaInicioPortal() {
         </Aviso>
       ) : null}
       <Pantalla key={organizacion.id} />
-      {/* No cabe en la barra: se abre desde aquí, con cualquier tipo de cliente. */}
-      <ListaFilas fuerte>
+      {/* No caben en la barra: se abren desde aquí, con cualquier tipo de cliente. */}
+      <ListaFilas fuerte className="print:hidden">
         <FilaLista a="/portal/cuenta" icono="cuenta" titulo="Cuenta" detalle="Contraseña, aviso de privacidad y salir" />
+        <li data-recorrido="portal-ayuda">
+          <FilaLista como="div" a="/portal/ayuda" icono="informacion" titulo="Ayuda" detalle="Dudas, recorrido e instalar la app" />
+        </li>
       </ListaFilas>
     </div>
   )

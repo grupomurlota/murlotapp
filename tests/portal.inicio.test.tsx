@@ -1,7 +1,9 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { recorridoPortal } from '../src/features/recorrido/pasos'
 import { esSoloCliente, rutaInicio } from '../src/lib/supabase/roles'
 import { PREFIJO_PORTAL } from '../src/lib/supabase/sesion'
+import type { TipoCliente } from '../src/lib/supabase/tipos'
 import { ERROR_SIN_SENAL, UID_PRUEBA, crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
 import { montarApp } from './apoyo/montar'
 
@@ -168,15 +170,20 @@ describe('Las secciones del portal', () => {
     expect(screen.queryByRole('navigation', { name: 'Secciones del portal' })).toBeNull()
   })
 
-  it.each([
+  it.each<[TipoCliente, string]>([
+    ['productor', 'Mi granja'],
     ['empresa', 'Mis pedidos'],
     ['gobierno', 'Mi programa'],
     ['fundacion', 'Mi programa'],
     ['socio_ciidenna', 'Mi centro'],
-  ])('el Inicio de %s es «%s», y también lleva a Cuenta', async (tipo, titulo) => {
+  ])('el Inicio de %s es «%s», lleva a Cuenta y a Ayuda, y tiene todo lo que señala su recorrido', async (tipo, titulo) => {
     montar({ inicio: { ...abierto, organizaciones: [{ ...GRANJA, tipo }] } })
     expect(await screen.findByRole('heading', { name: titulo, level: 1 })).toBeVisible()
-    expect(within(screen.getByRole('main')).getByRole('link', { name: /^Cuenta/ })).toBeVisible()
+    const inicio = within(screen.getByRole('main'))
+    expect(inicio.getByRole('link', { name: /^Cuenta/ })).toBeVisible()
+    expect(inicio.getByRole('link', { name: /^Ayuda/ })).toHaveAttribute('href', '/portal/ayuda')
+    expect(document.querySelector('#contenido [data-recorrido-lista]')).not.toBeNull()
+    for (const ancla of recorridoPortal(tipo).pasos.flatMap((p) => p.anclas)) expect(document.querySelectorAll(`[data-recorrido="${ancla}"]`), ancla).toHaveLength(1)
   })
 })
 

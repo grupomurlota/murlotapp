@@ -112,7 +112,8 @@ function Detalle({ id, esAdministrador }: { id: string; esAdministrador: boolean
 
   const vencida = c !== null && !c.aceptada_en && c.vigente_hasta < fechaHoyMexico()
   const sePuedeAceptar = c !== null && s.estado === 'cotizada' && !c.aceptada_en && !vencida
-  const entrega: [string, string | null][] = [
+  const entrega: [string, string | null | undefined][] = [
+    ['Granja', s.granja],
     ['Entrega programada', s.fecha_programada && fechaConAnio(s.fecha_programada)],
     ['La quiere para el', s.fecha_deseada && fechaConAnio(s.fecha_deseada)],
     ['Lugar de entrega', s.lugar_entrega],

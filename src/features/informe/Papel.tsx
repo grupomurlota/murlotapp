@@ -20,14 +20,18 @@ interface Props {
   listas?: boolean
   /** Hay fotos y no están a la vista. */
   sinFotos?: boolean
+  /** En el portal se habla de «usted». */
+  usted?: boolean
 }
 
 /** Imprime lo que está a la vista. */
-export function Imprimir({ listas = true, sinFotos = false }: Props) {
+export function Imprimir({ listas = true, sinFotos = false, usted = false }: Props) {
   const enLinea = useEnLinea()
   if (!enLinea) return null
   // SUPUESTO: la app instalada en iPhone no abre la impresión. No se ha probado en un iPhone.
-  if (iphoneInstalado()) return <p className="text-base text-tinta-2 print:hidden">Para imprimirlo o guardarlo en PDF, abre la app en Safari o en una computadora.</p>
+  if (iphoneInstalado()) {
+    return <p className="text-base text-tinta-2 print:hidden">Para imprimirlo o guardarlo en PDF, {usted ? 'abra' : 'abre'} la app en Safari o en una computadora.</p>
+  }
   return (
     <div className="flex flex-col items-start gap-1 print:hidden">
       <Boton variante="secundario" ocupado={!listas} textoOcupado="Preparando fotos…" onClick={() => window.print()}>
