@@ -1761,7 +1761,8 @@ Lo que baja un cliente se prueba al abrir el portal (21.8).
 2. Con una cuenta de Dirección, abre Mando → Clientes. Deben abrir sin error Biblioteca, Incidencias, Solicitudes y Catálogo, vacías, y «Apertura del portal» debe seguir en «Cerrado».
 3. Con una cuenta de Compras, en Solicitudes no debe verse ningún monto, y no debe salir Incidencias.
 4. Con el responsable de un centro, abre Más → Clientes: debe abrir sin error y vacía.
-5. Con quien administra la app, sin Dirección, abre Administración → Centros: el socio se lee, pero no se cambia. Guarda otro dato del mismo centro, por ejemplo su día de conteo, y comprueba que se guardó.
+5. Con el MVZ de toda la red, en «Apertura del portal» debe salir solo «Próximas vacunas», en «No se ven». No lo cambies: el MVZ decide cuándo mostrarlas.
+6. Con quien administra la app, sin Dirección, abre Administración → Centros: el socio se lee, pero no se cambia. Guarda otro dato del mismo centro, por ejemplo su día de conteo, y comprueba que se guardó.
 
 ### 21.8 Antes de abrir el portal
 
