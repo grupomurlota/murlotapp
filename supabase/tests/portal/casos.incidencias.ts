@@ -63,6 +63,12 @@ const casos: CasosPortal = {
       ajena: ({ ajena }) => ({ sql: 'select public.portal_puede_subir_foto($1) as r', params: [`${ajena}/${AJENO}/${FOTO}`] }),
       rechaza: 'false',
     },
+    {
+      funcion: 'portal_puede_ver_foto',
+      propia: ({ org }) => ({ sql: 'select public.portal_puede_ver_foto($1) as r', params: [`${org}/${CASO}/${FOTO}`] }),
+      ajena: ({ ajena }) => ({ sql: 'select public.portal_puede_ver_foto($1) as r', params: [`${ajena}/${AJENO}/${FOTO}`] }),
+      rechaza: 'false',
+    },
   ],
 }
 

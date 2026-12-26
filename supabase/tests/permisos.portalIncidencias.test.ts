@@ -237,7 +237,7 @@ describe('estados', () => {
 
     await atender({ estado: 'resuelta', asignada_a: null })
     expect((await fila(id)).asignada_a).toBeNull()
-    expect(await codigo(cerrar(u.cliente!, 6))).toBe('23514')
+    for (const fuera of [0, 6]) expect(await codigo(cerrar(u.cliente!, fuera)), String(fuera)).toBe('22023')
     for (let i = 0; i < 2; i++) await cerrar(u.cliente!, 4)
     const cerrada = await fila(id)
     expect(cerrada).toMatchObject({ estado: 'cerrada', calificacion: 4, cerrada_en: expect.any(Date) })
@@ -264,6 +264,18 @@ describe('fotos', () => {
       expect(await consultar(yo, `update storage.objects set name = name where bucket_id = 'portal' returning 1`), quien).toEqual([])
       expect(await consultar(yo, `delete from storage.objects where bucket_id = 'portal' returning 1`), quien).toEqual([])
     }
+  })
+
+  it('una foto sin enviar la ve quien la subió, no la otra parte; al ir en un mensaje, sí', async () => {
+    const id = await abrir(u.cliente!)
+    const [delEquipo, mia] = [ruta(org, id), ruta(org, id)]
+    await subir(u.mvz!, delEquipo)
+    await subir(u.cliente!, mia)
+    const equipo = ['direccion', 'mvz', 'comercial', 'admin_app']
+    expect(await veFoto(delEquipo)).toEqual(equipo)
+    expect(await veFoto(mia)).toEqual([...equipo, 'cliente'])
+    await llamar(u.mvz!, 'responder_incidencia', mensaje(id, { fotos: [delEquipo] }))
+    expect(await veFoto(delEquipo)).toEqual([...equipo, 'cliente', 'companero'])
   })
 
   it('el cliente sube solo a la carpeta de su organización; el equipo, solo a un caso que puede atender', async () => {

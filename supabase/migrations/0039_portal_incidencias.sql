@@ -261,7 +261,25 @@ as $$
   );
 $$;
 
--- El case fija el orden: las funciones solo corren con las fotos de este bucket.
+-- Al cliente, solo las fotos que ya van en un mensaje de su caso.
+create function public.portal_puede_ver_foto(p_ruta text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select public.es_cliente_de((public.carpeta_de_foto_portal(p_ruta))[1])
+     and exists (
+       select 1
+         from public.mensajes_incidencia m
+        where m.incidencia_id = (public.carpeta_de_foto_portal(p_ruta))[2]
+          and p_ruta = any (m.fotos)
+     );
+$$;
+
+-- El case fija el orden: las funciones solo corren con las fotos de este bucket. Quien subió una foto la ve
+-- también antes de enviarla.
 create policy portal_subir on storage.objects
   for insert to authenticated
   with check (
@@ -273,7 +291,8 @@ create policy portal_ver on storage.objects
   for select to authenticated
   using (
     case when bucket_id = 'portal'
-         then public.es_cliente_de((public.carpeta_de_foto_portal(name))[1])
+         then public.portal_puede_ver_foto(name)
+              or (owner = (select auth.uid()) and public.es_cliente_de((public.carpeta_de_foto_portal(name))[1]))
               or public.puedo_ver_incidencia((public.carpeta_de_foto_portal(name))[2])
          else false end
   );
@@ -475,6 +494,9 @@ declare
   v_caso public.incidencias_cliente%rowtype;
 begin
   perform public.exigir_cliente((select i.organizacion_id from public.incidencias_cliente i where i.id = p_id));
+  if p_calificacion not between 1 and 5 then
+    raise exception 'Elija una calificación del 1 al 5.' using errcode = '22023';
+  end if;
   select * into v_caso from public.incidencias_cliente i where i.id = p_id for no key update;
   if v_caso.estado = 'cerrada' and v_caso.calificacion is not distinct from p_calificacion then
     return;
@@ -562,7 +584,8 @@ grant insert, update on table public.objetivos_respuesta to authenticated;
 
 revoke all on function
   public.atiende_incidencia(uuid, uuid), public.puedo_atender_incidencia(uuid), public.puedo_ver_incidencia(uuid),
-  public.carpeta_de_foto_portal(text), public.portal_puede_subir_foto(text), public.puedo_subir_foto_de_incidencia(text),
+  public.carpeta_de_foto_portal(text), public.portal_puede_subir_foto(text), public.portal_puede_ver_foto(text),
+  public.puedo_subir_foto_de_incidencia(text),
   public.guardar_mensaje_incidencia(uuid, uuid, boolean, text, jsonb),
   public.portal_abrir_incidencia(jsonb), public.portal_incidencias(uuid), public.portal_incidencia(uuid),
   public.portal_responder_incidencia(jsonb), public.portal_cerrar_incidencia(uuid, integer),
@@ -572,7 +595,8 @@ from public, anon, authenticated;
 -- atiende_incidencia() y guardar_mensaje_incidencia() solo las llaman otras funciones.
 grant execute on function
   public.puedo_atender_incidencia(uuid), public.puedo_ver_incidencia(uuid),
-  public.carpeta_de_foto_portal(text), public.portal_puede_subir_foto(text), public.puedo_subir_foto_de_incidencia(text),
+  public.carpeta_de_foto_portal(text), public.portal_puede_subir_foto(text), public.portal_puede_ver_foto(text),
+  public.puedo_subir_foto_de_incidencia(text),
   public.portal_abrir_incidencia(jsonb), public.portal_incidencias(uuid), public.portal_incidencia(uuid),
   public.portal_responder_incidencia(jsonb), public.portal_cerrar_incidencia(uuid, integer),
   public.atender_incidencia(jsonb), public.responder_incidencia(jsonb)
