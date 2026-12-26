@@ -103,4 +103,20 @@ export async function sembrarTodasLasTablas(base: BaseDePrueba, toda: string): P
      select id, 'capacitacion', public.hoy_mx(), 'Nota inventada ${MARCA_INTERNA}' from granja`,
     [VER],
   )
+  // Una solicitud de esa granja, con su producto y su cotización.
+  await base.db.query(
+    `with producto as (
+       insert into public.productos_catalogo (nombre, categoria, unidad) values ('Producto ${MARCA_INTERNA}', 'equipo', 'pieza') returning id, nombre, unidad
+     ), solicitud as (
+       insert into public.solicitudes (id, organizacion_id, granja_id, estado, notas_cliente)
+       select gen_random_uuid(), organizacion_id, id, 'cotizada', 'Nota inventada ${MARCA_INTERNA}' from public.granjas_cliente where nombre = 'Granja ${MARCA_INTERNA}'
+       returning id
+     ), linea as (
+       insert into public.lineas_solicitud (solicitud_id, producto_id, nombre, cantidad, unidad, vende_murlota)
+       select s.id, p.id, p.nombre, 1, p.unidad, true from solicitud s, producto p
+     )
+     insert into finanzas.cotizaciones (id, solicitud_id, conceptos, total, vigente_hasta, nota_interna)
+     select gen_random_uuid(), id, '[{"descripcion": "Concepto ${MARCA_INTERNA}", "cantidad": 1, "unidad": "pieza", "importe": 1}]', 1, public.hoy_mx(), 'Nota inventada ${MARCA_INTERNA}'
+       from solicitud`,
+  )
 }
