@@ -158,7 +158,7 @@ describe('el cliente', () => {
     await llamar(u.mvz!, 'responder_incidencia', mensaje(id, { texto: '¿Desde cuándo? (inventado)' }))
     const enLista = {
       id, folio: `I-${id.slice(0, 8).toUpperCase()}`, categoria: 'produccion', urgencia: 'urgente', estado: 'esperando_cliente', granja: 'Granja VER (inventada)',
-      abierta_en: expect.any(String), ultimo_en: expect.any(String), ultimo_del_equipo: true,
+      abierta_en: expect.any(String), ultimo_en: expect.any(String), ultimo_del_equipo: true, medio: null,
     }
     // También quien comparte la organización.
     for (const yo of [u.cliente!, u.companero!]) {

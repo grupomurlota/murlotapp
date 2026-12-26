@@ -5,10 +5,12 @@ import { CampoTexto } from '../../components/CampoTexto'
 import { Confirmar } from '../../components/Confirmar'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { fechaConAnio } from '../../lib/dominio/fechas'
+import { POR_MEDIO } from '../../lib/dominio/medios'
 import { cantidadConUnidad, codigoError, type EstadoSolicitud } from '../../lib/dominio/solicitudes'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { fechaMal, mensajeErrorClientes } from './datosClientes'
-import { avanzarSolicitud, type AvisoCambio, type SolicitudEquipo } from './datosSolicitudes'
+import { avanzarSolicitud, noLoVende, type AvisoCambio, type PorRenovar, type SolicitudEquipo } from './datosSolicitudes'
+import { InsigniaPorRenovar } from './InsigniaPorRenovar'
 import { MarcoFormulario } from './MarcoFormulario'
 
 interface Props {
@@ -16,6 +18,8 @@ interface Props {
   solicitud: SolicitudEquipo
   /** Programa, marca como entregada y cancela. */
   puedeAvanzar: boolean
+  /** Si su cotización ya no está vigente. En Centros no se pregunta. */
+  porRenovar?: PorRenovar
   /** Algo cambió, o la base dijo por qué no: la pantalla lo dice y vuelve a leer. */
   alTerminar: (aviso: AvisoCambio) => void
   /** La cotización, entre lo que pidió y los botones. */
@@ -32,7 +36,7 @@ const QUE_SIGUE: Record<EstadoSolicitud, string> = {
 }
 
 /** Una solicitud para el equipo, sin montos: en qué va, lo que pidió y el siguiente paso. La usan el Mando y Centros. */
-export function FichaSolicitud({ cliente, solicitud: s, puedeAvanzar, alTerminar, children }: Props) {
+export function FichaSolicitud({ cliente, solicitud: s, puedeAvanzar, porRenovar, alTerminar, children }: Props) {
   const [modo, setModo] = useState<'programar' | 'entregada' | 'cancelada' | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -67,21 +71,25 @@ export function FichaSolicitud({ cliente, solicitud: s, puedeAvanzar, alTerminar
     ['Entrega programada', s.fecha_programada && fechaConAnio(s.fecha_programada)],
     ['La quiere para el', s.fecha_deseada && fechaConAnio(s.fecha_deseada)],
     ['Lugar de entrega', s.lugar_entrega],
-    ['Llegó el', fechaConAnio(fechaHoyMexico(new Date(s.creado_en)))],
+    ['Llegó el', `${fechaConAnio(fechaHoyMexico(new Date(s.creado_en)))}${s.medio ? `, ${POR_MEDIO[s.medio]}` : ''}`],
     ['Lo que nos dijo', s.notas_cliente],
   ]
   const confirmacion = { ocupado, error, alCancelar: () => abrir(null) }
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-lg leading-snug font-bold">{QUE_SIGUE[s.estado]}</p>
+      <div className="flex flex-col items-start gap-1 text-lg leading-snug">
+        {porRenovar ? <InsigniaPorRenovar estado={porRenovar} /> : null}
+        <p className="font-bold">{porRenovar ? 'Administración la retira y manda otra.' : QUE_SIGUE[s.estado]}</p>
+        {s.medio && s.estado === 'cotizada' ? <p>El cliente la acepta en su portal.</p> : null}
+      </div>
       <ListaFilas aria-label="Productos">
         {s.lineas.map((l) => (
           <FilaLista
             key={l.producto_id}
             titulo={l.nombre}
             detalle={cantidadConUnidad(l.cantidad, l.unidad)}
-            masDetalle={l.vende_murlota ? null : `Murlota no lo vende${l.proveedor_recomendado ? `. Le recomendamos: ${l.proveedor_recomendado}` : ''}`}
+            masDetalle={l.vende_murlota ? null : noLoVende(l.proveedor_recomendado)}
           />
         ))}
       </ListaFilas>

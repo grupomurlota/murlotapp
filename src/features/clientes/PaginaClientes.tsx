@@ -95,9 +95,9 @@ function Contenido({ cliente }: { cliente: SupabaseClient }) {
       ) : abierta.id === 'biblioteca' ? (
         <BibliotecaMando cliente={cliente} />
       ) : abierta.id === 'incidencias' ? (
-        <BandejaIncidencias cliente={cliente} organizaciones={datos.clientes} />
+        <BandejaIncidencias cliente={cliente} organizaciones={datos.clientes} hayAviso={hayAviso} />
       ) : abierta.id === 'solicitudes' ? (
-        <BandejaSolicitudes cliente={cliente} />
+        <BandejaSolicitudes cliente={cliente} organizaciones={datos.clientes} hayAviso={hayAviso} />
       ) : abierta.id === 'pedidos' ? (
         <PedidosRecurrentes cliente={cliente} organizaciones={datos.clientes} hayAviso={hayAviso} />
       ) : abierta.id === 'programas' ? (

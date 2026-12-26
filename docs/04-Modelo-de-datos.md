@@ -299,11 +299,11 @@ Está en la migración 0038, **aplicada el 26 de diciembre de 2026**. Los pasos 
 
 ### 6.3 Incidencias de clientes
 
-Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Van aparte de `incidencias` (sección 5.3), que es solo de los centros. En las pantallas se llaman «casos».
+Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Lo que registra el equipo a petición del cliente está en la 0046, por aplicar en el piloto. Van aparte de `incidencias` (sección 5.3), que es solo de los centros. En las pantallas se llaman «casos».
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `incidencias_cliente` | Cada caso | `folio` (`I-` y los primeros 8 caracteres del id), organización, granja (opcional, de la misma organización), `categoria` (sanitaria, produccion, equipo, entrega, calidad, administrativa, seguridad), `urgencia` (normal, urgente), `estado` (abierta, en_atencion, esperando_cliente, resuelta, cerrada), `asignada_a`, `primera_respuesta_en`, `resuelta_en`, `cerrada_en`, `calificacion` (1 a 5, opcional) |
+| `incidencias_cliente` | Cada caso | `folio` (`I-` y los primeros 8 caracteres del id), organización, granja (opcional, de la misma organización), `categoria` (sanitaria, produccion, equipo, entrega, calidad, administrativa, seguridad), `urgencia` (normal, urgente), `estado` (abierta, en_atencion, esperando_cliente, resuelta, cerrada), `asignada_a`, `primera_respuesta_en`, `resuelta_en`, `cerrada_en`, `calificacion` (1 a 5, opcional), `medio` (llamada, whatsapp, visita, correo; nulo = lo abrió el cliente) |
 | `mensajes_incidencia` | La conversación con el cliente | caso, `del_cliente`, texto (hasta 2,000 letras), `fotos` (hasta 3). El autor es `creado_por`. No se editan ni se borran |
 | `notas_incidencia` | Notas del equipo. El cliente nunca las recibe | caso, texto |
 | `objetivos_respuesta` | Horas para la primera respuesta de cada categoría. Nace vacía | categoría, horas (nulo = sin definir) |
@@ -311,7 +311,8 @@ Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Van apart
 | Función | Qué hace | Quién |
 |---|---|---|
 | `portal_abrir_incidencia`, `portal_responder_incidencia` | Abrir un caso y contestar. Reenviar no duplica | Un cliente de esa organización |
-| `portal_incidencias(organización)`, `portal_incidencia(id)` | La lista, y un caso con sus mensajes. No dicen quién lo atiende ni si hay notas | Un cliente de esa organización |
+| `registrar_incidencia` | Registrar un caso a petición del cliente. Su primer mensaje cuenta como del cliente. Reenviar no duplica | Quien atiende esa categoría en toda la red |
+| `portal_incidencias(organización)`, `portal_incidencia(id)` | La lista, y un caso con sus mensajes. No dicen quién lo atiende, quién lo registró ni si hay notas. Desde 0046, dicen por qué medio llegó | Un cliente de esa organización |
 | `portal_cerrar_incidencia(id, calificación)` | Cierra un caso ya resuelto | Un cliente de esa organización |
 | `atender_incidencia`, `responder_incidencia` | Cambiar el estado o a quién está asignado, y contestar | Quien puede atender ese caso |
 | `puedo_ver_incidencia(id)`, `puedo_atender_incidencia(id)` | Sí o no. Las usan los permisos por fila y las pantallas | Cualquier cuenta con sesión |
@@ -324,24 +325,28 @@ Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Van apart
 
 ### 6.4 Catálogo, solicitudes y cotizaciones
 
-Están en la migración 0040, **aplicada el 26 de diciembre de 2026**. Necesita la 0039.
+Están en la migración 0040, **aplicada el 26 de diciembre de 2026**. Necesita la 0039. Registrar a petición del cliente y pedir otra cotización están en la 0046, por aplicar en el piloto.
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
 | `productos_catalogo` | Lo que se puede pedir, **sin precio**. Nace apagado; no se borra | nombre, `categoria` (aves, insumo, aminoacido, empaque, equipo, capacitacion, huevo), unidad, `visible_para` (tipos de cliente; vacío = ninguno), `vende_murlota`, `proveedor_recomendado`, `activo` |
-| `solicitudes` | Lo que pidió cada cliente, **sin montos** | `folio` (`S-` y 8 caracteres del id), organización, granja (opcional), `estado` (recibida, cotizada, confirmada, programada, entregada, cancelada), fecha deseada, fecha programada, lugar de entrega, notas del cliente |
+| `solicitudes` | Lo que pidió cada cliente, **sin montos** | `folio` (`S-` y 8 caracteres del id), organización, granja (opcional), `estado` (recibida, cotizada, confirmada, programada, entregada, cancelada), fecha deseada, fecha programada, lugar de entrega, notas del cliente, `medio` (como en los casos), `cotizacion_pedida_en` (cuándo pidió el cliente otra cotización) |
 | `lineas_solicitud` | Los productos de cada solicitud, uno por renglón | solicitud, producto, cantidad y **copias** del catálogo al pedir: nombre, unidad, `vende_murlota` y `proveedor_recomendado` |
 | `finanzas.cotizaciones` | Los montos | `numero` (`C-` y 8 caracteres del id), solicitud, `conceptos` (solo descripción, cantidad, unidad e importe), total, `vigente_hasta`, `nota_interna`, `enviada_en`, `retirada_en`, aceptada por y cuándo. Una sola sin retirar por solicitud |
 
 | Función | Qué hace | Quién |
 |---|---|---|
 | `portal_catalogo(organización)` | Los productos encendidos para su tipo. El proveedor solo viene si Murlota no vende el producto | Un cliente de esa organización |
-| `portal_crear_solicitud`, `portal_solicitudes`, `portal_solicitud`, `portal_cancelar_solicitud` | Pedir, ver y cancelar (recibida o cotizada). Sin montos. Desde 0045, `portal_solicitud` dice de qué granja es | Un cliente de esa organización |
+| `portal_crear_solicitud`, `portal_solicitudes`, `portal_solicitud`, `portal_cancelar_solicitud` | Pedir, ver y cancelar (recibida o cotizada). Sin montos. Desde 0045, `portal_solicitud` dice de qué granja es. Desde 0046, las dos que leen dicen por qué medio llegó y si la cotización está `vigente`, `vencida` o `nueva_pedida` | Un cliente de esa organización |
+| `registrar_solicitud` | Registrar una a petición del cliente, con las mismas reglas que `portal_crear_solicitud`. Reenviar no duplica | Comercial y Compras de toda la red |
 | `portal_cotizacion(solicitud)`, `portal_aceptar_cotizacion(cotización)` | Ver y aceptar la suya, sin la nota interna. Retirada o vencida, no se acepta | Solo el administrador de esa organización |
+| `portal_pedir_cotizacion_nueva(solicitud)` | Pedir otra cuando la suya ya no está vigente. No cambia el estado | Solo el administrador de esa organización |
+| `cotizaciones_por_renovar()` | Las solicitudes con la cotización vencida y si el cliente ya pidió otra. Sin montos ni fechas | Dirección, Compras, Comercial, Administración y quien administra la app |
 | `enviar_cotizacion`, `retirar_cotizacion` | Mandar (pasa a cotizada) y retirar (regresa a recibida). Una aceptada ya no se retira | Administración de toda la red |
 | `avanzar_solicitud(id, estado, fecha)` | Programar, marcar la entrega o cancelar. Solo se programa lo que el cliente aceptó | Comercial y Compras de toda la red; logística, las de granjas de su centro |
 
 - **Leen las solicitudes:** Dirección, Compras, Comercial, Administración y quien administra la app; responsable y logística, las de granjas de su centro. MVZ, campo y formación, no.
+- **Vigencia:** se calcula al leer con `vigente_hasta`; el último día todavía sirve. Mandar otra cotización borra la marca de vencida.
 - **Leen los montos:** Dirección y Administración de toda la red. Nadie escribe directo en `finanzas.cotizaciones`, y la llave de servicio no tiene permiso.
 - **La base no revisa** que el total sea la suma de los importes ni que un concepto sea de un producto que Murlota vende: de eso se encarga la pantalla de cotizar.
 
@@ -414,7 +419,9 @@ Están en la migración 0045, por aplicar en el piloto. Los pasos están en [sup
 | Aviso | A quién le llega |
 |---|---|
 | Le respondieron en un caso o se resolvió | Todos |
+| El equipo registró un caso o una solicitud a su petición (0046) | Todos |
 | Su cotización está lista | Solo el administrador de la organización, y mientras no se retire |
+| Su cotización ya no está vigente (0046) | Solo el administrador de la organización, en lugar del anterior y mientras no pida otra |
 | Su solicitud se programó, se entregó o la canceló el equipo | Todos |
 | Una entrega de su pedido se hizo, se canceló o cambió de fecha | Empresas |
 | Un documento nuevo o una versión nueva | Todos, los de Biblioteca; gobiernos y fundaciones, además, los de sus programas |

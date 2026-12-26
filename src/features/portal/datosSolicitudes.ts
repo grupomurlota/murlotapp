@@ -1,4 +1,5 @@
 import { fechaConAnio } from '../../lib/dominio/fechas'
+import type { Medio } from '../../lib/dominio/medios'
 import type { CategoriaCatalogo, ConceptoCotizacion, EstadoSolicitud } from '../../lib/dominio/solicitudes'
 
 /** Cada renglón de `portal_solicitudes(p_org)`. */
@@ -10,6 +11,10 @@ export interface SolicitudPortal {
   fecha_programada: string | null
   creada_en: string
   productos: string[]
+  /** Cómo llegó, si la registró Murlota a petición del cliente. Los dos no vienen si la base es anterior a la app. */
+  medio?: Medio | null
+  /** Solo mientras espera al cliente: si su cotización sigue vigente y, si no, si ya pidió otra. */
+  cotizacion?: 'vigente' | 'vencida' | 'nueva_pedida' | null
 }
 
 /** Lo que contesta `portal_solicitud(p_id)`. Sin montos. */
@@ -43,11 +48,14 @@ export interface ProductoPortal {
 }
 
 /** En qué va y qué sigue, en una línea. La cotización solo la ve y la acepta el administrador. */
-export function textoEstado({ estado, fecha_programada }: Pick<SolicitudPortal, 'estado' | 'fecha_programada'>, esAdministrador: boolean): string {
+export function textoEstado({ estado, fecha_programada, cotizacion }: Pick<SolicitudPortal, 'estado' | 'fecha_programada' | 'cotizacion'>, esAdministrador: boolean): string {
   switch (estado) {
     case 'recibida':
       return 'Recibida. Falta la cotización.'
     case 'cotizada':
+      if (cotizacion === 'nueva_pedida')
+        return esAdministrador ? 'Pidió una cotización nueva. Aquí la verá cuando esté lista.' : 'El administrador de su organización pidió una cotización nueva.'
+      if (cotizacion === 'vencida') return `La cotización ya no está vigente. ${esAdministrador ? 'Puede' : 'El administrador de su organización puede'} pedir una nueva.`
       return esAdministrador ? 'Su cotización está lista. Revísela.' : 'Cotizada. Falta que la acepte el administrador de su organización.'
     case 'confirmada':
       return 'Confirmada. Falta la fecha de entrega.'

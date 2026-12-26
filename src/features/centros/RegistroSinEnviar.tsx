@@ -31,11 +31,13 @@ function describirCambio(c: CambioIncidencia, pendiente?: Incidencia): string {
 
 /**
  * Un pendiente del centro, o un cambio, que falta por enviar. Mientras espera no se puede descartar. Si el servidor lo
- * rechazó dice por qué y se puede enviar otra vez, sin la foto si el problema fue ella, o descartar.
+ * rechazó dice por qué y se puede enviar otra vez, sin la foto si el problema fue ella, o descartar. Antes de borrar
+ * algo, pregunta.
  */
 export function RegistroSinEnviar({ envio, centro, pendiente, espera = false }: Props) {
   const boton = useRef<HTMLButtonElement>(null)
-  const [confirmando, setConfirmando] = useState(false)
+  const botonSinFoto = useRef<HTMLButtonElement>(null)
+  const [confirmando, setConfirmando] = useState<'descartar' | 'sinFoto' | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [fallo, setFallo] = useState(false)
   const esAlta = envio.tipo === TIPO_INCIDENCIA
@@ -49,12 +51,17 @@ export function RegistroSinEnviar({ envio, centro, pendiente, espera = false }: 
     setFallo(false)
     try {
       await accion()
-      setConfirmando(false)
+      setConfirmando(null)
     } catch {
       setFallo(true)
     } finally {
       setOcupado(false)
     }
+  }
+
+  const preguntar = (que: typeof confirmando) => {
+    setFallo(false)
+    setConfirmando(que)
   }
 
   return (
@@ -84,12 +91,27 @@ export function RegistroSinEnviar({ envio, centro, pendiente, espera = false }: 
           <Boton variante="secundario" tamano="captura" ancho disabled={ocupado} onClick={() => void hacer(() => reenviarRegistro(envio.id))}>
             Enviar otra vez <span className="sr-only">{nombre}</span>
           </Boton>
-          {envio.fotoRechazada ? (
-            <Boton variante="secundario" tamano="captura" ancho disabled={ocupado} onClick={() => void hacer(() => reenviarRegistro(envio.id, { sinFoto: true }))}>
+          {confirmando === 'sinFoto' ? (
+            <Confirmar
+              pregunta={`¿Enviar ${nombre} sin foto?`}
+              textoConfirmar="Sí, enviar sin foto"
+              textoCancelar="No, conservarla"
+              tamano="captura"
+              ocupado={ocupado}
+              textoOcupado="Enviando…"
+              error={fallo ? 'No pudimos hacerlo. Inténtalo de nuevo.' : null}
+              disparador={botonSinFoto}
+              alConfirmar={() => void hacer(() => reenviarRegistro(envio.id, { sinFoto: true }))}
+              alCancelar={() => preguntar(null)}
+            >
+              La foto se borra de tu celular. No se puede deshacer.
+            </Confirmar>
+          ) : envio.fotoRechazada ? (
+            <Boton ref={botonSinFoto} variante="secundario" tamano="captura" ancho disabled={ocupado} onClick={() => preguntar('sinFoto')}>
               Enviar sin foto <span className="sr-only">{nombre}</span>
             </Boton>
           ) : null}
-          {confirmando ? (
+          {confirmando === 'descartar' ? (
             <Confirmar
               pregunta={`¿Descartar ${nombre}?`}
               textoConfirmar="Sí, descartar"
@@ -100,10 +122,7 @@ export function RegistroSinEnviar({ envio, centro, pendiente, espera = false }: 
               error={fallo ? 'No pudimos descartarlo. Inténtalo de nuevo.' : null}
               disparador={boton}
               alConfirmar={() => void hacer(() => descartarRegistro(envio.id))}
-              alCancelar={() => {
-                setFallo(false)
-                setConfirmando(false)
-              }}
+              alCancelar={() => preguntar(null)}
             >
               {esAlta
                 ? 'Se borra de tu celular con su foto y los cambios que le hayas hecho, y no se envía. No se puede deshacer.'
@@ -111,16 +130,13 @@ export function RegistroSinEnviar({ envio, centro, pendiente, espera = false }: 
             </Confirmar>
           ) : (
             <>
-              {fallo ? <p className="text-lg leading-snug">No pudimos hacerlo. Inténtalo de nuevo.</p> : null}
+              {fallo && !confirmando ? <p className="text-lg leading-snug">No pudimos hacerlo. Inténtalo de nuevo.</p> : null}
               <Boton
                 ref={boton}
                 variante="enlace"
                 tamano="captura"
                 className="self-start"
-                onClick={() => {
-                  setFallo(false)
-                  setConfirmando(true)
-                }}
+                onClick={() => preguntar('descartar')}
               >
                 Descartar <span className="sr-only">{nombre}</span>
               </Boton>

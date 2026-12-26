@@ -6,6 +6,7 @@ import { Cargando } from '../../components/Cargando'
 import { Insignia } from '../../components/Insignia'
 import { Seccion } from '../../components/Seccion'
 import { NOMBRE_CATEGORIA_CASO, NOMBRE_ESTADO_CASO, type EstadoCaso } from '../../lib/dominio/casos'
+import { POR_MEDIO } from '../../lib/dominio/medios'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useSinGuardar } from '../../lib/useSinGuardar'
@@ -19,7 +20,7 @@ import { FormularioMensaje, type MensajeNuevo } from '../casos/FormularioMensaje
 import { InsigniaEstadoCaso } from '../casos/InsigniaEstadoCaso'
 import { useAlVolver } from '../casos/useAlVolver'
 import { cuandoFue } from '../centros/formatoHora'
-import { atenderCaso, cargarCaso, duracion, guardarNota, pasoElObjetivo, quienAtiende, responderCaso, type Bandeja, type Caso } from './datosCasos'
+import { atenderCaso, cargarCaso, duracion, guardarNota, pasoElObjetivo, quienAtiende, responderCaso, type Bandeja, type Caso, type MensajeEquipo } from './datosCasos'
 
 interface Props {
   cliente: SupabaseClient
@@ -77,11 +78,17 @@ export function CasoIncidencia({ cliente, caso, bandeja, titulo, conBorrador = f
     recargar()
   }
 
+  const primero = datos?.mensajes[0]
+  // El primer mensaje de un caso registrado lo escribió el equipo con lo que contó el cliente.
+  const quien = (m: MensajeEquipo) =>
+    caso.medio && m === primero ? `Cliente, ${POR_MEDIO[caso.medio]}` : [m.del_cliente ? 'Cliente' : 'Equipo Murlota', nombre(m.creado_por)].filter(Boolean).join(': ')
+
   const cerrado = caso.estado === 'cerrada'
   const horas = bandeja.objetivos.get(caso.categoria)
   const ficha: [string, string | null | undefined][] = [
     ['Granja', granja && granja.nombre !== titulo ? granja.nombre : null],
     ['Reportado', cuandoFue(caso.creado_en)],
+    ['Llegó', caso.medio && `${POR_MEDIO[caso.medio]}, lo registró ${nombre(caso.creado_por) ?? 'otra persona del equipo'}`],
     ['Primera respuesta', caso.primera_respuesta_en ? `en ${duracion(caso.creado_en, caso.primera_respuesta_en)}` : `falta, lleva ${duracion(caso.creado_en)}`],
     ['Tiempo objetivo', horas ? (horas === 1 ? '1 hora' : `${horas} horas`) : null],
     ['Lo atiende', caso.asignada_a ? (nombre(caso.asignada_a) ?? 'Otra persona del equipo') : 'Nadie todavía'],
@@ -120,7 +127,7 @@ export function CasoIncidencia({ cliente, caso, bandeja, titulo, conBorrador = f
       ) : (
         <>
           <Seccion titulo="Conversación">
-            <Conversacion mensajes={datos.mensajes} quien={(m) => [m.del_cliente ? 'Cliente' : 'Equipo Murlota', nombre(m.creado_por)].filter(Boolean).join(': ')} />
+            <Conversacion mensajes={datos.mensajes} quien={quien} />
           </Seccion>
           {cerrado ? null : datos.puedeAtender ? (
             <>

@@ -215,7 +215,8 @@ describe('Centros: entregas', () => {
     await user.type(screen.getByLabelText(/Nota para el cliente/), 'Llegó completa')
 
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
-    expect(await screen.findByText('Guardamos la entrega de Cocina Inventada. Se envía sola cuando haya señal.')).toBeVisible()
+    // Con señal no se dice que la espera.
+    expect(await screen.findByText('Guardamos la entrega de Cocina Inventada.')).toBeVisible()
     await waitFor(() => expect(enviado('registrar_entrega')).toHaveLength(1))
     const [enviada] = enviado('registrar_entrega')
     const ruta = upload.mock.calls[0]![0]
@@ -254,7 +255,7 @@ describe('Centros: entregas', () => {
     await user.clear(campo)
     await user.type(campo, dia(5))
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
-    expect(await screen.findByText(`La entrega de Cocina Inventada quedó para el ${fechaLarga(dia(5))}. Se envía sola cuando haya señal.`)).toBeVisible()
+    expect(await screen.findByText(`La entrega de Cocina Inventada quedó para el ${fechaLarga(dia(5))}.`)).toBeVisible()
     await waitFor(() => expect(enviado('registrar_entrega')).toHaveLength(1))
     expect(enviado('registrar_entrega')[0]).toMatchObject({ estado: 'programada', fecha: dia(3), fecha_efectiva: dia(5), nota_cliente: null, lineas: [], fotos: [], origenes: [] })
 
@@ -297,6 +298,7 @@ describe('Centros: entregas', () => {
     await user.type(screen.getByLabelText('Huevo rojo que se entregó'), '29')
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(async () => expect(await db.cola.count()).toBe(1))
+    expect(await screen.findByText('Guardamos la entrega de Cocina Inventada. Se envía sola cuando haya señal.')).toBeVisible()
     expect(rpc).not.toHaveBeenCalledWith('recepciones_para_origen', expect.anything())
     expect(enviado('registrar_entrega')).toEqual([])
 
@@ -306,6 +308,32 @@ describe('Centros: entregas', () => {
     })
     expect(enviado('registrar_entrega')).toMatchObject([{ antes: 'programada', lineas: [{ cantidad: 29 }], nota_cliente: 'Llegó completa', fotos: [upload.mock.calls[0]![0]] }])
     expect(upload).toHaveBeenCalledOnce()
+    // Ya se envió: la nota se quita, y no regresa si se vuelve a ir la señal.
+    expect(await screen.findByText('Guardamos la entrega de Cocina Inventada.')).toBeVisible()
+    await act(async () => conSenal(false))
+    expect(screen.queryByText(/Se envía sola/)).toBeNull()
+  })
+
+  it('si la respuesta se perdió y alguien más la corrigió, la foto que ya había llegado no se repite', async () => {
+    const id = '00000000-0000-4000-8000-0000000000f1'
+    const enLaBase = `${ORG}/${PEDIDO}/${id}.jpg`
+    const p = { pedido_id: PEDIDO, fecha: HOY, fecha_efectiva: HOY, estado: 'entregada', lineas: [{ nombre: 'Huevo rojo', unidad: 'cajas', cantidad: 28 }], nota_cliente: null, nota_interna: null, fotos: [], origenes: [] }
+    await db.cola.put({
+      id: 'x1', tipo: TIPO_ENTREGA, intentos: 2, estado: 'error', ultimoError: 'Alguien más ya registró esta entrega.', siguienteIntento: null, creadoEn: new Date().toISOString(),
+      payload: { autorId: null, p, fotoIds: [id], entrega: entrega(HOY) },
+    } as EnvioCola)
+    await db.fotos.put({ id, colaId: 'x1', centroId: CENTRO, blob: new Blob(['x']), tipoMime: 'image/jpeg', tamanoBytes: 1, tomadaEn: new Date().toISOString(), autorId: null, ruta: null, estado: 'pendiente' })
+    const { user, enviado } = montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], {
+      entregas_del_equipo: bien([entrega(HOY, { entrega_id: 'e1', estado: 'entregada', entregada_en: new Date().toISOString(), lineas: [{ nombre: 'Huevo rojo', unidad: 'cajas', cantidad: 25 }], fotos: [enLaBase] })]),
+      registrar_entrega: bien({ id: 'e1' }),
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Cocina Inventada/ })).toHaveTextContent('Huevo rojo: 25 cajasCon error'))
+    await abrirFila(user)
+    await user.click(screen.getByRole('button', { name: 'Corregir y enviar' }))
+    expect(await screen.findByLabelText('Huevo rojo que se entregó')).toHaveValue('28')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(enviado('registrar_entrega')).toHaveLength(1))
+    expect(enviado('registrar_entrega')[0]).toMatchObject({ fotos: [enLaBase], lineas: [{ cantidad: 28 }] })
   })
 
   it('si alguien más ya la registró se dice, y se corrige desde lo que anotó o se descarta', async () => {
