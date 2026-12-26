@@ -1,5 +1,5 @@
 /** Pedidos recurrentes de las empresas en pantalla (RF-POR-10), con respuestas inventadas de la base. */
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
@@ -12,10 +12,12 @@ import { ContextoPortal, type OrganizacionPortal } from '../src/features/portal/
 import { MisPedidos, type MisPedidosPortal } from '../src/features/portal/MisPedidos'
 import { fechaLarga, sumarDiasFecha } from '../src/lib/dominio/fechas'
 import { frecuenciaEnPalabras } from '../src/lib/dominio/pedidos'
+import { db } from '../src/lib/offline/db'
 import { comprimirFoto } from '../src/lib/offline/fotos'
+import { configurarSincronizacion, crearTransporteSupabase, detenerSincronizacion, obtenerMotor } from '../src/lib/offline/sincronizar'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../src/lib/supabase/tipos'
-import { crearClienteFalso, membresia, type Respuesta } from './apoyo/clienteFalso'
+import { crearClienteFalso, crearSesionFalsa, membresia, type Respuesta } from './apoyo/clienteFalso'
 
 vi.mock('../src/lib/offline/fotos', async (original) => ({ ...(await original<object>()), comprimirFoto: vi.fn(async () => new Blob(['redibujada'], { type: 'image/jpeg' })) }))
 
@@ -64,7 +66,9 @@ const entrega = (fecha: string, cambios = {}) => ({
 const RECEPCION = { captura_id: 'r1', fecha: dia(-2), productor: 'Productora Inventada', piezas: 360, comunidad: 'San Ejemplo', municipio: null, estado: 'Puebla' }
 
 function montar(pantalla: (cliente: ReturnType<typeof crearClienteFalso>['comoSupabase']) => ReactNode, membresias: ReturnType<typeof membresia>[], respuestas: Record<string, Respuesta>) {
+  const sesion = crearSesionFalsa()
   const { cliente, comoSupabase, control } = crearClienteFalso({
+    sesion,
     tablas: {
       pedidos_huevo: [pedido],
       lineas_pedido: [linea],
@@ -77,9 +81,11 @@ function montar(pantalla: (cliente: ReturnType<typeof crearClienteFalso>['comoSu
   control.respuestasRpc = respuestas
   const upload = vi.fn(async (_ruta: string, _foto: Blob) => ({ data: {}, error: null }))
   Object.assign(cliente, { storage: { from: () => ({ upload }) } })
+  // El envío del celular, con este mismo cliente.
+  configurarSincronizacion({ transporte: crearTransporteSupabase(() => comoSupabase), usarLocks: false })
   const centro = { id: CENTRO, codigo: 'INV', nombre: 'Inventado', activo: true }
   render(
-    <SesionContexto value={{ cliente: comoSupabase, membresias, centros: [centro], centroActivo: centro } as unknown as EstadoSesion}>
+    <SesionContexto value={{ cliente: comoSupabase, sesion, membresias, centros: [centro], centroActivo: centro } as unknown as EstadoSesion}>
       <MemoryRouter>{pantalla(comoSupabase)}</MemoryRouter>
     </SesionContexto>,
   )
@@ -94,7 +100,17 @@ beforeAll(() => {
   vi.spyOn(URL, 'revokeObjectURL').mockReturnValue()
 })
 afterAll(() => vi.restoreAllMocks())
-afterEach(cleanup)
+const conSenal = (si: boolean) => {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => si })
+  window.dispatchEvent(new Event(si ? 'online' : 'offline'))
+}
+beforeEach(() => Promise.all(db.tables.map((t) => t.clear())))
+afterEach(async () => {
+  cleanup()
+  detenerSincronizacion()
+  await obtenerMotor().esperarInactivo()
+  Reflect.deleteProperty(navigator, 'onLine')
+})
 
 it('cada rol puede lo que dice la base', () => {
   const de = (rol: string, centro: string | null = null, enCentro?: string) => {
@@ -170,11 +186,11 @@ describe('Portal: Mis pedidos', () => {
 })
 
 describe('Centros: entregas', () => {
-  it('logística registra con foto redibujada y origen; si se va la señal no pierde lo escrito', async () => {
-    const { user, control, upload, enviado } = montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], {
+  it('logística registra con foto redibujada y origen, y se envía sola', async () => {
+    const { user, upload, enviado } = montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], {
       entregas_del_equipo: bien([entrega(HOY), entrega(dia(-3))]),
       recepciones_para_origen: bien([RECEPCION]),
-      registrar_entrega: SIN_SENAL,
+      registrar_entrega: bien({ id: 'x' }),
     })
     expect((await screen.findAllByRole('heading', { level: 2 })).map((h) => h.textContent)).toEqual(['Atrasadas (1)', 'Hoy (1)'])
     // Lo que pide el pedido, aunque la entrega no lo traiga.
@@ -198,18 +214,13 @@ describe('Centros: entregas', () => {
     await user.type(screen.getByLabelText(/Nota para el cliente/), 'Llegó completa')
 
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
-    expect(await screen.findByText(/No hay conexión/)).toBeVisible()
-    expect(screen.getByLabelText(/Nota para el cliente/)).toHaveValue('Llegó completa')
-
-    control.respuestasRpc.registrar_entrega = bien({ id: 'x' })
-    await user.click(screen.getByRole('button', { name: 'Guardar' }))
-    expect(await screen.findByText('Guardamos la entrega de Cocina Inventada.')).toBeVisible()
-    const [primero, segundo] = enviado('registrar_entrega')
-    expect(segundo).toEqual(primero)
+    expect(await screen.findByText('Guardamos la entrega de Cocina Inventada. Se envía sola cuando haya señal.')).toBeVisible()
+    await waitFor(() => expect(enviado('registrar_entrega')).toHaveLength(1))
+    const [enviada] = enviado('registrar_entrega')
     const ruta = upload.mock.calls[0]![0]
     expect(ruta).toMatch(new RegExp(`^${ORG}/${PEDIDO}/[0-9a-f-]{36}\\.jpg$`))
-    expect(await upload.mock.calls[0]![1].text()).toBe('redibujada')
-    expect(segundo).toMatchObject({
+    expect(enviada).toMatchObject({
+      antes: 'programada',
       pedido_id: PEDIDO,
       fecha: dia(-3),
       fecha_efectiva: dia(-3),
@@ -242,7 +253,8 @@ describe('Centros: entregas', () => {
     await user.clear(campo)
     await user.type(campo, dia(5))
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
-    expect(await screen.findByText(`La entrega de Cocina Inventada quedó para el ${fechaLarga(dia(5))}.`)).toBeVisible()
+    expect(await screen.findByText(`La entrega de Cocina Inventada quedó para el ${fechaLarga(dia(5))}. Se envía sola cuando haya señal.`)).toBeVisible()
+    await waitFor(() => expect(enviado('registrar_entrega')).toHaveLength(1))
     expect(enviado('registrar_entrega')[0]).toMatchObject({ estado: 'programada', fecha: dia(3), fecha_efectiva: dia(5), nota_cliente: null, lineas: [], fotos: [], origenes: [] })
 
     cleanup()
@@ -251,6 +263,88 @@ describe('Centros: entregas', () => {
     expect(screen.getByText('Tocar el timbre')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Registrar o cambiar' })).toBeNull()
   })
+
+  const abrirFila = async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByRole('button', { name: /^Cocina Inventada/ }))
+
+  it('sin señal: se ve lo guardado, se registra, se corrige con lo escrito y sale una sola vez al volver', async () => {
+    const respuestas = { entregas_del_equipo: bien([entrega(HOY), entrega(dia(-9), { estado: 'entregada', nombre: 'Ya Entregada' })]), registrar_entrega: bien({ id: 'x' }) }
+    montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], respuestas)
+    expect(await screen.findByText('Entregadas y canceladas (1)')).toBeInTheDocument()
+    cleanup()
+
+    conSenal(false)
+    const { user, rpc, enviado, upload } = montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], respuestas)
+    expect(await screen.findByText(/^Esta lista es de hoy a las/)).toBeVisible()
+    expect(screen.getByText('Puedes registrar entregas: se envían solas al volver la señal. Las ya entregadas se ven con señal.')).toBeVisible()
+    expect(screen.queryByText('Entregadas y canceladas (1)')).toBeNull()
+    await abrirFila(user)
+    await user.click(screen.getByRole('button', { name: 'Registrar o cambiar' }))
+    expect(await screen.findByText('Sin señal no podemos traer lo recibido en acopio. Escribe el origen, o agrégalo después.')).toBeVisible()
+    await user.type(screen.getByLabelText('Huevo rojo que se entregó'), '28')
+    await user.upload(screen.getByLabelText(/Agregar fotos/), new File(['x'], 'foto.jpg', { type: 'image/jpeg' }))
+    await user.type(screen.getByLabelText(/Nota para el cliente/), 'Llegó completa')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('Guardamos la entrega de Cocina Inventada. Se envía sola cuando haya señal.')).toBeVisible()
+
+    const region = within(await screen.findByRole('region', { name: 'Sin enviar (1)' }))
+    expect(region.getByRole('button', { name: /^Cocina Inventada/ })).toHaveTextContent('Huevo rojo: 28 cajasPor enviar')
+    await abrirFila(user)
+    await user.click(screen.getByRole('button', { name: 'Corregir' }))
+    expect(await screen.findByLabelText(/Nota para el cliente/)).toHaveValue('Llegó completa')
+    expect(screen.getAllByAltText('Foto 1')).toHaveLength(1)
+    await user.clear(screen.getByLabelText('Huevo rojo que se entregó'))
+    await user.type(screen.getByLabelText('Huevo rojo que se entregó'), '29')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(async () => expect(await db.cola.count()).toBe(1))
+    expect(rpc).not.toHaveBeenCalledWith('recepciones_para_origen', expect.anything())
+    expect(enviado('registrar_entrega')).toEqual([])
+
+    await act(async () => {
+      conSenal(true)
+      await obtenerMotor().alVolverSenal()
+    })
+    expect(enviado('registrar_entrega')).toMatchObject([{ antes: 'programada', lineas: [{ cantidad: 29 }], nota_cliente: 'Llegó completa', fotos: [upload.mock.calls[0]![0]] }])
+    expect(upload).toHaveBeenCalledOnce()
+  })
+
+  it('si alguien más ya la registró se dice, y se corrige desde lo que anotó o se descarta', async () => {
+    const RECHAZO = 'Alguien más ya registró esta entrega. Revisa lo que anotó antes de cambiarla.'
+    const { user, control, enviado } = montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], {
+      entregas_del_equipo: bien([entrega(HOY)]),
+      registrar_entrega: { data: null, error: { code: '22023', message: RECHAZO } },
+    })
+    await abrirFila(user)
+    await user.click(screen.getByRole('button', { name: 'Registrar o cambiar' }))
+    await user.type(screen.getByLabelText('Huevo rojo que se entregó'), '28')
+    control.respuestasRpc.entregas_del_equipo = bien([
+      entrega(HOY, { entrega_id: 'e1', estado: 'entregada', entregada_en: new Date().toISOString(), lineas: [{ nombre: 'Huevo rojo', unidad: 'cajas', cantidad: 25 }], fotos: ['de-otra.jpg'] }),
+    ])
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Cocina Inventada/ })).toHaveTextContent('Con error'))
+    // Lo de la otra persona llega con la siguiente descarga.
+    cleanup()
+    const otra = montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], control.respuestasRpc)
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Cocina Inventada/ })).toHaveTextContent('Huevo rojo: 25 cajasCon error'))
+    await abrirFila(otra.user)
+    expect(screen.getByText(RECHAZO)).toBeVisible()
+    expect(amarillos().map((b) => b.textContent)).toEqual(['Corregir y enviar'])
+    expect(screen.queryByRole('button', { name: /Enviar sin fotos/ })).toBeNull()
+
+    otra.control.respuestasRpc = { ...otra.control.respuestasRpc, registrar_entrega: bien({ id: 'e1' }) }
+    await otra.user.click(screen.getByRole('button', { name: 'Corregir y enviar' }))
+    expect(await screen.findByLabelText('Huevo rojo que se entregó')).toHaveValue('28')
+    await otra.user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(otra.enviado('registrar_entrega')).toHaveLength(1))
+    // Dice que ya la vio entregada, y no se lleva las fotos de la otra persona.
+    expect(otra.enviado('registrar_entrega')[0]).toMatchObject({ id: 'e1', antes: 'entregada', fotos: ['de-otra.jpg'] })
+    expect(enviado('registrar_entrega')).toMatchObject([{ antes: 'programada' }])
+  })
+
+  it('sin señal y sin haberlas bajado nunca, lo dice', async () => {
+    conSenal(false)
+    montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], {})
+    expect(await screen.findByText('Necesitas señal una vez para ver las entregas')).toBeVisible()
+  })
 })
 
 describe('Mando: pedidos', () => {
@@ -258,6 +352,21 @@ describe('Mando: pedidos', () => {
   const organizaciones = [empresa(ORG, 'Empresa Inventada'), empresa('o2', 'Otra Inventada'), empresa('o3', 'Productor Inventado', 'productor')]
   const mando = (rol: string, respuestas: Record<string, Respuesta> = {}, hayAviso = true) =>
     montar((c) => <PedidosRecurrentes cliente={c} organizaciones={organizaciones} hayAviso={hayAviso} />, [membresia(rol)], { entregas_del_equipo: bien([entrega(HOY)]), ...respuestas })
+
+  it('una entrega se guarda directo, con cómo se veía; si se va la señal no pierde lo escrito', async () => {
+    const { user, control, enviado } = mando('comercial', { registrar_entrega: SIN_SENAL })
+    await user.click(within(await screen.findByRole('region', { name: 'Hoy (1)' })).getByRole('button', { name: /Cocina Inventada/ }))
+    await user.click(screen.getByRole('button', { name: 'Registrar o cambiar' }))
+    await user.click(await screen.findByRole('button', { name: /Lo del pedido: 30 cajas/ }))
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText(/No hay conexión/)).toBeVisible()
+    expect(screen.getByLabelText('Huevo rojo que se entregó')).toHaveValue('30')
+    control.respuestasRpc.registrar_entrega = bien({ id: 'x' })
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('Guardamos la entrega de Cocina Inventada.')).toBeVisible()
+    expect(enviado('registrar_entrega')).toMatchObject([{ antes: 'programada', fecha: HOY }, { antes: 'programada', fecha: HOY }])
+    expect(await db.cola.count()).toBe(0)
+  })
 
   it('Comercial da de alta; un folio repetido se intenta con otro identificador', async () => {
     const { user, rpc, enviado } = mando('comercial')

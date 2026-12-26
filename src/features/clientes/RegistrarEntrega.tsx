@@ -8,10 +8,13 @@ import { CampoTexto } from '../../components/CampoTexto'
 import { FotoEvidencia } from '../../components/FotoEvidencia'
 import { Icono } from '../../components/Icono'
 import { Seccion } from '../../components/Seccion'
-import { BUCKET_PORTAL } from '../../lib/dominio/casos'
+import { MensajeCampo } from '../../components/MensajeCampo'
+import { BUCKET_PORTAL, MAXIMO_FOTOS } from '../../lib/dominio/casos'
 import { fechaCorta, fechaLarga, sumarDiasFecha } from '../../lib/dominio/fechas'
-import type { EstadoEntrega } from '../../lib/dominio/pedidos'
+import type { EstadoEntrega, LineaEntrega } from '../../lib/dominio/pedidos'
 import { cantidadConUnidad, conDosDecimales } from '../../lib/dominio/solicitudes'
+import type { PayloadEntrega } from '../../lib/offline/db'
+import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { aNumero } from '../../lib/routines/calcular'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { CampoOpciones } from '../admin/Campos'
@@ -21,7 +24,7 @@ import type { FotoNueva } from '../casos/enviar'
 import { FotosMensaje } from '../casos/FotosMensaje'
 import { nuevoId } from '../centros/captura/logica'
 import { fechaMal } from './datosClientes'
-import { cargarRecepciones, DIAS_ADELANTE, opcionesDeEntrega, registrarEntrega, type Entrega, type Origen, type Recepcion } from './datosPedidos'
+import { cargarRecepciones, DIAS_ADELANTE, opcionesDeEntrega, type CambioEntrega, type Entrega, type Origen, type Recepcion } from './datosPedidos'
 import { MarcoFormulario } from './MarcoFormulario'
 
 const OPCIONES: Record<EstadoEntrega, { etiqueta: string; detalle?: string }> = {
@@ -42,9 +45,19 @@ const CAMPOS_ORIGEN = [
 ] as const
 type OrigenEnPantalla = Origen & { clave: string }
 
+/** Lo que la persona ya había escrito y no se envió. */
+export interface Previo {
+  p: PayloadEntrega['p']
+  fotos: FotoNueva[]
+}
+
 interface Props {
   cliente: SupabaseClient
   entrega: Entrega
+  /** Se abre con esto en lugar de lo que trae la entrega. */
+  previo?: Previo
+  /** Si falla, lo escrito sigue aquí. */
+  guardar: (cambio: CambioEntrega, nuevas: FotoNueva[]) => Promise<void>
   /** Ya quedó guardada: qué se hizo, en palabras. */
   alTerminar: (exito: string) => void
   alCancelar: () => void
@@ -52,28 +65,30 @@ interface Props {
 }
 
 /** Una entrega de un pedido: se entregó, cambia de fecha o no va. La usan el Mando y Centros. */
-export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, disparador }: Props) {
+export function RegistrarEntrega({ cliente, entrega: e, previo, guardar, alTerminar, alCancelar, disparador }: Props) {
   const id = useId()
   const hoy = fechaHoyMexico()
   const ultimoDia = sumarDiasFecha(hoy, DIAS_ADELANTE)
   const opciones = opcionesDeEntrega(e)
   const yaEntregada = e.estado === 'entregada'
+  // Lo que la persona había escrito, si todavía se puede hacer: a una que alguien más ya entregó solo se le corrige.
+  const [escrito] = useState(previo && opciones.includes(previo.p.estado) ? previo.p : null)
+  const inicial = escrito ?? e
+  const entregadas = inicial.estado === 'entregada' ? inicial.lineas : null
+  const esElMismo = (a: LineaEntrega) => (b: LineaEntrega) => a.nombre === b.nombre && a.unidad === b.unidad
   // Lo que pide el pedido, y lo que se entregó aunque ya no esté en él.
-  const productos = [...e.pedidas, ...e.lineas.filter((l) => !e.pedidas.some((p) => p.nombre === l.nombre && p.unidad === l.unidad))]
+  const [productos] = useState([...e.pedidas, ...(entregadas ?? e.lineas).filter((l) => !e.pedidas.some(esElMismo(l)))])
 
-  const [idNuevo] = useState(nuevoId)
-  const [estado, setEstado] = useState<EstadoEntrega | null>(opciones.length === 1 ? opciones[0]! : e.fecha_efectiva <= hoy ? 'entregada' : null)
-  const [entregadaEl, setEntregadaEl] = useState(yaEntregada || e.fecha_efectiva <= hoy ? e.fecha_efectiva : hoy)
-  const [otroDia, setOtroDia] = useState(e.fecha_efectiva >= hoy ? e.fecha_efectiva : '')
-  const [cantidades, setCantidades] = useState(() =>
-    productos.map((p) => (yaEntregada ? String(e.lineas.find((l) => l.nombre === p.nombre && l.unidad === p.unidad)?.cantidad ?? 0) : '')),
-  )
-  const [origenes, setOrigenes] = useState<OrigenEnPantalla[]>(() => e.origenes.map((o) => ({ ...o, clave: nuevoId() })))
-  const [guardadas, setGuardadas] = useState(e.fotos)
-  const [fotos, setFotos] = useState<FotoNueva[]>([])
+  const [estado, setEstado] = useState<EstadoEntrega | null>(escrito?.estado ?? (opciones.length === 1 ? opciones[0]! : e.fecha_efectiva <= hoy ? 'entregada' : null))
+  const [entregadaEl, setEntregadaEl] = useState(entregadas || inicial.fecha_efectiva <= hoy ? inicial.fecha_efectiva : hoy)
+  const [otroDia, setOtroDia] = useState(inicial.fecha_efectiva >= hoy ? inicial.fecha_efectiva : '')
+  const [cantidades, setCantidades] = useState(() => productos.map((p) => (entregadas ? String(entregadas.find(esElMismo(p))?.cantidad ?? 0) : '')))
+  const [origenes, setOrigenes] = useState<OrigenEnPantalla[]>(() => inicial.origenes.map((o) => ({ ...o, clave: nuevoId() })))
+  const [guardadas, setGuardadas] = useState(inicial.fotos)
+  const [fotos, setFotos] = useState<FotoNueva[]>(previo?.fotos ?? [])
   const [procesando, setProcesando] = useState(false)
-  const [notaCliente, setNotaCliente] = useState(e.nota_cliente ?? '')
-  const [notaInterna, setNotaInterna] = useState(e.nota_interna ?? '')
+  const [notaCliente, setNotaCliente] = useState(inicial.nota_cliente ?? '')
+  const [notaInterna, setNotaInterna] = useState(inicial.nota_interna ?? '')
   const [errores, setErrores] = useState<Record<string, string>>({})
   const deCampo = (campo: string) => (errores[campo] ? [errores[campo]] : [])
 
@@ -82,13 +97,14 @@ export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, 
     // En el orden de la pantalla: el foco va al primero con error.
     const mal: [campo: string, mensaje: string][] = []
     if (!estado) mal.push(['estado', 'Elige qué pasó con esta entrega.'])
-    const entregadas = productos.map((p, i) => ({ ...p, cantidad: aNumero(cantidades[i] ?? '') ?? NaN }))
+    const cuanto = productos.map((p, i) => ({ ...p, cantidad: aNumero(cantidades[i] ?? '') ?? NaN }))
     if (estado === 'entregada') {
       if (entregadaEl === '' || fechaMal(formulario, 'entregadaEl')) mal.push(['entregadaEl', 'Escribe la fecha completa. No puede ser después de hoy.'])
-      entregadas.forEach(({ cantidad }, i) => {
+      cuanto.forEach(({ cantidad }, i) => {
         if (!(cantidad >= 0 && cantidad <= MAXIMA_CANTIDAD) || !conDosDecimales(cantidad)) mal.push([`cantidad-${i}`, 'Escribe cuánto se entregó. Si no se entregó, pon 0.'])
       })
-      if (entregadas.every((l) => l.cantidad === 0)) mal.push(['cantidad-0', 'Si no se entregó nada, elige arriba «Será otro día» o «No se va a entregar».'])
+      if (cuanto.every((l) => l.cantidad === 0)) mal.push(['cantidad-0', 'Si no se entregó nada, elige arriba «Será otro día» o «No se va a entregar».'])
+      if (guardadas.length + fotos.length > MAXIMO_FOTOS) mal.push(['fotos', `Solo caben ${MAXIMO_FOTOS} fotos. Quita las que sobran.`])
       for (const o of origenes) {
         for (const [campo] of CAMPOS_ORIGEN) if (o[campo].trim() === '') mal.push([`${o.clave}-${campo}`, 'Falta este dato. Si no lo sabes, quita este origen.'])
       }
@@ -103,7 +119,7 @@ export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, 
     const cambio = {
       estado,
       fecha_efectiva: seEntrego ? entregadaEl : estado === 'programada' ? otroDia : e.fecha_efectiva,
-      lineas: seEntrego ? entregadas.filter((l) => l.cantidad > 0) : [],
+      lineas: seEntrego ? cuanto.filter((l) => l.cantidad > 0) : [],
       // El cliente no la recibe mientras la entrega está por hacerse.
       nota_cliente: estado === 'programada' ? null : textoONulo(notaCliente),
       nota_interna: textoONulo(notaInterna),
@@ -113,7 +129,7 @@ export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, 
         : [],
     }
     return async () => {
-      await registrarEntrega(cliente, e.entrega_id ?? idNuevo, e, cambio, seEntrego ? fotos : [])
+      await guardar(cambio, seEntrego ? fotos : [])
       alTerminar(
         seEntrego
           ? `Guardamos la entrega de ${e.nombre}.`
@@ -191,6 +207,7 @@ export function RegistrarEntrega({ cliente, entrega: e, alTerminar, alCancelar, 
               </div>
             ))}
             <FotosMensaje id={`${id}-fotos`} fotos={fotos} onCambio={setFotos} guardadas={guardadas.length} procesando={procesando} onProcesando={setProcesando} />
+            <MensajeCampo id={`${id}-fotos-de-mas`} tipo="error" mensajes={deCampo('fotos')} />
           </Seccion>
           <Origenes id={id} cliente={cliente} entrega={e} origenes={origenes} onCambio={setOrigenes} deCampo={deCampo} />
         </>
@@ -252,7 +269,8 @@ interface PropsOrigenes {
 
 /** De dónde viene el huevo: se toma de lo recibido en acopio o se escribe. */
 function Origenes({ id, cliente, entrega: { pedido_id: pedidoId, centro_id: centroId }, origenes, onCambio, deCampo }: PropsOrigenes) {
-  const cargar = useCallback(async () => (centroId ? cargarRecepciones(cliente, pedidoId) : []), [cliente, pedidoId, centroId])
+  const enLinea = useEnLinea()
+  const cargar = useCallback(async () => (centroId && enLinea ? cargarRecepciones(cliente, pedidoId) : []), [cliente, pedidoId, centroId, enLinea])
   const { datos, error, recargar } = useCarga(cargar)
   const libres = datos?.filter((r) => !origenes.some((o) => o.captura_id === r.captura_id)) ?? []
   const caben = origenes.length < MAXIMO_ORIGENES
@@ -277,7 +295,11 @@ function Origenes({ id, cliente, entrega: { pedido_id: pedidoId, centro_id: cent
   return (
     <Seccion titulo="De dónde viene el huevo (opcional)" nivel={3}>
       <p className="text-lg leading-snug">El cliente ve la comunidad, el municipio y el estado. Nunca ve al productor.</p>
-      {error ? (
+      {!enLinea ? (
+        <Aviso tipo="info" icono="sinSenal">
+          Sin señal no podemos traer lo recibido en acopio. Escribe el origen, o agrégalo después.
+        </Aviso>
+      ) : error ? (
         <Aviso
           tipo="atencion"
           accion={

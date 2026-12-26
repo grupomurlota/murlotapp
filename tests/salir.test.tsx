@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { Salir } from '../src/features/acceso/Salir'
-import { db, TIPO_CAJA_CHICA, type CapturaLocal, type EstadoCaptura } from '../src/lib/offline/db'
+import { db, TIPO_CAJA_CHICA, TIPO_ENTREGA, type CapturaLocal, type EstadoCaptura } from '../src/lib/offline/db'
 import { configurarSincronizacion, detenerSincronizacion, obtenerMotor, type Transporte } from '../src/lib/offline/sincronizar'
 import { useEstadoCola } from '../src/lib/offline/useEstadoCola'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
@@ -128,7 +128,7 @@ describe('Salir', () => {
     expect(obtenerMotor().iniciado).toBe(false)
   })
 
-  it('cuenta la caja chica propia y las rutinas a medias', async () => {
+  it('cuenta la caja chica y las entregas propias, y las rutinas a medias', async () => {
     await guardarLocal({ borradores: 2 })
     const envio = (id: string, autorId: string) => ({
       id,
@@ -140,9 +140,9 @@ describe('Salir', () => {
       siguienteIntento: null,
       creadoEn: '2026-12-18T16:05:00.000Z',
     })
-    await db.cola.bulkPut([envio('caja-propia', UID_PRUEBA), envio('caja-ajena', OTRA)])
+    await db.cola.bulkPut([envio('caja-propia', UID_PRUEBA), envio('caja-ajena', OTRA), { ...envio('entrega-propia', UID_PRUEBA), tipo: TIPO_ENTREGA }])
     abrirSalir()
-    expect(await screen.findByText('1 por enviar')).toBeVisible()
+    expect(await screen.findByText('2 por enviar')).toBeVisible()
     expect(screen.getByText('2 a medias')).toBeVisible()
   })
 

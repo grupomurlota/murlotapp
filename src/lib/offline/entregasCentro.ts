@@ -12,6 +12,8 @@ import { useEnLinea } from './useEnLinea'
 /**
  * Las entregas de los pedidos en el celular de Centros (RF-POR-10): se ven y se registran sin señal, y salen solas
  * cuando vuelve. De la lista solo se guardan las que faltan por hacer; las ya resueltas se ven con señal.
+ * SUPUESTO: aunque traen datos de clientes, se guardan en el celular, por persona y centro; sin ellas, logística no
+ * podría registrar en la calle.
  *
  * Dos personas pueden registrar la misma: gana la primera que llega. A la segunda la base le contesta que alguien más ya
  * la registró, y lo suyo se queda aquí hasta que lo corrija o lo descarte.
