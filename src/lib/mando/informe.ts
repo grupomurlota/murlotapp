@@ -193,8 +193,6 @@ export interface TareaInforme {
 export interface InformeSemanal {
   actual: ContenidoInforme
   firma: FirmaInforme | null
-  /** Lo que ya lleva escrito si se envió con «No» en la firma. Las bases anteriores a 0052 no lo mandan. */
-  sin_firmar?: { nombre: string | null; comentario: string | null; motivo_faltantes: string | null } | null
   tareas: TareaInforme[]
   /** Desde qué día se esperan rutinas. Nulo: el centro todavía no arranca. */
   arranque: string | null

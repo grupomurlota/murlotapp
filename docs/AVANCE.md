@@ -1480,23 +1480,20 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ## Pulido (26 de diciembre de 2026)
 
-**Lleva una migración, 0052, que se aplica antes de publicar la app.** Los pasos están en la sección 35 de `supabase/APLICAR.md`. No hay función del servidor que volver a desplegar. Mejora RF-CEN-15, RF-POR-04 y RF-POR-10.
+**Lleva una migración, 0052; la app no cambia.** Los pasos están en la sección 30 de `supabase/APLICAR.md`. No hay función del servidor que volver a desplegar. Mejora RF-POR-04 y RF-POR-10.
 
 ### Qué quedó
 
-- **Informe semanal:** si se envió con «No» en la firma desde otro celular, antes de firmar se ve quién lo envió, su comentario y por qué faltaron rutinas. Antes solo decía que, si llevaba un comentario, seguía guardado.
 - **Fotos de clientes:** el tope de 60 en 24 horas ya no cuenta las de una persona del equipo que también es de la organización, y borrar el acceso de alguien ya no quita de la cuenta las que subió.
 - **Pruebas automáticas:** las del conteo de bodega, la salida a otro centro y las revisiones fallaban a veces con la computadora ocupada, porque revisaban la pantalla antes de que terminara de leer el celular. Ahora esperan lo que esperaría una persona, sin alargar ningún tiempo límite.
 
 ### Cómo probarlo
 
-1. Un «No» en la firma ya no se puede enviar con la rutina de hoy: la app pide elegir «Sí». Solo se ve en semanas que se enviaron así con la versión anterior de la rutina. Si hay una, abre ese informe desde un celular que no lo envió. Si no hay, queda en las pruebas automáticas.
-2. El tope de fotos solo está en las pruebas automáticas.
-3. Automáticas: `npx vitest run supabase/tests/permisos.portalPedidos.test.ts supabase/tests/permisos.informe.test.ts tests/centros.informe.test.tsx tests/centros.conteo.test.tsx tests/centros.revisiones.test.tsx tests/captura.formulario.test.tsx`.
+1. El tope de fotos solo está en las pruebas automáticas.
+2. Automáticas: `npx vitest run supabase/tests/permisos.portalPedidos.test.ts tests/centros.conteo.test.tsx tests/centros.revisiones.test.tsx tests/captura.formulario.test.tsx`.
 
 ### Lo que todavía no hace
 
-- **Al firmar,** el formulario no trae escrito el comentario del otro celular: se lee antes, en el informe.
 - **Una prueba de la sesión,** la de salir mientras se renueva el acceso, todavía puede fallar con la computadora muy ocupada. Sola, pasa.
 - **Sin probar** en un celular real.
 - `SUPUESTO:` quien es del equipo y también de una organización sube fotos como equipo: no gastan el tope del cliente.
