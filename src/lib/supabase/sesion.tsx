@@ -15,6 +15,8 @@ export const CLAVE_CENTRO_ANTERIOR = 'murlotapp.centroActivo'
 export const PREFIJO_PERFIL = 'murlotapp.perfil.'
 /** Lo último que contestó el portal a cada cliente (`usePortal.ts`). */
 export const PREFIJO_PORTAL = 'murlotapp.portal.'
+/** Hasta dónde leyó cada cliente sus incidencias en ese celular (`vistos.ts`). */
+export const PREFIJO_PORTAL_VISTOS = 'murlotapp.portalVistos.'
 
 interface Perfil {
   persona: Persona | null
@@ -456,6 +458,7 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
     if (uid) {
       escribirLocal(PREFIJO_PERFIL + uid, null)
       escribirLocal(PREFIJO_PORTAL + uid, null)
+      escribirLocal(PREFIJO_PORTAL_VISTOS + uid, null)
     }
     const entradasAntes = entradas.current
     if (cliente) {

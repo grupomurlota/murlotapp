@@ -414,8 +414,8 @@ begin
 end;
 $$;
 
--- Lo mismo que en la lista, más calificacion y mensajes: [{id, del_cliente, texto, fotos, enviado_en}], del
--- más viejo al más nuevo.
+-- Lo mismo que en la lista, más organizacion_id (la carpeta de sus fotos), calificacion y mensajes:
+-- [{id, del_cliente, texto, fotos, enviado_en}], del más viejo al más nuevo.
 create function public.portal_incidencia(p_id uuid)
 returns jsonb
 language plpgsql
@@ -429,6 +429,7 @@ begin
   perform public.exigir_cliente(v_org);
   return (
     select x.caso || jsonb_build_object(
+      'organizacion_id', v_org,
       'calificacion', i.calificacion,
       'mensajes', (
         select jsonb_agg(jsonb_build_object(

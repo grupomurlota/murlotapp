@@ -166,6 +166,7 @@ describe('el cliente', () => {
       expect(lista[0]).toEqual(enLista)
       expect((await consultar<{ r: unknown }>(yo, 'select public.portal_incidencia($1) as r', [id]))[0]!.r).toEqual({
         ...enLista,
+        organizacion_id: org,
         calificacion: null,
         mensajes: [
           { id: expect.any(String), del_cliente: true, texto: 'Ponen menos (inventado)', fotos: [], enviado_en: expect.any(String) },

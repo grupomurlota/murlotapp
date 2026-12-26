@@ -33,7 +33,9 @@ export class ErrorSinPermiso extends Error {
   }
 }
 
-function esErrorDeRed(e: ErrorBase): boolean {
+/** No hubo respuesta: sin señal o la red se cortó. */
+export function esErrorDeRed(error: unknown): boolean {
+  const e = comoError(error)
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
   if (e.status === 0) return true
   return /failed to fetch|networkerror|network request failed|load failed/i.test(e.message ?? '')
