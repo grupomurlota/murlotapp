@@ -24,6 +24,7 @@ const SECCIONES: Seccion[] = [
   { a: '/mando/indicadores', etiqueta: 'Indicadores', icono: 'indicadores' },
   { a: '/mando/alertas', etiqueta: 'Alertas', icono: 'alertas' },
   { a: '/mando/pendientes', etiqueta: 'Pendientes', icono: 'lista', soloRoles: ROLES_PENDIENTES_RED },
+  { a: '/mando/clientes', etiqueta: 'Clientes', icono: 'cuenta' },
   { a: '/mando/abasto', etiqueta: 'Abasto', icono: 'abasto', enPreparacion: true },
   { a: '/mando/reportes', etiqueta: 'Reportes', icono: 'reportes', soloRoles: ROLES_REPORTES },
   { a: '/mando/administracion', etiqueta: 'Administración', icono: 'administracion', soloRoles: ROLES_ADMINISTRACION },

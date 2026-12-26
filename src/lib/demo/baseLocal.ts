@@ -8,7 +8,8 @@
  *   1. supabase/sustituto/supabase-local.sql (el mismo que usan las pruebas de permisos)
  *   2. TODAS las migraciones de supabase/migrations, en orden por nombre
  *   3. supabase/seed/seed.sql y supabase/seed/demo.sql
- *   4. las personas de demostración (auth.users + personas + membresias) como superusuario
+ *   4. los clientes inventados, con el portal abierto (src/lib/demo/datosClientes.ts), y las personas de
+ *      demostración (auth.users + personas + membresias), como superusuario
  *   5. el historial inventado de src/lib/demo/datos.ts
  *
  * Este módulo es ligero: PGlite, el SQL y los datos de demostración se cargan con import()
@@ -31,6 +32,7 @@ import type { PGlite, Transaction } from '@electric-sql/pglite'
 import type { RolApp } from '../supabase/roles'
 import { fechaHoyMexico } from '../supabase/tipos'
 import { Candado } from './candado'
+import { sembrarClientesDemo } from './datosClientes'
 import { ErrorDemo } from './errores'
 
 /** Directorio de PGlite en IndexedDB. */
@@ -42,13 +44,11 @@ export const CLAVE_SESION_DEMO = 'murlotapp-demo-sesion'
 /** Contraseña de todas las personas de demostración (se reexporta como CONTRASENA_DEMO). */
 export const CONTRASENA_DEMO_BASE = 'demostracion'
 
-/** Organización interna del seed (Grupo Murlota), para membresías de rol cliente. */
-const ORGANIZACION_MURLOTA = '00000000-0000-4000-8000-000000000001'
 /**
  * Súbelo si cambia la forma en que se construye la base (por ejemplo, las tablas de demo_interno)
  * para obligar a reconstruirla en los celulares que ya la tienen.
  */
-const VERSION_CONSTRUCCION = 2
+const VERSION_CONSTRUCCION = 3
 
 /**
  * Huella de los archivos del generador de datos (datos*.ts, azar.ts y el motor de tareas), que
@@ -76,7 +76,8 @@ export interface PersonaParaBase {
   id: string
   email: string
   nombre: string
-  roles: readonly { rol: RolApp; centroCodigo: string | null }[]
+  /** Un rol de cliente va sin centro y con su organización. */
+  roles: readonly { rol: RolApp; centroCodigo: string | null; organizacionId?: string }[]
   descripcion?: string
   mustChangePassword?: boolean
 }
@@ -237,14 +238,13 @@ async function insertarPersonas(db: PGlite, personas: readonly PersonaParaBase[]
       persona.nombre,
       persona.email,
     ])
-    for (const { rol, centroCodigo } of persona.roles) {
+    for (const { rol, centroCodigo, organizacionId } of persona.roles) {
       if (centroCodigo) {
         const centro = await db.query('select 1 from public.centros where codigo = $1', [centroCodigo])
         if (centro.rows.length === 0) throw new Error(`No existe el centro ${centroCodigo} (persona ${persona.email}).`)
       }
-      const esCliente = rol === 'cliente_admin' || rol === 'cliente_usuario'
       // SUPUESTO: las membresías de demostración empiezan hace un año, para que el historial
-      // inventado caiga dentro de su vigencia. Los roles de cliente van con la organización interna.
+      // inventado caiga dentro de su vigencia.
       await db.query(
         `insert into public.membresias (persona_id, centro_id, organizacion_id, rol, desde)
          values (
@@ -254,7 +254,7 @@ async function insertarPersonas(db: PGlite, personas: readonly PersonaParaBase[]
            $4::text::public.rol_app,
            public.hoy_mx() - 365
          )`,
-        [persona.id, centroCodigo, esCliente ? ORGANIZACION_MURLOTA : null, rol],
+        [persona.id, centroCodigo, organizacionId ?? null, rol],
       )
     }
     if (persona.mustChangePassword) {
@@ -285,6 +285,7 @@ async function construir(
   await db.exec(fuentes.seed)
   await db.exec(fuentes.seedDemo)
   await db.exec(SQL_DEMO_INTERNO)
+  await sembrarClientesDemo(db, hoy)
   await insertarPersonas(db, personas)
   await generarDatos(db, { hoy })
   // La huella va al final: si algo falla a medias, la siguiente vez se reconstruye.

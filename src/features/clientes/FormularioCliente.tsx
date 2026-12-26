@@ -3,10 +3,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { Link } from 'react-router'
 import { Aviso } from '../../components/Aviso'
 import { CampoTexto } from '../../components/CampoTexto'
+import type { TipoCliente } from '../../lib/supabase/tipos'
 import { CampoCasilla, CampoOpciones } from '../admin/Campos'
 import { textoONulo } from '../admin/datosCatalogos'
 import { nuevoId } from '../centros/captura/logica'
-import { TIPOS_CLIENTE, guardarCliente, listarClientes, nombresParecidos, type Cliente, type TipoCliente } from './datosClientes'
+import { TIPOS_CLIENTE, guardarCliente, listarClientes, nombresParecidos, type Cliente } from './datosClientes'
 import { MarcoFormulario } from './MarcoFormulario'
 
 interface Props {

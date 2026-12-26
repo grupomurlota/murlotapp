@@ -488,6 +488,8 @@ describe('cuentas de clientes (RF-POR-02)', () => {
   })
 
   it('sin aviso de privacidad publicado, responde 403 y no crea nada', async () => {
+    // La demostración trae uno de ejemplo.
+    await base.db.query('delete from public.avisos_privacidad where true')
     const r = await crear(ernesto, org)
     expect([estado(r.error), await mensaje(r.error)]).toEqual([403, SIN_ALTA_DE_CLIENTES])
     expect(await existe()).toBe(false)

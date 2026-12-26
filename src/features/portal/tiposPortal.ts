@@ -1,7 +1,5 @@
-import type { TipoOrganizacion } from '../../lib/supabase/tipos'
+import type { ModalidadVisita, PaqueteGranja, TipoSeguimiento } from '../../lib/supabase/tipos'
 import type { OrganizacionPortal } from './contextoPortal'
-
-export type TipoCliente = Exclude<TipoOrganizacion, 'murlota'>
 
 export interface AvisoPortal {
   version: number
@@ -15,12 +13,10 @@ export interface InicioPortal {
   aviso: AvisoPortal | null
 }
 
-export type PaqueteGranja = 'autoconsumo' | 'microempresarial' | 'miniempresarial' | 'empresarial'
-
 export interface SeguimientoPortal {
-  tipo: 'visita' | 'capacitacion'
+  tipo: TipoSeguimiento
   fecha: string
-  modalidad: 'remota' | 'presencial' | null
+  modalidad: ModalidadVisita | null
   tema: string | null
   recomendaciones: string | null
 }
@@ -29,7 +25,7 @@ export interface SeguimientoPortal {
 export interface GranjaPortal {
   id: string
   nombre: string
-  paquete: PaqueteGranja | null
+  paquete: PaqueteGranja
   aves_entregadas: number | null
   fecha_entrega: string | null
   semanas_edad: number | null

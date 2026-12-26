@@ -10,7 +10,7 @@ import { Seccion } from '../../components/Seccion'
 import { sumarDiasFecha } from '../../lib/dominio/fechas'
 import { ROLES_CUENTAS, tieneAlgunRol } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
-import { fechaHoyMexico, type TipoOrganizacion } from '../../lib/supabase/tipos'
+import { fechaHoyMexico, type TipoCliente } from '../../lib/supabase/tipos'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { CORREO_DE_CLIENTE, ROLES_CLIENTE, SIN_ALTA_DE_CLIENTES, correoDeCliente, type RolCliente } from '../../../supabase/functions/_shared/usuarios'
 import { AvisosGuardado, ErrorCarga } from '../admin/Avisos'
@@ -100,7 +100,9 @@ type Pregunta = 'quitar' | 'desactivar' | 'restablecer'
 
 interface Props {
   organizacionId: string
-  tipo: Exclude<TipoOrganizacion, 'murlota'>
+  tipo: TipoCliente
+  /** Falso sin aviso de privacidad publicado o con el cliente inactivo: la base no aceptaría la cuenta. */
+  puedeAgregar?: boolean
 }
 
 /**
@@ -114,7 +116,7 @@ export function CuentasCliente(props: Props) {
   return cliente ? <Cuentas key={props.organizacionId} {...props} cliente={cliente} puedeEditar={tieneAlgunRol(roles, ROLES_CUENTAS)} /> : null
 }
 
-function Cuentas({ organizacionId, tipo, cliente, puedeEditar }: Props & { cliente: SupabaseClient; puedeEditar: boolean }) {
+function Cuentas({ organizacionId, tipo, puedeAgregar = true, cliente, puedeEditar }: Props & { cliente: SupabaseClient; puedeEditar: boolean }) {
   const { datos, cargando, error, recargar } = useCarga(useCallback(() => leerCuentas(cliente, organizacionId), [cliente, organizacionId]))
   const [temporales, setTemporales] = useState<Temporal[]>([])
   /** Lo que se está haciendo, y con quién. */
@@ -212,7 +214,7 @@ function Cuentas({ organizacionId, tipo, cliente, puedeEditar }: Props & { clien
       titulo="Cuentas del portal"
       detalle={puedeEditar ? undefined : 'Solo quien administra la app da de alta o cambia cuentas.'}
       accion={
-        puedeEditar && datos && !alta ? (
+        puedeEditar && puedeAgregar && datos && !alta ? (
           <Boton
             variante="secundario"
             disabled={enCurso !== null}

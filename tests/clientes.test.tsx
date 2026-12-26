@@ -96,7 +96,7 @@ function crearBase(cambios: Record<string, Fila[]> = {}) {
 }
 
 function montar(rol: string, base: ReturnType<typeof crearBase>, ruta = '/mando/clientes') {
-  const sesion = { cliente: base.cliente, membresias: [membresia(rol)], centros: [] } as unknown as EstadoSesion
+  const sesion = { cliente: base.cliente, roles: [rol], membresias: [membresia(rol)], centros: [] } as unknown as EstadoSesion
   render(
     <SesionContexto value={sesion}>
       <MemoryRouter initialEntries={[ruta]}>

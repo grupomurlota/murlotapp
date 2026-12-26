@@ -15,6 +15,9 @@ interface ColumnasComunes {
 
 export type TipoOrganizacion = 'murlota' | 'productor' | 'empresa' | 'gobierno' | 'fundacion' | 'socio_ciidenna'
 
+/** Las organizaciones de clientes: todas menos Grupo Murlota. */
+export type TipoCliente = Exclude<TipoOrganizacion, 'murlota'>
+
 export interface Organizacion extends ColumnasComunes {
   nombre: string
   tipo: TipoOrganizacion
@@ -234,4 +237,81 @@ export interface PlantillaRutinaFila {
   fase: number
   /** Primer día (`AAAA-MM-DD`) en que se espera la rutina. Vacío o ausente = siempre. */
   esperada_desde?: string | null
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Portal de clientes (docs/04, sección 6; migraciones 0036 y 0037). Las lee el equipo: un cliente no lee
+ * tablas, recibe lo suyo de las funciones `portal_*` (`src/features/portal/tiposPortal.ts`).
+ * ---------------------------------------------------------------------------------------- */
+
+/** Una sola fila: el interruptor general del portal y el de las próximas vacunas. */
+export interface PortalConfig {
+  id: true
+  abierto: boolean
+  vacunas_aprobadas: boolean
+  cambiado_por: string | null
+  cambiado_en: string | null
+}
+
+/** Partes de su centro que ve un socio. */
+export type BloqueCentro = 'aves' | 'postura' | 'incubacion' | 'sanidad' | 'bitacoras'
+
+/** Interruptor de cada organización. Sin renglón, está cerrada. */
+export interface ClientePortal extends Omit<ColumnasComunes, 'id'> {
+  organizacion_id: string
+  abierto: boolean
+  bloques_centro: BloqueCentro[]
+}
+
+/** Vale la última versión. No se editan ni se borran. */
+export interface AvisoPrivacidad {
+  version: number
+  texto: string
+  publicado_en: string
+  publicado_por: string | null
+}
+
+export interface AceptacionAviso {
+  persona_id: string
+  version: number
+  aceptado_en: string
+}
+
+export type PaqueteGranja = 'autoconsumo' | 'microempresarial' | 'miniempresarial' | 'empresarial'
+export type EstadoGranja = 'activa' | 'en_riesgo' | 'inactiva'
+
+export interface GranjaCliente extends ColumnasComunes {
+  /** No cambia después del alta. */
+  organizacion_id: string
+  nombre: string
+  paquete: PaqueteGranja
+  aves_entregadas: number | null
+  /** Fecha `AAAA-MM-DD` */
+  fecha_entrega: string | null
+  /** Fecha `AAAA-MM-DD`. Sin ella no hay edad ni próximas vacunas. */
+  fecha_nacimiento_aves: string | null
+  /** El centro que la atiende. */
+  centro_id: string | null
+  municipio: string | null
+  estado: string | null
+  /** Solo para el equipo: el cliente no lo ve. */
+  estado_granja: EstadoGranja
+}
+
+export type TipoSeguimiento = 'visita' | 'capacitacion'
+export type ModalidadVisita = 'remota' | 'presencial'
+
+export interface SeguimientoGranja extends ColumnasComunes {
+  granja_id: string
+  tipo: TipoSeguimiento
+  /** Fecha `AAAA-MM-DD` */
+  fecha: string
+  /** Nula en una capacitación. */
+  modalidad: ModalidadVisita | null
+  tema: string | null
+  /** Solo para el equipo, igual que `aves_en_postura`. */
+  aves_vivas: number | null
+  aves_en_postura: number | null
+  /** Las lee el cliente. */
+  recomendaciones: string | null
 }

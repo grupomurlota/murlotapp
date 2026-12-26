@@ -1,6 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { RolApp } from '../../lib/supabase/roles'
-import type { Membresia, Organizacion, TipoOrganizacion } from '../../lib/supabase/tipos'
+import type {
+  AvisoPrivacidad as FilaAviso,
+  ClientePortal,
+  EstadoGranja,
+  GranjaCliente,
+  Membresia,
+  ModalidadVisita,
+  Organizacion,
+  PaqueteGranja,
+  SeguimientoGranja,
+  TipoCliente,
+  TipoSeguimiento,
+} from '../../lib/supabase/tipos'
 import { exigirCambio, filas } from '../admin/datosCatalogos'
 import { mensajeErrorCatalogo } from '../admin/errores'
 
@@ -9,7 +21,6 @@ import { mensajeErrorCatalogo } from '../admin/errores'
  * Todo va con la sesión de quien entró; quién ve y quién cambia lo decide la base.
  */
 
-export type TipoCliente = Exclude<TipoOrganizacion, 'murlota'>
 export type Cliente = Pick<Organizacion, 'id' | 'nombre' | 'municipio' | 'estado' | 'contacto_principal' | 'activa'> & { tipo: TipoCliente }
 export type DatosCliente = Omit<Cliente, 'id'>
 
@@ -21,55 +32,42 @@ export const TIPOS_CLIENTE: Record<TipoCliente, string> = {
   fundacion: 'Fundación',
 }
 
-export const PAQUETES = {
+export const PAQUETES: Record<PaqueteGranja, string> = {
   autoconsumo: 'Autoconsumo',
   microempresarial: 'Microempresarial',
   miniempresarial: 'Miniempresarial',
   empresarial: 'Empresarial',
-} as const
-
-export const ESTADOS_GRANJA = { activa: 'Activa', en_riesgo: 'En riesgo', inactiva: 'Inactiva' } as const
-export const TIPOS_SEGUIMIENTO = { visita: 'Visita', capacitacion: 'Capacitación' } as const
-export const MODALIDADES = { presencial: 'Presencial', remota: 'Remota' } as const
-
-export interface DatosGranja {
-  nombre: string
-  paquete: keyof typeof PAQUETES
-  aves_entregadas: number
-  fecha_entrega: string
-  fecha_nacimiento_aves: string | null
-  centro_id: string | null
-  municipio: string | null
-  estado: string | null
-  /** Solo para el equipo: el cliente no lo ve. */
-  estado_granja: keyof typeof ESTADOS_GRANJA
-}
-export type Granja = DatosGranja & { id: string; organizacion_id: string }
-
-export interface DatosSeguimiento {
-  tipo: keyof typeof TIPOS_SEGUIMIENTO
-  fecha: string
-  /** Nula en una capacitación. */
-  modalidad: keyof typeof MODALIDADES | null
-  tema: string | null
-  aves_vivas: number | null
-  aves_en_postura: number | null
-  recomendaciones: string | null
-}
-export type Seguimiento = DatosSeguimiento & { id: string; granja_id: string }
-
-export interface AvisoPrivacidad {
-  version: number
-  texto: string
-  publicado_en: string
 }
 
-/** `clientes_portal`. Sin renglón, el portal de ese cliente está cerrado. */
-interface AperturaCliente {
-  organizacion_id: string
-  abierto: boolean
-  bloques_centro: string[]
-}
+export const ESTADOS_GRANJA: Record<EstadoGranja, string> = { activa: 'Activa', en_riesgo: 'En riesgo', inactiva: 'Inactiva' }
+export const TIPOS_SEGUIMIENTO: Record<TipoSeguimiento, string> = { visita: 'Visita', capacitacion: 'Capacitación' }
+export const MODALIDADES: Record<ModalidadVisita, string> = { presencial: 'Presencial', remota: 'Remota' }
+
+export type Granja = Pick<
+  GranjaCliente,
+  | 'id'
+  | 'organizacion_id'
+  | 'nombre'
+  | 'paquete'
+  | 'aves_entregadas'
+  | 'fecha_entrega'
+  | 'fecha_nacimiento_aves'
+  | 'centro_id'
+  | 'municipio'
+  | 'estado'
+  | 'estado_granja'
+>
+export type DatosGranja = Omit<Granja, 'id' | 'organizacion_id'>
+
+export type Seguimiento = Pick<
+  SeguimientoGranja,
+  'id' | 'granja_id' | 'tipo' | 'fecha' | 'modalidad' | 'tema' | 'aves_vivas' | 'aves_en_postura' | 'recomendaciones'
+>
+export type DatosSeguimiento = Omit<Seguimiento, 'id' | 'granja_id'>
+
+export type AvisoPrivacidad = Pick<FilaAviso, 'version' | 'texto' | 'publicado_en'>
+/** Sin renglón, el portal de ese cliente está cerrado. */
+type AperturaCliente = Pick<ClientePortal, 'organizacion_id' | 'abierto' | 'bloques_centro'>
 
 export interface DatosClientes {
   clientes: Cliente[]

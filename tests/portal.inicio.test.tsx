@@ -1,15 +1,9 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Navigate, createMemoryRouter, type RouteObject } from 'react-router'
-import { App } from '../src/App'
-import { LayoutPortal } from '../src/features/portal/LayoutPortal'
-import { PaginaCuenta } from '../src/features/portal/PaginaCuenta'
-import { PaginaInicioPortal } from '../src/features/portal/PaginaInicioPortal'
-import { RequierePortal } from '../src/features/portal/RequierePortal'
 import { esSoloCliente, rutaInicio } from '../src/lib/supabase/roles'
 import { PREFIJO_PORTAL } from '../src/lib/supabase/sesion'
-import { rutas, type RouterApp } from '../src/router'
 import { ERROR_SIN_SENAL, UID_PRUEBA, crearClienteFalso, crearSesionFalsa, membresia } from './apoyo/clienteFalso'
+import { montarApp } from './apoyo/montar'
 
 /* Portal de clientes: quién entra, el aviso de privacidad, Mi granja y Cuenta. Datos INVENTADOS. */
 
@@ -34,28 +28,6 @@ const DATOS_GRANJA = {
 }
 const bien = (data: unknown) => ({ data, error: null })
 
-const portal: RouteObject = {
-  path: '/portal',
-  element: (
-    <RequierePortal>
-      <LayoutPortal />
-    </RequierePortal>
-  ),
-  children: [
-    { index: true, element: <PaginaInicioPortal />, handle: { titulo: 'Inicio', tituloPropio: true } },
-    { path: 'cuenta', element: <PaginaCuenta />, handle: { titulo: 'Cuenta' } },
-    { path: '*', element: <Navigate to="/portal" replace /> },
-  ],
-}
-/** Las rutas de la app más la del portal, dentro de la guarda de sesión. */
-const conPortal = rutas.map((raiz): RouteObject => {
-  if (raiz.index) return raiz
-  return {
-    ...raiz,
-    children: raiz.children?.map((r): RouteObject => (r.children && !r.index ? { ...r, children: [...r.children, portal] } : r)),
-  }
-})
-
 function montar({ inicio = abierto as unknown, ruta = '/portal', roles = ['cliente_admin'], granjas = [DATOS_GRANJA] as unknown, estadoAcceso = 'activa' } = {}) {
   const falso = crearClienteFalso({
     sesion: crearSesionFalsa(),
@@ -64,8 +36,7 @@ function montar({ inicio = abierto as unknown, ruta = '/portal', roles = ['clien
   })
   falso.control.respuestasRpc.portal_inicio = bien(inicio)
   falso.control.respuestasRpc.portal_mi_granja = bien(granjas)
-  const router = createMemoryRouter(conPortal, { initialEntries: [ruta] }) as unknown as RouterApp
-  const app = render(<App cliente={falso.comoSupabase} router={router} />)
+  const { router, ...app } = montarApp(falso.comoSupabase, ruta)
   return { ...falso, ...app, ruta: () => router.state.location.pathname, user: userEvent.setup() }
 }
 

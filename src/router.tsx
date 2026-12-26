@@ -33,6 +33,7 @@ import { PaginaFormularioParvada } from './features/centros/operacion/PaginaForm
 import { PaginaIncubacion } from './features/centros/operacion/PaginaIncubacion'
 import { PaginaAcopio, PaginaEntregas, PaginaVehiculos } from './features/centros/operacion/PaginasLogistica'
 import { PaginaVacunas } from './features/centros/operacion/PaginaVacunas'
+import { PaginaClientes } from './features/clientes/PaginaClientes'
 import { LayoutMando } from './features/mando/LayoutMando'
 import { PaginaAbasto } from './features/mando/PaginaAbasto'
 import { PaginaAdministracion } from './features/mando/PaginaAdministracion'
@@ -41,6 +42,10 @@ import { PaginaIndicadores } from './features/mando/PaginaIndicadores'
 import { PaginaPendientesRed } from './features/mando/PaginaPendientesRed'
 import { PaginaRed } from './features/mando/PaginaRed'
 import { PaginaReportes } from './features/mando/PaginaReportes'
+import { LayoutPortal } from './features/portal/LayoutPortal'
+import { PaginaCuenta } from './features/portal/PaginaCuenta'
+import { PaginaInicioPortal } from './features/portal/PaginaInicioPortal'
+import { RequierePortal } from './features/portal/RequierePortal'
 import { ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES } from './lib/supabase/roles'
 import type { ManejoRuta } from './lib/useTituloRuta'
 import { Raiz } from './Raiz'
@@ -190,6 +195,7 @@ export const rutas: RouteObject[] = [
                 ),
                 handle: titulo('Pendientes'),
               },
+              { path: 'clientes', element: <PaginaClientes />, handle: titulo('Clientes') },
               { path: 'abasto', element: <PaginaAbasto />, handle: titulo('Abasto') },
               {
                 path: 'reportes',
@@ -211,6 +217,19 @@ export const rutas: RouteObject[] = [
               },
               { path: 'ayuda', element: <PaginaAyuda espacio="mando" />, handle: titulo('Ayuda') },
               { path: '*', element: <Navigate to="/mando/red" replace /> },
+            ],
+          },
+          {
+            path: '/portal',
+            element: (
+              <RequierePortal>
+                <LayoutPortal />
+              </RequierePortal>
+            ),
+            children: [
+              { index: true, element: <PaginaInicioPortal />, handle: titulo('Inicio', { tituloPropio: true }) },
+              { path: 'cuenta', element: <PaginaCuenta />, handle: titulo('Cuenta') },
+              { path: '*', element: <Navigate to="/portal" replace /> },
             ],
           },
         ],

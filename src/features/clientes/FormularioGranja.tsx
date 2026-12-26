@@ -35,7 +35,7 @@ export function FormularioGranja({ cliente, organizacionId, granja, centros, alG
   const [nueva] = useState(nuevoId)
   const [nombre, setNombre] = useState(granja?.nombre ?? '')
   const [paquete, setPaquete] = useState<DatosGranja['paquete'] | ''>(granja?.paquete ?? '')
-  const [aves, setAves] = useState(granja ? String(granja.aves_entregadas) : '')
+  const [aves, setAves] = useState(granja?.aves_entregadas?.toString() ?? '')
   const [entrega, setEntrega] = useState(granja?.fecha_entrega ?? '')
   const [nacimiento, setNacimiento] = useState(granja?.fecha_nacimiento_aves ?? '')
   const [centroId, setCentroId] = useState(granja?.centro_id ?? '')

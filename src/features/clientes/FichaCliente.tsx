@@ -14,6 +14,7 @@ import { AvisosGuardado, ErrorCarga } from '../admin/Avisos'
 import { InsigniaActivo } from '../admin/InsigniaActivo'
 import { RenglonAcciones } from '../admin/RenglonAcciones'
 import { useCarga } from '../admin/useCarga'
+import { CuentasCliente } from './CuentasCliente'
 import { ESTADOS_GRANJA, MODALIDADES, PAQUETES, TIPOS_CLIENTE, TIPOS_SEGUIMIENTO, cargarGranjas, type Cliente, type Granja, type Seguimiento } from './datosClientes'
 import { FormularioCliente } from './FormularioCliente'
 import { FormularioGranja } from './FormularioGranja'
@@ -151,7 +152,7 @@ export function FichaCliente({ cliente, organizacion, portalAbierto, centros, pu
                 </div>
                 <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-3">
                   <Dato nombre="Paquete">{PAQUETES[g.paquete]}</Dato>
-                  <Dato nombre="Aves entregadas">{`${numero.format(g.aves_entregadas)}, el ${fechaConAnio(g.fecha_entrega)}`}</Dato>
+                  <Dato nombre="Aves entregadas">{avesEntregadas(g)}</Dato>
                   <Dato nombre="Nacieron">{g.fecha_nacimiento_aves ? fechaConAnio(g.fecha_nacimiento_aves) : 'Sin anotar'}</Dato>
                   <Dato nombre="La atiende">{centroDe(g, centros)}</Dato>
                   <Dato nombre="Lugar">{[g.municipio, g.estado].filter(Boolean).join(', ') || 'Sin anotar'}</Dato>
@@ -204,9 +205,17 @@ export function FichaCliente({ cliente, organizacion, portalAbierto, centros, pu
         </Seccion>
       ) : null}
 
-      {/* Aquí van las cuentas con las que este cliente entra al portal. */}
+      {/* Se oculta con otro formulario abierto, para que haya un solo botón amarillo; lo escrito y las contraseñas se quedan. */}
+      <div hidden={modo !== null}>
+        <CuentasCliente organizacionId={organizacion.id} tipo={organizacion.tipo} puedeAgregar={puedeEditar && organizacion.activa} />
+      </div>
     </div>
   )
+}
+
+function avesEntregadas({ aves_entregadas: aves, fecha_entrega: fecha }: Granja): string {
+  if (aves === null) return fecha ? `Sin anotar, el ${fechaConAnio(fecha)}` : 'Sin anotar'
+  return fecha ? `${numero.format(aves)}, el ${fechaConAnio(fecha)}` : numero.format(aves)
 }
 
 function centroDe(granja: Granja, centros: CentroResumen[]): string {

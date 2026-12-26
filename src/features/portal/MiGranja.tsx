@@ -9,11 +9,12 @@ import { Selector } from '../../components/Selector'
 import { fechaConAnio } from '../../lib/dominio/fechas'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import type { PaqueteGranja } from '../../lib/supabase/tipos'
 import { useCarga } from '../admin/useCarga'
 import { ListaCorta } from '../centros/operacion/ListaCorta'
 import { numero } from '../centros/operacion/formato'
 import { usePortal, useRevisarPortal } from './contextoPortal'
-import type { GranjaPortal, PaqueteGranja, SeguimientoPortal } from './tiposPortal'
+import type { GranjaPortal, SeguimientoPortal } from './tiposPortal'
 
 const NOMBRE_PAQUETE: Record<PaqueteGranja, string> = {
   autoconsumo: 'Autoconsumo',
@@ -89,7 +90,7 @@ function Granja({ granja: g }: { granja: GranjaPortal }) {
     ['Aves entregadas', g.aves_entregadas === null ? null : numero(g.aves_entregadas)],
     ['Edad de las aves', g.semanas_edad === null ? null : edad(g.semanas_edad)],
     ['Fecha de entrega', g.fecha_entrega && fechaConAnio(g.fecha_entrega)],
-    ['Paquete', g.paquete && (NOMBRE_PAQUETE[g.paquete] ?? g.paquete)],
+    ['Paquete', NOMBRE_PAQUETE[g.paquete] ?? g.paquete],
     ['Centro que le atiende', g.centro],
   ]
   const seguimientos = [...g.seguimientos].sort((a, b) => b.fecha.localeCompare(a.fecha))

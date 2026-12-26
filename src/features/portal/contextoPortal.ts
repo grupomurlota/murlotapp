@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
-import type { AvisoPortal, TipoCliente } from './tiposPortal'
+import type { TipoCliente } from '../../lib/supabase/tipos'
+import type { AvisoPortal } from './tiposPortal'
 
 export interface OrganizacionPortal {
   id: string
