@@ -103,4 +103,8 @@ export async function sembrarTodasLasTablas(base: BaseDePrueba, toda: string): P
      select id, 'capacitacion', public.hoy_mx(), 'Nota inventada ${MARCA_INTERNA}' from granja`,
     [VER],
   )
+  // Un borrador: un cliente tampoco lo recibe por portal_biblioteca().
+  await base.db.query(
+    `insert into public.documentos_biblioteca (titulo, tipo, audiencia, texto) values ('Borrador ${MARCA_INTERNA}', 'faq', '{productor}', 'Respuesta inventada')`,
+  )
 }

@@ -15,6 +15,8 @@ export const CLAVE_CENTRO_ANTERIOR = 'murlotapp.centroActivo'
 export const PREFIJO_PERFIL = 'murlotapp.perfil.'
 /** Lo último que contestó el portal a cada cliente (`usePortal.ts`). */
 export const PREFIJO_PORTAL = 'murlotapp.portal.'
+/** Nombre de la caché con los documentos que cada cliente guardó en su celular (`guardados.ts`). */
+export const PREFIJO_BIBLIOTECA = 'murlota-biblioteca:'
 
 interface Perfil {
   persona: Persona | null
@@ -476,7 +478,10 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
         await revisionInicial.current
         if (entradas.current === entradasAntes) await cliente.auth.signOut({ scope: 'local' })
       }
-      await conLimite(cerrar(), sinSenal() ? LIMITE_SALIR_SIN_SENAL_MS : LIMITE_SALIR_MS)
+      const borrarBiblioteca = async () => {
+        if (uid) await globalThis.caches?.delete(PREFIJO_BIBLIOTECA + uid)
+      }
+      await conLimite(Promise.all([borrarBiblioteca(), cerrar()]), sinSenal() ? LIMITE_SALIR_SIN_SENAL_MS : LIMITE_SALIR_MS)
     }
     // Mientras terminaba ya entró alguien en este celular: lo guardado y la sesión son de esa persona.
     if (entradas.current !== entradasAntes) return

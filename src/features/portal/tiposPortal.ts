@@ -13,6 +13,30 @@ export interface InicioPortal {
   aviso: AvisoPortal | null
 }
 
+export const TIPOS_DOCUMENTO = {
+  manual: 'Manual',
+  carpeta: 'Carpeta Murlota',
+  formato: 'Formato',
+  sop_cliente: 'Procedimiento',
+  video: 'Video',
+  faq: 'Pregunta frecuente',
+} as const
+export type TipoDocumento = keyof typeof TIPOS_DOCUMENTO
+
+/** Cada renglón de `portal_biblioteca(p_org)`. De `archivo`, `texto` y `enlace` viene uno. */
+export interface DocumentoPortal {
+  id: string
+  titulo: string
+  resumen: string | null
+  tipo: TipoDocumento
+  version: number
+  publicado_en: string
+  /** Ruta del PDF en el bucket «biblioteca». Cambia con cada versión. */
+  archivo: string | null
+  texto: string | null
+  enlace: string | null
+}
+
 export interface SeguimientoPortal {
   tipo: TipoSeguimiento
   fecha: string

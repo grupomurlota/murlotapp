@@ -143,7 +143,7 @@ export async function cargarGranjas(cliente: SupabaseClient, organizacionId: str
  * Alta (con `alCrear`, lo que ya no cambia después) o cambio de un renglón. El identificador lo pone el
  * formulario: si el primer intento sí se guardó y la respuesta se perdió, volver a guardar no lo repite.
  */
-async function guardar<T>(cliente: SupabaseClient, tabla: string, columnas: string, id: string, datos: object, alCrear: object | null): Promise<T> {
+export async function guardar<T>(cliente: SupabaseClient, tabla: string, columnas: string, id: string, datos: object, alCrear: object | null): Promise<T> {
   if (alCrear) {
     const alta = await cliente.from(tabla).insert({ id, ...alCrear, ...datos }).select(columnas)
     if (alta.error?.code !== '23505') return exigirCambio(alta) as T
