@@ -136,10 +136,10 @@ export function MenuMando() {
     <>
       {/* Celular y tableta vertical */}
       <div ref={barra} onKeyDown={cerrarConEscape} className="@container sticky top-0 z-20 bg-noche text-white lg:hidden print:hidden">
-        {/* Con letra muy grande el nombre no cabe y queda solo el sello; el botón del menú nunca se encoge ni se sale. */}
+        {/* Con letra muy grande, o a 320 px con la campana, el nombre no cabe y queda solo el sello; el botón del menú nunca se encoge ni se sale. */}
         <div className="flex min-h-14 flex-wrap items-center justify-end gap-x-[10px] pr-1 pl-[min(1rem,16px)]">
           <Marca className="size-[min(2.25rem,48px)] p-0.5" />
-          <p className="min-w-0 flex-1 truncate font-titulo text-[1.1875rem] font-extrabold @max-3xs:sr-only">MurlotApp</p>
+          <p className="min-w-0 flex-1 truncate font-titulo text-[1.1875rem] font-extrabold @max-[21rem]:sr-only">MurlotApp</p>
           <Campana a="/mando/avisos" className="focus-visible:outline-white" />
           <button
             ref={boton}

@@ -340,27 +340,29 @@ export function SeccionUsuarios({ cliente, puedeEditar, puedeReservados, miId }:
 
       {/* SUPUESTO: con seis personas o menos se ven todas de un vistazo y buscar estorba. */}
       {datos.personas.length > 6 ? (
-        <div className="grid grid-cols-2 items-end gap-3 sm:max-w-xl">
-          <MarcoCampo id={idBusqueda} etiqueta="Buscar" obligatorio tamano="normal">
-            <input
-              id={idBusqueda}
-              type="search"
-              placeholder="Nombre"
-              autoComplete="off"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              className={`${clasesCampo({ tamano: 'normal' })} placeholder:text-tinta-2`}
-            />
-          </MarcoCampo>
-          <CampoOpciones id={`${idBusqueda}-centro`} etiqueta="Dónde trabaja" obligatorio value={centroVisto} onChange={(e) => setCentroVisto(e.target.value)}>
-            <option value="">Todos</option>
-            {datos.centros.map((c) => (
-              <option key={c.id} value={c.id}>
-                {nombreCentro(c)}
-              </option>
-            ))}
-            <option value={TODA_LA_RED}>Toda la red</option>
-          </CampoOpciones>
+        <div className="@container">
+          <div className="grid grid-cols-2 items-end @max-3xs:grid-cols-1 gap-3 sm:max-w-xl">
+            <MarcoCampo id={idBusqueda} etiqueta="Buscar" obligatorio tamano="normal">
+              <input
+                id={idBusqueda}
+                type="search"
+                placeholder="Nombre"
+                autoComplete="off"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                className={`${clasesCampo({ tamano: 'normal' })} placeholder:text-tinta-2`}
+              />
+            </MarcoCampo>
+            <CampoOpciones id={`${idBusqueda}-centro`} etiqueta="Dónde trabaja" obligatorio value={centroVisto} onChange={(e) => setCentroVisto(e.target.value)}>
+              <option value="">Todos</option>
+              {datos.centros.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {nombreCentro(c)}
+                </option>
+              ))}
+              <option value={TODA_LA_RED}>Toda la red</option>
+            </CampoOpciones>
+          </div>
         </div>
       ) : null}
       <div role="status" className="-mt-3 text-base text-tinta-2 empty:absolute">
@@ -672,11 +674,12 @@ function FilaPersona({
   const cambio = p.activa ? 'desactivar' : 'reactivar'
 
   return (
-    <li className="border-t-2 border-linea py-3 text-base">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 lg:items-center lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]">
+    <li className="@container border-t-2 border-linea py-3 text-base">
+      {/* Con letra muy grande en celular va en una columna: junto al botón, el nombre quedaba en una letra por renglón. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 @max-3xs:grid-cols-1 lg:items-center lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]">
         <p className="text-lg font-bold leading-tight wrap-anywhere lg:self-end">{p.nombre}</p>
-        <p className="col-span-2 leading-snug text-tinta-2 wrap-anywhere lg:col-span-1 lg:col-start-1 lg:row-start-2 lg:self-start">{p.correo ?? 'Sin correo'}</p>
-        <div className="col-span-2 flex flex-col pt-0.5 leading-snug lg:col-span-1 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:pt-0">
+        <p className="col-span-2 leading-snug text-tinta-2 @max-3xs:col-span-1 wrap-anywhere lg:col-span-1 lg:col-start-1 lg:row-start-2 lg:self-start">{p.correo ?? 'Sin correo'}</p>
+        <div className="col-span-2 flex flex-col pt-0.5 leading-snug @max-3xs:col-span-1 lg:col-span-1 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:pt-0">
           {p.activa ? null : <InsigniaActivo activo={false} textoInactivo="Desactivada" />}
           <ul role="list" aria-label={`Roles de ${p.nombre}`}>
             {(textoRoles.length > 0 ? textoRoles : ['Sin rol vigente']).map((t) => (
@@ -684,7 +687,7 @@ function FilaPersona({
             ))}
           </ul>
         </div>
-        <div className="col-start-2 row-start-1 -my-3 flex min-h-12 items-center justify-end lg:col-start-3 lg:-my-1 lg:row-span-2">
+        <div className="col-start-2 row-start-1 -my-3 flex min-h-12 items-center justify-end @max-3xs:col-start-1 @max-3xs:row-start-auto @max-3xs:my-0 @max-3xs:justify-start lg:col-start-3 lg:-my-1 lg:row-span-2">
           {esPropia ? <span className="text-tinta-2">Tu cuenta</span> : null}
           {/* Con algo sin guardar no se puede plegar: se perdería. Para eso está «Cancelar». */}
           {puedeCambiar ? (

@@ -204,6 +204,14 @@ describe('Administración · Usuarios (RF-ACC-05)', () => {
     expect(roles.map((r) => r.textContent)).toEqual(['Personal de campo, Veranda', 'Acopio y logística, Centro Viejo (inactivo)', 'Cliente'])
   })
 
+  it('con letra muy grande el renglón va en una columna: el botón no deja al nombre en una letra', async () => {
+    await montar()
+    const renglon = fila('Ana Prueba')
+    expect(renglon).toHaveClass('@container')
+    expect(screen.getByText('Ana Prueba').parentElement).toHaveClass('@max-3xs:grid-cols-1')
+    expect(enAna().getByRole('button', { name: 'Administrar a Ana Prueba' }).parentElement).toHaveClass('@max-3xs:col-start-1')
+  })
+
   it('quien solo es cliente no sale en la lista; quien además es del equipo, sí', async () => {
     const falso = crearCliente([
       fila_(LUCIA, 'cliente_admin', null, { organizacion_id: ORGANIZACION }),
