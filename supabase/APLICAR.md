@@ -1297,7 +1297,7 @@ create trigger capturas_recuperar_separacion after insert or update on public.ca
 
 ## 18. Pendientes del centro: 0034
 
-> **Estado de `murlotapp-piloto`:** todavía no se aplica.
+> **Estado de `murlotapp-piloto`:** aplicada el 26 de diciembre de 2026 y comparada con la de las pruebas: igual. No la vuelvas a aplicar en ese proyecto.
 
 Con esto, cada centro lleva una lista de lo que falta, lo que hay que enviar y lo que hay que arreglar, y el Mando ve la de todos. Va en este orden:
 
@@ -1401,7 +1401,7 @@ Con el sí de Murlota:
 
 ## 19. Avisos dentro de la app: 0035
 
-> **Estado de `murlotapp-piloto`:** todavía no se aplica.
+> **Estado de `murlotapp-piloto`:** aplicada el 26 de diciembre de 2026 y comparada con la de las pruebas: igual. No la vuelvas a aplicar en ese proyecto.
 
 Con esto, el personal ve una campana con lo nuevo: alertas, pendientes, informes, datos distintos y nombres de productos por ligar. Solo agrega una tabla y tres funciones: la app publicada sigue igual. Va **después de 0034** (sección 18). Da lo mismo aplicarla antes o después de publicar la app nueva: mientras falte, la campana no aparece.
 
