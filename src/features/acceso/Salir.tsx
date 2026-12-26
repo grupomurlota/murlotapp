@@ -4,15 +4,20 @@ import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import type { NombreIcono } from '../../components/Icono'
+import { plural } from '../../components/trenteraConteo'
 import { db } from '../../lib/offline/db'
 import { detenerSincronizacion, reintentarAhora } from '../../lib/offline/sincronizar'
 import { leerEstadoCola, useEstadoCola, type EstadoCola } from '../../lib/offline/useEstadoCola'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { respuestasSinEnviar } from '../casos/borradores'
 import { SalirPortal } from '../portal/SalirPortal'
 import { MarcoAcceso } from './MarcoAcceso'
 import { useTrato } from './useTrato'
 
-type Conteo = Pick<EstadoCola, 'porEnviar' | 'conError' | 'borradores'>
+type Conteo = Pick<EstadoCola, 'porEnviar' | 'conError' | 'borradores'> & {
+  /** Respuestas a clientes escritas y sin enviar. */
+  respuestas: number
+}
 
 const NO_SALIO = 'No se pudo enviar todo. Sigue guardado en tu celular.'
 const NO_LEIDO = 'No pudimos revisar lo guardado en tu celular. Salir no lo borra.'
@@ -23,12 +28,13 @@ interface Renglon {
 }
 
 /** Lo guardado que se muestra, en singular o plural. «Por enviar» no incluye lo que tiene error. */
-function renglones({ porEnviar, conError, borradores }: Conteo): Renglon[] {
+function renglones({ porEnviar, conError, borradores, respuestas }: Conteo): Renglon[] {
   const sinError = porEnviar - conError
   const lista: Renglon[] = []
   if (sinError > 0) lista.push({ icono: 'pendiente', texto: `${sinError} por enviar` })
   if (conError > 0) lista.push({ icono: 'error', texto: `${conError} con error` })
   if (borradores > 0) lista.push({ icono: 'lapiz', texto: `${borradores} a medias` })
+  if (respuestas > 0) lista.push({ icono: 'capturar', texto: plural(respuestas, 'respuesta a un cliente sin enviar', 'respuestas a clientes sin enviar') })
   return lista
 }
 
@@ -53,11 +59,13 @@ function SalirEquipo() {
   const { key } = useLocation()
   const personaId = sesion?.user?.id ?? null
   const cola = useEstadoCola(personaId)
+  // No se envían solas ni con «Enviar ahora»: la persona las envía desde su caso.
+  const respuestas = respuestasSinEnviar(personaId).length
   const [saliendo, setSaliendo] = useState(false)
   const [enviando, setEnviando] = useState(false)
   // Lo último que se anuncia: el primer conteo y cómo terminó «Enviar ahora»; no cada cambio.
   const [anuncio, setAnuncio] = useState<string | null>(null)
-  if (anuncio === null && cola.contado) setAnuncio(resumen(cola))
+  if (anuncio === null && cola.contado) setAnuncio(resumen({ ...cola, respuestas }))
 
   // El conteo arranca el envío automático: se detiene al dejar esta pantalla. Centros lo vuelve a
   // arrancar al abrirse.
@@ -72,7 +80,7 @@ function SalirEquipo() {
     }
   }, [])
 
-  const lista = renglones(cola)
+  const lista = renglones({ ...cola, respuestas })
   const enCurso = enviando || cola.enviando
   const hayPorEnviarSolo = cola.porEnviar - cola.conError > 0
   // Con la cuenta en pausa o la contraseña temporal, la base no recibe envíos.
@@ -100,7 +108,7 @@ function SalirEquipo() {
     }
     try {
       const quedo = await leerEstadoCola(db, personaId)
-      setAnuncio(quedo.porEnviar > 0 ? NO_SALIO : resumen(quedo))
+      setAnuncio(quedo.porEnviar > 0 ? NO_SALIO : resumen({ ...quedo, respuestas }))
     } catch {
       // Sin poder leer no se sabe qué quedó: la lectura en vivo muestra su propio aviso.
     } finally {
@@ -133,7 +141,7 @@ function SalirEquipo() {
                 icono={r.icono}
                 titulo={r.texto}
                 tono={r.icono === 'error' ? 'error' : 'normal'}
-                {...(r.icono === 'error' && abreCentros && !saliendo ? { a: '/centros/pendientes', textoAccion: 'Revisar' } : null)}
+                {...((r.icono === 'error' || r.icono === 'capturar') && abreCentros && !saliendo ? { a: '/centros/pendientes', textoAccion: 'Revisar' } : null)}
               />
             ))}
           </ListaFilas>
@@ -152,6 +160,13 @@ function SalirEquipo() {
             Lo que tiene error se queda guardado, pero no se envía solo:{' '}
             {abreCentros ? 'revísalo en «Por enviar»' : 'pide ayuda a tu responsable'}
             {ofreceEnviar ? ' o toca «Enviar ahora»' : ''}.
+          </p>
+        ) : null}
+        {respuestas > 0 ? (
+          <p>
+            {respuestas === 1
+              ? 'La respuesta se queda en este celular y no se envía sola. Para enviarla, vuelve a entrar aquí y abre su caso.'
+              : 'Las respuestas se quedan en este celular y no se envían solas. Para enviarlas, vuelve a entrar aquí y abre sus casos.'}
           </p>
         ) : null}
         {/* Las regiones vivas están siempre: así se anuncia lo que aparece después. */}
