@@ -1,6 +1,6 @@
 import { useId, type InputHTMLAttributes, type SelectHTMLAttributes } from 'react'
 import { MarcoCampo } from '../../components/MarcoCampo'
-import { clasesCampo, describirCampo, type MensajesCampo } from '../../components/estilosCampo'
+import { clasesCampo, describirCampo, type MensajesCampo, type TamanoCampo } from '../../components/estilosCampo'
 
 type PropsOpciones = MensajesCampo &
   Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id'> & {
@@ -8,19 +8,21 @@ type PropsOpciones = MensajesCampo &
     etiqueta: string
     /** Sin esto, la etiqueta dice «(opcional)». */
     obligatorio?: boolean
+    /** `captura` en Centros: 56 px y 18 px. */
+    tamano?: TamanoCampo
   }
 
 /** Lista desplegable con el mismo marco que `CampoTexto`. */
-export function CampoOpciones({ id, etiqueta, obligatorio, ayuda, errores = [], children, ...resto }: PropsOpciones) {
+export function CampoOpciones({ id, etiqueta, obligatorio, tamano = 'normal', ayuda, errores = [], children, ...resto }: PropsOpciones) {
   return (
-    <MarcoCampo id={id} etiqueta={etiqueta} obligatorio={obligatorio} tamano="normal" ayuda={ayuda} errores={errores}>
+    <MarcoCampo id={id} etiqueta={etiqueta} obligatorio={obligatorio} tamano={tamano} ayuda={ayuda} errores={errores}>
       <select
         {...resto}
         id={id}
         aria-required={obligatorio || undefined}
         aria-invalid={errores.length > 0 || undefined}
         aria-describedby={describirCampo(id, { ayuda, errores })}
-        className={clasesCampo({ tamano: 'normal', conError: errores.length > 0 })}
+        className={clasesCampo({ tamano, conError: errores.length > 0 })}
       >
         {children}
       </select>

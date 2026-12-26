@@ -373,6 +373,7 @@ describe('Capturar sin señal', () => {
     expect(within(lista).getAllByRole('link').map((e) => e.textContent)).toEqual([
       'Lote de incubaciónIncubación',
       'Movimiento de parvadaCrecedora y reproductora',
+      'Pedir insumosLo que falta en tu centro',
       // Siempre a la mano, también los días sin limpieza programada.
       'Limpieza y desinfecciónCualquier día, una por cada área',
     ])

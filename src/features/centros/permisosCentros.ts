@@ -26,3 +26,9 @@ export const ROLES_CAJA: readonly RolApp[] = ['responsable_centro', 'campo', 'lo
 export const ROLES_VEN_INFORME: readonly RolApp[] = ['responsable_centro', 'campo']
 /** Lo firman (roles_captura de R-21). */
 export const ROLES_FIRMAN_INFORME: readonly RolApp[] = ['responsable_centro']
+/** Ven los pendientes de su centro (política incidencias_ver de 0034). SUPUESTO: comercial, administración y formación no. */
+export const ROLES_VEN_PENDIENTES: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'responsable_centro', 'logistica', 'campo', 'admin_app']
+/** Agregan pendientes y les ponen notas (incidencias_crear e incidencias_cambios_crear de 0034). SUPUESTO: campo también. */
+export const ROLES_CREAN_PENDIENTES: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'responsable_centro', 'logistica', 'campo']
+/** Cambian su estado y a quién le toca (incidencias_cambios_crear de 0034). */
+export const ROLES_CAMBIAN_PENDIENTES: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'responsable_centro', 'logistica']

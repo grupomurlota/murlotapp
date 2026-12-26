@@ -21,7 +21,10 @@ import { PaginaInventario } from './features/centros/PaginaInventario'
 import { PaginaMas } from './features/centros/PaginaMas'
 import { PaginaParvadas } from './features/centros/PaginaParvadas'
 import { PaginaPendientes } from './features/centros/PaginaPendientes'
-import { ROLES_CONFLICTOS, ROLES_INVENTARIO, ROLES_VEN_INFORME } from './features/centros/permisosCentros'
+import { FormularioPendiente } from './features/centros/pendientes/FormularioPendiente'
+import { PaginaDetallePendiente } from './features/centros/pendientes/PaginaDetallePendiente'
+import { PaginaPendientesCentro } from './features/centros/pendientes/PaginaPendientesCentro'
+import { ROLES_CONFLICTOS, ROLES_CREAN_PENDIENTES, ROLES_INVENTARIO, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES } from './features/centros/permisosCentros'
 import { PaginaCajaChica } from './features/centros/operacion/PaginaCajaChica'
 import { PaginaConteo } from './features/centros/operacion/PaginaConteo'
 import { PaginaFormularioParvada } from './features/centros/operacion/PaginaFormularioParvada'
@@ -44,6 +47,7 @@ const titulo = (t: string, extra: Omit<ManejoRuta, 'titulo'> = {}): ManejoRuta =
 
 // A dónde regresa la flecha si no se sabe de dónde se llegó (useRegreso).
 const A_MAS = { volver: { a: '/centros/mas', nombre: 'Más' } }
+const A_PENDIENTES = { volver: { a: '/centros/pendientes-centro', nombre: 'Pendientes del centro' } }
 const A_PARVADAS = { volver: { a: '/centros/parvadas', nombre: 'Parvadas' } }
 const A_PARVADA = { volver: { a: '/centros/parvadas/:id', nombre: 'Parvada' } }
 
@@ -117,6 +121,33 @@ export const rutas: RouteObject[] = [
               },
               { path: 'mas', element: <PaginaMas />, handle: titulo('Más') },
               { path: 'pendientes', element: <PaginaPendientes />, handle: titulo('Por enviar', A_MAS) },
+              {
+                path: 'pendientes-centro',
+                element: (
+                  <RequiereRol roles={ROLES_VEN_PENDIENTES} otraRuta="/centros/mas">
+                    <PaginaPendientesCentro />
+                  </RequiereRol>
+                ),
+                handle: titulo('Pendientes del centro', A_MAS),
+              },
+              {
+                path: 'pendientes-centro/nuevo',
+                element: (
+                  <RequiereRol roles={ROLES_CREAN_PENDIENTES} otraRuta="/centros/pendientes-centro">
+                    <FormularioPendiente />
+                  </RequiereRol>
+                ),
+                handle: titulo('Agregar pendiente', { ...A_PENDIENTES, sinBarra: true }),
+              },
+              {
+                path: 'pendientes-centro/:id',
+                element: (
+                  <RequiereRol roles={ROLES_VEN_PENDIENTES} otraRuta="/centros/mas">
+                    <PaginaDetallePendiente />
+                  </RequiereRol>
+                ),
+                handle: titulo('Pendiente', A_PENDIENTES),
+              },
               {
                 path: 'choques',
                 element: (

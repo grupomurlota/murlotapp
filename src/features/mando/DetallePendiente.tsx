@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { FotoEvidencia } from '../../components/FotoEvidencia'
 import { SinCortar } from '../../components/SinCortar'
 import { fechaCorta } from '../../lib/dominio/fechas'
-import { nombreEstado, type CambioIncidencia, type Incidencia } from '../../lib/dominio/incidencias'
-import { NOMBRE_LE_TOCA } from '../../lib/dominio/textosIncidencias'
+import type { CambioIncidencia, Incidencia } from '../../lib/dominio/incidencias'
+import { resumenCambio } from '../../lib/dominio/textosIncidencias'
 import { siExiste } from '../../lib/offline/operacion'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
@@ -74,7 +74,7 @@ export function DetallePendiente({ pendiente: p, area, textoCompleto, recientes,
           <ul role="list" className="flex flex-col gap-2">
             {cambios.map((c) => (
               <li key={c.id} className="border-l-4 border-linea pl-3 wrap-anywhere">
-                <span className="font-bold">{fechaCorta(fechaHoyMexico(new Date(c.hecho_en)))}</span>: <SinCortar>{resumenCambio(p, c)}</SinCortar>
+                <span className="font-bold">{fechaCorta(fechaHoyMexico(new Date(c.hecho_en)))}</span>: <SinCortar>{resumenCambio(p.categoria, c)}</SinCortar>
                 {c.nombre ? <span className="text-tinta-2"> ({c.nombre})</span> : null}
               </li>
             ))}
@@ -84,17 +84,4 @@ export function DetallePendiente({ pendiente: p, area, textoCompleto, recientes,
       {fallo ? <p className="text-tinta-2">No se pudo leer lo que se ha hecho. Toca «Actualizar» para intentarlo otra vez.</p> : null}
     </div>
   )
-}
-
-/** «En camino. Le toca a: Logística. Sale el lunes». */
-function resumenCambio(p: Incidencia, c: CambioIncidencia): string {
-  return [
-    c.estado ? nombreEstado(p.categoria, c.estado) : null,
-    c.prioridad ? (c.prioridad === 'urgente' ? 'Urgente' : 'Ya no es urgente') : null,
-    c.le_toca_a ? `Le toca a: ${NOMBRE_LE_TOCA[c.le_toca_a]}` : null,
-    c.nota?.replace(/\.$/, '') ?? null,
-  ]
-    .filter(Boolean)
-    .join('. ')
-    .concat('.')
 }

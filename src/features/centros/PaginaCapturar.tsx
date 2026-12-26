@@ -1,8 +1,10 @@
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import type { NombreIcono } from '../../components/Icono'
+import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
+import { ROLES_CREAN_PENDIENTES } from './permisosCentros'
 import { rutinasPorEvento, rutinasSiempreALaMano } from './rutinasCentro'
 import { useCapturasDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
@@ -17,13 +19,16 @@ const ICONOS: Record<string, NombreIcono> = {
   'R-15': 'enviado',
   'R-16': 'parvadas',
   'R-17': 'efectivo',
-  'R-24': 'reportes',
 }
+
+/** Pedir insumos ya no es una rutina: se agrega como pendiente del centro. Un pedido viejo a medias se abre desde Por enviar. */
+const PEDIDO_INSUMOS = 'R-24'
 
 /**
  * Capturar: rutinas por evento del centro (incubación, movimientos, vehículos, entregas, acopio,
- * caja chica, pedidos…), un renglón para cada una, en el orden de sus módulos. Debajo del nombre, cuándo
- * se captura; si la rutina no lo dice, su módulo. Al final, la limpieza, que está a la mano todos los días.
+ * caja chica…), un renglón para cada una, en el orden de sus módulos. Debajo del nombre, cuándo
+ * se captura; si la rutina no lo dice, su módulo. Al final, «Pedir insumos», en todos los centros,
+ * y la limpieza, que está a la mano todos los días.
  */
 export function PaginaCapturar() {
   const { centro, catalogo, aviso } = useCatalogoActivo()
@@ -33,9 +38,12 @@ export function PaginaCapturar() {
   if (aviso || !catalogo || !centro) return <>{aviso}</>
 
   const grupos = rutinasPorEvento(catalogo, centro, roles)
+    .map((g) => ({ ...g, plantillas: g.plantillas.filter((p) => p.codigo !== PEDIDO_INSUMOS) }))
+    .filter((g) => g.plantillas.length > 0)
+  const pideInsumos = tieneAlgunRol(roles, ROLES_CREAN_PENDIENTES)
   const capturadas = new Set((locales ?? []).flatMap(({ captura: c }) => (c.tareaId && c.estado !== 'borrador' ? [c.tareaId] : [])))
   const siempre = rutinasSiempreALaMano(catalogo, centro, hoy, roles, capturadas)
-  if (grupos.length === 0 && siempre.length === 0) {
+  if (grupos.length === 0 && siempre.length === 0 && !pideInsumos) {
     return (
       <EstadoVacio
         nota="Tu centro no tiene rutinas por evento"
@@ -63,6 +71,9 @@ export function PaginaCapturar() {
               : []),
           ]),
         )}
+        {pideInsumos ? (
+          <FilaLista a="/centros/pendientes-centro/nuevo?tipo=abasto" icono="lista" titulo="Pedir insumos" detalle="Lo que falta en tu centro" />
+        ) : null}
         {siempre.map(({ plantilla, a }) => (
           <FilaLista
             key={plantilla.codigo}

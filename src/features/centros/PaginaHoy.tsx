@@ -6,8 +6,9 @@ import { Icono } from '../../components/Icono'
 import { SinCortar } from '../../components/SinCortar'
 import { TarjetaRutina } from '../../components/TarjetaRutina'
 import { Trentera } from '../../components/Trentera'
-import type { EstadoHuevoDia } from '../../components/trenteraConteo'
+import { plural, type EstadoHuevoDia } from '../../components/trenteraConteo'
 import { diaDeLaSemana, fechaLarga, sumarDiasFecha } from '../../lib/dominio/fechas'
+import { estaCerrada, type Incidencia } from '../../lib/dominio/incidencias'
 import { corteDelInforme } from '../../lib/dominio/informe'
 import { loteEnElCelular, lotesPorAtender } from '../../lib/dominio/incubacion'
 import { plantillaPorId } from '../../lib/offline/cache'
@@ -27,11 +28,12 @@ import { useCapturasDeDias } from './useCapturasDeDias'
 import { useCapturasDelDia, type CapturaDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
 import { useOperacionCentro, type Operacion } from '../../lib/offline/operacion'
+import { usePendientesCentro } from '../../lib/offline/pendientesCentro'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { tocaContar } from './operacion/conteo'
 import { avisosLotes } from './operacion/textos'
 import { useCapturasDeLotes } from './operacion/useCapturasDeLotes'
-import { ROLES_FIRMAN_INFORME, ROLES_INCUBACION, ROLES_VACUNA } from './permisosCentros'
+import { ROLES_FIRMAN_INFORME, ROLES_INCUBACION, ROLES_VACUNA, ROLES_VEN_PENDIENTES } from './permisosCentros'
 
 /** La charola se va llenando de izquierda a derecha: lo enviado, lo que sigue en el celular, lo empezado y lo que falta. */
 const ORDEN_HUEVO: Record<EstadoHuevoDia, number> = { alerta: 0, enviado: 1, por_enviar: 2, con_error: 3, borrador: 4, vacio: 5 }
@@ -59,6 +61,7 @@ export function PaginaHoy() {
   const estadoInforme = useEstadoFirma(firmaInforme ? (centro?.id ?? null) : null, corte, catalogo)
   // Con señal, la refresca en segundo plano.
   useOperacionCentro(centro?.id ?? null, hoy)
+  const { incidencias } = usePendientesCentro(tieneAlgunRol(roles, ROLES_VEN_PENDIENTES) ? (centro?.id ?? null) : null, hoy)
 
   const dia = diaDeLaSemana(hoy)
   const actividad = catalogo?.planSemanal.find((p) => p.dia_semana === dia)?.actividad?.trim() || null
@@ -164,6 +167,7 @@ export function PaginaHoy() {
         faltaFirmar ? avisoInforme(corte) : null,
         deOtrosDias ? avisoDiasAnteriores(diasConFaltantes(catalogo, centro, hoy, roles, deOtrosDias).reduce((n, d) => n + d.rutinas.length, 0)) : null,
         faltaContar ? AVISO_CONTEO : null,
+        avisoPendientes(incidencias, hoy),
       ].filter((a) => a !== null)}
     />
   )
@@ -359,6 +363,24 @@ function avisoDiasAnteriores(faltan: number): AvisoHoy | null {
     tono: 'normal',
     titulo: faltan === 1 ? 'Falta 1 rutina de días anteriores' : `Faltan ${faltan} rutinas de días anteriores`,
     a: '/centros/dias-anteriores',
+    textoAccion: 'Ver',
+  }
+}
+
+/** Solo lo urgente o con la fecha vencida (RF-CEN-16). Los demás pendientes se ven en Más. */
+function avisoPendientes(incidencias: Incidencia[], hoy: string): AvisoHoy | null {
+  const abiertos = incidencias.filter((i) => !estaCerrada(i.estado))
+  const urgentes = abiertos.filter((i) => i.prioridad === 'urgente').length
+  const vencidos = abiertos.filter((i) => i.prioridad !== 'urgente' && i.para_el !== null && i.para_el < hoy).length
+  if (urgentes === 0 && vencidos === 0) return null
+  return {
+    id: 'pendientes',
+    icono: urgentes > 0 ? 'alertas' : 'lista',
+    // SUPUESTO: uno urgente va con lo grave, para que no quede oculto detrás de los demás avisos.
+    tono: urgentes > 0 ? 'error' : 'normal',
+    titulo: urgentes > 0 ? plural(urgentes, 'pendiente urgente', 'pendientes urgentes') : `${plural(vencidos, 'pendiente', 'pendientes')} con la fecha vencida`,
+    detalle: urgentes > 0 && vencidos > 0 ? `${vencidos} más con la fecha vencida` : undefined,
+    a: '/centros/pendientes-centro',
     textoAccion: 'Ver',
   }
 }

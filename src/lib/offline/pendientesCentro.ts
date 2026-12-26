@@ -20,7 +20,7 @@ import { useEnLinea } from './useEnLinea'
  */
 
 /** Los cerrados se siguen viendo estos días. */
-const DIAS_CERRADOS = 14
+export const DIAS_CERRADOS = 14
 /**
  * SUPUESTO: los últimos cambios del centro que se guardan para la historia. Si uno viejo no cabe, el estado no se
  * afecta: ya viene en la fila del pendiente.
@@ -177,6 +177,8 @@ export interface EstadoPendientesCentro {
   cambios: CambioIncidencia[]
   /** Ids con algo que no ha llegado al servidor: el pendiente (él o uno de sus cambios) y cada cambio. */
   sinEnviar: Set<string>
+  /** Ya se bajaron alguna vez: sin esto, una lista vacía no quiere decir que no haya. */
+  descargado: boolean
   /** Todavía no hay nada que enseñar y se está buscando. */
   cargando: boolean
   /** La última descarga falló: lo guardado sigue a la vista. */
@@ -235,6 +237,7 @@ export function usePendientesCentro(centroId: string | null, hoy: string): Estad
     incidencias: datos?.incidencias ?? [],
     cambios: datos?.cambios ?? [],
     sinEnviar: datos?.sinEnviar ?? NADA,
+    descargado: datos?.descargado ?? false,
     cargando: centroId !== null && (!leida || (descargando && !datos?.descargado && !datos?.incidencias.length)),
     error: (leida !== null && !datos) || (terminada?.clave === clave && !terminada.ok),
     reintentar: () => setIntento((n) => n + 1),

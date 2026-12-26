@@ -11,7 +11,7 @@ import { SeccionPlegada } from '../../components/SeccionPlegada'
 import { plural } from '../../components/trenteraConteo'
 import { fechaCorta } from '../../lib/dominio/fechas'
 import { combinarIncidencias, diasAbierta, estaCerrada, nombreEstado, ordenarIncidencias, type CambioIncidencia, type CategoriaIncidencia, type Incidencia } from '../../lib/dominio/incidencias'
-import { CATEGORIAS, LES_TOCA, NOMBRE_CATEGORIA, NOMBRE_LE_TOCA } from '../../lib/dominio/textosIncidencias'
+import { CATEGORIAS, LARGO_TITULO, LES_TOCA, NOMBRE_CATEGORIA, NOMBRE_LE_TOCA, titular } from '../../lib/dominio/textosIncidencias'
 import { nombreCentro } from '../../lib/nombreCentro'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { ROLES_CAMBIAN_PENDIENTES_RED, tieneAlgunRol } from '../../lib/supabase/roles'
@@ -29,13 +29,10 @@ import { DIAS_CERRADOS, usePendientesRed, type DatosPendientesRed, type NuevoCam
 const TODOS = 'todos'
 /** Lo que se abre además de los renglones: el formulario para agregar. */
 const AGREGAR = 'agregar'
-/** Más largo que esto, el renglón lo recorta y al abrirlo se lee completo. */
-const LARGO_TITULO = 120
 
 type Filtros = Record<'centro' | 'tipo' | 'toca', string>
 
 const sin = <T,>(porId: Record<string, T>, id: string): Record<string, T> => Object.fromEntries(Object.entries(porId).filter(([i]) => i !== id))
-const titular = (texto: string) => (texto.length > LARGO_TITULO ? `${texto.slice(0, LARGO_TITULO).trimEnd()}…` : texto)
 
 /**
  * Mando → Pendientes (RF-CEN-16): lo que falta, lo que hay que enviar y lo que hay que arreglar en todos los

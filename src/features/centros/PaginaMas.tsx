@@ -1,12 +1,16 @@
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import type { NombreIcono } from '../../components/Icono'
 import { Seccion } from '../../components/Seccion'
+import { plural } from '../../components/trenteraConteo'
+import { estaCerrada } from '../../lib/dominio/incidencias'
+import { usePendientesCentro } from '../../lib/offline/pendientesCentro'
 import { useEstadoCola } from '../../lib/offline/useEstadoCola'
 import { ETIQUETAS_ROL, espaciosPermitidos, tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { BotonReiniciarDemo } from '../demo/BotonReiniciarDemo'
 import { useModoDemo } from '../demo/contextoDemo'
-import { ROLES_CAJA, ROLES_CONFLICTOS, ROLES_VEN_INFORME } from './permisosCentros'
+import { ROLES_CAJA, ROLES_CONFLICTOS, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES } from './permisosCentros'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 const ROLES_PRODUCCION: readonly RolApp[] = ['responsable_centro', 'campo', 'mvz', 'direccion', 'compras', 'comercial']
@@ -21,18 +25,33 @@ interface Destino {
 
 /** Más: lo que no cabe en la barra de abajo, los envíos, la ayuda y tu cuenta. */
 export function PaginaMas() {
-  const { persona, sesion, roles } = useSesion()
+  const { persona, sesion, roles, centroActivo } = useSesion()
   const puedeIrAMando = espaciosPermitidos(roles).includes('mando')
   const modoDemo = useModoDemo()
   const { porEnviar, conError } = useEstadoCola(sesion?.user?.id ?? null)
   const revisaChoques = tieneAlgunRol(roles, ROLES_CONFLICTOS)
   const { catalogo } = useCatalogoActivo()
+  const vePendientes = tieneAlgunRol(roles, ROLES_VEN_PENDIENTES) && centroActivo !== null
+  const { incidencias } = usePendientesCentro(vePendientes ? centroActivo.id : null, fechaHoyMexico())
   // Una sección aparece si su rutina aplica a este centro (plantillas_rutina.centros).
   const aplica = (codigo: string) =>
     catalogo?.plantillas.some((p) => p.codigo === codigo && Boolean(catalogo.centro?.codigo) && (p.centros ?? []).includes(catalogo.centro?.codigo ?? '')) ?? false
   const produccion = tieneAlgunRol(roles, ROLES_PRODUCCION)
   const logistica = tieneAlgunRol(roles, ROLES_LOGISTICA_VER)
   const operacion: Destino[] = []
+  if (vePendientes) {
+    const abiertos = incidencias.filter((i) => !estaCerrada(i.estado))
+    const urgentes = abiertos.filter((i) => i.prioridad === 'urgente').length
+    operacion.push({
+      a: '/centros/pendientes-centro',
+      texto: 'Pendientes del centro',
+      detalle:
+        abiertos.length === 0
+          ? 'Lo que falta, lo que hay que enviar y lo que hay que arreglar'
+          : [plural(abiertos.length, 'abierto', 'abiertos'), urgentes > 0 ? plural(urgentes, 'urgente', 'urgentes') : null].filter(Boolean).join(', '),
+      icono: 'lista',
+    })
+  }
   if (tieneAlgunRol(roles, ROLES_VEN_INFORME) && aplica('R-21')) {
     operacion.push({ a: '/centros/informe', texto: 'Informe semanal', detalle: 'Las cifras de sábado a viernes y su firma', icono: 'reportes' })
   }

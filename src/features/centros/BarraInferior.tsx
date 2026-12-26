@@ -29,6 +29,8 @@ const dentroDe = (ruta: string | undefined, seccion: string) => ruta === seccion
 export function BarraInferior() {
   const { pathname } = useLocation()
   const { volver } = useManejoRuta()
+  // Una pantalla de más adentro (agregar un pendiente) regresa a otra que tampoco está en la barra: es de Más.
+  const actual = SECCIONES.find((s) => dentroDe(pathname, s.a) || dentroDe(volver?.a, s.a))?.a ?? '/centros/mas'
   const barra = useRef<HTMLElement>(null)
   useMargenBarra(barra, 'abajo')
   return (
@@ -40,7 +42,7 @@ export function BarraInferior() {
       {/* Una columna por sección (son cinco): de 48 px al ancho de su etiqueta, y el sobrante se reparte. */}
       <ul className="mx-auto grid max-w-xl grid-cols-[repeat(5,minmax(48px,auto))]">
         {SECCIONES.map((s) => {
-          const activa = dentroDe(pathname, s.a) || dentroDe(volver?.a, s.a)
+          const activa = s.a === actual
           return (
             <li key={s.a} className="flex min-w-0">
               <Link
