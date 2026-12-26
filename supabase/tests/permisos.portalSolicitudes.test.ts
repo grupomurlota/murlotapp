@@ -145,8 +145,8 @@ describe('quién ve y quién escribe en las tablas', () => {
     const { rows } = await base.db.query<{ f: string }>(
       `select proname as f from pg_proc where pronamespace in ('public'::regnamespace, 'finanzas'::regnamespace) and prosrc ~ 'finanzas\\.cotizaciones' order by 1`,
     )
-    // portal_avisos solo dice que hay una cotización (permisos.portalAvisos.test.ts).
-    expect(rows.map((r) => r.f)).toEqual(['enviar_cotizacion', 'portal_aceptar_cotizacion', 'portal_avisos', 'portal_cotizacion', 'retirar_cotizacion'])
+    // portal_avisos solo dice que hay una cotización (permisos.portalAvisos.test.ts); estado_de_cotizacion, si sigue vigente.
+    expect(rows.map((r) => r.f)).toEqual(['enviar_cotizacion', 'estado_de_cotizacion', 'portal_aceptar_cotizacion', 'portal_avisos', 'portal_cotizacion', 'retirar_cotizacion'])
     const { rows: vistas } = await base.db.query(`select 1 from pg_views where schemaname in ('public', 'finanzas') and definition like '%cotizaciones%'`)
     expect(vistas).toEqual([])
     expect(await codigo(base.comoServicio((tx) => tx.query('select total from finanzas.cotizaciones')))).toBe('42501')
@@ -176,7 +176,7 @@ describe('lo que pide el cliente', () => {
     expect({ id, folio }).toEqual({ id: p.id, folio: `S-${p.id.slice(0, 8).toUpperCase()}` })
     await cotizar(u.administracion!, id)
     const resumen = {
-      id, folio, estado: 'cotizada', fecha_deseada: '2099-01-02', fecha_programada: null, creada_en: expect.any(String),
+      id, folio, estado: 'cotizada', fecha_deseada: '2099-01-02', fecha_programada: null, creada_en: expect.any(String), medio: null, cotizacion: 'vigente',
       productos: ['Bebedero (inventado)', 'Cajas (inventado)'],
     }
     const lista = await llamar<{ id: string }[]>(u.usuario!, 'portal_solicitudes', org)

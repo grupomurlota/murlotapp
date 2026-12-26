@@ -161,6 +161,40 @@ describe('qué avisa', () => {
     expect(await avisos(u.admin!, org.productor)).toHaveLength(1)
   })
 
+  it('lo que registró el equipo a petición del cliente, sin decir quién; en un caso, gana lo último', async () => {
+    const [caso, solicitud] = [randomUUID(), randomUUID()]
+    await llamar(u.mvz!, 'registrar_incidencia', JSON.stringify({ id: caso, organizacion_id: org.productor, categoria: 'sanitaria', medio: 'llamada', mensaje_id: randomUUID(), texto: SECRETO }))
+    await pausa()
+    await llamar(u.comercial!, 'registrar_solicitud', JSON.stringify({ id: solicitud, organizacion_id: org.productor, medio: 'correo', notas: SECRETO, lineas: [{ producto_id: producto, cantidad: CANTIDAD }] }))
+    const deSolicitud = { id: `solicitud:${solicitud}:registrada`, tipo: 'solicitud', titulo: `Registramos la solicitud que nos hizo: ${folio('S', solicitud)}`, detalle: 'Ábrala para ver lo que anotamos.', ruta: `/portal/solicitudes/${solicitud}` }
+    const deCaso = { id: `caso:${caso}`, tipo: 'caso', ruta: `/portal/incidencias/${caso}` }
+    for (const yo of [u.usuario!, u.admin!])
+      expect(await leidos(yo, org.productor)).toEqual([
+        deSolicitud,
+        { ...deCaso, titulo: `Registramos el problema que nos contó: caso ${folio('I', caso)}`, detalle: 'Ábralo para ver lo que anotamos. Si algo no es correcto, escríbanos ahí.' },
+      ])
+    await pausa()
+    await contestar(caso)
+    expect(await leidos(u.usuario!, org.productor)).toEqual([{ ...deCaso, titulo: `Le respondimos en su caso ${folio('I', caso)}`, detalle: 'Ábralo para ver la conversación.' }, deSolicitud])
+  })
+
+  it('la cotización que ya no está vigente toma el lugar de «está lista», solo para cliente_admin y hasta que pide otra', async () => {
+    const id = await pedir()
+    const cotizacion = await cotizar(id)
+    await base.db.query('update finanzas.cotizaciones set vigente_hasta = public.hoy_mx() - 3 where id = $1', [cotizacion])
+    const [aviso, ...demas] = await avisos(u.admin!, org.productor)
+    expect(demas).toEqual([])
+    expect(aviso).toMatchObject({
+      id: `solicitud:${id}:vencida`, tipo: 'solicitud', titulo: `La cotización de su solicitud ${folio('S', id)} ya no está vigente`,
+      detalle: 'Si todavía la necesita, pídanos una nueva desde la solicitud.', ruta: `/portal/solicitudes/${id}`,
+    })
+    // El primer día que ya no sirve, a las 0:00 de México.
+    expect(Date.parse(aviso!.fecha)).toBe(Date.parse(`${dia(-2)}T00:00:00-06:00`))
+    expect(await avisos(u.usuario!, org.productor)).toEqual([])
+    await llamar(u.admin!, 'portal_pedir_cotizacion_nueva', id)
+    expect(await avisos(u.admin!, org.productor)).toEqual([])
+  })
+
   it('la solicitud programada, entregada y cancelada; la que canceló el cliente, no', async () => {
     const id = await pedir()
     await llamar(u.admin!, 'portal_aceptar_cotizacion', await cotizar(id))
