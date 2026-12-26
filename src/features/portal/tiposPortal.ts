@@ -1,4 +1,4 @@
-import type { ModalidadVisita, PaqueteGranja, TipoSeguimiento } from '../../lib/supabase/tipos'
+import type { BloqueCentro, ModalidadVisita, PaqueteGranja, TipoSeguimiento } from '../../lib/supabase/tipos'
 import type { OrganizacionPortal } from './contextoPortal'
 
 export interface AvisoPortal {
@@ -71,9 +71,6 @@ export interface GranjaPortal {
   /** Nulo mientras no haya un plan de vacunas aprobado para clientes: no se muestra nada. */
   proximas_vacunas: { nombre: string; fecha: string }[] | null
 }
-
-/** Lo que Dirección puede encender para que un socio lo vea de su centro. */
-export type BloqueCentro = 'aves' | 'postura' | 'incubacion' | 'sanidad' | 'bitacoras'
 
 type Cifras<Campo extends string> = Record<Campo, number | null> | null
 

@@ -8,7 +8,7 @@ import { useSesion } from '../../lib/supabase/sesionContexto'
 import { CampoCasilla, CampoOpciones } from '../admin/Campos'
 import { nuevoId } from '../centros/captura/logica'
 import type { BorradorCambio, EnvioPendiente } from './borradorPendiente'
-import { registrarCambio, type NuevoCambio } from './usePendientesRed'
+import { LLEGO_EL_ANTERIOR, registrarCambio, type NuevoCambio } from './usePendientesRed'
 
 interface Props {
   /** id del campo de la nota. */
@@ -18,13 +18,15 @@ interface Props {
   onBorrador: (borrador: BorradorCambio) => void
   envio: EnvioPendiente
   onEnvio: (envio: EnvioPendiente) => void
+  /** Se guardó un intento anterior y no lo de ahora: hay que leer los datos otra vez. */
+  alLlegarElAnterior: () => void
   /** Hora del último cambio conocido; nulo si no hay. */
   ultimoCambio: () => string | null
   alGuardar: (cambio: NuevoCambio) => void
 }
 
 /** Cambiar un pendiente: en qué va, a quién le toca, si urge y una nota. Todo sale en un solo cambio. */
-export function AtenderPendiente({ id, pendiente: p, borrador, onBorrador, envio, onEnvio, ultimoCambio, alGuardar }: Props) {
+export function AtenderPendiente({ id, pendiente: p, borrador, onBorrador, envio, onEnvio, alLlegarElAnterior, ultimoCambio, alGuardar }: Props) {
   const { cliente } = useSesion()
   const [falta, setFalta] = useState<string | null>(null)
   const cerrada = estaCerrada(p.estado)
@@ -58,10 +60,14 @@ export function AtenderPendiente({ id, pendiente: p, borrador, onBorrador, envio
     // Con el reloj de la computadora atrasado, lo que se hace ahora sigue siendo lo último.
     const ultimo = ultimoCambio()
     const hecho_en = new Date(Math.max(Date.now(), ultimo ? Date.parse(ultimo) + 1 : 0)).toISOString()
-    const intento = envio.intento?.firma === firma ? envio.intento : { firma, id: nuevoId(), hecho_en }
+    const intento = envio.intento?.firma === firma ? envio.intento : envio.intento ? { firma, id: envio.intento.id, hecho_en, reusado: true as const } : { firma, id: nuevoId(), hecho_en }
     const cambio: NuevoCambio = { id: intento.id, incidencia_id: p.id, centro_id: p.centro_id, ...datos, hecho_en: intento.hecho_en }
     onEnvio({ guardando: estado ?? 'datos', error: null, intento })
-    const error = await registrarCambio(cliente, cambio)
+    const error = await registrarCambio(cliente, cambio, intento.reusado)
+    if (error === LLEGO_EL_ANTERIOR) {
+      onEnvio({ guardando: null, error: null, anterior: true })
+      return alLlegarElAnterior()
+    }
     if (error) return onEnvio({ guardando: null, error, intento })
     alGuardar(cambio)
   }
@@ -103,6 +109,11 @@ export function AtenderPendiente({ id, pendiente: p, borrador, onBorrador, envio
         errores={falta ? [falta] : []}
         className="scroll-mt-2"
       />
+      {envio.anterior ? (
+        <Aviso tipo="atencion" titulo="Lo que mandaste antes sí se guardó" anunciar>
+          Revísalo en la historia, aquí arriba. Guarda esto solo si hace falta.
+        </Aviso>
+      ) : null}
       {envio.error ? (
         <Aviso tipo="error" titulo="No se pudo guardar">
           {envio.error}

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { Salir } from '../src/features/acceso/Salir'
+import { claveBorrador, guardarBorrador, leerBorrador } from '../src/features/casos/borradores'
 import { db, TIPO_CAJA_CHICA, TIPO_ENTREGA, type CapturaLocal, type EstadoCaptura } from '../src/lib/offline/db'
 import { configurarSincronizacion, detenerSincronizacion, obtenerMotor, type Transporte } from '../src/lib/offline/sincronizar'
 import { useEstadoCola } from '../src/lib/offline/useEstadoCola'
@@ -154,6 +155,20 @@ describe('Salir', () => {
     await db.conteos.put({ centroId: CENTRO, autorId: UID_PRUEBA, fecha: '2026-12-18', creadoEn: '2026-12-18T16:05:00.000Z', filas })
     abrirSalir()
     expect(await screen.findByText('1 a medias')).toBeVisible()
+  })
+
+  it('avisa de las respuestas a clientes sin enviar de la persona, y salir no las borra', async () => {
+    const propia = claveBorrador(UID_PRUEBA, 'caso-1')
+    guardarBorrador(propia, { texto: 'Sale el jueves', intento: null })
+    guardarBorrador(claveBorrador(OTRA, 'caso-2'), { texto: 'De otra persona', intento: null })
+    const { user } = abrirSalir()
+    expect(await screen.findByRole('link', { name: /1 respuesta a un cliente sin enviar/ })).toHaveAttribute('href', '/centros/pendientes')
+    expect(screen.getByText(/La respuesta se queda en este celular y no se envía sola/)).toBeVisible()
+    expect(screen.queryByText(NADA)).toBeNull()
+    expect(boton('Quedarme')).toHaveClass('bg-yema')
+    await user.click(boton('Salir'))
+    expect(await screen.findByRole('heading', { name: 'Entrar a MurlotApp' })).toBeVisible()
+    expect(leerBorrador(propia)?.texto).toBe('Sale el jueves')
   })
 
   it('sin nada guardado lo dice y no ofrece «Enviar ahora»', async () => {

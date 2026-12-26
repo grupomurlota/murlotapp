@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import { liveQuery } from 'dexie'
 import { Aviso } from '../../components/Aviso'
 import { Boton, EnlaceBoton } from '../../components/Boton'
@@ -20,6 +20,7 @@ import type { MovimientoParvada } from '../../lib/offline/operacion'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { nombreCentro } from '../../lib/nombreCentro'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { respuestasDeOtras, respuestasSinEnviar } from '../casos/borradores'
 import { cuandoFue } from './formatoHora'
 import { useCatalogoCentro } from '../../lib/offline/useCatalogoCentro'
 import { DescartarCaptura } from './captura/DescartarCaptura'
@@ -33,6 +34,7 @@ import { DescartarConteo } from './operacion/DescartarConteo'
 import { NOMBRE_MOVIMIENTO } from './operacion/formato'
 import { fechaCorta } from './operacion/textos'
 import { RegistroSinEnviar } from './RegistroSinEnviar'
+import { RespuestaEscrita } from './RespuestaEscrita'
 
 const esPendiente = (e: EnvioCola) => e.tipo === TIPO_INCIDENCIA || e.tipo === TIPO_INCIDENCIA_CAMBIO
 
@@ -43,6 +45,8 @@ interface Listas {
   conteos: ConteoBorrador[]
   /** De otra persona que usó este celular: aquí no se tocan. */
   deOtraPersona: CapturaLocal[]
+  /** Cuántos conteos de la bodega dejó a medias otra persona. */
+  conteosDeOtra: number
   /** Las entregas, los movimientos de caja chica y los demás registros de otra persona, sin decir qué son. */
   enviosDeOtra: { enEspera: number; conError: number }
   /** Movimientos de caja chica de la persona, de todos los centros. */
@@ -70,12 +74,14 @@ function useSinEnviar(personaId: string | null): Listas | 'error' | null {
       const pendientes = await listarPendientes()
       const borradores = await listarBorradores()
       const registros = await listarRegistrosSinEnviar(quien)
+      const conteos = await listarConteos()
       const ajenos = await db.cola.where('estado').anyOf('pendiente', 'enviando', 'error').filter((e) => !esDeCola(e, quien)).toArray()
       const ajenosConError = ajenos.filter((e) => e.estado === 'error').length
       return {
         pendientes: pendientes.filter((c) => esDe(c, quien)),
         borradores: borradores.filter((c) => esDe(c, quien)),
-        conteos: (await listarConteos()).filter((c) => esDe(c, quien)),
+        conteos: conteos.filter((c) => esDe(c, quien)),
+        conteosDeOtra: conteos.filter((c) => !esDe(c, quien)).length,
         deOtraPersona: [...pendientes, ...borradores].filter((c) => !esDe(c, quien)),
         enviosDeOtra: { enEspera: ajenos.length - ajenosConError, conError: ajenosConError },
         caja: await listarCajaSinEnviar(quien),
@@ -173,6 +179,8 @@ export function PaginaPendientes() {
   const listas = useSinEnviar(sesion?.user?.id ?? null)
   const enLinea = useEnLinea()
   const [reintentando, setReintentando] = useState(false)
+  // Las respuestas a clientes no están en la base del celular: se leen al dibujar, y otra vez al descartar una.
+  const [, volverALeer] = useReducer((n: number) => n + 1, 0)
 
   if (!listas) return <Cargando texto="Leyendo lo guardado en tu celular…" />
   if (listas === 'error') {
@@ -182,7 +190,9 @@ export function PaginaPendientes() {
       </Aviso>
     )
   }
-  const { pendientes, borradores, conteos, deOtraPersona, enviosDeOtra, caja, registros, entregas, pendienteDe, esperanPendiente, sinCrear, centros } = listas
+  const { pendientes, borradores, conteos, deOtraPersona, conteosDeOtra, enviosDeOtra, caja, registros, entregas, pendienteDe, esperanPendiente, sinCrear, centros } = listas
+  const uid = sesion?.user?.id ?? ''
+  const respuestas = respuestasSinEnviar(uid)
   const centroDe = (e: EnvioCola) => (e.payload as PayloadCajaLocal).movimiento.centro_id
   const centroEnPalabras = (id: string) => {
     const nombre = centrosDeSesion.find((c) => c.id === id)?.nombre ?? centros.get(id)
@@ -199,7 +209,7 @@ export function PaginaPendientes() {
   const deOtra = {
     enEspera: deOtraPersona.length - ajenasConError - ajenasAMedias + enviosDeOtra.enEspera,
     conError: ajenasConError + enviosDeOtra.conError,
-    aMedias: ajenasAMedias,
+    aMedias: ajenasAMedias + conteosDeOtra + respuestasDeOtras(uid),
   }
   const totalDeOtra = deOtra.enEspera + deOtra.conError + deOtra.aMedias
   const nadaEnEspera = pendientes.length + caja.length + registros.length + entregas.length === 0
@@ -217,7 +227,7 @@ export function PaginaPendientes() {
   return (
     <div className="flex flex-col gap-6">
       {nadaEnEspera ? (
-        borradores.length + conteos.length + totalDeOtra === 0 ? (
+        borradores.length + conteos.length + respuestas.length + totalDeOtra === 0 ? (
           <EstadoVacio
             celebracion
             nota="¡Todo enviado!"
@@ -409,7 +419,7 @@ export function PaginaPendientes() {
         </Seccion>
       ) : null}
 
-      {borradores.length + conteos.length > 0 ? (
+      {borradores.length + conteos.length + respuestas.length > 0 ? (
         <Seccion titulo="A medias" detalle="Están guardadas en tu celular, pero no se envían hasta que las termines.">
           <ListaFilas>
             {conteos.map((c) => {
@@ -455,6 +465,11 @@ export function PaginaPendientes() {
                 </li>
               )
             })}
+            {respuestas.map((r) => (
+              <li key={r.casoId}>
+                <RespuestaEscrita respuesta={r} uid={uid} variosCentros={centrosDeSesion.length > 1} alDescartar={volverALeer} />
+              </li>
+            ))}
           </ListaFilas>
         </Seccion>
       ) : null}
@@ -478,36 +493,38 @@ export function PaginaPendientes() {
               {deOtra.aMedias === 1 ? 'lo guardó' : 'los guardó'}.
             </p>
           ) : null}
-          <ListaFilas>
-            {deOtraPersona.map((c) => {
-              const d = describir(c, catalogo, operacion?.movimientos)
-              return (
+          {deOtraPersona.length + enviosDeOtra.enEspera + enviosDeOtra.conError > 0 ? (
+            <ListaFilas>
+              {deOtraPersona.map((c) => {
+                const d = describir(c, catalogo, operacion?.movimientos)
+                return (
+                  <FilaLista
+                    key={c.id}
+                    huevo={c.estado === 'borrador' ? 'a_medias' : 'por_enviar'}
+                    titulo={d.titulo}
+                    detalle={detalleDe(c, d.detalle)}
+                    masDetalle={
+                      <>
+                        {c.estado === 'error' ? (
+                          <Insignia estado="alerta" icono="error" texto="Con error" />
+                        ) : (
+                          <span className="block text-tinta">{c.estado === 'borrador' ? 'A medias' : 'Por enviar'}</span>
+                        )}
+                        <span className="block">Capturada {cuandoFue(c.capturadoEn)}</span>
+                      </>
+                    }
+                  />
+                )
+              })}
+              {enviosDeOtra.enEspera + enviosDeOtra.conError > 0 ? (
                 <FilaLista
-                  key={c.id}
-                  huevo={c.estado === 'borrador' ? 'a_medias' : 'por_enviar'}
-                  titulo={d.titulo}
-                  detalle={detalleDe(c, d.detalle)}
-                  masDetalle={
-                    <>
-                      {c.estado === 'error' ? (
-                        <Insignia estado="alerta" icono="error" texto="Con error" />
-                      ) : (
-                        <span className="block text-tinta">{c.estado === 'borrador' ? 'A medias' : 'Por enviar'}</span>
-                      )}
-                      <span className="block">Capturada {cuandoFue(c.capturadoEn)}</span>
-                    </>
-                  }
+                  huevo="por_enviar"
+                  titulo="Entregas, caja chica, visitas, datos revisados y pendientes del centro"
+                  detalle={faltanEnPalabras(enviosDeOtra.conError, enviosDeOtra.enEspera)}
                 />
-              )
-            })}
-            {enviosDeOtra.enEspera + enviosDeOtra.conError > 0 ? (
-              <FilaLista
-                huevo="por_enviar"
-                titulo="Entregas, caja chica, visitas, datos revisados y pendientes del centro"
-                detalle={faltanEnPalabras(enviosDeOtra.conError, enviosDeOtra.enEspera)}
-              />
-            ) : null}
-          </ListaFilas>
+              ) : null}
+            </ListaFilas>
+          ) : null}
         </Seccion>
       ) : null}
     </div>

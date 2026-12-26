@@ -1,4 +1,4 @@
-import { Link, Navigate, useParams, useSearchParams } from 'react-router'
+import { Navigate, useParams, useSearchParams } from 'react-router'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { SeccionCatalogos } from '../admin/SeccionCatalogos'
 import { SeccionProductos } from '../admin/SeccionProductos'
@@ -16,14 +16,12 @@ import {
   type RolApp,
 } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { Pestanas, type Pestana } from './Pestanas'
 
 const BASE = '/mando/administracion'
 
-interface SeccionAdmin {
+interface SeccionAdmin extends Pestana {
   id: 'centros' | 'lineas' | 'usuarios' | 'umbrales' | 'productos' | 'rutinas'
-  etiqueta: string
-  /** Lo que sigue a la etiqueta; en el celular solo se oye, para que quepan. */
-  resto?: string
   a: string
   /** Quién la ve. */
   roles: readonly RolApp[]
@@ -69,29 +67,7 @@ export function PaginaAdministracion() {
   return (
     <div className="flex flex-col gap-6">
       {/* Con una sola sección (el MVZ, Compras) no hay nada que elegir. */}
-      {visibles.length > 1 ? (
-        <nav aria-label="Secciones de administración" className="border-b-2 border-noche">
-          {/* Si no caben (celular angosto o letra grande), bajan de renglón: ninguna queda cortada. */}
-          <ul role="list" className="flex flex-wrap gap-x-5 sm:gap-x-8">
-            {visibles.map((p) => (
-              <li key={p.id}>
-                <Link
-                  to={p.a}
-                  aria-current={abierta === p.id ? 'page' : undefined}
-                  className={`inline-flex min-h-12 min-w-12 items-center justify-center border-y-4 border-t-transparent text-base no-underline focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-tinta ${
-                    abierta === p.id ? 'border-b-noche font-bold text-noche' : 'border-b-transparent font-semibold text-tinta-2 hover:text-noche'
-                  }`}
-                >
-                  <span>
-                    {/* El espacio va fuera del texto oculto: adentro se pierde al leerlo. */}
-                    {p.etiqueta} {p.resto ? <span className="max-sm:sr-only">{p.resto}</span> : null}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      ) : null}
+      {visibles.length > 1 ? <Pestanas etiqueta="Secciones de administración" pestanas={visibles} abierta={abierta} /> : null}
       {!cliente ? (
         <EstadoVacio nota="Falta configurar la conexión" detalle="Sin conexión con la base no se puede ver ni cambiar la administración." />
       ) : abierta === 'centros' || abierta === 'lineas' ? (

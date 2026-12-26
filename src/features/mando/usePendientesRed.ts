@@ -71,21 +71,25 @@ export async function cargarHistoria(cliente: SupabaseClient, incidenciaId: stri
 export type NuevoPendiente = Omit<Incidencia, 'estado' | 'foto_ruta' | 'cerrada_el' | 'creado_por'>
 export type NuevoCambio = Omit<CambioIncidencia, 'creado_por'>
 
+/** El identificador ya estaba guardado con lo que decía un intento anterior. */
+export const LLEGO_EL_ANTERIOR = Symbol('llegó el anterior')
+
 /** Lo que se le dice a la persona si no se guardó; nulo si se guardó. */
-type Resultado = Promise<string | null>
+type Resultado = Promise<string | typeof LLEGO_EL_ANTERIOR | null>
 
 /**
  * Se guarda con el identificador que trae: si se reintenta algo que sí había llegado, la base contesta que ya lo
- * tiene (23505) y cuenta como guardado.
+ * tiene (23505) y cuenta como guardado. Con un identificador reusado para algo distinto, lo guardado es lo anterior.
  */
-async function insertar(cliente: SupabaseClient, tabla: 'incidencias' | 'incidencias_cambios', fila: NuevoPendiente | NuevoCambio): Resultado {
+async function insertar(cliente: SupabaseClient, tabla: 'incidencias' | 'incidencias_cambios', fila: NuevoPendiente | NuevoCambio, reusado = false): Resultado {
   const { error } = await cliente.from(tabla).insert({ ...fila } as Record<string, unknown>)
-  if (!error || error.code === '23505') return null
+  if (!error) return null
+  if (error.code === '23505') return reusado ? LLEGO_EL_ANTERIOR : null
   if (error.code === '42501') return 'Tu usuario no puede cambiar los pendientes de este centro. Lo que escribiste sigue aquí.'
   if (/^2[23]/.test(error.code ?? '')) return 'Hay un dato que no se aceptó. Revísalo e inténtalo de nuevo. Lo que escribiste sigue aquí.'
   return 'Revisa tu conexión e inténtalo de nuevo. Lo que escribiste sigue aquí.'
 }
 
 /** El pendiente nunca se edita: cada cambio es una fila nueva y la base calcula cómo queda. */
-export const registrarCambio = (cliente: SupabaseClient, cambio: NuevoCambio): Resultado => insertar(cliente, 'incidencias_cambios', cambio)
-export const registrarPendiente = (cliente: SupabaseClient, pendiente: NuevoPendiente): Resultado => insertar(cliente, 'incidencias', pendiente)
+export const registrarCambio = (cliente: SupabaseClient, cambio: NuevoCambio, reusado?: boolean): Resultado => insertar(cliente, 'incidencias_cambios', cambio, reusado)
+export const registrarPendiente = (cliente: SupabaseClient, pendiente: NuevoPendiente, reusado?: boolean): Resultado => insertar(cliente, 'incidencias', pendiente, reusado)

@@ -2,7 +2,7 @@
  * Administración · Rutinas (RF-ADM-02), de principio a fin: la app completa contra las migraciones, los permisos y las
  * funciones de verdad, sobre PGlite. Todo inventado.
  */
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
@@ -312,6 +312,34 @@ describe('la vista previa', () => {
     expect(rpc.mock.calls.map(([f]) => f).filter((f) => !f.startsWith('mi'))).toEqual([])
     expect(from.mock.calls.map(([t]) => t).filter((t) => /captura|tarea|foto/.test(String(t)))).toEqual([])
     escritos.mockRestore()
+  }, 60_000)
+})
+
+describe('una fecha imposible en la vista previa', () => {
+  it('llega al resumen tal como se escribió, sin tirar la pantalla', async () => {
+    await base.db.exec(`
+      update public.ediciones_plantilla set estado = 'descartada' where codigo = 'R-27' and estado = 'borrador';
+      insert into public.ediciones_plantilla (codigo, base_id, contenido, plantilla)
+      select codigo, id, '{}', jsonb_build_object('nombre', nombre, 'centros', to_jsonb(centros), 'frecuencia', frecuencia, 'frecuencia_texto', frecuencia_texto, 'campos', campos)
+        from public.plantillas_rutina where codigo = 'R-27' and vigente`)
+    const { user } = await admin(`${LISTA}?rutina=R-27&paso=vista`)
+    await screen.findByText('Vista previa. No se guarda ni se envía nada.')
+    let puesta = false
+    for (let i = 0; i < 40 && !screen.queryByRole('heading', { name: /Revisa y envía/ }); i++) {
+      // La fecha solo sale al decir que se aplaza.
+      const aplazar = screen.queryByRole('radio', { name: /aplaz/i })
+      if (aplazar && !puesta) await user.click(aplazar)
+      const fecha = [...document.querySelectorAll<HTMLInputElement>('input[type=date]')].at(-1)
+      if (fecha && !puesta) {
+        fireEvent.change(fecha, { target: { value: '20270-04-01' } })
+        puesta = fecha.value === '20270-04-01'
+      }
+      await respiro()
+      await user.click(document.querySelector<HTMLButtonElement>('[data-accion-paso] button')!)
+    }
+    expect(puesta).toBe(true)
+    expect(screen.getByRole('heading', { name: /Revisa y envía/ })).toBeVisible()
+    expect(screen.getByText('20270-04-01')).toBeVisible()
   }, 60_000)
 })
 

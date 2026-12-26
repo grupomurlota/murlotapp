@@ -109,6 +109,42 @@ describe('Pendientes de la red', () => {
     expect(insert.mock.calls[1]).toEqual(insert.mock.calls[0])
   })
 
+  it('si cambia lo escrito tras perder la respuesta no quedan dos: dice que lo anterior sí se guardó', async () => {
+    const { user, insert, respuesta } = abrir('/mando/pendientes')
+    await user.click(await fila(/Malla para corral/))
+    await user.type(screen.getByLabelText(/^Nota/), 'Ya se pidio')
+    respuesta.error = { code: '' }
+    await user.click(screen.getByRole('button', { name: 'Marcar en camino' }))
+    await screen.findByText('No se pudo guardar')
+    await user.type(screen.getByLabelText(/^Nota/), ' ayer')
+    respuesta.error = { code: '23505' }
+    await user.click(screen.getByRole('button', { name: 'Marcar en camino' }))
+    expect(await screen.findByText('Lo que mandaste antes sí se guardó')).toBeInTheDocument()
+    expect(insert.mock.calls[1]![1].id).toBe(insert.mock.calls[0]![1].id)
+    expect(screen.queryByText('Malla para corral (inventado): en camino.')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/^Nota/)).toHaveValue('Ya se pidio ayer')
+    // Si de todos modos hace falta, sale como un cambio aparte.
+    respuesta.error = null
+    await user.click(screen.getByRole('button', { name: 'Marcar en camino' }))
+    expect(await screen.findByText('Malla para corral (inventado): en camino.')).toBeInTheDocument()
+    expect(insert.mock.calls[2]![1].id).not.toBe(insert.mock.calls[0]![1].id)
+  })
+
+  it('un pendiente nuevo corregido tras perder la respuesta tampoco queda dos veces', async () => {
+    const { user, insert, respuesta } = abrir('/mando/pendientes?centro=VER')
+    await user.click(await screen.findByRole('button', { name: 'Agregar pendiente' }))
+    const texto = screen.getByLabelText(/^¿Qué falta/)
+    await user.type(texto, 'Cubeta inventada')
+    respuesta.error = { code: '' }
+    await user.click(screen.getByRole('button', { name: 'Guardar pendiente' }))
+    await screen.findByText('No se pudo guardar')
+    await user.type(texto, ' azul')
+    respuesta.error = null
+    await user.click(screen.getByRole('button', { name: 'Guardar pendiente' }))
+    expect(await screen.findByText(/^Se agregó a /)).toBeInTheDocument()
+    expect(insert.mock.calls[1]![1]).toMatchObject({ id: insert.mock.calls[0]![1].id, texto: 'Cubeta inventada azul' })
+  })
+
   it('con el reloj de la computadora atrasado, el cambio queda después del último', async () => {
     const adelante = new Date(Date.now() + 600_000).toISOString()
     const cambio: CambioIncidencia = { id: 'h1', incidencia_id: 'p1', centro_id: 'c2', estado: null, prioridad: null, le_toca_a: null, nota: 'Se midió otra vez', hecho_en: adelante, creado_por: null }

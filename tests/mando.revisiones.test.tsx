@@ -73,6 +73,23 @@ describe('Datos por revisar en Alertas', () => {
     expect(within(parte).getByText('1 por revisar')).toBeInTheDocument()
   })
 
+  it('si el primer intento sí se guardó y se cambió el motivo, dice cuál quedó', async () => {
+    const tablas: Record<string, unknown[]> = { v_datos_por_revisar: POR_REVISAR, personas: [], datos_revisados: [] }
+    const { resultado, user, control } = montar(<PaginaAlertas />, tablas)
+    await user.click(await screen.findByRole('button', { name: /Está bien así: Camioneta 1/ }))
+    const campo = screen.getByLabelText('¿Por qué está bien?')
+    await user.type(campo, 'Cambiaron el tablero')
+    resultado.error = { message: 'Failed to fetch' }
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText(/^No se pudo guardar/)).toBeInTheDocument()
+    control.tablas.datos_revisados = [{ motivo: 'Cambiaron el tablero' }]
+    resultado.error = null
+    await user.type(campo, ' en agosto')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('Listo. Ya no vuelve a salir.')).toBeInTheDocument()
+    expect(screen.getByText('Tu primer intento sí se había guardado. Quedó este motivo: «Cambiaron el tablero».')).toBeInTheDocument()
+  })
+
   it('siguen el filtro de centro, y «Ver los aclarados» dice por qué, quién y cuándo', async () => {
     const { user } = abrir()
     const parte = await screen.findByRole('region', { name: 'Datos por revisar' })

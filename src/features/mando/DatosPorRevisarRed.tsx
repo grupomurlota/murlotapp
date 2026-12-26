@@ -22,11 +22,12 @@ export function DatosPorRevisarRed({ revision, centros }: { revision: DatosPorRe
   const { pendientes, aclarados, nombres } = revision
   const [abierta, setAbierta] = useState<string | null>(null)
   const [verAclarados, setVerAclarados] = useState(false)
-  const [listo, setListo] = useState<object | null>(null)
+  /** Lo recién aclarado. `quedo`: el motivo que ya estaba guardado, si no es el último que se escribió. */
+  const [listo, setListo] = useState<{ quedo?: string } | null>(null)
   const aviso = useRef<HTMLDivElement>(null)
   useEffect(() => aviso.current?.focus(), [listo])
   // El id de cada «Está bien así» que no se ha confirmado: si se perdió la respuesta, al reintentar no se guarda dos veces
-  // y vale el primer motivo que llegó.
+  // y vale el primer motivo que llegó; si no es el que se acaba de escribir, se dice cuál quedó.
   const intentos = useRef(new Map<string, string>())
   if (!revision.hay) return null
   const centroDe = (id: string) => centros.get(id) ?? 'Un centro'
@@ -40,7 +41,9 @@ export function DatosPorRevisarRed({ revision, centros }: { revision: DatosPorRe
       <div className="flex flex-col items-start gap-4 pb-4">
         {listo ? (
           <div ref={aviso} tabIndex={-1} className="w-full scroll-mt-2 focus:outline-none">
-            <Aviso tipo="exito" titulo="Listo. Ya no vuelve a salir." onCerrar={() => setListo(null)} />
+            <Aviso tipo="exito" titulo="Listo. Ya no vuelve a salir." onCerrar={() => setListo(null)}>
+              {listo.quedo ? `Tu primer intento sí se había guardado. Quedó este motivo: «${listo.quedo}».` : null}
+            </Aviso>
           </div>
         ) : null}
         {revision.fallo ? (
@@ -83,13 +86,21 @@ export function DatosPorRevisarRed({ revision, centros }: { revision: DatosPorRe
                   alCancelar={() => setAbierta(null)}
                   alGuardar={async (motivo) => {
                     const claves = g.map((d) => d.clave)
-                    const fila = filaDeRevision(g, motivo, intentos.current.get(claves.join()))
+                    const anterior = intentos.current.get(claves.join())
+                    const fila = filaDeRevision(g, motivo, anterior)
                     intentos.current.set(claves.join(), fila.id)
-                    const { error } = await cliente!.from('datos_revisados').upsert(fila, { onConflict: 'id', ignoreDuplicates: true })
+                    const tabla = () => cliente!.from('datos_revisados')
+                    let { error } = await tabla().upsert(fila, { onConflict: 'id', ignoreDuplicates: true })
+                    let quedo = fila.motivo
+                    if (!error && anterior) {
+                      const guardada = await tabla().select('motivo').eq('id', fila.id).maybeSingle()
+                      error = guardada.error
+                      quedo = (guardada.data as { motivo: string } | null)?.motivo ?? quedo
+                    }
                     if (error) return error.code === '42501' ? 'No tienes permiso para revisar este dato.' : 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.'
                     intentos.current.delete(claves.join())
                     setAbierta(null)
-                    setListo({})
+                    setListo(quedo === fila.motivo ? {} : { quedo })
                     revision.aclarar(claves)
                     return null
                   }}

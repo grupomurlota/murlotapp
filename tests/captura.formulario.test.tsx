@@ -6,6 +6,7 @@ import { vi } from 'vitest'
 import { LayoutCentros } from '../src/features/centros/LayoutCentros'
 import { ConfirmacionEnvio } from '../src/features/centros/captura/ConfirmacionEnvio'
 import { FormularioCaptura } from '../src/features/centros/captura/FormularioCaptura'
+import { CampoCaptura } from '../src/features/centros/captura/CampoCaptura'
 import { preguntaPaso } from '../src/features/centros/captura/logica'
 import { rutinasDeHoy, rutinasPorEvento } from '../src/features/centros/rutinasCentro'
 import { PaginaCapturaGuardada, PaginaCapturaNueva, PaginaCapturaTarea } from '../src/features/centros/PaginaCaptura'
@@ -20,7 +21,7 @@ import { operacionVacia } from '../src/lib/offline/operacion'
 import { leerMemoria, yaVisto } from '../src/lib/recorrido/memoria'
 import { PLANTILLAS_FASE_1 } from '../src/lib/routines/plantillasFase1'
 import { idTarea } from '../src/lib/routines/tareas'
-import type { Plantilla, ValoresCaptura } from '../src/lib/routines/tipos'
+import type { Campo, Plantilla, ValoresCaptura } from '../src/lib/routines/tipos'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
 import { crearClienteFalso } from './apoyo/clienteFalso'
@@ -853,6 +854,8 @@ describe('Foto obligatoria', () => {
 
     await siguiente(user)
     expect(pasoActual()).toHaveTextContent('Revisa y envía')
+    // Antes de enviar se lee de qué parvada es y qué vacuna.
+    expect(screen.getAllByRole('definition').map((d) => d.textContent)).toEqual(['REP-DEMO-01', 'Gumboro'])
     expect(screen.getByText('1 foto guardada')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Enviar vacunación/ }))
     await waitFor(() => expect(cola.encolarCaptura).toHaveBeenCalledTimes(1))
@@ -861,6 +864,17 @@ describe('Foto obligatoria', () => {
     expect(enviada.datos).toMatchObject({ foto_frasco: 'foto-local-1', lote_biologico: 'LOTE-DEMO-7', frascos: 2 })
     expect(await screen.findByText(/Tu vacunación quedó guardada y se enviará sola/)).toBeInTheDocument()
   })
+})
+
+it('solo un número que puede ser menor que cero abre un teclado con signo menos', () => {
+  const campo = (id: string, min?: number): Campo => ({ id, etiqueta: id, tipo: 'decimal', paso: 'Ambiente', unidad: '°C', ...(min === undefined ? {} : { min }) })
+  const campos = [campo('Cuarto frío'), campo('Exterior', -10), campo('Criadora', 0)]
+  render(
+    campos.map((c) => (
+      <CampoCaptura key={c.id} plantilla={{ campos } as Plantilla} campo={c} valores={{}} calculados={{}} ayer={null} errores={[]} avisos={[]} onCambio={() => undefined} parvadas={[]} areas={[]} datosFoto={null} />
+    )),
+  )
+  expect(screen.getAllByRole('textbox').map((c) => c.getAttribute('inputmode'))).toEqual(['text', 'text', 'decimal'])
 })
 
 describe('Foto que el servidor no aceptaría', () => {

@@ -12,8 +12,13 @@ export interface EnvioPendiente {
   /** Qué botón se tocó. */
   guardando: EstadoIncidencia | 'datos' | null
   error: string | null
-  /** El último intento: si se repite igual, sale con el mismo identificador y no se duplica. */
-  intento?: { firma: string; id: string; hecho_en: string }
+  /**
+   * El último intento: si se repite igual, sale con el mismo identificador y no se duplica. Si cambió, también lo lleva
+   * (`reusado`): así no quedan los dos aunque el anterior llegue tarde.
+   */
+  intento?: { firma: string; id: string; hecho_en: string; reusado?: true }
+  /** Un intento anterior, con otro texto, sí se había guardado: lo de ahora no. */
+  anterior?: true
 }
 
 export const SIN_ENVIO: EnvioPendiente = { guardando: null, error: null }

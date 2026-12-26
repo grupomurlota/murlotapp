@@ -8,11 +8,18 @@ export const PREFIJO_BORRADOR_CASO = 'murlotapp.borradorCaso.'
 export interface Intento {
   firma: string
   id: string
+  /** Ese identificador ya se había mandado con otro texto: al terminar se revisa cuál quedó. */
+  reusado?: true
 }
 
 export interface BorradorCaso {
   texto: string
   intento: Intento | null
+}
+
+export interface RespuestaSinEnviar {
+  casoId: string
+  texto: string
 }
 
 export const claveBorrador = (uid: string, casoId: string) => `${PREFIJO_BORRADOR_CASO}${uid}.${casoId}`
@@ -37,4 +44,24 @@ export function guardarBorrador(clave: string | undefined, borrador: BorradorCas
   } catch {
     return false
   }
+}
+
+const clavesGuardadas = (): string[] => {
+  try {
+    return Object.keys(localStorage).filter((clave) => clave.startsWith(PREFIJO_BORRADOR_CASO) && leerBorrador(clave))
+  } catch {
+    return []
+  }
+}
+
+/** Las respuestas que esa persona escribió en este celular y no ha enviado. */
+export function respuestasSinEnviar(uid: string | null | undefined): RespuestaSinEnviar[] {
+  if (!uid) return []
+  const suyas = claveBorrador(uid, '')
+  return clavesGuardadas().flatMap((clave) => (clave.startsWith(suyas) ? [{ casoId: clave.slice(suyas.length), texto: leerBorrador(clave)?.texto ?? '' }] : []))
+}
+
+/** Cuántas dejaron otras personas en este celular. */
+export function respuestasDeOtras(uid: string | null | undefined): number {
+  return uid ? clavesGuardadas().filter((clave) => !clave.startsWith(claveBorrador(uid, ''))).length : 0
 }

@@ -150,6 +150,9 @@ describe('Administración · Catálogos (RF-ADM-01)', () => {
     expect(screen.getByRole('link', { name: 'Umbrales' })).toHaveAttribute('href', '/mando/administracion/umbrales')
     const pestanas = within(screen.getByRole('navigation', { name: 'Secciones de administración' })).getAllByRole('link')
     expect(pestanas.map((p) => p.textContent?.trim())).toEqual(['Centros', 'Líneas genéticas', 'Usuarios', 'Umbrales', 'Productos', 'Rutinas'])
+    // En un solo renglón que se desliza, como en Clientes: con letra grande ocupaban media pantalla.
+    expect(pestanas[0]!.closest('ul')).toHaveClass('overflow-x-auto')
+    expect(pestanas[0]!.closest('ul')).not.toHaveClass('flex-wrap')
     expect(pestanas.map((p) => p.getAttribute('aria-current'))).toEqual(['page', null, null, null, null, null])
     expect(pestanas[1]).toHaveAttribute('href', '/mando/administracion?catalogo=lineas')
     const lista = await screen.findByRole('list', { name: 'Centros' })

@@ -1937,7 +1937,7 @@ Además de lo que piden las secciones 20.4 y 21.8:
 
 ## 23. Avisos de los clientes: 0045
 
-> **Estado de `murlotapp-piloto`:** por aplicar.
+> **Estado de `murlotapp-piloto`:** 0045 está aplicada desde el 26 de diciembre de 2026 y pasó las revisiones de la base. No la vuelvas a aplicar en ese proyecto. El portal sigue cerrado.
 
 Con esto, cada cliente ve en el portal una campana con lo que pasó en los últimos 30 días: respuestas a sus casos, su cotización, sus entregas, documentos y visitas. En la campana del equipo, Comercial, Compras y la logística de cada centro ven además las entregas de clientes por registrar. Y si dos personas registran, mueven o cancelan la misma entrega, a la segunda se le dice en lugar de encimar lo de la primera. **El portal sigue como esté:** aplicar esto no lo abre.
 
@@ -1998,7 +1998,7 @@ select to_regclass('public.avisos_portal_vistos') is not null as ya_aplicada,
 
 ## 24. Atención a clientes: 0046
 
-> **Estado de `murlotapp-piloto`:** por aplicar.
+> **Estado de `murlotapp-piloto`:** 0046 está aplicada desde el 26 de diciembre de 2026 y pasó las revisiones de la base. No la vuelvas a aplicar en ese proyecto. El portal sigue cerrado.
 
 Con esto, el equipo registra en Mando → Clientes el caso o la solicitud de un cliente que llamó, escribió o recibió una visita, y el cliente lo ve en su portal. Además, una cotización que pasó de su fecha se dice como vencida y el administrador del cliente puede pedir otra. **El portal sigue como esté:** aplicar esto no lo abre.
 
@@ -2068,7 +2068,7 @@ select to_regprocedure('public.registrar_incidencia(jsonb)') is not null as ya_a
 
 ## 25. Abasto: 0047
 
-> **Estado de `murlotapp-piloto`:** por aplicar.
+> **Estado de `murlotapp-piloto`:** 0047 está aplicada desde el 26 de diciembre de 2026 y pasó las revisiones de la base. No la vuelvas a aplicar en ese proyecto.
 
 Con esto, Mando → Abasto deja de decir que está en preparación: propone qué pedir para cuatro semanas con lo que cada centro registró, y Compras lo ajusta. Nada de esto lleva montos. La base solo gana una tabla y tres funciones; no cambia nada de lo que ya hay.
 
@@ -2133,7 +2133,7 @@ select to_regclass('public.abasto_ajustes') is not null as ya_aplicada,
 
 ## 26. Teléfono de atención y qué le falta a cada cliente: 0048
 
-> **Estado de `murlotapp-piloto`:** por aplicar.
+> **Estado de `murlotapp-piloto`:** 0048 está aplicada desde el 26 de diciembre de 2026 y pasó las revisiones de la base. No la vuelvas a aplicar en ese proyecto. El portal sigue cerrado y sin teléfono de atención.
 
 Con esto, Dirección pone el teléfono y el horario a los que llaman los clientes, y antes de abrirle a uno la app dice qué le falta: su cuenta, su granja, su pedido, su programa o su centro, documentos y productos. Junto a cada cuenta de cliente dice en qué va. **El portal sigue como esté:** aplicar esto no lo abre, y el teléfono nace vacío.
 
@@ -2200,7 +2200,7 @@ select abierto, vacunas_aprobadas, (select count(*) from public.clientes_portal 
 
 ## 27. Datos por revisar y visitas al centro: 0049
 
-> **Estado de `murlotapp-piloto`:** por aplicar.
+> **Estado de `murlotapp-piloto`:** 0049 está aplicada desde el 26 de diciembre de 2026 y pasó las revisiones de la base. No la vuelvas a aplicar en ese proyecto. Las tablas están vacías.
 
 Con esto, cada centro ve los números que se repiten o que no cuadran, y dice por qué están bien; y el responsable anota quién entra al centro, también sin señal. No son alertas: no cambian las alertas ni los avisos, y no detienen ninguna captura. La base gana cuatro tablas y dos vistas; no cambia nada de lo que ya hay.
 
@@ -2297,7 +2297,7 @@ En el SQL Editor, `v_datos_por_revisar` siempre sale vacía: solo enseña lo que
 
 ## 28. Cambiar las rutinas en la app: 0050
 
-> **Estado de `murlotapp-piloto`:** por aplicar.
+> **Estado de `murlotapp-piloto`:** 0050 está aplicada desde el 26 de diciembre de 2026 y pasó las revisiones de la base. No la vuelvas a aplicar en ese proyecto. Falta 28.3: que cada centro abra la app nueva antes de publicar el primer cambio.
 
 Con esto, quien administra la app cambia los textos y las preguntas de las rutinas en Mando → Administración → Rutinas, ve cómo quedan y las publica con un motivo. Dirección lo ve. Aplicarla no cambia ninguna rutina ni ninguna captura.
 
@@ -2408,7 +2408,7 @@ select count(*) as versiones, count(*) filter (where vigente) as vigentes, max(v
 
 ## 29. Portal cerrado y lectura de capturas: 0051
 
-> **Estado de `murlotapp-piloto`:** por aplicar.
+> **Estado de `murlotapp-piloto`:** 0051 está aplicada desde el 26 de diciembre de 2026 y pasó las revisiones de la base. No la vuelvas a aplicar en ese proyecto. El portal sigue cerrado.
 
 Hace dos cosas:
 

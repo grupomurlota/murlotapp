@@ -42,13 +42,14 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Portal de clientes, primera parte (cimientos, sección Clientes del Mando, cuentas y Mi granja): la base tiene 0036 y 0037 y la función `admin-usuarios` desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal está cerrado y no hay aviso de privacidad publicado** (ver «Portal de clientes · Primera parte» al final).
 - Portal de clientes, segunda parte (biblioteca, incidencias, solicitudes y cotizaciones, y Mi centro): la base tiene 0038 a 0041 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Segunda parte» al final).
 - Portal de clientes, tercera parte (Mis pedidos para empresas y Mi programa para gobiernos y fundaciones): la base tiene 0042 y 0043 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Tercera parte» al final).
-- Portal de clientes, cuarta parte (avisos del cliente, entregas sin señal en Centros, recorrido y Ayuda del portal): **construida, sin publicar**. Falta aplicar 0045 y después publicar la app (ver «Portal de clientes · Cuarta parte» al final).
-- Atención a clientes que llaman o escriben (registrar casos y solicitudes a su petición, y cotizaciones vencidas): **construida, sin publicar**. Falta aplicar 0046, después de 0045 y antes de la app (ver «Clientes · Atención a quien llama o escribe» al final).
-- Abasto (qué pedir para cuatro semanas): **construido, sin publicar**. Falta aplicar 0047 y después publicar la app (ver «Mando · Abasto» al final).
-- Teléfono de atención, qué le falta a cada cliente y lo que el portal guarda en el celular: **construido, sin publicar**. Falta aplicar 0048 y después publicar la app (ver «Clientes · Antes de abrir el portal» al final). **El portal sigue cerrado.**
-- Datos por revisar y visitas al centro: **construidos, sin publicar**. Falta aplicar 0049 y después publicar la app (ver «Centros · Datos por revisar y visitas» al final).
-- Cambiar las rutinas en la app: **construido**. Va con la migración 0050 y después la app (ver «Administración · Cambiar las rutinas» al final).
-- Ajustes del portal y lecturas completas: **construidos**. Van con la migración 0051 y después la app (ver «Portal de clientes · Ajustes» al final). **El portal sigue cerrado.**
+- Portal de clientes, cuarta parte (avisos del cliente, entregas sin señal en Centros, recorrido y Ayuda del portal): la base tiene 0045 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Cuarta parte» al final).
+- Atención a clientes que llaman o escriben (registrar casos y solicitudes a su petición, y cotizaciones vencidas): la base tiene 0046 desde el 26 de diciembre de 2026, y la app se publica con ella (ver «Clientes · Atención a quien llama o escribe» al final).
+- Abasto (qué pedir para cuatro semanas): la base tiene 0047 desde el 26 de diciembre de 2026, y la app se publica con ella (ver «Mando · Abasto» al final).
+- Teléfono de atención, qué le falta a cada cliente y lo que el portal guarda en el celular: la base tiene 0048 desde el 26 de diciembre de 2026, y la app se publica con ella (ver «Clientes · Antes de abrir el portal» al final). **El portal sigue cerrado.**
+- Datos por revisar y visitas al centro: la base tiene 0049 desde el 26 de diciembre de 2026, y la app se publica con ella (ver «Centros · Datos por revisar y visitas» al final).
+- Cambiar las rutinas en la app: la base tiene 0050 desde el 26 de diciembre de 2026, y la app se publica con ella. Falta que cada centro abra la app nueva antes de publicar el primer cambio (ver «Administración · Cambiar las rutinas» al final).
+- Ajustes del portal y lecturas completas: la base tiene 0051 desde el 26 de diciembre de 2026, y la app se publica con ella (ver «Portal de clientes · Ajustes» al final). **El portal sigue cerrado.**
+- Ajustes de uso en Centros, Mando, Clientes y portal: se publican en la misma app el 26 de diciembre de 2026. No piden nada nuevo a la base (ver «Ajustes de uso» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -1078,7 +1079,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Portal de clientes · Cuarta parte (26 de diciembre de 2026)
 
-**Construida, sin publicar.** Primero se aplica la migración 0045 y después se publica la app (`supabase/APLICAR.md`, sección 23). Ninguna función del servidor cambia. Cubre RF-AVI-01 para clientes, RF-ACC-12 y RF-ACC-13 en el portal, y las entregas sin señal de RF-POR-10. El portal sigue cerrado.
+**Aplicada en el piloto el 26 de diciembre de 2026; la app se publica con ella.** Es la migración 0045 (`supabase/APLICAR.md`, sección 23). Ninguna función del servidor cambia. Cubre RF-AVI-01 para clientes, RF-ACC-12 y RF-ACC-13 en el portal, y las entregas sin señal de RF-POR-10. El portal sigue cerrado.
 
 ### Qué quedó
 
@@ -1132,7 +1133,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Clientes · Atención a quien llama o escribe (26 de diciembre de 2026)
 
-**Construida, sin publicar.** La migración 0046 va después de 0045 y antes de la app (`supabase/APLICAR.md`, sección 24): sin ella, la app nueva no puede cargar Incidencias ni Solicitudes. Ninguna función del servidor cambia. Cubre lo que faltaba de RF-POR-04, RF-POR-06, RF-POR-07 y RF-MAN-05, y dos avisos de RF-AVI-01. El portal sigue cerrado.
+**Aplicada en el piloto el 26 de diciembre de 2026; la app se publica con ella.** La migración 0046 va después de 0045 y antes de la app (`supabase/APLICAR.md`, sección 24): sin ella, la app nueva no puede cargar Incidencias ni Solicitudes. Ninguna función del servidor cambia. Cubre lo que faltaba de RF-POR-04, RF-POR-06, RF-POR-07 y RF-MAN-05, y dos avisos de RF-AVI-01. El portal sigue cerrado.
 
 ### Qué quedó
 
@@ -1186,7 +1187,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ## Mando · Abasto (26 de diciembre de 2026)
 
-**Construido, sin publicar.** Primero se aplica la migración 0047 y después se publica la app (`supabase/APLICAR.md`, sección 25); si la app sale antes, la pantalla dice «Todavía no está listo». Ninguna función del servidor cambia. Cubre RF-MAN-06 y casi todo H-042.
+**Aplicada en el piloto el 26 de diciembre de 2026; la app se publica con ella.** Primero va la migración 0047 y después la app (`supabase/APLICAR.md`, sección 25); si la app sale antes, la pantalla dice «Todavía no está listo». Ninguna función del servidor cambia. Cubre RF-MAN-06 y casi todo H-042.
 
 ### Qué quedó
 
@@ -1255,7 +1256,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ## Clientes · Antes de abrir el portal (26 de diciembre de 2026)
 
-**Construido, sin publicar.** Primero se aplica la migración 0048 y después se publica la app (`supabase/APLICAR.md`, sección 26); si la app sale antes, no enseña el teléfono ni lo que falta, y lo demás funciona. Ninguna función del servidor cambia. Completa partes de RF-POR-01, RF-POR-02, RF-POR-04 y RF-POR-09. **Nada de esto abre el portal.**
+**Aplicada en el piloto el 26 de diciembre de 2026; la app se publica con ella.** Primero va la migración 0048 y después la app (`supabase/APLICAR.md`, sección 26); si la app sale antes, no enseña el teléfono ni lo que falta, y lo demás funciona. Ninguna función del servidor cambia. Completa partes de RF-POR-01, RF-POR-02, RF-POR-04 y RF-POR-09. **Nada de esto abre el portal.**
 
 ### Qué quedó
 
@@ -1301,7 +1302,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ## Centros · Datos por revisar y visitas (26 de diciembre de 2026)
 
-**Construido, sin publicar.** Primero se aplica la migración 0049 y después se publica la app (`supabase/APLICAR.md`, sección 27); si la app sale antes, los datos por revisar dicen en Centros que no se pudieron leer y no salen en el Mando, y las visitas esperan en el celular. Ninguna función del servidor cambia. Cubre lo que faltaba de RF-CEN-07 y RF-CEN-19.
+**Aplicada en el piloto el 26 de diciembre de 2026; la app se publica con ella.** Primero va la migración 0049 y después la app (`supabase/APLICAR.md`, sección 27); si la app sale antes, los datos por revisar dicen en Centros que no se pudieron leer y no salen en el Mando, y las visitas esperan en el celular. Ninguna función del servidor cambia. Cubre lo que faltaba de RF-CEN-07 y RF-CEN-19.
 
 ### Qué quedó
 
@@ -1354,7 +1355,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ## Administración · Cambiar las rutinas (26 de diciembre de 2026)
 
-**Construido.** Primero se aplica la migración 0050 y después se publica la app (`supabase/APLICAR.md`, sección 28); si la app sale antes, la pestaña dice «Todavía no está disponible.». Ninguna función del servidor cambia. Cubre RF-ADM-02 y H-044.
+**Aplicada en el piloto el 26 de diciembre de 2026; la app se publica con ella.** Primero va la migración 0050 y después la app (`supabase/APLICAR.md`, sección 28); si la app sale antes, la pestaña dice «Todavía no está disponible.». Ninguna función del servidor cambia. Cubre RF-ADM-02 y H-044.
 
 ### Qué quedó
 
@@ -1408,7 +1409,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ## Portal de clientes · Ajustes (26 de diciembre de 2026)
 
-**Construido.** Primero se aplica la migración 0051 y después se publica la app (`supabase/APLICAR.md`, sección 29); si la app sale antes, con el portal cerrado no enseña el teléfono, y lo demás funciona. Ninguna función del servidor cambia. Mejora RF-POR-01, RF-POR-02, RF-POR-04 y RF-CEN-13. **Nada de esto abre el portal.**
+**Aplicada en el piloto el 26 de diciembre de 2026; la app se publica con ella.** Primero va la migración 0051 y después la app (`supabase/APLICAR.md`, sección 29); si la app sale antes, con el portal cerrado no enseña el teléfono, y lo demás funciona. Ninguna función del servidor cambia. Mejora RF-POR-01, RF-POR-02, RF-POR-04 y RF-CEN-13. **Nada de esto abre el portal.**
 
 ### Qué quedó
 
@@ -1443,3 +1444,36 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **Aplicar 0051 y publicar la app** (`supabase/APLICAR.md`, sección 29).
 - **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: el nombre con «Cambiar», la pantalla de portal cerrado y Salir. Ya se vio en un navegador de computadora, a 320, 360 y 1280 px.
 - Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04, 05 y 08.
+
+---
+
+## Ajustes de uso (26 de diciembre de 2026)
+
+**Se publica el 26 de diciembre de 2026, en la misma app que lo anterior.** No hay nada que aplicar en la base: ni migración ni función del servidor. Las secciones 23 a 29 de `supabase/APLICAR.md` ya están aplicadas. Mejora RF-CEN-04, RF-CEN-07, RF-CEN-08, RF-CEN-09, RF-POR-04, RF-MAN-05, RF-AVI-01 y RF-ADM-01.
+
+### Qué quedó
+
+- **Capturar:** una pregunta que puede ir bajo cero, como una temperatura agregada en Rutinas, abre el teclado con el signo menos, y su botón − baja de cero.
+- **«Revisa y envía»** dice qué se manda también en vacunas, vacunas aplazadas, inventario y entregas: parvada, vacuna, producto, destino y fecha.
+- **Salir** avisa si hay respuestas a clientes escritas en Centros y sin enviar. Se quedan en el celular, pero no se envían solas.
+- **Por enviar** enseña esas respuestas con su texto, y se pueden descartar. Ya no dice «¡Todo enviado!» si otra persona dejó ahí un conteo o una respuesta: solo dice cuántos hay a medias.
+- **Casos:** si se perdió la señal al enviar y se corrigió el texto, una nota interna ya no queda dos veces. Si llegó el primer mensaje, la app lo dice y conserva lo escrito.
+- **Datos por revisar, en el Mando:** si ya se había guardado un primer motivo, dice cuál quedó.
+- **Avisos del portal:** si no llegó la marca de «visto», se manda otra vez antes de la siguiente lectura.
+- **Mando → Pendientes:** si se pierde la respuesta al guardar y se corrige el texto, ya no quedan dos pendientes ni dos notas. Si lo anterior sí se había guardado, lo dice.
+- **Administración:** las pestañas van en un renglón que se desliza, igual que en Clientes. Usuarios se lee con letra al 200 %, y en la barra del Mando el nombre ya no sale cortado a 320 px.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Graciela (responsable, Veranda) y registra una vacuna: el último paso dice la parvada y la vacuna.
+2. Entra como Ernesto (administra la app) en un celular angosto y desliza las pestañas de Administración.
+3. Las respuestas sin enviar, en Salir y en Por enviar, solo están en las pruebas automáticas: en la demostración nadie contesta casos desde Centros.
+4. Automáticas: `npx vitest run tests/componentes.test.tsx tests/captura.formulario.test.tsx tests/salir.test.tsx tests/pendientes.test.tsx tests/incidencias.clientes.test.tsx tests/mando.revisiones.test.tsx tests/avisosPortal.test.tsx tests/admin.usuarios.test.tsx tests/letraGrande.test.tsx`.
+
+### Lo que todavía no hace
+
+- **En Mando,** una respuesta a un cliente sin enviar no se guarda: si se cierra el caso, se pierde.
+- **La marca de «visto» del portal** se reintenta solo con la app abierta. Si se cierra antes, esos avisos vuelven a salir como nuevos.
+- **Por enviar** todavía dice la rutina y la parvada de lo que capturó otra persona en ese celular; de sus conteos y respuestas, solo cuántos son.
+- **Sin probar** en un celular real, con lector de pantalla ni en impresora. Falta ver en iPhone y en Android que el teclado traiga el signo menos, y revisarlo todo a 320 px con letra muy grande. En un navegador de computadora, a 320 px, ya se vieron Salir, Por enviar, «Revisa y envía», Administración y la barra del Mando.
+- Pasar a los originales del Brain los cambios de docs/02 y 05.
