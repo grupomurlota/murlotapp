@@ -1,0 +1,77 @@
+import { useRef, useState } from 'react'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { Boton } from '../../components/Boton'
+import { Confirmar } from '../../components/Confirmar'
+import { Seccion } from '../../components/Seccion'
+import { AvisosGuardado } from '../admin/Avisos'
+import { InsigniaActivo } from '../admin/InsigniaActivo'
+import { aprobarVacunas, mensajeErrorClientes } from './datosClientes'
+
+interface Props {
+  cliente: SupabaseClient
+  aprobadas: boolean
+  /** Vuelve a leer todo después de un cambio. */
+  recargar: () => void
+}
+
+/** Lo único que decide el MVZ de red en Apertura del portal: si los clientes ven las próximas vacunas de sus granjas (RF-POR-09). */
+export function VacunasPortal({ cliente, aprobadas, recargar }: Props) {
+  const [preguntando, setPreguntando] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [exito, setExito] = useState<string | null>(null)
+  const disparador = useRef<HTMLButtonElement>(null)
+
+  async function cambiar() {
+    setOcupado(true)
+    setError(null)
+    try {
+      await aprobarVacunas(cliente, !aprobadas)
+      setPreguntando(false)
+      setExito(aprobadas ? 'Los clientes ya no ven las próximas vacunas.' : 'Los clientes ya ven las próximas vacunas.')
+      recargar()
+    } catch (e) {
+      setError(mensajeErrorClientes(e))
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  return (
+    <Seccion titulo="Próximas vacunas" accion={<InsigniaActivo activo={aprobadas} textoActivo="Se ven" textoInactivo="No se ven" />}>
+      <AvisosGuardado error={null} exito={exito} />
+      <p className="max-w-prose text-base text-tinta-2">
+        Cada productor ve en su granja hasta tres vacunas, con su fecha. Salen del plan de vacunación activo y de la fecha de nacimiento de sus aves.
+      </p>
+      {preguntando ? (
+        <Confirmar
+          pregunta={aprobadas ? '¿Dejar de mostrar las próximas vacunas?' : '¿Mostrar las próximas vacunas a los clientes?'}
+          textoConfirmar={aprobadas ? 'Sí, dejar de mostrarlas' : 'Sí, mostrarlas'}
+          peligro={aprobadas}
+          ocupado={ocupado}
+          error={error}
+          alConfirmar={() => void cambiar()}
+          alCancelar={() => {
+            setError(null)
+            setPreguntando(false)
+          }}
+          disparador={disparador}
+        >
+          {aprobadas ? 'Los productores ya no las verán en el portal.' : 'Al confirmar, apruebas el plan de vacunación activo para los clientes.'}
+        </Confirmar>
+      ) : null}
+      <div hidden={preguntando}>
+        <Boton
+          ref={disparador}
+          variante="secundario"
+          onClick={() => {
+            setExito(null)
+            setPreguntando(true)
+          }}
+        >
+          {aprobadas ? 'Dejar de mostrarlas' : 'Mostrarlas a los clientes'}
+        </Boton>
+      </div>
+    </Seccion>
+  )
+}

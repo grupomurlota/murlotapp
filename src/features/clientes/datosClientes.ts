@@ -9,12 +9,14 @@ import type {
   ModalidadVisita,
   Organizacion,
   PaqueteGranja,
+  PortalConfig,
   SeguimientoGranja,
   TipoCliente,
   TipoSeguimiento,
 } from '../../lib/supabase/tipos'
 import { exigirCambio, filas } from '../admin/datosCatalogos'
 import { mensajeErrorCatalogo } from '../admin/errores'
+import { ROLES_VEN_CASOS } from './datosCasos'
 import type { BloqueCentro } from '../portal/tiposPortal'
 
 /**
@@ -84,6 +86,8 @@ export interface DatosClientes {
   /** El último aviso publicado; nulo si todavía no hay ninguno. */
   aviso: AvisoPrivacidad | null
   portalAbierto: boolean
+  /** El MVZ aprobó que los clientes vean las próximas vacunas. */
+  vacunasAprobadas: boolean
   aperturas: AperturaCliente[]
 }
 
@@ -94,7 +98,12 @@ export function permisosClientes(membresias: readonly Pick<Membresia, 'rol' | 'c
     /** Organizaciones y granjas. */
     editar: tengo('comercial', 'admin_app'),
     seguimientos: tengo('comercial', 'admin_app', 'mvz'),
+    /** Aviso de privacidad, portal, clientes y qué ve cada socio. */
     apertura: tengo('direccion'),
+    /** Si los clientes ven sus próximas vacunas. */
+    vacunas: tengo('mvz'),
+    /** Compras no ve los casos. */
+    casos: tengo(...ROLES_VEN_CASOS),
   }
 }
 
@@ -128,10 +137,10 @@ export async function cargarClientes(cliente: SupabaseClient): Promise<DatosClie
   const [clientes, aviso, config, aperturas] = await Promise.all([
     listarClientes(cliente),
     ultimoAviso(cliente),
-    cliente.from('portal_config').select('abierto').then(filas<{ abierto: boolean }>),
+    cliente.from('portal_config').select('abierto, vacunas_aprobadas').then(filas<Pick<PortalConfig, 'abierto' | 'vacunas_aprobadas'>>),
     cliente.from('clientes_portal').select('organizacion_id, abierto, bloques_centro').then(filas<AperturaCliente>),
   ])
-  return { clientes, aviso, portalAbierto: config[0]?.abierto ?? false, aperturas }
+  return { clientes, aviso, portalAbierto: config[0]?.abierto ?? false, vacunasAprobadas: config[0]?.vacunas_aprobadas ?? false, aperturas }
 }
 
 export async function cargarGranjas(cliente: SupabaseClient, organizacionId: string): Promise<{ granjas: Granja[]; seguimientos: Seguimiento[] }> {
@@ -184,6 +193,8 @@ export async function publicarAviso(cliente: SupabaseClient, texto: string): Pro
 }
 
 export const cambiarPortal = (cliente: SupabaseClient, abrir: boolean) => llamar(cliente, 'cambiar_portal', { p_abrir: abrir })
+
+export const aprobarVacunas = (cliente: SupabaseClient, aprobar: boolean) => llamar(cliente, 'aprobar_vacunas_portal', { p: aprobar })
 
 /** Abre o cierra a un cliente. Con los bloques nulos, la base los deja como están. */
 export const abrirCliente = (cliente: SupabaseClient, organizacionId: string, abierto: boolean) =>

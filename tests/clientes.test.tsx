@@ -90,6 +90,7 @@ function crearBase(cambios: Record<string, Fila[]> = {}) {
     llamadas.push([nombre, parametros])
     if (nombre === 'publicar_aviso_privacidad') tablas.avisos_privacidad = [{ ...aviso, texto: parametros.p_texto }]
     if (nombre === 'cambiar_portal') tablas.portal_config = [{ abierto: parametros.p_abrir }]
+    if (nombre === 'aprobar_vacunas_portal') tablas.portal_config = [{ ...tablas.portal_config[0], vacunas_aprobadas: parametros.p }]
     return { data: null, error: null }
   }
   return { cliente: { from, rpc } as unknown as SupabaseClient, tablas, escrituras, llamadas, falla }
@@ -247,6 +248,36 @@ describe('Mando · Clientes', () => {
     await usuario.click(within(formulario).getByRole('button', { name: 'Guardar lo que ve' }))
     expect(await screen.findByText('Guardamos lo que Socia Prueba ve de su centro.')).toBeInTheDocument()
     expect(base.llamadas).toEqual([['abrir_cliente', { p_org: ORG, p_abierto: true, p_bloques: ['aves', 'postura', 'bitacoras'] }]])
+  })
+
+  const COMUNES = ['Clientes', 'Biblioteca']
+  it.each([
+    ['direccion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo', 'Apertura del portal']],
+    ['admin_app', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
+    ['comercial', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
+    ['administracion', [...COMUNES, 'Incidencias', 'Solicitudes', 'Catálogo']],
+    ['compras', [...COMUNES, 'Solicitudes', 'Catálogo']],
+    ['mvz', [...COMUNES, 'Incidencias', 'Apertura del portal']],
+  ])('%s ve solo sus partes', async (rol, partes) => {
+    montar(rol, crearBase())
+    const pestanas = within(await screen.findByRole('navigation', { name: 'Partes de Clientes' }))
+    expect(pestanas.getAllByRole('link').map((l) => l.textContent)).toEqual(partes)
+  })
+
+  it('el MVZ aprueba las próximas vacunas con confirmación, y no ve nada más de la apertura', async () => {
+    const base = crearBase()
+    const usuario = montar('mvz', base, APERTURA)
+    await usuario.click(await screen.findByRole('button', { name: 'Mostrarlas a los clientes' }))
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Próximas vacunas'])
+    expect(base.llamadas).toEqual([])
+    await usuario.click(screen.getByRole('button', { name: 'Sí, mostrarlas' }))
+    expect(await screen.findByText('Los clientes ya ven las próximas vacunas.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Dejar de mostrarlas' })).toBeInTheDocument()
+    expect(base.llamadas).toEqual([['aprobar_vacunas_portal', { p: true }]])
+    cleanup()
+    montar('direccion', base, APERTURA)
+    expect(await screen.findByRole('heading', { name: 'Portal' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Próximas vacunas' })).toBeNull()
   })
 
   it('en la lista, un cliente abierto dice cerrado mientras el portal esté cerrado', async () => {

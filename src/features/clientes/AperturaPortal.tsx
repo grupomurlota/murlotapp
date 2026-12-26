@@ -47,7 +47,7 @@ const BLOQUES = Object.keys(BLOQUES_CENTRO) as BloqueCentro[]
 type Modo = 'aviso' | 'portal' | (string & {}) | null
 
 /**
- * Apertura del portal, solo para Dirección: publicar el aviso de privacidad, abrir o cerrar el portal
+ * Lo de Dirección en Apertura del portal: publicar el aviso de privacidad, abrir o cerrar el portal
  * y a cada cliente, y elegir qué ve cada socio de su centro. Un cliente entra si las dos llaves están abiertas y ya aceptó el último aviso.
  */
 export function AperturaPortal({ cliente, datos, recargar }: Props) {
