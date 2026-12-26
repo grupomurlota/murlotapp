@@ -129,7 +129,7 @@ function Renglones({ avisos, espacio }: { avisos: AvisoApp[]; espacio: Espacio }
             a={a.ruta}
             icono={ICONOS[a.tipo] ?? 'lista'}
             titulo={a.titulo}
-            detalle={a.detalle}
+            detalle={a.detalle.replace(/ %/g, '\u00a0%')}
             masDetalle={donde}
             tono={a.critico ? 'error' : 'normal'}
           />
