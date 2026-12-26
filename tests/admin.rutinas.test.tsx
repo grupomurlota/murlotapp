@@ -312,3 +312,35 @@ describe('la vista previa', () => {
     escritos.mockRestore()
   }, 60_000)
 })
+
+describe('las respuestas de una pregunta que cambió de palabras', () => {
+  it('cada una sale con la pregunta y las opciones de su día', async () => {
+    const HOY = fechaHoyMexico()
+    const pregunta = (etiqueta: string, a: string, b: string) => ({ id: 'extra_9', etiqueta, tipo: 'opcion', paso: 'Revisión', opciones: [{ valor: 'extra_1', etiqueta: a }, { valor: 'extra_2', etiqueta: b }] })
+    const original = (await base.db.query<{ id: string; version: number }>(`select id, version from public.plantillas_rutina where codigo = 'R-26' and version <= 100 order by version desc limit 1`)).rows[0]!
+    const publicar = async (version: number, campo: object) =>
+      (await base.db.query<{ id: string; version: number }>(
+        `insert into public.plantillas_rutina (codigo, version, vigente, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos, validaciones, foto, sop, indicador, fase, vigente_desde, anterior_id)
+         select codigo, $2, false, nombre, modulo, centros, frecuencia, frecuencia_texto, por, quien_captura, roles_captura, campos || $3::text::jsonb, validaciones, foto, sop, indicador, fase, $4::date, id
+           from public.plantillas_rutina where id = $1 returning id, version`,
+        [original.id, version, JSON.stringify([campo]), HOY],
+      )).rows[0]!
+    const primera = await publicar(901, pregunta('¿Cómo está el agua?', 'Bien', 'Mal'))
+    const alReves = await publicar(902, pregunta('¿Cómo está el agua?', 'Mal', 'Bien'))
+    const otra = await publicar(903, pregunta('¿Falta agua?', 'Sí falta', 'No falta'))
+    // La última se juntó con la de otro celular que tenía la versión sin la pregunta.
+    for (const [dias, v, valor] of [[0, otra, 'extra_1'], [-1, alReves, 'extra_1'], [-2, primera, 'extra_1'], [-3, original, 'extra_2']] as const) {
+      await base.db.query(
+        `insert into public.capturas (id, centro_id, plantilla_id, plantilla_version, fecha, datos, capturado_en)
+         select gen_random_uuid(), id, $1, $2, $3::date, jsonb_build_object('extra_9', $4::text), now() from public.centros where codigo = 'VER'`,
+        [v.id, v.version, sumarDiasFecha(HOY, dias), valor],
+      )
+    }
+    await base.db.exec(`update public.ediciones_plantilla set estado = 'descartada' where codigo = 'R-26' and estado = 'borrador'`)
+    const { user } = await admin(`${LISTA}?rutina=R-26`)
+    await user.click(await screen.findByRole('button', { name: 'Respuestas' }))
+    const titulos = async (name: string) => within(await screen.findByRole('list', { name })).getAllByRole('listitem').map((x) => x.textContent?.replace(/(CIIDENNA|Centro) .*/, ''))
+    expect(await titulos('¿Falta agua?')).toEqual(['Sí falta'])
+    expect(await titulos('¿Cómo está el agua?')).toEqual(['Mal', 'Bien', 'Mal'])
+  }, 60_000)
+})

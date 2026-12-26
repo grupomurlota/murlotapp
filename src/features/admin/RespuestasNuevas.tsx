@@ -16,6 +16,7 @@ import { diaYMes, type CentroDeRutina } from './usePlantillas'
 interface Captura {
   id: string
   centro_id: string
+  plantilla_id: string
   fecha: string
   datos: Record<string, unknown>
 }
@@ -38,7 +39,7 @@ export function RespuestasNuevas({ cliente, versiones, centros }: { cliente: Sup
       leerTodo<Captura>((de, a) =>
         cliente
           .from('v_capturas_rutina')
-          .select('id, centro_id, fecha, datos')
+          .select('id, centro_id, plantilla_id, fecha, datos')
           .eq('codigo', codigo)
           .gt('fecha', sumarDiasFecha(fechaHoyMexico(), -dias))
           .order('fecha', { ascending: false })
@@ -51,29 +52,38 @@ export function RespuestasNuevas({ cliente, versiones, centros }: { cliente: Sup
   if (error) return <ErrorCarga mensaje={error} ocupado={cargando} alReintentar={recargar} />
   if (!datos) return <Cargando texto="Cargando respuestas…" />
 
-  // Cada pregunta con sus palabras más nuevas y todas las opciones que ha tenido, aunque ya no se muestren.
-  const preguntas = new Map<string, Campo>()
-  for (const v of versiones) {
-    for (const c of v.campos as unknown as Campo[]) {
-      if (!esNueva(c.id)) continue
-      const opciones = [...(c.opciones ?? []), ...(preguntas.get(c.id)?.opciones ?? []).filter((o) => !c.opciones?.some((x) => x.valor === o.valor))]
-      preguntas.set(c.id, { ...c, opciones })
+  /**
+   * La pregunta como estaba en la versión de esa captura. Si ahí no existía, se juntó con la de otro celular que tenía
+   * una versión más nueva: se toma de la siguiente que la tenga.
+   */
+  const preguntaDe = (x: Captura, id: string): Campo => {
+    const suya = versiones.findIndex((v) => v.id === x.plantilla_id)
+    const campos = [...versiones.slice(suya), ...versiones.slice(0, suya)].flatMap((v) => (v.campos as unknown as Campo[]).filter((c) => c.id === id))
+    return campos.find((c) => !c.opciones || c.opciones.some((o) => o.valor === x.datos[id])) ?? campos[0]!
+  }
+  // Una lista por pregunta y por cada forma en que se ha preguntado, de la más nueva a la más vieja.
+  const grupos = new Map<string, { etiqueta: string; respuestas: { x: Captura; texto: string }[] }>()
+  for (const id of new Set(versiones.flatMap((v) => v.campos.map((c) => c.id)).filter(esNueva))) {
+    for (const x of datos) {
+      const valor = x.datos[id]
+      if (valor === undefined || valor === null || valor === '') continue
+      const c = preguntaDe(x, id)
+      const llave = `${id} ${c.etiqueta}`
+      if (!grupos.has(llave)) grupos.set(llave, { etiqueta: c.etiqueta, respuestas: [] })
+      grupos.get(llave)!.respuestas.push({ x, texto: enPalabras(valor, c) })
     }
   }
   const nombre = (id: string) => nombreCentro(centros.find((c) => c.id === id)?.nombre ?? 'Otro centro')
-  const conRespuesta = [...preguntas.values()]
-    .map((c) => ({ c, respuestas: datos.filter((x) => x.datos[c.id] !== undefined && x.datos[c.id] !== null && x.datos[c.id] !== '') }))
-    .filter((x) => x.respuestas.length > 0)
   return (
     <div className="flex flex-col gap-5">
       <p className="text-base text-tinta-2">Últimos {dias} días.</p>
-      {conRespuesta.length === 0 ? <p className="text-lg">Todavía no hay respuestas.</p> : null}
-      {conRespuesta.map(({ c, respuestas }) => (
-        <div key={c.id} className="flex flex-col gap-1">
-          <h3 className="text-xl wrap-anywhere">{c.etiqueta}</h3>
-          <ListaFilas aria-label={c.etiqueta}>
-            {respuestas.map((x) => (
-              <FilaLista key={x.id} titulo={enPalabras(x.datos[c.id], c)} detalle={`${nombre(x.centro_id)}, ${diaYMes(x.fecha)}`} />
+      {grupos.size === 0 ? <p className="text-lg">Todavía no hay respuestas.</p> : null}
+      {[...grupos].map(([llave, { etiqueta, respuestas }]) => (
+        <div key={llave} className="flex flex-col gap-1">
+          <h3 className="text-xl wrap-anywhere">{etiqueta}</h3>
+          <ListaFilas aria-label={etiqueta}>
+            {respuestas.map(({ x, texto }) => (
+              <FilaLista key={x.id} titulo={texto} detalle={`${nombre(x.centro_id)}, ${diaYMes(x.fecha)}`} />
             ))}
           </ListaFilas>
         </div>

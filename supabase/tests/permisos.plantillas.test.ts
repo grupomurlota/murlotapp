@@ -285,15 +285,34 @@ describe('textos y dinero', () => {
     expect((await con('R-24', (c) => (pregunta(c, 'cantidad').etiqueta = ' ¿Cuántos  necesitas? '))).plantilla.campos.find((c) => c.id === 'cantidad')!.etiqueta).toBe('¿Cuántos necesitas?')
   })
 
+  const COMUNES = [
+    '¿Cuánto dinero hay en caja?', '¿Cuánto costó el viaje?', '¿CUÁNTO COSTÓ?', '¿Cuánto cuesta?', '¿Cuánto se pagó?', '¿Cuánto pagaste?', '¿Cuánto cobraste hoy?', '¿Cuánto se cobró?',
+    '¿Cuánto efectivo quedó?', 'Total vendido', 'Ventas de hoy', '¿Cuánto gastaste?', 'Gastos', 'Utilidad del mes', 'Ganancias', 'Crédito del cliente', 'credito', 'Deudas', 'Dólares', 'dolar',
+  ]
+
   it('no se pregunta por dinero en ningún texto; «Peso» y «Costales» sí pasan', async () => {
     const paso = pasoDe(await vigente('R-10'))
-    for (const texto of ['¿Cuánto costó en $?', 'Monto del día', 'IMPORTES', 'Precio', '¿Qué costo tuvo?', 'Pagos hechos', 'Son 20 pesos', 'Sueldo', 'Número de factura', 'En MXN']) {
+    for (const texto of ['¿Cuánto costó en $?', 'Monto del día', 'IMPORTES', 'Precio', '¿Qué costo tuvo?', 'Pagos hechos', 'Son 20 pesos', 'Sueldo', 'Número de factura', 'En MXN', ...COMUNES]) {
       expect(await resultado(con('R-10', (c) => (c.nombre = texto))), texto).toMatch(/dinero/)
       expect(await resultado(con('R-10', (c) => (pregunta(c, 'producto').ayuda = texto))), texto).toMatch(/dinero/)
       expect(await resultado(con('R-10', (c) => c.campos.push(nueva(1, { paso, etiqueta: texto })))), texto).toMatch(/dinero/)
       expect(await resultado(con('R-10', (c) => c.campos.push(nueva(1, { paso, tipo: 'opcion', opciones: [{ valor: 'extra_1', etiqueta: texto }, { valor: 'extra_2', etiqueta: 'No' }] })))), texto).toMatch(/dinero/)
     }
-    for (const texto of ['Peso del ave', 'Costales vacíos', 'Costado del corral', 'Facturación no']) expect(await resultado(con('R-10', (c) => (c.nombre = texto))), texto).toBe('ok')
+    for (const texto of ['Peso del ave', 'Costales vacíos', 'Costado del corral', 'Facturación no', 'Sulfato de cobre', 'Página del cuaderno', 'Ganancia de peso', 'Ganancia diaria de peso']) expect(await resultado(con('R-10', (c) => (c.nombre = texto))), texto).toBe('ok')
+  })
+
+  it('ningún texto de las rutinas que se cambian en la app se confunde con dinero', async () => {
+    const { rows } = await base.db.query<{ codigo: string; texto: string }>(`
+      select distinct p.codigo, t.texto
+        from public.plantillas_rutina p
+        cross join jsonb_array_elements(p.campos) as c (campo)
+        left join lateral jsonb_array_elements(c.campo -> 'opciones') as o (opcion) on true
+        cross join lateral unnest(array[p.nombre, p.frecuencia ->> 'momento', c.campo ->> 'etiqueta', c.campo ->> 'ayuda', o.opcion ->> 'etiqueta']) as t (texto)
+       where t.texto is not null and public.libertades_de_plantilla(p.codigo) is not null`)
+    expect(rows.length).toBeGreaterThan(200)
+    for (const { codigo: rutina, texto } of rows) {
+      expect(await resultado(base.db.query(`select public.texto_de_plantilla($1, null, 'el texto', 0, 10000)`, [texto])), `${rutina}: ${texto}`).toBe('ok')
+    }
   })
 })
 

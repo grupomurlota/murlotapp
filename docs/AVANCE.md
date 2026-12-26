@@ -1359,10 +1359,10 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 ### Qué quedó
 
 - **Mando → Administración → Rutinas:** quien administra la app cambia el título, las preguntas y las ayudas de 15 rutinas, y agrega hasta 5 preguntas en cada una (en R-27, ninguna). En algunas, como limpieza, apertura y cierre, también el orden, algunas opciones, qué es obligatorio, los días y los centros.
-- **Lo que no se cambia ahí:** lo que usan los indicadores, las alertas, el informe y los permisos. La pantalla dice por qué. Caja chica, plan semanal e informe semanal están cerradas. La base rechaza las preguntas sobre dinero.
+- **Lo que no se cambia ahí:** lo que usan los indicadores, las alertas, el informe y los permisos. La pantalla dice por qué. Caja chica, plan semanal e informe semanal están cerradas. La base detiene las palabras más comunes de dinero («costó», «pagaste», «ventas», «efectivo»), no toda pregunta sobre dinero: al publicar hay que leerlas. «Pesos» tampoco pasa, aunque sean de las aves: ahí va «peso».
 - **Borrador que se guarda solo,** y que los centros no ven. «Ver cómo queda» abre la rutina como sale en el celular, sin guardar ni enviar nada.
 - **Publicar** dice qué cambia, pide el motivo y entra al día siguiente. **Historial** dice quién, cuándo y por qué, y deja regresar a una versión.
-- **Respuestas:** lo que contestaron a las preguntas nuevas, por centro y día. No entran a los indicadores.
+- **Respuestas:** lo que contestaron a las preguntas nuevas, por centro y día, con la pregunta y las opciones como estaban en la versión de esa captura. Si la pregunta cambió de palabras, cada forma va en su propia lista. No entran a los indicadores.
 - **Lo ya capturado no se mueve.** Cada captura conserva sus preguntas y cada día se cuenta con la versión que se usaba ese día. Lo que estaba a medias o por enviar termina con la suya.
 - **Dos celulares con versiones distintas de la misma tarea** ya no marcan error: la base junta las dos.
 - **Al salir** se borran del celular las entregas a clientes descargadas y las ya enviadas, con sus fotos. Lo que falta por enviar no se borra.

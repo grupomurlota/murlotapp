@@ -149,7 +149,11 @@ begin
     raise exception '%', format('Acorta %s: caben %s letras.', p_que, p_max) using errcode = '22023';
   end if;
   -- El dinero vive en finanzas: una pregunta así lo dejaría a la vista de todo el centro.
-  if v ~* '(\$|\m(mxn|montos?|importes?|precios?|costos?|pagos?|pesos|sueldos?|facturas?)\M)' then
+  -- Son las palabras de siempre, sin acentos («costó» y «costo» cuentan igual), no toda forma de preguntarlo. Pasan
+  -- «cobre» y «ganancia de peso»; «pesos» no, aunque sean de las aves: ahí va «peso».
+  if translate(lower(v), 'áéíóúÁÉÍÓÚ', 'aeiouaeiou') ~ ('\$|\m(mxn|pesos|dolar(es)?|dineros?|efectivo|montos?|importes?|precios?|sueldos?|facturas?'
+       || '|cost(os?|aron|aba|aban|ar)|cuestan?|pag(os?|an?|aste|amos|aron|ar|ad[oa]s?|uen?)|cobr(os?|an?|aste|amos|aron|ar|ad[oa]s?)'
+       || '|gast(os?|an?|aste|amos|aron|ar|ado)|ventas?|vendido|utilidad(es)?|ganancias?(?!( diaria)? de peso\M)|creditos?|deudas?)\M') then
     raise exception 'Aquí no se pregunta por dinero. Cambia «%».', v using errcode = '22023';
   end if;
   return v;
