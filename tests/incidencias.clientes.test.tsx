@@ -238,3 +238,72 @@ it('el cliente ve que le respondieron, y al quedar resuelto lo califica y lo cie
   await user.click(screen.getByText('Cerrados'))
   expect(screen.getByRole('link', { name: /Salud de las aves/ })).not.toHaveTextContent('Le respondieron')
 })
+
+describe('Reportar con señal que va y viene', () => {
+  const sinGranjas = () => ({ portal_mi_granja: [{ error: SIN_SENAL }] })
+
+  it('si cambió algo después de un envío sin respuesta, abre el caso que sí llegó en lugar de crear otro', async () => {
+    const { user, donde } = await abrir('rosa', '/portal/incidencias/nueva?categoria=calidad', { ...sinGranjas(), portal_abrir_incidencia: [{ error: SIN_SENAL, guarda: true }] })
+    await screen.findByText(/No pudimos traer sus granjas/)
+    await user.type(screen.getByLabelText(/Cuéntenos qué pasa/), 'Bolsas rotas')
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Siguiente'))
+    // Al enviar ya se pueden traer: tiene varias y falta elegir.
+    await user.click(await boton('Enviar'))
+    expect(await screen.findByText('Elija la granja.')).toBeVisible()
+    await user.click(screen.getByRole('radio', { name: 'Los Mezquites' }))
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Enviar'))
+    expect(await screen.findByText(/No hay señal/)).toBeVisible()
+
+    await user.click(screen.getByRole('radio', { name: 'Es urgente' }))
+    await user.click(await boton('Enviar'))
+    expect(await screen.findByText('Su primer envío sí llegó, sin sus últimos cambios')).toBeVisible()
+    const guardados = await mensajes('Bolsas rotas')
+    expect(guardados).toHaveLength(1)
+    expect(donde()).toBe(`/portal/incidencias/${guardados[0]!.incidencia_id}`)
+  })
+
+  it('si el primer envío no llegó, se envía con los cambios', async () => {
+    const { user } = await abrir('rosa', '/portal/incidencias/nueva?categoria=calidad', { portal_abrir_incidencia: [{ error: SIN_SENAL }] })
+    await user.click(await screen.findByRole('radio', { name: 'Los Mezquites' }))
+    await user.type(screen.getByLabelText(/Cuéntenos qué pasa/), 'Sacos mojados')
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Enviar'))
+    expect(await screen.findByText(/No hay señal/)).toBeVisible()
+    await user.click(screen.getByRole('radio', { name: 'Es urgente' }))
+    await user.click(await boton('Enviar'))
+    expect(await screen.findByText('Recibimos su reporte')).toBeVisible()
+    const guardados = await mensajes('Sacos mojados')
+    expect(guardados).toHaveLength(1)
+    expect(await sql('select urgencia from public.incidencias_cliente where id = $1', [guardados[0]!.incidencia_id])).toEqual([{ urgencia: 'urgente' }])
+  })
+
+  it('con una sola granja, el caso la lleva aunque la lista haya fallado al abrir', async () => {
+    const [otra] = await sql<{ id: string }>(`insert into public.organizaciones (nombre, tipo) values ('Productora Inventada', 'productor') returning id`)
+    await sql(`insert into public.granjas_cliente (organizacion_id, nombre, paquete, centro_id) select $1, 'La Única', 'autoconsumo', id from public.centros where codigo = 'VER'`, [otra!.id])
+    await sql(`insert into auth.users (id, email, encrypted_password, raw_app_meta_data) values ($1::uuid, 'julia@ejemplo.test', md5($1::text || ':' || $2::text), '{}')`, [id(16), CONTRASENA_DEMO])
+    await sql(`insert into public.personas (id, nombre, correo, activa) values ($1, 'Julia Prueba', 'julia@ejemplo.test', true)`, [id(16)])
+    await sql(`insert into public.membresias (persona_id, organizacion_id, rol, desde) values ($1, $2, 'cliente_admin', public.hoy_mx())`, [id(16), otra!.id])
+    await (await entrar('direccion')).rpc('abrir_cliente', { p_org: otra!.id, p_abierto: true, p_bloques: null })
+    const [aviso] = await sql<{ version: number }>('select max(version) as version from public.avisos_privacidad')
+    await (await entrar('julia')).rpc('portal_aceptar_aviso', { p_version: aviso!.version })
+
+    const { user } = await abrir('julia', '/portal/incidencias/nueva?categoria=entrega', sinGranjas())
+    await screen.findByText(/No pudimos traer sus granjas/)
+    await user.type(screen.getByLabelText(/Cuéntenos qué pasa/), 'No llegó el pedido')
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Siguiente'))
+    await user.click(await boton('Enviar'))
+    expect(await screen.findByText('Recibimos su reporte')).toBeVisible()
+    await abrir('logistica', '/centros/clientes')
+    expect(await screen.findByRole('link', { name: /La Única/ })).toBeVisible()
+  })
+})
+
+it('una dirección de caso mal copiada dice que no se encontró', async () => {
+  await abrir('rosa', '/portal/incidencias/no-existe')
+  expect(await screen.findByText('No encontramos este caso')).toBeVisible()
+})

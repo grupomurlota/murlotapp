@@ -26,6 +26,8 @@ import { marcarVisto } from './vistos'
 /** `state` con el que llega quien acaba de reportar. */
 export interface RecienAbierto {
   recien: true
+  /** Llegó el primer envío, sin lo que cambió después. */
+  sinCambios?: true
 }
 
 /** Un caso del cliente: en qué va, la conversación, contestar y, ya resuelto, calificar y cerrar. */
@@ -39,13 +41,13 @@ function Detalle({ id }: { id: string }) {
   const revisar = useRevisarPortal()
   const enLinea = useEnLinea()
   const { state } = useLocation()
-  const recien = (state as Partial<RecienAbierto> | null)?.recien === true
+  const { recien, sinCambios } = (state ?? {}) as Partial<RecienAbierto>
   const uid = sesion?.user.id ?? ''
   const cargar = useCallback(async (): Promise<{ caso: DetalleCasoPortal | null }> => {
     if (!enLinea) throw new Error('Sin señal.')
     const { data, error } = await cliente!.rpc('portal_incidencia', { p_id: id })
-    // No existe, es de otra organización o el portal se cerró.
-    if (error?.code === '42501') {
+    // No existe, es de otra organización o el portal se cerró. 22P02: lo que trae la dirección no es un identificador.
+    if (error?.code === '42501' || error?.code === '22P02') {
       void revisar()
       return { caso: null }
     }
@@ -94,7 +96,11 @@ function Detalle({ id }: { id: string }) {
   }
   return (
     <div className="flex flex-col gap-6">
-      {recien ? (
+      {sinCambios ? (
+        <Aviso tipo="atencion" tamano="captura" titulo="Su primer envío sí llegó, sin sus últimos cambios">
+          Su folio es {caso.folio}. Escriba abajo, como mensaje, lo que haya cambiado.
+        </Aviso>
+      ) : recien ? (
         <Aviso tipo="exito" tamano="captura" titulo="Recibimos su reporte">
           Su folio es {caso.folio}. Le respondemos en horario de oficina.
         </Aviso>

@@ -6,6 +6,7 @@ import { CampoEleccion } from '../../components/CampoEleccion'
 import { CampoTexto } from '../../components/CampoTexto'
 import { PasoCaptura } from '../../components/PasoCaptura'
 import { CATEGORIAS_CASO, LARGO_MENSAJE, NOMBRE_CATEGORIA_CASO, type CategoriaCaso, type UrgenciaCaso } from '../../lib/dominio/casos'
+import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { useSinGuardar } from '../../lib/useSinGuardar'
 import { useCarga } from '../admin/useCarga'
@@ -30,12 +31,15 @@ export function NuevaIncidencia() {
   const { organizacion } = usePortal()
   const navegar = useNavigate()
   const [parametros, setParametros] = useSearchParams()
+  // Al volver la señal se piden otra vez.
+  const enLinea = useEnLinea()
   const cargar = useCallback(async (): Promise<GranjaPortal[]> => {
+    if (!enLinea) throw new Error('Sin señal.')
     const { data, error } = await cliente!.rpc('portal_mi_granja', { p_org: organizacion.id })
     if (error) throw error
     return (data ?? []) as GranjaPortal[]
-  }, [cliente, organizacion.id])
-  const { datos: granjas, error: sinGranjas, recargar } = useCarga(cargar)
+  }, [cliente, organizacion.id, enLinea])
+  const { datos: granjas, error: sinGranjas, recargar, fijar } = useCarga(cargar)
 
   const [categoria, setCategoria] = useState<CategoriaCaso | null>(() => CATEGORIAS_CASO.find((c) => c === parametros.get('categoria')) ?? null)
   const [texto, setTexto] = useState('')
@@ -48,6 +52,8 @@ export function NuevaIncidencia() {
   const [error, setError] = useState<string | null>(null)
   /** El último intento: enviar otra vez lo mismo lleva los mismos identificadores; si cambió algo, otros. */
   const intento = useRef({ firma: '', caso: '', mensaje: '' })
+  /** El último intento no tuvo respuesta: no se sabe si llegó. */
+  const sinRespuesta = useRef(false)
   useSinGuardar(texto.trim() !== '' || fotos.length > 0)
 
   const varias = (granjas?.length ?? 0) > 1
@@ -89,27 +95,48 @@ export function NuevaIncidencia() {
 
   async function enviar() {
     if (enviando || !categoria) return
+    setEnviando(true)
+    setError(null)
+    // Sin su granja, el caso no le llega a su centro. Si tampoco ahora se pueden traer, va sin ella.
+    const suyas = granjas ?? (await cargar().catch(() => null))
+    if (!granjas && suyas) fijar(() => suyas)
+    const hayVarias = (suyas?.length ?? 0) > 1
     // Las granjas pudieron llegar después del primer paso.
-    if (primero) {
+    if (primero || (hayVarias && !granja)) {
+      setEnviando(false)
       setIntentado(true)
       ir(1)
       return
     }
-    const granjaId = varias ? (granja === NINGUNA ? null : granja) : (granjas?.[0]?.id ?? null)
+    const granjaId = hayVarias ? (granja === NINGUNA ? null : granja) : (suyas?.[0]?.id ?? null)
     const datos = { organizacion_id: organizacion.id, granja_id: granjaId, categoria, urgencia, texto: texto.trim() }
     const firma = JSON.stringify([datos, fotos.map((f) => f.id)])
-    if (intento.current.firma !== firma) intento.current = { firma, caso: nuevoId(), mensaje: nuevoId() }
-    setEnviando(true)
-    setError(null)
+    const abrir = (state: RecienAbierto) => navegar(`/portal/incidencias/${intento.current.caso}`, { replace: true, state })
     try {
+      if (intento.current.firma !== firma) {
+        if (sinRespuesta.current) {
+          // El envío anterior no contestó y después cambió algo: si sí llegó, otro envío abriría un segundo caso.
+          const { data, error: fallo } = await cliente!.rpc('portal_incidencia', { p_id: intento.current.caso })
+          if (fallo && fallo.code !== '42501') throw fallo
+          if (data) {
+            void abrir({ recien: true, sinCambios: true })
+            return
+          }
+          sinRespuesta.current = false
+        }
+        intento.current = { firma, caso: nuevoId(), mensaje: nuevoId() }
+      }
       for (let vez = 1; ; vez++) {
         const { caso, mensaje } = intento.current
         const rutas = await subirFotos(cliente!, organizacion.id, caso, fotos)
+        sinRespuesta.current = true
         const { error: fallo } = await cliente!.rpc('portal_abrir_incidencia', { p: { ...datos, id: caso, mensaje_id: mensaje, fotos: rutas } })
         if (!fallo) {
-          void navegar(`/portal/incidencias/${caso}`, { replace: true, state: { recien: true } satisfies RecienAbierto })
+          void abrir({ recien: true })
           return
         }
+        // Con código, la base contestó que no lo guardó.
+        if (fallo.code) sinRespuesta.current = false
         if (fallo.code !== '23505' || vez === INTENTOS_DE_FOLIO) throw fallo
         intento.current = { firma, caso: nuevoId(), mensaje: nuevoId() }
       }

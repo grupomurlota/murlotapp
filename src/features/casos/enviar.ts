@@ -34,7 +34,7 @@ export function mensajeErrorCaso(error: unknown, usted: boolean): string {
   }
   if (esErrorDeRed(error)) {
     return usted
-      ? 'No hay señal. Lo que escribió sigue aquí: envíelo cuando vuelva.'
+      ? 'No hay señal. Lo que escribió sigue aquí mientras no salga de esta pantalla: envíelo cuando vuelva.'
       : 'No hay señal. Lo que escribiste sigue aquí: envíalo cuando vuelva.'
   }
   // 22023: la base explica qué pasó, en español.
