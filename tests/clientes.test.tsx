@@ -1,0 +1,224 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { MemoryRouter } from 'react-router'
+import { PaginaClientes } from '../src/features/clientes/PaginaClientes'
+import { nombresParecidos } from '../src/features/clientes/datosClientes'
+import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
+import { membresia } from './apoyo/clienteFalso'
+
+/** Datos inventados para pruebas (nunca clientes reales). */
+const ORG = '00000000-0000-4000-8000-0000000000a1'
+const GRANJA = '00000000-0000-4000-8000-0000000000b1'
+const TEXTO = 'Aviso de privacidad inventado para las pruebas. '.repeat(6).trim()
+
+const organizacion = { id: ORG, nombre: 'Granja Prueba Uno', tipo: 'productor', municipio: 'Municipio Prueba', estado: null, contacto_principal: null, activa: true }
+const granja = {
+  id: GRANJA,
+  organizacion_id: ORG,
+  nombre: 'Corral de Prueba',
+  paquete: 'autoconsumo',
+  aves_entregadas: 30,
+  fecha_entrega: '2026-03-02',
+  fecha_nacimiento_aves: null,
+  centro_id: null,
+  municipio: null,
+  estado: null,
+  estado_granja: 'activa',
+}
+const aviso = { version: 1, texto: TEXTO, publicado_en: '2026-03-01T18:00:00Z' }
+
+type Fila = Record<string, unknown>
+interface Escritura {
+  tabla: string
+  operacion: 'insert' | 'update'
+  datos: Fila
+  id: unknown
+}
+
+/** Cliente de Supabase simulado: guarda en memoria y anota lo que la app escribe y las funciones que llama. */
+function crearBase(cambios: Record<string, Fila[]> = {}) {
+  const tablas: Record<string, Fila[]> = {
+    organizaciones: [organizacion],
+    avisos_privacidad: [aviso],
+    portal_config: [{ abierto: false }],
+    clientes_portal: [],
+    granjas_cliente: [granja],
+    seguimientos_granja: [],
+    ...cambios,
+  }
+  const escrituras: Escritura[] = []
+  const llamadas: [string, unknown][] = []
+  /** Lo que contesta la siguiente escritura en lugar de guardar bien. */
+  const falla: { siguiente: { error: unknown; seGuardo: boolean } | null } = { siguiente: null }
+
+  const from = (tabla: string) => {
+    const filtros: [string, unknown][] = []
+    let escritura: Escritura | null = null
+    const resolver = () => {
+      const filas = (tablas[tabla] ??= [])
+      if (!escritura) return { data: filas.filter((f) => filtros.every(([c, v]) => f[c] === v)), error: null }
+      escritura.id = escritura.datos.id ?? filtros.find(([c]) => c === 'id')?.[1]
+      escrituras.push(escritura)
+      const existe = filas.find((f) => f.id === escritura?.id)
+      const f = falla.siguiente
+      falla.siguiente = null
+      if (escritura.operacion === 'insert' && existe) return { data: null, error: { code: '23505', message: 'duplicate key' } }
+      if (!f || f.seGuardo) {
+        if (existe) Object.assign(existe, escritura.datos)
+        else filas.push({ ...escritura.datos })
+      }
+      return f ? { data: null, error: f.error } : { data: filas.filter((x) => x.id === escritura?.id), error: null }
+    }
+    const escribir = (operacion: Escritura['operacion']) => (datos: Fila) => {
+      escritura = { tabla, operacion, datos, id: null }
+      return consulta
+    }
+    const consulta: Record<string, unknown> = {
+      insert: escribir('insert'),
+      update: escribir('update'),
+      eq: (columna: string, valor: unknown) => {
+        filtros.push([columna, valor])
+        return consulta
+      },
+      then: (bien: (r: unknown) => unknown, mal?: (e: unknown) => unknown) => Promise.resolve(resolver()).then(bien, mal),
+    }
+    for (const paso of ['select', 'neq', 'is', 'in', 'order', 'limit']) consulta[paso] = () => consulta
+    return consulta
+  }
+  const rpc = async (nombre: string, parametros: Record<string, unknown>) => {
+    llamadas.push([nombre, parametros])
+    if (nombre === 'publicar_aviso_privacidad') tablas.avisos_privacidad = [{ ...aviso, texto: parametros.p_texto }]
+    if (nombre === 'cambiar_portal') tablas.portal_config = [{ abierto: parametros.p_abrir }]
+    return { data: null, error: null }
+  }
+  return { cliente: { from, rpc } as unknown as SupabaseClient, tablas, escrituras, llamadas, falla }
+}
+
+function montar(rol: string, base: ReturnType<typeof crearBase>, ruta = '/mando/clientes') {
+  const sesion = { cliente: base.cliente, membresias: [membresia(rol)], centros: [] } as unknown as EstadoSesion
+  render(
+    <SesionContexto value={sesion}>
+      <MemoryRouter initialEntries={[ruta]}>
+        <PaginaClientes />
+      </MemoryRouter>
+    </SesionContexto>,
+  )
+  return userEvent.setup()
+}
+
+const FICHA = `/mando/clientes?cliente=${ORG}`
+const APERTURA = '/mando/clientes?parte=apertura'
+
+describe('Mando · Clientes', () => {
+  it('Comercial da de alta un cliente y no ve la apertura', async () => {
+    const base = crearBase()
+    const usuario = montar('comercial', base, APERTURA)
+    await usuario.click(await screen.findByRole('button', { name: 'Dar de alta un cliente' }))
+    expect(screen.queryByRole('link', { name: 'Apertura del portal' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Aviso de privacidad' })).toBeNull()
+
+    await usuario.type(screen.getByLabelText('Nombre del cliente'), 'Cooperativa Ejemplo')
+    await usuario.selectOptions(screen.getByLabelText('Tipo de cliente'), 'Productor')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar cliente' }))
+
+    expect(await screen.findByText('Dimos de alta al cliente.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Cooperativa Ejemplo' })).toBeInTheDocument()
+    expect(base.escrituras).toHaveLength(1)
+    expect(base.escrituras[0]).toMatchObject({ tabla: 'organizaciones', operacion: 'insert', datos: { nombre: 'Cooperativa Ejemplo', tipo: 'productor', activa: true } })
+  })
+
+  it('sin aviso publicado no hay alta, y dice quién lo publica', async () => {
+    montar('comercial', crearBase({ avisos_privacidad: [] }), FICHA)
+    expect(await screen.findByText('Falta publicar el aviso de privacidad')).toBeInTheDocument()
+    expect(screen.getByText(/Lo publica Dirección/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Corral de Prueba' })).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('un error conserva lo escrito, y volver a guardar no lo repite', async () => {
+    const base = crearBase()
+    const usuario = montar('admin_app', base, FICHA)
+    await usuario.click(await screen.findByRole('button', { name: 'Agregar granja' }))
+    await usuario.type(screen.getByLabelText('Nombre de la granja'), 'Corral Dos')
+    await usuario.selectOptions(screen.getByLabelText('Paquete'), 'Empresarial')
+    await usuario.type(screen.getByLabelText('Aves entregadas'), '1,200')
+    await usuario.type(screen.getByLabelText('Fecha de entrega'), '2026-04-10')
+    // La base sí guardó, pero la respuesta se perdió.
+    base.falla.siguiente = { error: { status: 0, message: 'Failed to fetch' }, seGuardo: true }
+    await usuario.click(screen.getByRole('button', { name: 'Guardar granja' }))
+
+    expect(await screen.findByText(/No hay conexión/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Nombre de la granja')).toHaveValue('Corral Dos')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar granja' }))
+
+    expect(await screen.findByRole('heading', { name: 'Corral Dos' })).toBeInTheDocument()
+    expect(base.tablas.granjas_cliente).toHaveLength(2)
+    expect(base.tablas.granjas_cliente[1]).toMatchObject({ organizacion_id: ORG, paquete: 'empresarial', aves_entregadas: 1200 })
+    expect(base.escrituras.at(-1)?.datos).not.toHaveProperty('organizacion_id')
+  })
+
+  it('avisa si ya hay un cliente con un nombre parecido antes de crearlo', async () => {
+    const base = crearBase()
+    const usuario = montar('comercial', base)
+    await usuario.click(await screen.findByRole('button', { name: 'Dar de alta un cliente' }))
+    await usuario.type(screen.getByLabelText('Nombre del cliente'), 'Prueba uno, S.A.')
+    await usuario.selectOptions(screen.getByLabelText('Tipo de cliente'), 'Productor')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar cliente' }))
+    expect(await screen.findByText('Ya hay clientes con un nombre parecido')).toBeInTheDocument()
+    expect(base.escrituras).toHaveLength(0)
+    await usuario.click(screen.getByRole('button', { name: 'Es otro cliente, guardar' }))
+    await waitFor(() => expect(base.escrituras).toHaveLength(1))
+
+    const lista = [{ nombre: 'Avícola Los Piños, S.A. de C.V.' }, { nombre: 'María Ejemplo Pérez' }]
+    expect(nombresParecidos('Granja los pinos', lista)).toEqual([lista[0]])
+    expect(nombresParecidos('María Prueba López', lista)).toEqual([])
+  })
+
+  it('el MVZ registra una capacitación, sin modalidad ni aves, y no cambia la granja', async () => {
+    const base = crearBase()
+    const usuario = montar('mvz', base, FICHA)
+    await usuario.click(await screen.findByRole('button', { name: 'Registrar visita o capacitación de Corral de Prueba' }))
+    expect(screen.queryByRole('button', { name: /Editar/ })).toBeNull()
+    await usuario.type(screen.getByLabelText(/^Aves vivas/), '28')
+    await usuario.click(screen.getByRole('radio', { name: 'Capacitación' }))
+    await usuario.click(screen.getByRole('button', { name: 'Guardar capacitación' }))
+    expect(screen.getByText('Escribe de qué fue la capacitación.')).toBeInTheDocument()
+    await usuario.type(screen.getByLabelText('Tema'), 'Limpieza de bebederos')
+    await usuario.click(screen.getByRole('button', { name: 'Guardar capacitación' }))
+    const lista = await screen.findByRole('list', { name: 'Visitas y capacitaciones de Corral de Prueba' })
+    expect(within(lista).getByText('Capacitación: Limpieza de bebederos')).toBeInTheDocument()
+    expect(base.escrituras[0].datos).toMatchObject({ granja_id: GRANJA, tipo: 'capacitacion', modalidad: null, aves_vivas: null })
+  })
+
+  it('Dirección no puede abrir sin aviso; lo revisa, lo publica y entonces abre', async () => {
+    const base = crearBase({ avisos_privacidad: [] })
+    const usuario = montar('direccion', base, APERTURA)
+    expect(await screen.findByRole('button', { name: 'Revisar el texto' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Abrir/ })).toBeNull()
+
+    await usuario.click(screen.getByLabelText('Texto del aviso'))
+    await usuario.paste(TEXTO)
+    await usuario.click(screen.getByRole('button', { name: 'Revisar el texto' }))
+    expect(screen.getByRole('group', { name: 'Así lo leerá el cliente' })).toHaveTextContent(TEXTO)
+    expect(base.llamadas).toEqual([])
+    await usuario.click(screen.getByRole('button', { name: 'Publicar este aviso' }))
+
+    await usuario.click(await screen.findByRole('button', { name: 'Abrir el portal' }))
+    await usuario.click(screen.getByRole('button', { name: 'Sí, abrir' }))
+    expect(await screen.findByRole('button', { name: 'Cerrar el portal' })).toBeInTheDocument()
+    expect(base.llamadas).toEqual([
+      ['publicar_aviso_privacidad', { p_texto: TEXTO }],
+      ['cambiar_portal', { p_abrir: true }],
+    ])
+  })
+
+  it('cerrar a un cliente pide confirmación y no cambia sus bloques', async () => {
+    const base = crearBase({ clientes_portal: [{ organizacion_id: ORG, abierto: true, bloques_centro: ['aves'] }] })
+    const usuario = montar('direccion', base, APERTURA)
+    await usuario.click(await screen.findByRole('button', { name: 'Cerrar a Granja Prueba Uno' }))
+    expect(base.llamadas).toEqual([])
+    await usuario.click(screen.getByRole('button', { name: 'Sí, cerrar' }))
+    await waitFor(() => expect(base.llamadas).toEqual([['abrir_cliente', { p_org: ORG, p_abierto: false, p_bloques: ['aves'] }]]))
+  })
+})
