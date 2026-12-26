@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState } from 'react'
+import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esNuevo, masReciente, type Bandeja } from '../../lib/dominio/avisos'
 import type { EstadoAvisos } from '../../lib/offline/avisos'
@@ -16,13 +16,26 @@ import { pedirPortal, usePedidoPortal } from './usePedidoPortal'
 export function useBandejaPortal(): EstadoAvisos {
   const { cliente } = useSesion()
   const de = usePortal().organizacion.id
+  /** Por organización, la marca de «visto» que la base todavía no confirma. */
+  const sinConfirmar = useRef(new Map<string, string>())
+  const mandarMarca = useCallback(async (c: SupabaseClient, org: string) => {
+    const hasta = sinConfirmar.current.get(org)
+    if (!hasta) return
+    try {
+      await pedirPortal(c, 'portal_marcar_avisos_vistos', { p_org: org, p_hasta: hasta })
+      if (sinConfirmar.current.get(org) === hasta) sinConfirmar.current.delete(org)
+    } catch {
+      // Se manda otra vez antes de la siguiente lectura.
+    }
+  }, [])
   const pedir = useCallback(
     async (c: SupabaseClient) => {
+      await mandarMarca(c, de)
       const descargadoEn = new Date().toISOString()
       const respuesta = await siExiste(pedirPortal<Bandeja | null>(c, 'portal_avisos', { p_org: de }), null)
       return { de, descargadoEn, bandeja: respuesta?.avisos ? respuesta : null }
     },
-    [de],
+    [de, mandarMarca],
   )
   const { datos, cargando, error, recargar } = usePedidoPortal(pedir)
   useAlVolver(recargar)
@@ -36,9 +49,9 @@ export function useBandejaPortal(): EstadoAvisos {
   const marcarVistos = useCallback(() => {
     if (!cliente || !bandeja) return
     setMarca({ de, hasta: bandeja.calculado_en })
-    // Si falla, la próxima vez que se abra la app vuelven a salir como nuevos.
-    void pedirPortal(cliente, 'portal_marcar_avisos_vistos', { p_org: de, p_hasta: bandeja.calculado_en }).catch(() => undefined)
-  }, [cliente, bandeja, de])
+    sinConfirmar.current.set(de, bandeja.calculado_en)
+    void mandarMarca(cliente, de)
+  }, [cliente, bandeja, de, mandarMarca])
 
   return {
     de,
