@@ -39,7 +39,8 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Arreglos menores de Centros, Mando y Administración, y separaciones que se anulan antes de que llegue una captura: **publicados** el 25 de diciembre de 2026, con la migración 0033 aplicada (PR 17; ver «Arreglos antes de publicar» al final).
 - Pendientes del centro (lo que falta, lo que hay que enviar y lo que hay que arreglar): **publicados** el 26 de diciembre de 2026, con la migración 0034 aplicada (PR 18; ver «Centros y Mando · Pendientes del centro» al final).
 - Avisos dentro de la app y mapa de la red: **publicados** el 26 de diciembre de 2026, con la migración 0035 aplicada (PR 18; ver «Centros y Mando · Avisos dentro de la app» al final).
-- Portal de clientes, primera parte (cimientos, sección Clientes del Mando, cuentas y Mi granja): **construida, sin publicar y con el portal cerrado**. Las migraciones 0036 y 0037 no están aplicadas (ver «Portal de clientes · Primera parte» al final).
+- Portal de clientes, primera parte (cimientos, sección Clientes del Mando, cuentas y Mi granja): la base tiene 0036 y 0037 y la función `admin-usuarios` desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal está cerrado y no hay aviso de privacidad publicado** (ver «Portal de clientes · Primera parte» al final).
+- Portal de clientes, segunda parte (biblioteca, incidencias, solicitudes y cotizaciones, y Mi centro): **construida, sin aplicar ni publicar**. Necesita las migraciones 0038 a 0041 (ver «Portal de clientes · Segunda parte» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -903,7 +904,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Portal de clientes · Primera parte (26 de diciembre de 2026)
 
-**Construida, sin publicar.** Cambia la base con las migraciones 0036 y 0037, que todavía no se aplican y van después de la 0035, y la función `admin-usuarios` (`supabase/APLICAR.md`, sección 20). Cubre RF-POR-02, RF-POR-14 y RF-CEN-18, y de RF-POR-01 y RF-POR-09 lo que toca a productores. **El portal nace cerrado:** se puede publicar todo sin que entre ningún cliente.
+**Aplicada en la base el 26 de diciembre de 2026:** las migraciones 0036 y 0037 y la función `admin-usuarios` (`supabase/APLICAR.md`, sección 20). La app se publica con esta parte. Cubre RF-POR-02, RF-POR-14 y RF-CEN-18, y de RF-POR-01 y RF-POR-09 lo que toca a productores. **El portal está cerrado** y no hay aviso de privacidad publicado: no entra ningún cliente.
 
 ### Qué quedó
 
@@ -941,10 +942,72 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- Aplicar 0036 y 0037, desplegar la función y publicar la app, con autorización.
 - **Revisarlo en un celular de gama de entrada,** a 360 px y con letra muy grande: el aviso largo, Mi granja, Cuenta, la contraseña temporal, la ficha del cliente y la apertura. Hasta ahora solo tiene pruebas automáticas.
-- Falta la pantalla con la que el MVZ aprueba las vacunas para clientes; la función de la base ya está.
-- La pantalla Entrar dice «Entra a tu centro», también a un cliente. Conviene un texto neutro antes de abrir.
-- Responsable y logística pueden leer las granjas de su centro, pero todavía no tienen dónde verlas en Centros.
-- Siguen la biblioteca, las incidencias, las solicitudes y Mi centro.
+- La segunda parte agrega la pantalla con la que el MVZ aprueba las vacunas, el texto neutro de Entrar y dónde ven Responsable y Logística a las granjas de su centro.
 - Pasar a los originales del Brain los cambios de docs/02, 04, 05 y 08.
+
+---
+
+## Portal de clientes · Segunda parte (26 de diciembre de 2026)
+
+**Construida, sin aplicar ni publicar.** Cambia la base con las migraciones 0038 a 0041, que van en ese orden y después de la 0037 (`supabase/APLICAR.md`, sección 21). La función `admin-usuarios` no cambia. Cubre RF-POR-03 a RF-POR-08, RF-MAN-05 y RF-ADM-03; de RF-POR-01, RF-POR-09, RF-POR-12, RF-AVI-01 y RF-BRA-01, lo que se dice abajo. El portal sigue cerrado.
+
+### Qué quedó
+
+- **Biblioteca:** en Mando → Clientes se agregan manuales, formatos, videos y preguntas frecuentes, para qué clientes y qué paquetes, y se publican o se retiran. El cliente los busca, los abre y guarda los PDF para leerlos sin señal.
+- **Incidencias:** el cliente reporta un problema en tres pasos, con fotos sin ubicación, y recibe un folio. El equipo contesta, deja notas internas y cambia el estado. El cliente cierra el caso y puede calificarlo.
+- **Solicitudes y cotizaciones:** catálogo sin precios, solicitud con folio, cotización de Administración, aceptación del administrador del cliente, y programar y entregar. Los montos viven solo en `finanzas`.
+- **Mi centro:** un socio ve por semana las cifras de su centro que Dirección le enciende, con el informe ya firmado.
+- **Centros → Más → Clientes:** logística contesta los casos de entregas de las granjas de su centro y programa sus solicitudes. El responsable los ve.
+- **Vacunas para clientes:** el MVZ las muestra o las oculta en Apertura del portal.
+- **Avisos:** la campana le dice a cada quien cuántos casos y solicitudes le toca atender. El portal le dice al cliente «Le respondieron».
+- **Barra del portal:** Inicio, Biblioteca, Incidencias y Solicitudes. Cuenta se abre desde Inicio.
+- **Entrar y las pantallas de error** ya no hablan de «tu centro»: sirven igual para el equipo y para un cliente.
+- **Demostración:** Paulina (Comercial) es nueva. Teresa tiene documentos, tres casos y una solicitud cotizada, con importes inventados. Beatriz ve las semanas de CDMX.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Teresa y acepta el aviso. Abre la Biblioteca y guarda el PDF; reporta un problema desde «Algo pasa con mis aves»; en Solicitudes, acepta la cotización.
+2. Entra como Paulina (Comercial): en Clientes, contesta el caso y programa la solicitud. No ve los montos.
+3. Entra como Héctor (Administración): en Solicitudes ve la cotización con sus montos.
+4. Vuelve a entrar como Teresa: Inicio dice «Le respondieron».
+5. Entra como Beatriz: abre una semana de Mi centro. La que no tiene informe firmado lo dice.
+6. Automáticas: `npx vitest run supabase/tests/permisos.portalBiblioteca.test.ts supabase/tests/permisos.portalIncidencias.test.ts supabase/tests/permisos.portalSolicitudes.test.ts supabase/tests/permisos.portalMiCentro.test.ts supabase/tests/permisos.avisosClientes.test.ts tests/portal.biblioteca.test.tsx tests/clientes.biblioteca.test.tsx tests/incidencias.clientes.test.tsx tests/solicitudes.test.tsx tests/portal.miCentro.test.tsx tests/demo.clientes.test.ts`.
+
+### Supuestos
+
+- **Biblioteca:** un PDF subido no se cambia ni se borra; para corregirlo se sube otra versión. La versión nueva no baja sola al celular: el cliente la guarda otra vez. Una granja inactiva no cuenta para ver los documentos de su paquete.
+- **Incidencias:** Comercial atiende todas, y es la única en equipo, calidad y seguridad. Solo el cliente cierra su caso. Cada organización sube hasta 60 fotos en 24 horas.
+- **Contestar en Centros pide señal,** porque no es una captura. Lo escrito se queda en el celular y se envía con un toque cuando vuelve. Los casos y las solicitudes no se guardan en el celular, porque traen datos de clientes.
+- **Solicitudes:** cotiza Administración, porque los montos viven en `finanzas`. Cada importe es el del renglón completo, con impuestos. Se entrega solo lo que ya se programó.
+- **Proveedor recomendado:** el cliente lo ve solo si Murlota no vende el producto.
+- **Mi centro:** 8 semanas. La semana en curso no sale. Si el centro corrige una captura después de la firma, el socio ve la cifra corregida.
+- **Avisos:** Formación y quien solo administra la app no reciben ninguno.
+
+### Lo que todavía no hace
+
+- Avisar por WhatsApp o correo, ni avisar al cliente con la app cerrada (RF-AVI-03).
+- Recibir videos en un caso: la app no les puede quitar la ubicación.
+- Tomar los documentos de Drive: se suben a mano.
+- Que Comercial levante un caso o una solicitud a nombre de un cliente.
+- Mostrar la evidencia de la entrega.
+- En Mi centro, el cumplimiento de todas las rutinas y las solicitudes de abasto.
+- Mis pedidos para empresas y Mi programa para gobiernos y fundaciones: hoy ven un saludo y las partes del portal.
+
+### Preguntas para Murlota
+
+1. **Dirección:** ¿en cuántas horas se debe dar la primera respuesta en cada categoría? (P-022) Se pone en la app; mientras no esté, no se marca ningún caso como tarde.
+2. **Dirección:** ¿quién atiende los casos de equipo, calidad y seguridad? Hoy, Comercial.
+3. **Dirección:** ¿quién cotiza? Hoy, Administración. Si fuera Comercial, tendría que ver los montos.
+4. **Administración:** ¿los importes de una cotización van con impuestos? ¿Hacen falta descuentos o anticipos?
+5. **Comercial y Compras:** ¿qué productos entran al catálogo, qué tipo de cliente ve cada uno y a qué proveedor se recomienda en lo que Murlota no vende?
+6. **Dirección:** ¿qué datos de su centro ve cada socio, según su acuerdo? ¿Un socio nuevo puede ver las semanas firmadas antes de que llegara? Hoy sí.
+7. **Dirección, MVZ y Comercial:** ¿qué documentos se publican primero y quién aprueba cada uno?
+
+### Pendiente
+
+- Aplicar 0038 a 0041 y publicar la app, con autorización.
+- **Comprobar en Supabase real** lo que las pruebas no alcanzan: el tamaño y el tipo de archivo que aceptan los dos espacios de archivos, y quién puede bajarlos (`supabase/APLICAR.md`, sección 21.6).
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: la barra de cuatro botones, las fotos de un caso, los PDF guardados sin señal y la cotización. Hasta ahora solo tiene pruebas automáticas.
+- Antes de abrir el portal: aviso de privacidad aprobado, documentos, catálogo, tiempos objetivo y lo que ve cada socio.
+- Pasar a los originales del Brain los cambios de docs/02, 03, 04, 05 y 08.
