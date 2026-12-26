@@ -452,12 +452,21 @@ describe('Por enviar: pendientes del centro', () => {
     expect(await db.cola.count()).toBe(0)
   })
 
-  it('si lo rechazado fue la foto, se puede enviar sin ella', async () => {
+  it('si lo rechazado fue la foto, se puede enviar sin ella, y antes de borrarla pregunta', async () => {
     await db.cola.put(envio('i1', { estado: 'error', ultimoError: 'El servidor no aceptó la foto (formato o tamaño).', fotoRechazada: true }))
+    await db.fotos.put({ id: 'f1', colaId: 'i1', centroId: CENTRO.id, blob: new Blob(['x']), tipoMime: 'image/jpeg', tamanoBytes: 1, tomadaEn: '2026-12-18T16:05:00.000Z', autorId: null, ruta: null, estado: 'pendiente' })
     const user = userEvent.setup()
     montar()
     await user.click(await screen.findByRole('button', { name: /Enviar sin foto/ }))
+    expect(screen.getByRole('alertdialog', { name: '¿Enviar el pendiente «Focos i1 (inventado)» sin foto?' })).toHaveTextContent('La foto se borra de tu celular. No se puede deshacer.')
+    await user.click(screen.getByRole('button', { name: 'No, conservarla' }))
+    expect(screen.getByRole('button', { name: /Enviar sin foto/ })).toHaveFocus()
+    expect([await db.fotos.count(), (await db.cola.get('i1'))?.estado]).toEqual([1, 'error'])
+
+    await user.click(screen.getByRole('button', { name: /Enviar sin foto/ }))
+    await user.click(screen.getByRole('button', { name: 'Sí, enviar sin foto' }))
     await waitFor(async () => expect(await db.cola.get('i1')).toMatchObject({ estado: 'pendiente', payload: { fotoId: null } }))
+    expect(await db.fotos.count()).toBe(0)
   })
 })
 
@@ -571,12 +580,19 @@ describe('Pendientes: descartar y celular compartido', () => {
     cola.pendientes = [
       captura({ id: 'mia', estado: 'pendiente', autorId: 'persona-b' }),
       captura({ id: 'ajena', estado: 'error', autorId: 'persona-a', ultimoError: 'No tienes permiso.' }),
+      captura({ id: 'ajena2', estado: 'pendiente', autorId: 'persona-a' }),
     ]
+    cola.borradores = [captura({ id: 'ajena3', estado: 'borrador', autorId: 'persona-a' }), captura({ id: 'ajena4', estado: 'borrador', autorId: 'persona-a' })]
     montar()
     expect(await screen.findByRole('heading', { name: '1 captura por enviar' })).toBeInTheDocument()
     const seccion = screen.getByRole('heading', { name: 'De otra persona en este celular' }).closest('section') as HTMLElement
-    expect(seccion).toHaveTextContent('1 registro espera a que vuelva a entrar en este celular quien lo guardó')
-    expect(await within(seccion).findByText('Bitácora diaria de reproductoras')).toBeInTheDocument()
+    expect(within(seccion).getAllByText(/^\d+ registros? /).map((p) => p.textContent)).toEqual([
+      '1 registro espera a que vuelva a entrar en este celular quien lo guardó. Se envía con su sesión, no con la tuya.',
+      '1 registro no se aceptó. Lo corrige quien lo guardó, con su sesión.',
+      '2 registros quedaron a medias. No se envían hasta que los termine quien los guardó.',
+    ])
+    expect(await within(seccion).findAllByText('Bitácora diaria de reproductoras')).toHaveLength(4)
+    expect([within(seccion).getAllByText('Con error'), within(seccion).getAllByText('Por enviar'), within(seccion).getAllByText('A medias')].map((x) => x.length)).toEqual([1, 1, 2])
     expect(within(seccion).queryByRole('button')).not.toBeInTheDocument()
     expect(within(seccion).queryByRole('link')).not.toBeInTheDocument()
     expect(screen.queryByText('No tienes permiso.')).not.toBeInTheDocument()
@@ -595,7 +611,9 @@ describe('Pendientes: descartar y celular compartido', () => {
     ])
     montar()
     const seccion = (await screen.findByRole('heading', { name: 'De otra persona en este celular' })).closest('section') as HTMLElement
-    expect(seccion).toHaveTextContent('3 registros esperan a que vuelva a entrar en este celular quien los guardó')
+    expect(seccion).toHaveTextContent('2 registros esperan a que vuelva a entrar en este celular quien los guardó')
+    expect(seccion).toHaveTextContent('1 registro no se aceptó. Lo corrige quien lo guardó, con su sesión.')
+    expect(seccion).toHaveTextContent('1 con error, 2 por enviar')
     expect(seccion).not.toHaveTextContent(/inventad/i)
     expect(screen.getByText('Nada tuyo está esperando señal.')).toBeInTheDocument()
     expect(screen.queryByText('¡Todo enviado!')).not.toBeInTheDocument()

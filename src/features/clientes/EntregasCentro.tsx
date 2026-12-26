@@ -50,7 +50,7 @@ function Contenido({ cliente, centroId, puedeRegistrar }: { cliente: SupabaseCli
           entregas={entregas}
           puedeRegistrar={puedeRegistrar}
           guardar={(entrega, cambio, nuevas) => encolarEntrega(entrega, cambio, nuevas, autorId)}
-          notaExito="Se envía sola cuando haya señal."
+          notaExito={enLinea ? undefined : 'Se envía sola cuando haya señal.'}
         />
       ) : null}
     </div>
