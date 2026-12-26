@@ -1517,5 +1517,5 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 - **Los correos** van en español.
 - **Una unidad de producto que la app no conoce** sale como la escribió Comercial.
-- **Sin probar** en un celular real ni en un navegador: falta verlo a 320 px y con letra muy grande.
+- **Visto en un navegador de computadora a 320 px** en modo demostración, con los cuatro tipos de cliente: sin textos cortados ni desplazamiento lateral. **Sin probar** en un celular real, con letra muy grande ni con lector de pantalla.
 - Pasar a los originales del Brain los cambios de docs/02 y 05.
