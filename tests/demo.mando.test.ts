@@ -8,6 +8,7 @@ import { idGrupo } from '../src/features/mando/gruposAlertas'
 import type { Bandeja } from '../src/lib/dominio/avisos'
 import { abrirBaseDemo, type BaseDemo } from '../src/lib/demo/baseLocal'
 import { CONTRASENA_DEMO, crearClienteDemo, type ClienteDemo } from '../src/lib/demo/clienteDemo'
+import type { AbastoRed } from '../src/lib/mando/abasto'
 import { PERSONAS_DEMO } from '../src/lib/demo/personas'
 
 const HOY = '2026-12-18'
@@ -112,4 +113,14 @@ describe('alertas con el historial inventado', () => {
     expect(new Set(filas.map((f) => f.centro_id)).size).toBe(5)
     expect(filas.every((f) => f.hechas >= 0)).toBe(true)
   })
+})
+
+it('Abasto trae propuestas, una ajustada y una en camino', async () => {
+  const lucia = await entrarComo('lucia.ortega')
+  const { data, error } = await lucia.rpc('abasto_de_la_red')
+  expect(error).toBeNull()
+  const { productos } = data as unknown as AbastoRed
+  expect(productos.filter((p) => (p.propuesta ?? 0) > 0).length).toBeGreaterThan(0)
+  expect(productos.filter((p) => p.cantidad !== null).map((p) => p.nombre)).toEqual(['Salvado'])
+  expect(productos.filter((p) => p.en_camino !== null).map((p) => p.nombre)).toEqual(['Maíz'])
 })

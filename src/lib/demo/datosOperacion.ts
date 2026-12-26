@@ -584,6 +584,13 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
       capturas.push({ id: id(`r08|conteo|${centro.id}|${prod}|${ultimoLunes}`), centroId: centro.id, codigo: 'R-08', fecha: ultimoLunes, parvadaId: null, datos: { producto: prod, tipo_movimiento: 'conteo', cantidad: cant, unidad, ...(unidad === 'kg' ? { cantidad_kg: cant } : {}) }, capturadoEn: marca(ultimoLunes, 7, 20), creadoPor: quien, fotos: [] })
     }
   }
+  // El conteo de dos semanas antes: con dos, Abasto ya sabe cuánto se usa.
+  const antes = sumar(ultimoLunes, -14)
+  if (antes >= ver.inicio) {
+    for (const [prod, unidad, cant] of [['Etiquetas', 'piezas', 2700], ['Maíz', 'kg', 1500], ['Pasta de soya', 'kg', 750], ['Salvado', 'kg', 340]] as const) {
+      capturas.push({ id: id(`r08|conteo-anterior|${ver.id}|${prod}|${antes}`), centroId: ver.id, codigo: 'R-08', fecha: antes, parvadaId: null, datos: { producto: prod, tipo_movimiento: 'conteo', cantidad: cant, unidad, ...(unidad === 'kg' ? { cantidad_kg: cant } : {}) }, capturadoEn: marca(antes, 7, 20), creadoPor: quienCuenta(ver), fotos: [] })
+    }
+  }
 
   // R-14 · Vehículos (CDMX) ------------------------------------------------------------------
   const logCdmx = persona(ctx, cdmx.id, ['logistica', 'responsable_centro'])
@@ -653,6 +660,15 @@ export async function generarOperacion(ctx: ContextoDemo): Promise<number> {
 
   // Inserción de capturas --------------------------------------------------------------------
   insertadas += await insertarCapturas(ctx, plantillas, capturas)
+  // Abasto: uno ya pedido y otro con la cantidad cambiada. Fijos: lo que la persona cambie en la demostración se queda.
+  await ctx.db.query(
+    `insert into public.abasto_ajustes (centro_id, insumo_id, cantidad, nota, en_camino, en_camino_en)
+     select $1::uuid, i.id, a.cantidad, a.nota, a.en_camino, a.en_camino_en
+       from (values ('Maíz', null::numeric, 'Nota inventada: llega en dos viajes.', 500::numeric, $2::timestamptz), ('Salvado', 300, null, null, null)) as a (nombre, cantidad, nota, en_camino, en_camino_en)
+       join public.insumos i on i.nombre = a.nombre
+     on conflict do nothing`,
+    [ver.id, marca(ultimoLunes, 9)],
+  )
   await insertarFotos(ctx, fotos.filter((f) => !desde || new Date(f.ms).toISOString().slice(0, 10) >= desde))
 
   // Caja chica (solo finanzas) ---------------------------------------------------------------
