@@ -14,6 +14,8 @@ interface Props {
   id: string
   fotos: FotoNueva[]
   onCambio: Dispatch<SetStateAction<FotoNueva[]>>
+  /** Cuántas ya están guardadas: también cuentan para el máximo. */
+  guardadas?: number
   /** Lo lleva quien la usa: mientras una foto se prepara no se debe enviar ni avanzar. */
   procesando: boolean
   onProcesando: (procesando: boolean) => void
@@ -23,12 +25,12 @@ interface Props {
  * Hasta tres fotos de la cámara o de la galería, para un mensaje que lee el cliente. Todas se redibujan; la que no se
  * puede redibujar no se agrega. Los textos no dicen «tú» ni «usted»: la usan el portal y el equipo.
  */
-export function FotosMensaje({ id, fotos, onCambio, procesando, onProcesando }: Props) {
+export function FotosMensaje({ id, fotos, onCambio, guardadas = 0, procesando, onProcesando }: Props) {
   const [eligiendo, setEligiendo] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
   const entrada = useRef<HTMLInputElement>(null)
   useSinGuardar(eligiendo || procesando)
-  const caben = MAXIMO_FOTOS - fotos.length
+  const caben = MAXIMO_FOTOS - guardadas - fotos.length
 
   // Cerrar la cámara sin tomar foto solo se sabe por el aviso `cancel` del navegador.
   useEffect(() => {
@@ -98,7 +100,7 @@ export function FotosMensaje({ id, fotos, onCambio, procesando, onProcesando }: 
           aria-describedby={fallo ? `${id}-error` : undefined}
         />
         {procesando ? <Giro /> : <Icono nombre="camara" className="size-6" />}
-        <span>{procesando ? 'Preparando foto…' : caben <= 0 ? `Ya hay ${MAXIMO_FOTOS} fotos` : fotos.length > 0 ? 'Agregar otra foto' : 'Agregar fotos'}</span>
+        <span>{procesando ? 'Preparando foto…' : caben <= 0 ? `Ya hay ${MAXIMO_FOTOS} fotos` : guardadas + fotos.length > 0 ? 'Agregar otra foto' : 'Agregar fotos'}</span>
       </label>
       <MensajeCampo id={`${id}-error`} tipo="error" mensajes={fallo ? [fallo] : []} />
     </div>
