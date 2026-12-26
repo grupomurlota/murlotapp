@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { TipoCliente } from '../../lib/supabase/tipos'
-import type { AvisoPortal } from './tiposPortal'
+import type { AvisoPortal, ContactoPortal } from './tiposPortal'
 
 export interface OrganizacionPortal {
   id: string
@@ -21,6 +21,7 @@ export interface Portal {
 export const ContextoPortal = createContext<{
   portal: Portal
   aviso: AvisoPortal | null
+  contacto?: ContactoPortal | null
   /** Vuelve a preguntar si el portal sigue abierto. Falso si la base no contestó. */
   revisar: () => Promise<boolean>
 } | null>(null)
@@ -38,6 +39,11 @@ export function usePortal(): Portal {
 /** El aviso de privacidad vigente, que la persona ya aceptó. */
 export function useAvisoAceptado(): AvisoPortal | null {
   return useContextoPortal().aviso
+}
+
+/** A dónde llamar; nulo si no hay teléfono. */
+export function useContactoPortal(): ContactoPortal | null {
+  return useContextoPortal().contacto ?? null
 }
 
 /** Para cuando una función `portal_*` contesta que no hay acceso (42501): el portal pudo cerrarse. */

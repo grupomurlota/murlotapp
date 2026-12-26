@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Boton } from '../../components/Boton'
 import { CampoTexto } from '../../components/CampoTexto'
@@ -6,6 +6,7 @@ import { Confirmar } from '../../components/Confirmar'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Seccion } from '../../components/Seccion'
 import { enLista } from '../../components/trenteraConteo'
+import { telefonoLegible } from '../../lib/dominio/telefono'
 import { fechaConAnio } from '../../lib/dominio/fechas'
 import { esDobleToque } from '../../lib/dobleToque'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
@@ -14,15 +15,20 @@ import { AvisosGuardado } from '../admin/Avisos'
 import { CampoCasilla } from '../admin/Campos'
 import { InsigniaActivo } from '../admin/InsigniaActivo'
 import { RenglonAcciones } from '../admin/RenglonAcciones'
-import type { BloqueCentro } from '../portal/tiposPortal'
+import { useCarga } from '../admin/useCarga'
+import type { BloqueCentro, ContactoPortal } from '../portal/tiposPortal'
 import {
   BLOQUES_CENTRO,
   TIPOS_CLIENTE,
   abrirCliente,
   cambiarPortal,
+  cargarPreparacion,
+  fijarContacto,
   guardarBloques,
   mensajeErrorClientes,
   publicarAviso,
+  puedeEntrar,
+  queLeFalta,
   type Cliente,
   type DatosClientes,
 } from './datosClientes'
@@ -41,17 +47,23 @@ const LETRAS_MINIMAS = 200
 const BLOQUES = Object.keys(BLOQUES_CENTRO) as BloqueCentro[]
 
 /**
- * Lo que se está haciendo: publicar el aviso, abrir o cerrar el portal o un cliente (su id), o elegir qué ve un
+ * Lo que se está haciendo: publicar el aviso, cambiar el teléfono, abrir o cerrar el portal o un cliente (su id), o elegir qué ve un
  * socio de su centro (`bloques:` y su id). Una cosa a la vez.
  */
-type Modo = 'aviso' | 'portal' | (string & {}) | null
+type Modo = 'aviso' | 'contacto' | 'portal' | (string & {}) | null
 
 /**
  * Lo de Dirección en Apertura del portal: publicar el aviso de privacidad, abrir o cerrar el portal
- * y a cada cliente, y elegir qué ve cada socio de su centro. Un cliente entra si las dos llaves están abiertas y ya aceptó el último aviso.
+ * y a cada cliente, elegir qué ve cada socio de su centro y a dónde llaman todos. De cada cliente dice qué le falta, sin impedir abrirle. Un cliente entra si las dos llaves están abiertas y ya aceptó el último aviso.
  */
-export function AperturaPortal({ cliente, datos, recargar }: Props) {
-  const { aviso, portalAbierto, aperturas } = datos
+export function AperturaPortal({ cliente, datos, recargar: recargarClientes }: Props) {
+  const { aviso, portalAbierto, aperturas, contacto } = datos
+  // Se pide al abrir esta parte: lo que falta se arregla en otras.
+  const preparacion = useCarga(useCallback(() => cargarPreparacion(cliente), [cliente]))
+  const recargar = () => {
+    recargarClientes()
+    preparacion.recargar()
+  }
   const [modo, setModo] = useState<Modo>(null)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -87,6 +99,11 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
   const apertura = (id: string) => aperturas.find((a) => a.organizacion_id === id)
   // Uno inactivo no puede entrar: solo se lista si quedó abierto, para poder cerrarlo.
   const clientes = datos.clientes.filter((c) => c.activa || apertura(c.id)?.abierto)
+  const falta = (c: Cliente) => {
+    const suya = preparacion.datos?.find((p) => p.organizacion_id === c.id)
+    return suya && queLeFalta(c.tipo, suya)
+  }
+  const entrarian = preparacion.datos?.filter((p) => apertura(p.organizacion_id)?.abierto && puedeEntrar(p)).length
   const escribiendo = modo === 'aviso' || !aviso
   const confirmacion = { ocupado, error, alCancelar: cancelar, disparador }
 
@@ -117,6 +134,35 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
         ) : null}
       </Seccion>
 
+      {contacto === undefined ? null : (
+        <Seccion titulo="Teléfono de atención" detalle={contacto ? undefined : 'Todavía no hay ninguno. Los clientes no verán a dónde llamar.'}>
+          {modo === 'contacto' ? (
+            <FormularioContacto
+              cliente={cliente}
+              contacto={contacto}
+              alGuardar={(hay) => {
+                setModo(null)
+                setExito(hay ? 'Teléfono guardado.' : 'Quitamos el teléfono.')
+                recargar()
+              }}
+              alCancelar={cancelar}
+              disparador={disparador}
+            />
+          ) : contacto ? (
+            <p className="text-lg leading-snug wrap-anywhere">
+              <span className="font-bold">{telefonoLegible(contacto.telefono)}</span>
+              {contacto.horario ? <span className="block text-base text-tinta-2">{contacto.horario}</span> : null}
+            </p>
+          ) : null}
+          <div hidden={modo === 'contacto'}>
+            <Boton variante="secundario" disabled={modo !== null} onClick={abrir('contacto')}>
+              {contacto ? 'Cambiar' : 'Poner teléfono'}
+              {contacto ? <span className="sr-only"> el teléfono de atención</span> : null}
+            </Boton>
+          </div>
+        </Seccion>
+      )}
+
       <Seccion titulo="Portal" accion={<InsigniaActivo activo={portalAbierto} textoActivo="Abierto" textoInactivo="Cerrado" />}>
         <p className="max-w-prose text-base text-tinta-2">
           {portalAbierto
@@ -134,7 +180,15 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
             peligro={portalAbierto}
             alConfirmar={() => void hacer(() => cambiarPortal(cliente, !portalAbierto), portalAbierto ? 'Cerramos el portal.' : 'Abrimos el portal.')}
           >
-            {portalAbierto ? 'Ningún cliente podrá entrar hasta que lo vuelvas a abrir.' : 'Entrarán las personas de los clientes que estén abiertos.'}
+            {portalAbierto
+              ? 'Ningún cliente podrá entrar hasta que lo vuelvas a abrir.'
+              : entrarian === undefined
+                ? 'Entrarán las personas de los clientes que estén abiertos.'
+                : entrarian === 0
+                  ? 'Todavía no va a poder entrar ningún cliente.'
+                  : entrarian === 1
+                    ? 'Va a poder entrar 1 cliente.'
+                    : `Van a poder entrar ${entrarian} clientes.`}
           </Confirmar>
         ) : null}
         {portalAbierto || aviso ? (
@@ -155,6 +209,8 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
               const abierto = apertura(c.id)?.abierto ?? false
               const encendidos = BLOQUES.filter((b) => apertura(c.id)?.bloques_centro.includes(b))
               const esSocio = c.tipo === 'socio_ciidenna'
+              const leFalta = falta(c)
+              const textoFalta = leFalta?.length ? `Le falta: ${enLista(leFalta)}.` : null
               return (
                 <RenglonAcciones
                   key={c.id}
@@ -167,6 +223,7 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
                           {encendidos.length > 0 ? `De su centro ve ${enLista(encendidos.map((b) => BLOQUES_CENTRO[b].nombre))}` : 'Todavía no ve datos de su centro'}
                         </span>
                       ) : null}
+                      {leFalta ? <span className="block text-tinta">{textoFalta ?? (abierto ? 'No le falta nada' : 'Listo para abrir')}</span> : null}
                     </>
                   }
                   estado={<InsigniaActivo activo={abierto} textoActivo="Abierto" textoInactivo="Cerrado" />}
@@ -205,6 +262,7 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
                         : portalAbierto
                           ? 'Sus personas podrán entrar en cuanto acepten el aviso.'
                           : 'Sus personas podrán entrar cuando también abras el portal.'}
+                      {!abierto && textoFalta ? <span className="block font-bold">{textoFalta}</span> : null}
                     </Confirmar>
                   ) : modo === `bloques:${c.id}` ? (
                     <BloquesSocio
@@ -227,6 +285,57 @@ export function AperturaPortal({ cliente, datos, recargar }: Props) {
         )}
       </Seccion>
     </div>
+  )
+}
+
+interface PropsContacto {
+  cliente: SupabaseClient
+  contacto: ContactoPortal | null
+  alGuardar: (hay: boolean) => void
+  alCancelar: () => void
+  disparador: RefObject<HTMLElement | null>
+}
+
+/** A dónde llaman los clientes. Sin teléfono, el portal no manda llamar a ninguno. */
+function FormularioContacto({ cliente, contacto, alGuardar, alCancelar, disparador }: PropsContacto) {
+  const id = useId()
+  const [telefono, setTelefono] = useState(contacto ? telefonoLegible(contacto.telefono) : '')
+  const [horario, setHorario] = useState(contacto?.horario ?? '')
+  const [revisar, setRevisar] = useState(false)
+  const limpio = telefono.replace(/[\s-]/g, '')
+  // Vacío lo quita, si ya había uno.
+  const mal = !/^\d{10}$/.test(limpio) && !(contacto && limpio === '')
+  return (
+    <MarcoFormulario
+      titulo={contacto ? 'Cambiar el teléfono' : 'Poner el teléfono'}
+      textoGuardar="Guardar teléfono"
+      preparar={() => {
+        setRevisar(true)
+        if (mal) {
+          document.getElementById(`${id}-telefono`)?.focus()
+          return null
+        }
+        return async () => {
+          await fijarContacto(cliente, limpio, horario)
+          alGuardar(limpio !== '')
+        }
+      }}
+      alCancelar={alCancelar}
+      disparador={disparador}
+    >
+      <CampoTexto
+        id={`${id}-telefono`}
+        etiqueta="Teléfono"
+        obligatorio={!contacto}
+        inputMode="tel"
+        tamano="normal"
+        valor={telefono}
+        onCambio={setTelefono}
+        ayuda={`10 números. Lo ven todos los clientes.${contacto ? ' Déjalo vacío para quitarlo.' : ''}`}
+        errores={revisar && mal ? ['Escribe el teléfono con 10 números.'] : []}
+      />
+      <CampoTexto id={`${id}-horario`} etiqueta="Horario" tamano="normal" maxLength={80} valor={horario} onCambio={setHorario} ayuda="Por ejemplo: lunes a viernes, de 9 a 5." />
+    </MarcoFormulario>
   )
 }
 
@@ -355,7 +464,7 @@ function PublicarAviso({ yaHay, ocupado, error, alPublicar, alCancelar }: PropsP
         renglones={10}
         valor={texto}
         onCambio={setTexto}
-        ayuda="Pega el texto completo que ya aprobó Murlota."
+        ayuda="Pega el texto completo que ya aprobó Murlota. Debe decir quién cuida los datos y cómo pedir verlos, corregirlos o borrarlos."
         errores={corto && limpio.length < LETRAS_MINIMAS ? [`Pega el texto completo: debe tener al menos ${LETRAS_MINIMAS} letras.`] : []}
       />
       <div className="flex flex-col gap-2 sm:flex-row">

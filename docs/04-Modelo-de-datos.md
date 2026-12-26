@@ -288,7 +288,7 @@ Están en las migraciones 0036 y 0037, aplicadas el 26 de diciembre de 2026, con
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `portal_config` | Los interruptores generales. Una sola fila | `abierto`, `vacunas_aprobadas`, quién lo cambió y cuándo |
+| `portal_config` | Los interruptores generales y a dónde llaman los clientes. Una sola fila | `abierto`, `vacunas_aprobadas`, `telefono_atencion` (10 números o vacío), `horario_atencion` (hasta 80 letras), quién lo cambió y cuándo |
 | `clientes_portal` | El interruptor de cada organización. Sin fila, está cerrada | organización, `abierto`, `bloques_centro` (aves, postura, incubacion, sanidad, bitacoras: qué partes de su centro ve un socio) |
 | `avisos_privacidad` | Las versiones del aviso. Vale la última; no se editan ni se borran | versión, texto (200 letras o más), publicado en y por |
 | `aceptaciones_aviso` | Qué versión aceptó cada persona | persona, versión, cuándo |
@@ -297,11 +297,13 @@ Están en las migraciones 0036 y 0037, aplicadas el 26 de diciembre de 2026, con
 
 | Función | Qué hace | Quién |
 |---|---|---|
-| `portal_inicio()` | `estado` (cerrado, aviso, abierto), sus organizaciones abiertas y el aviso vigente | Cualquier cuenta con sesión |
+| `portal_inicio()` | `estado` (cerrado, aviso, abierto), sus organizaciones abiertas, el aviso vigente y, desde 0048, `contacto` (teléfono y horario; vacío si no hay o si está cerrado) | Cualquier cuenta con sesión |
 | `portal_aceptar_aviso(version)` | Guarda que aceptó la última versión | Un cliente con el portal abierto |
 | `portal_mi_granja(organización)` | Sus granjas con edad en semanas, centro, visitas, capacitaciones y próximas vacunas. Desde 0043, a un gobierno o una fundación le contesta una lista vacía | Un cliente de esa organización |
 | `soy_cuenta_de_cliente()` | Sí o no, para elegir entre «tú» y «usted». No da permisos | Cualquier cuenta con sesión |
 | `publicar_aviso_privacidad(texto)`, `cambiar_portal(abrir)`, `abrir_cliente(organización, abierto, bloques)` | Publicar el aviso, y abrir o cerrar | Dirección de toda la red |
+| `fijar_contacto_portal(teléfono, horario)` (0048) | Poner, cambiar o quitar el teléfono de atención. No abre ni cierra el portal | Dirección de toda la red |
+| `preparacion_del_portal()` (0048) | Por cliente activo: si ya hay algo en su inicio, cuántos documentos y productos ve, y el estado de cada cuenta (`desactivada`, `equipo`, `vencida`, `temporal`, `por_aceptar`, `lista`) con el vencimiento de la contraseña temporal. Sin nombres ni correos | Dirección, Comercial y quien administra la app, de toda la red |
 | `aprobar_vacunas_portal(sí o no)` | Deja que los clientes vean sus próximas vacunas | MVZ de toda la red |
 | `puedo_crear_cliente(organización)` | Si quien pregunta puede dar una cuenta de cliente ahí | Quien administra la app |
 

@@ -11,6 +11,7 @@ import { plural } from '../../components/trenteraConteo'
 import { NOMBRE_CATEGORIA_CASO } from '../../lib/dominio/casos'
 import { cuandoFue } from '../centros/formatoHora'
 import { ESTADO_PARA_CLIENTE, useIncidencias, type CasoPortal } from './incidenciasPortal'
+import { ReporteSinEnviar } from './ReporteSinEnviar'
 import { InsigniaEstadoCaso } from '../casos/InsigniaEstadoCaso'
 
 /** Incidencias del cliente (RF-POR-04): reportar un problema y ver en qué va cada caso. */
@@ -30,6 +31,7 @@ export function PaginaIncidencias() {
         <Icono nombre="sumar" className="size-6" />
         Reportar un problema
       </EnlaceBoton>
+      <ReporteSinEnviar />
       {/* Con casos en pantalla y sin señal, la franja de arriba ya lo dice. */}
       {error && (enLinea || !casos) ? (
         <Aviso

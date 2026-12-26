@@ -11,6 +11,7 @@ import { MiCentro } from './MiCentro'
 import { MiGranja } from './MiGranja'
 import { MiPrograma } from './MiPrograma'
 import { MisPedidos } from './MisPedidos'
+import { ReporteSinEnviar } from './ReporteSinEnviar'
 
 /** Lo propio de cada tipo de cliente (RF-POR-01). Cada una dibuja su propio h1. */
 const PANTALLAS: Record<TipoCliente, ComponentType> = {
@@ -43,6 +44,7 @@ export function PaginaInicioPortal() {
           {plural(nuevas.size, 'caso con respuesta nueva', 'casos con respuesta nueva')}
         </Aviso>
       ) : null}
+      <ReporteSinEnviar />
       <Pantalla key={organizacion.id} />
       {/* No caben en la barra: se abren desde aquí, con cualquier tipo de cliente. */}
       <ListaFilas fuerte className="print:hidden">

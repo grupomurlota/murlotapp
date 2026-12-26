@@ -33,7 +33,8 @@ export async function sembrarClientesDemo(db: EjecutorSql, hoy: string): Promise
     [ORGANIZACION_PRODUCTORA_DEMO, ORGANIZACION_SOCIA_DEMO, ORGANIZACION_EMPRESA_DEMO, ORGANIZACION_GOBIERNO_DEMO],
   )
   await db.query(`update public.centros set socio_id = $1 where codigo = 'CDMX'`, [ORGANIZACION_SOCIA_DEMO])
-  await db.query('update public.portal_config set abierto = true, cambiado_en = now() where id')
+  // Teléfono inventado.
+  await db.query(`update public.portal_config set abierto = true, telefono_atencion = '5500000000', horario_atencion = 'Lunes a viernes, de 9 a 5', cambiado_en = now() where id`)
   await db.query(
     `insert into public.granjas_cliente
        (id, organizacion_id, nombre, paquete, aves_entregadas, fecha_entrega, fecha_nacimiento_aves, centro_id, municipio, estado)

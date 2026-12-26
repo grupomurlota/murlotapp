@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
+import { borrarLocales } from '../borrarLocales'
 import { CLAVE_SESION, supabase as clientePorDefecto } from './cliente'
 import { destinoDeAcceso } from './destinoAcceso'
 import { ErrorAccesoPausado, alPausarAcceso, conAccesoActivo, type EstadoAcceso } from './estadoAcceso'
@@ -19,6 +20,8 @@ export const PREFIJO_PORTAL = 'murlotapp.portal.'
 export const PREFIJO_BIBLIOTECA = 'murlota-biblioteca:'
 /** Hasta dónde leyó cada cliente sus incidencias en ese celular (`vistos.ts`). */
 export const PREFIJO_PORTAL_VISTOS = 'murlotapp.portalVistos.'
+/** El reporte que cada cliente escribió y no ha enviado (`borradorReporte.ts`). Sigue el uid, un punto y la organización. */
+export const PREFIJO_PORTAL_BORRADOR = 'murlotapp.portalBorrador.'
 
 interface Perfil {
   persona: Persona | null
@@ -461,6 +464,7 @@ export function SesionProvider({ children, cliente = clientePorDefecto }: Props)
       escribirLocal(PREFIJO_PERFIL + uid, null)
       escribirLocal(PREFIJO_PORTAL + uid, null)
       escribirLocal(PREFIJO_PORTAL_VISTOS + uid, null)
+      borrarLocales([`${PREFIJO_PORTAL_BORRADOR}${uid}.`])
     }
     const entradasAntes = entradas.current
     if (cliente) {
