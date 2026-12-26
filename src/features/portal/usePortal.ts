@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PREFIJO_PORTAL } from '../../lib/supabase/sesion'
+import { borrarGuardados, revisarGuardados } from './guardados'
 import type { InicioPortal } from './tiposPortal'
 
 /** Lo que se guarda por persona para abrir el portal sin señal. Solo mientras esté abierto. */
@@ -57,6 +58,9 @@ export function useInicioPortal(cliente: SupabaseClient, uid: string) {
       if (!montado.current || numero < respondida.current) return true
       respondida.current = numero
       guardar(uid, data.estado === 'abierto' ? { inicio: data, elegida: leerGuardado(uid)?.elegida ?? null } : null)
+      // Los documentos guardados en el celular siguen lo que diga la base. Con un aviso por aceptar, esperan.
+      if (data.estado === 'abierto') void revisarGuardados(cliente, uid, data.organizaciones.map((o) => o.id))
+      else if (data.estado === 'cerrado') void borrarGuardados(uid)
       setInicio(data)
       setFallo(false)
       return true
