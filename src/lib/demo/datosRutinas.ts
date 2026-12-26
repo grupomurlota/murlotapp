@@ -44,8 +44,8 @@ export async function cambiarRutinas(db: BaseDemo, desde: string): Promise<void>
 /** La versión que se usaba cada día, en las tareas y capturas, y una respuesta a la pregunta nueva en casi todas las suyas. */
 export async function contestarPreguntasNuevas(db: BaseDemo): Promise<void> {
   await db.exec(`
-    update public.tareas_rutina t set plantilla_id = n.anterior_id
-      from public.plantillas_rutina n where n.id = '${PUBLICADA}' and t.plantilla_id = n.id and t.fecha < n.vigente_desde;
+    update public.tareas_rutina t set plantilla_id = n.anterior_id, plantilla_version = a.version
+      from public.plantillas_rutina n join public.plantillas_rutina a on a.id = n.anterior_id where n.id = '${PUBLICADA}' and t.plantilla_id = n.id and t.fecha < n.vigente_desde;
     update public.capturas c set plantilla_id = n.anterior_id, plantilla_version = a.version
       from public.plantillas_rutina n join public.plantillas_rutina a on a.id = n.anterior_id where n.id = '${PUBLICADA}' and c.plantilla_id = n.id and c.fecha < n.vigente_desde;
     update public.capturas c set datos = c.datos || jsonb_build_object('extra_1', extract(day from c.fecha)::int % 3 <> 0)
