@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Pedidos recurrentes de empresas (0042, RF-POR-10): quién los ve, quién los guarda y quién registra una
+ * Pedidos recurrentes de empresas (0042 y 0045, RF-POR-10): quién los ve, quién los guarda y quién registra una
  * entrega, qué fechas salen, las fotos y lo que recibe el cliente. Todo inventado.
  */
 import { randomUUID } from 'node:crypto'
@@ -312,6 +312,23 @@ describe('registrar una entrega', () => {
     for (const cambios of [{}, { id: suya }])
       for (const estado of ['cancelada', 'programada']) expect(await codigo(registrar(u.comercial!, entrega(id, { ...cambios, estado, lineas: [] }))), estado).toBe('22023')
     expect((await agenda(u.compras!, id, hoy, hoy))[0]).toMatchObject({ entrega_id: suya, estado: 'entregada', lineas: [LINEA], fotos: [foto], origenes: [{ comunidad: 'Comunidad Inventada' }] })
+  })
+
+  it('con «antes», la segunda persona no encima lo que registró la primera', async () => {
+    const id = await nuevo()
+    const p = entrega(id, { antes: 'programada', nota_interna: 'De la primera (inventado)', origenes: [{ comunidad: 'Comunidad Inventada' }] })
+    const suya = await registrar(u.logistica!, p)
+    const guardada = await agenda(u.compras!, id, hoy, hoy)
+    // Se repite el propio envío porque no llegó la respuesta.
+    expect(await registrar(u.logistica!, p)).toBe(suya)
+    for (const antes of ['programada', 'cancelada']) {
+      const error = await registrar(u.comercial!, entrega(id, { antes, nota_interna: 'De la segunda (inventado)' })).catch((e: { code?: string; message: string }) => e)
+      expect(error, antes).toMatchObject({ code: '22023', message: 'Alguien más ya registró esta entrega. Revisa lo que anotó antes de cambiarla.' })
+    }
+    expect(await agenda(u.compras!, id, hoy, hoy)).toEqual(guardada)
+    // Quien ya la vio entregada la corrige; la app anterior no manda «antes» y sigue igual.
+    for (const cambios of [{ antes: 'entregada' }, {}]) expect(await registrar(u.comercial!, entrega(id, { ...cambios, nota_interna: 'Corregida (inventado)' }))).toBe(suya)
+    expect((await agenda(u.compras!, id, hoy, hoy))[0]).toMatchObject({ nota_interna: 'Corregida (inventado)' })
   })
 
   it('la fecha es del plan, no se entrega a futuro, y lo entregado se corrige 7 días', async () => {

@@ -145,7 +145,8 @@ describe('quién ve y quién escribe en las tablas', () => {
     const { rows } = await base.db.query<{ f: string }>(
       `select proname as f from pg_proc where pronamespace in ('public'::regnamespace, 'finanzas'::regnamespace) and prosrc ~ 'finanzas\\.cotizaciones' order by 1`,
     )
-    expect(rows.map((r) => r.f)).toEqual(['enviar_cotizacion', 'portal_aceptar_cotizacion', 'portal_cotizacion', 'retirar_cotizacion'])
+    // portal_avisos solo dice que hay una cotización (permisos.portalAvisos.test.ts).
+    expect(rows.map((r) => r.f)).toEqual(['enviar_cotizacion', 'portal_aceptar_cotizacion', 'portal_avisos', 'portal_cotizacion', 'retirar_cotizacion'])
     const { rows: vistas } = await base.db.query(`select 1 from pg_views where schemaname in ('public', 'finanzas') and definition like '%cotizaciones%'`)
     expect(vistas).toEqual([])
     expect(await codigo(base.comoServicio((tx) => tx.query('select total from finanzas.cotizaciones')))).toBe('42501')
@@ -182,6 +183,7 @@ describe('lo que pide el cliente', () => {
     expect(lista.find((s) => s.id === id)).toEqual(resumen)
     expect(await llamar(u.usuario!, 'portal_solicitud', id)).toEqual({
       ...resumen,
+      granja: 'Granja de Productor Inventado',
       lugar_entrega: 'Bodega (inventado)',
       notas: 'Por la mañana (inventado)',
       se_puede_cancelar: true,
@@ -190,6 +192,10 @@ describe('lo que pide el cliente', () => {
         { nombre: 'Cajas (inventado)', cantidad: 2, unidad: 'caja', vende_murlota: true, proveedor_recomendado: null },
       ],
     })
+  })
+
+  it('una solicitud sin granja lo dice con un nulo', async () => {
+    expect(await llamar(u.usuario!, 'portal_solicitud', await nueva({ granja_id: null }))).toMatchObject({ granja: null })
   })
 
   it('rechaza productos que no puede ver, granjas de otra organización y pedidos sin algo que venda Murlota', async () => {
