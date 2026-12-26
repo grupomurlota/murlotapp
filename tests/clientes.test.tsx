@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { MemoryRouter } from 'react-router'
+import { onTestFinished, vi } from 'vitest'
 import { PaginaClientes } from '../src/features/clientes/PaginaClientes'
 import { nombresParecidos } from '../src/features/clientes/datosClientes'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
@@ -45,6 +46,11 @@ function crearBase(cambios: Record<string, Fila[]> = {}) {
     clientes_portal: [],
     granjas_cliente: [granja],
     seguimientos_granja: [],
+    planes_vacunacion: [
+      { nombre: 'Vacuna Inventada', semana_edad: 0, activo: true },
+      { nombre: 'Refuerzo Inventado', semana_edad: 6, activo: true },
+      { nombre: 'Vacuna Retirada', semana_edad: 8, activo: false },
+    ],
     ...cambios,
   }
   const escrituras: Escritura[] = []
@@ -301,6 +307,58 @@ describe('Mando · Clientes', () => {
     montar('direccion', base, APERTURA)
     expect(await screen.findByRole('heading', { name: 'Portal' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Próximas vacunas' })).toBeNull()
+  })
+
+  it('el MVZ lee el plan que ven los clientes antes de aprobarlo; si no se pudo leer, no lo aprueba', async () => {
+    const base = crearBase()
+    montar('mvz', base, APERTURA)
+    const plan = await screen.findByRole('list', { name: 'Plan de vacunación que ven los clientes' })
+    expect(within(plan).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Vacuna InventadaLa primera semana', 'Refuerzo InventadoA las 6 semanas de edad'])
+    cleanup()
+
+    montar('mvz', crearBase({ planes_vacunacion: [] }), APERTURA)
+    expect(await screen.findByText(/los clientes no verían ninguna/)).toBeInTheDocument()
+    cleanup()
+
+    const { from } = base.cliente
+    const sinPlan = () => {
+      const consulta: Record<string, unknown> = { then: (bien: (r: unknown) => unknown) => Promise.resolve({ data: null, error: { status: 0, message: 'Failed to fetch' } }).then(bien) }
+      for (const paso of ['select', 'eq', 'is', 'order']) consulta[paso] = () => consulta
+      return consulta
+    }
+    base.cliente.from = ((tabla: string) => (tabla === 'planes_vacunacion' ? sinPlan() : from(tabla))) as unknown as typeof from
+    montar('mvz', base, APERTURA)
+    expect(await screen.findByRole('button', { name: 'Volver a cargar' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mostrarlas a los clientes' })).toBeNull()
+    cleanup()
+
+    // Lo que ya se ve sí se puede dejar de mostrar.
+    base.tablas.portal_config = [{ abierto: false, vacunas_aprobadas: true }]
+    montar('mvz', base, APERTURA)
+    expect(await screen.findByRole('button', { name: 'Dejar de mostrarlas' })).toBeInTheDocument()
+  })
+
+  it('las pestañas van en un renglón que se desliza, con la abierta a la vista', async () => {
+    const medida = (nombre: 'offsetLeft' | 'offsetWidth' | 'clientWidth', valor: (e: HTMLElement) => number) =>
+      vi.spyOn(HTMLElement.prototype, nombre as never, 'get').mockImplementation(function (this: HTMLElement) {
+        return valor(this) as never
+      } as never)
+    const espias = [
+      medida('offsetLeft', (e) => [...(e.closest('ul')?.children ?? [])].indexOf(e.closest('li')!) * 100),
+      medida('offsetWidth', () => 100),
+    ]
+    const ancho = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    onTestFinished(() => [...espias, ancho].forEach((e) => e.mockRestore()))
+
+    const usuario = montar('comercial', crearBase(), '/mando/clientes?parte=programas')
+    const pestanas = within(await screen.findByRole('navigation', { name: 'Partes de Clientes' }))
+    const renglon = pestanas.getByRole('list')
+    expect(renglon).toHaveClass('overflow-x-auto')
+    expect(renglon).not.toHaveClass('flex-wrap')
+    // Programas es la sexta: 500 − (300 − 100) / 2.
+    expect(renglon.scrollLeft).toBe(400)
+    await usuario.click(pestanas.getByRole('link', { name: 'Incidencias' }))
+    await waitFor(() => expect(renglon.scrollLeft).toBe(100))
   })
 
   it('en la lista, un cliente abierto dice cerrado mientras el portal esté cerrado', async () => {
