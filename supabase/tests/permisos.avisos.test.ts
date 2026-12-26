@@ -230,6 +230,8 @@ describe('hasta cuándo vio cada quien', () => {
     await limpiar()
     for (let i = 0; i < 4; i++) await anotar(u.campo_ver!)
     await ver(u.responsable_centro_ver!, VER)
+    // El reloj de PGlite cuenta milisegundos: sin esta pausa, lo nuevo puede quedar con la misma hora que la marca.
+    await new Promise((listo) => setTimeout(listo, 5))
     const nuevo = await anotar(u.campo_ver!, { texto: 'Uno nuevo (inventado)' })
     const { avisos: lista, visto_hasta } = await bandeja(u.responsable_centro_ver!, VER)
     expect(lista.filter((a) => a.tipo === 'pendiente_me_toca').map((a) => [a.id, a.fecha > visto_hasta!])).toEqual([[`pendiente:${nuevo}`, true], [`pendiente_me_toca:${VER}:vistos`, false]])
