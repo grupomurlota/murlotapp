@@ -1,4 +1,4 @@
-import { ROLES_ABASTO, ROLES_AVISOS, ROLES_CAMBIAN_ABASTO, ROLES_CAMBIAN_PENDIENTES_RED, ROLES_PENDIENTES_RED, ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
+import { ROLES_ABASTO, ROLES_AVISOS, ROLES_CAMBIAN_ABASTO, ROLES_CAMBIAN_PENDIENTES_RED, ROLES_CATALOGOS, ROLES_PENDIENTES_RED, ROLES_REPORTES, ROLES_VEN_INSUMOS, ROLES_VEN_UMBRALES, tieneAlgunRol, type Espacio, type RolApp } from '../../lib/supabase/roles'
 import { ROLES_DATOS_POR_REVISAR, ROLES_FIRMAN_INFORME, ROLES_INVENTARIO, ROLES_VEN_INFORME, ROLES_VISITAS } from '../centros/permisosCentros'
 import { ROLES_ATIENDEN } from '../mando/atencion'
 
@@ -332,6 +332,15 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     pregunta: '¿Qué es un nombre por ligar?',
     respuesta:
       'Un producto que un centro escribió con un nombre que no está en el catálogo. Mientras no se ligue, no suma con ningún producto. Lo ligan Compras o quien administra la app, en Productos. Si se ligó mal, toca «Desligar».',
+  },
+  {
+    id: 'administracion-rutinas',
+    espacio: 'mando',
+    pantalla: 'Administración',
+    roles: ROLES_CATALOGOS,
+    pregunta: 'Cambiar las preguntas de una rutina',
+    respuesta:
+      'En Administración, Rutinas, quien administra la app cambia los textos y agrega hasta 5 preguntas. Los centros no ven nada hasta publicar, y el cambio entra al día siguiente. Lo ya capturado se queda con sus preguntas. En Historial se puede regresar a una versión.',
   },
   { id: 'cuenta-contrasena-mando', espacio: 'mando', ...OLVIDE_MI_CONTRASENA },
 ]

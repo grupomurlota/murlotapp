@@ -11,6 +11,7 @@ import { FormularioArea } from '../src/features/admin/FormularioArea'
 import { LineasGeneticas } from '../src/features/admin/LineasGeneticas'
 import { PlanSemanal } from '../src/features/admin/PlanSemanal'
 import { SeccionProductos } from '../src/features/admin/SeccionProductos'
+import { SeccionRutinas } from '../src/features/admin/SeccionRutinas'
 import { SeccionUmbrales } from '../src/features/admin/SeccionUmbrales'
 import { SeccionUsuarios } from '../src/features/admin/SeccionUsuarios'
 import { PaginaCapturaNueva } from '../src/features/centros/PaginaCaptura'
@@ -320,6 +321,17 @@ const PANTALLAS: [string, () => void | Promise<void>, () => Promise<void>][] = [
       await userEvent.setup().click(await screen.findByRole('button', { name: 'Agregar producto' }))
       await escribir('Nombre', 'Producto Demo')
     },
+  ],
+  [
+    'Una rutina que no se ha guardado en su borrador',
+    () => {
+      const fila = { ...PLANTILLAS_FASE_1.find((p) => p.codigo === 'R-05')!, id: 't-R-05', vigente: true }
+      const falso = crearClienteFalso({ tablas: { plantillas_rutina: [fila] } })
+      falso.control.respuestasRpc.libertades_de_plantilla = { data: { orden: false, obligatoria: [], quitar: [], opciones: [], cuando: null, centros: false, nuevas: 'si' }, error: null }
+      falso.control.respuestasRpc.guardar_borrador_plantilla = { data: null, error: { status: 0, message: 'Failed to fetch' } }
+      void montar(<SeccionRutinas puedeEditar cliente={falso.comoSupabase} />, {}, '/?rutina=R-05')
+    },
+    () => escribir('Título de la rutina', ' nuevo'),
   ],
   ['Umbrales', () => void montar(<SeccionUmbrales puedeEditar cliente={crearClienteFalso({ tablas: { umbrales_alerta: [umbral] } }).comoSupabase} />), () => escribir(/Valor/, '5')],
   [

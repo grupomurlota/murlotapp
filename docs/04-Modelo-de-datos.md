@@ -37,7 +37,7 @@ Están en las migraciones 0011 a 0013. El proyecto real tiene 0011 desde el 22 d
 | `exigir_cambio_de_contrasena(usuario)`, `marcar_contrasena_cambiada()` | Marcan una contraseña como temporal y quitan la marca cuando ya se cambió | La primera, solo el servidor y el SQL Editor; la segunda, cada persona para su propia cuenta | 0003; 0013 agrega el turno y el vencimiento; 0014, que con un código se pueda cambiar una temporal vencida |
 | `sesion_con_codigo(desde)` | Dice si la sesión de quien llama se abrió con un código a partir de ese momento. Lo lee del token (`amr`: cada forma de entrar con su hora) | Uso interno: no se da a nadie | 0014 |
 | `apartar_correo(correo)` | Aparta uno de los 10 lugares del día para esa dirección y dice si se puede enviar | Solo el servidor: la función `correos`, antes de cada envío | 0014 |
-| `enviar_captura(p)` | Revisa la cuenta y al autor, y pasa la captura a `enviar_captura_interna(p)`, que la guarda como antes | La app | 0006; 0013 agrega la revisión |
+| `enviar_captura(p)` | Revisa la cuenta y al autor, y pasa la captura a `enviar_captura_interna(p)`, que la guarda como antes. Si dos celulares mandan la misma tarea con versiones distintas de la rutina, las junta en la versión de la primera | La app | 0006; 0013 agrega la revisión; 0050, las versiones |
 | `exigir_envio_de(datos, codigo)` | Revisa la cuenta y al autor de una captura o de una foto | `enviar_captura()` y la regla para subir fotos | 0013 |
 | `exigir_envio(autor, codigo)`, `cuenta_habilitada()`, `finanzas.revisar_autor_de_caja()` | La misma revisión por dentro; la última es el disparador de caja chica | Uso interno | 0013 |
 
@@ -153,7 +153,8 @@ Está en las migraciones 0027 y 0028, aplicadas el 24 de diciembre de 2026. Los 
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
-| `plantillas_rutina` | Definición de cada rutina del Catálogo | código (R-01…), nombre, módulo, frecuencia, campos (JSON con tipo, unidad, rango y obligatoriedad), validaciones, foto obligatoria, SOP, versión, vigente, `esperada_desde` (primer día en que se espera; vacía = siempre) |
+| `plantillas_rutina` | Definición de cada rutina del Catálogo | código (R-01…), nombre, módulo, frecuencia, campos (JSON con tipo, unidad, rango y obligatoriedad), validaciones, foto obligatoria, SOP, versión, vigente, `esperada_desde` (primer día en que se espera; vacía = siempre), `vigente_desde` y `anterior_id` (sección 5.8) |
+| `ediciones_plantilla` | Borradores e historial de los cambios a las rutinas (sección 5.8) | código, `base_id` (la versión que se cambia), `contenido` (lo que mandó la pantalla), `plantilla` (cómo queda), `estado` (borrador, publicada, descartada), motivo, `regresa_a`, `plantilla_id` (la que se publicó), quién y cuándo |
 | `tareas_rutina` | La rutina que toca hoy en un centro | centro, plantilla, fecha, área o parvada, asignada a, `estado` (pendiente, borrador, enviada, revisada, omitida con motivo) |
 | `capturas` | Envío de una rutina cuando no hay tabla específica | tarea, datos (JSON), fotos, capturado en (hora del celular), capturado por primera vez en (no cambia al corregir), recibido en (hora del servidor), dispositivo, versión de plantilla |
 | `reportes_semanales` | Copia del informe semanal al firmarse. Nadie la lee directo (sección 5.2) | `centro_id`, `corte` (sábado de entrega; uno por centro), `captura_id` (la R-21 con que se firmó; ahí está el comentario), `contenido` (JSON; nulo si no se pudo calcular), `llegaron_despues` (capturas que entraron o cambiaron después de lo que vio quien firmó), `firmado_por`, `firmado_en`, `calculado_en` |
@@ -161,6 +162,8 @@ Está en las migraciones 0027 y 0028, aplicadas el 24 de diciembre de 2026. Los 
 | `alertas` | Alertas generadas | centro, parvada, indicador, valor, umbral, `estado` (abierta, atendida, cerrada), acción tomada |
 | `capturas_hora_temprana` | Hora más temprana de una captura cuyo primer envío traía una posterior. La escribe la base; la ve quien ve la captura | captura, capturado en |
 | `conflictos_sincronizacion` | Choques entre capturas sin señal | registro, campo, valor A, valor B, valor que quedó, revisado por |
+
+**Quién lee una captura** lo dice `puedo_ver_captura(centro, plantilla)`. Desde 0051 la política `capturas_ver` lo pregunta una vez por centro y rutina, con `rutinas_que_veo()`, y no en cada captura: la espera ya no crece con el historial. Cada rol ve lo mismo que antes.
 
 ### 5.1 Lo capturado después y las alertas
 
@@ -319,6 +322,27 @@ Está en la migración 0049, por aplicar en el piloto (`supabase/APLICAR.md`, se
 - **En el celular** los nombres se borran al salir, al dejar de ser responsable de ese centro y cuando la base ya no los regresa. Una visita que falta por enviar nunca se borra sola.
 - **Falta decidir** cuánto tiempo se guardan los nombres y qué aviso de privacidad se pone en la entrada. Hoy nada los borra de la base.
 
+### 5.8 Cambiar las rutinas en la app
+
+Está en la migración 0050 (RF-ADM-02).
+
+- **Publicar agrega una fila** en `plantillas_rutina`. Una versión publicada no se cambia ni se borra, y nadie escribe directo en la tabla. Las versiones 1 a 100 son de migraciones; las de la app empiezan en 101. Una migración de plantillas que encuentre una versión de la app se detiene, para no pisar ese cambio.
+- **Qué versión se usa cada día:** la vigente desde su `vigente_desde`; antes de ese día, la de `anterior_id`. Los indicadores, el informe y Hoy usan esa regla (`src/lib/routines/versiones.ts`), así que un cambio no mueve los días que ya pasaron.
+- **Entra al día siguiente.** Regresar a una versión entra el mismo día si no cambian los días ni los centros.
+- **La base arma la versión nueva** con la vigente y le encima solo lo permitido. Llaves, tipos, unidades, límites, fórmulas, condiciones, roles y validaciones salen siempre de la vigente. Las preguntas nuevas se llaman `extra_1`, `extra_2`… y su número no se reutiliza.
+- **R-17, R-20 y R-21 están cerradas:** caja chica, plan semanal e informe. En R-14 y R-15 los centros no se cambian, porque el informe y los tableros los leen de la versión vigente.
+- **Un borrador por rutina.** Si otra persona lo cambió o ya publicó, la base contesta un error y no encima nada.
+
+| Función | Qué hace | Quién |
+|---|---|---|
+| `libertades_de_plantilla(código)` | Qué se puede cambiar de una rutina; vacío si está cerrada | Quien tiene sesión |
+| `guardar_borrador_plantilla` | Guarda el borrador y regresa cómo queda | Quien administra la app |
+| `publicar_plantilla(borrador, visto, motivo)` | Lo publica como versión nueva | Quien administra la app |
+| `descartar_borrador_plantilla` | Lo descarta, sin borrarlo | Quien administra la app |
+| `historial_de_plantilla(código)` | Versiones, con quién, cuándo y por qué | Dirección y quien administra la app |
+
+Las respuestas a las preguntas nuevas se guardan en `capturas.datos`, con los permisos de esa captura. No entran en indicadores ni alertas.
+
 ## 6. Clientes, programas y portal
 
 ### 6.1 El portal: quién entra y Mi granja
@@ -336,7 +360,7 @@ Están en las migraciones 0036 y 0037, aplicadas el 26 de diciembre de 2026, con
 
 | Función | Qué hace | Quién |
 |---|---|---|
-| `portal_inicio()` | `estado` (cerrado, aviso, abierto), sus organizaciones abiertas, el aviso vigente y, desde 0048, `contacto` (teléfono y horario; vacío si no hay o si está cerrado) | Cualquier cuenta con sesión |
+| `portal_inicio()` | `estado` (cerrado, aviso, abierto), sus organizaciones abiertas, el aviso vigente y `contacto` (0048: teléfono y horario; vacío si no hay). Desde 0051, `contacto` llega también con el portal cerrado, y `suyas` trae los ids de todas sus organizaciones, abiertas o no (nulo con la cuenta en pausa) | Cualquier cuenta con sesión |
 | `portal_aceptar_aviso(version)` | Guarda que aceptó la última versión | Un cliente con el portal abierto |
 | `portal_mi_granja(organización)` | Sus granjas con edad en semanas, centro, visitas, capacitaciones y próximas vacunas. Desde 0043, a un gobierno o una fundación le contesta una lista vacía | Un cliente de esa organización |
 | `soy_cuenta_de_cliente()` | Sí o no, para elegir entre «tú» y «usted». No da permisos | Cualquier cuenta con sesión |
@@ -450,6 +474,7 @@ Están en la migración 0042, aplicada en el piloto el 26 de diciembre de 2026. 
 
 - **Leen los pedidos:** Dirección, Compras, Comercial, Administración y quien administra la app, de toda la red; responsable y logística, los de su centro. El centro ve el nombre del lugar, no el de la organización.
 - **Se escribe solo con funciones.** Ninguna de las cuatro tablas admite escritura directa.
+- **En el celular** la lista de entregas descargada se borra al salir. Una entrega que falta por enviar nunca se borra sola.
 - **Fotos:** bucket `portal`, en `<organización>/<pedido>/<foto>.jpg`. El cliente solo baja las de una entrega ya entregada. Desde 0042, el tope de 60 fotos en 24 horas de cada organización cuenta solo las que suben sus personas, no las del equipo.
 
 ### 6.7 Programas de gobiernos y fundaciones

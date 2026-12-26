@@ -106,6 +106,14 @@ it('el portal de demostración trae un teléfono inventado, y a la fundación re
   expect(queLeFalta('fundacion', de('de000000-0000-4000-8000-000000000705'))).toEqual(['una cuenta para entrar', 'su programa', 'productos para pedir'])
 })
 
+it('la empresa también es de la sociedad: empieza en la suya y en la otra hay avisos', async () => {
+  const ofelia = await entrarAlPortal('ofelia.zarate')
+  const { organizaciones, suyas } = await pedir<{ organizaciones: { id: string; rol: string }[]; suyas: string[] }>(ofelia, 'portal_inicio')
+  expect(organizaciones.map((o) => [o.id, o.rol])).toEqual([[EMPRESA, 'cliente_admin'], [SOCIA, 'cliente_usuario']])
+  expect(suyas).toEqual([SOCIA, EMPRESA])
+  expect((await pedir<Bandeja>(ofelia, 'portal_avisos', { p_org: SOCIA })).avisos.map((a) => a.tipo)).toContain('documento')
+})
+
 it('Compras ve en Abasto lo que aceptó la productora, sin decir quién es', async () => {
   const { clientes } = await pedir<AbastoRed>(await entrar('noemi.fuentes'), 'abasto_de_la_red')
   expect(clientes).toContainEqual(expect.objectContaining({ folio: 'S-DE000755', estado: 'confirmada', producto: 'Alimento de ejemplo', cantidad: 3 }))

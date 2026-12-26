@@ -84,6 +84,11 @@ export async function sembrarTodasLasTablas(base: BaseDePrueba, toda: string): P
     [VER],
   )
   await base.db.query('insert into public.ajustes_visitas (dias_otra_granja) values (5)')
+  // Un cambio a una rutina que se descartó.
+  await base.db.query(
+    `insert into public.ediciones_plantilla (codigo, base_id, contenido, plantilla, estado) select codigo, id, '{"nombre": "${MARCA_INTERNA}"}', '{}', 'descartada' from public.plantillas_rutina where id = $1`,
+    [plantilla.id],
+  )
   // Lo propio: también se reconoce por persona, no solo por rol.
   await consultar(toda, `insert into public.dispositivos (persona_id, nombre) values ($1, 'Celular inventado')`, [toda])
   await consultar(toda, 'select public.marcar_avisos_vistos(now())')

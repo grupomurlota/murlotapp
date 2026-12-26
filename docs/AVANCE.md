@@ -47,6 +47,8 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Abasto (qué pedir para cuatro semanas): **construido, sin publicar**. Falta aplicar 0047 y después publicar la app (ver «Mando · Abasto» al final).
 - Teléfono de atención, qué le falta a cada cliente y lo que el portal guarda en el celular: **construido, sin publicar**. Falta aplicar 0048 y después publicar la app (ver «Clientes · Antes de abrir el portal» al final). **El portal sigue cerrado.**
 - Datos por revisar y visitas al centro: **construidos, sin publicar**. Falta aplicar 0049 y después publicar la app (ver «Centros · Datos por revisar y visitas» al final).
+- Cambiar las rutinas en la app: **construido**. Va con la migración 0050 y después la app (ver «Administración · Cambiar las rutinas» al final).
+- Ajustes del portal y lecturas completas: **construidos**. Van con la migración 0051 y después la app (ver «Portal de clientes · Ajustes» al final). **El portal sigue cerrado.**
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -1262,7 +1264,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **Teléfono de atención y horario:** los pone Dirección y empiezan vacíos. Se puede escribir con paréntesis, guiones o +52: la app guarda las 10 cifras. El cliente los ve en un reporte urgente, en Ayuda y en la pantalla del aviso de privacidad. Sin teléfono, un reporte urgente le pide llamar a su contacto en Grupo Murlota.
 - **Un reporte sin enviar se queda en el celular del cliente,** sin las fotos. Inicio e Incidencias se lo recuerdan. Si se pierde la respuesta y lo manda otra vez, no se abre otro caso.
 - **Mi granja sin señal:** enseña lo último que se vio, con su fecha.
-- **Al salir se borra todo eso del celular.** También cuando se cierra el portal o la organización deja de ser suya.
+- **Al salir se borra todo eso del celular.** Lo de Mi granja, también cuando se cierra el portal; el reporte sin enviar, cuando la organización deja de ser suya (ver «Portal de clientes · Ajustes»).
 - **Ayuda del portal:** cómo pedir ver, corregir o borrar sus datos.
 - **Demostración:** un teléfono inventado y una fundación recién dada de alta, sin cuenta ni programa.
 
@@ -1347,3 +1349,97 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **Resolver P-076** antes de usar las visitas con personas reales.
 - **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: Datos por revisar, el formulario de visitas y su lista. Hasta ahora solo tiene pruebas automáticas.
 - Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04 y 05.
+
+---
+
+## Administración · Cambiar las rutinas (26 de diciembre de 2026)
+
+**Construido.** Primero se aplica la migración 0050 y después se publica la app (`supabase/APLICAR.md`, sección 28); si la app sale antes, la pestaña dice «Todavía no está disponible.». Ninguna función del servidor cambia. Cubre RF-ADM-02 y H-044.
+
+### Qué quedó
+
+- **Mando → Administración → Rutinas:** quien administra la app cambia el título, las preguntas y las ayudas de 15 rutinas, y agrega hasta 5 preguntas en cada una (en R-27, ninguna). En algunas, como limpieza, apertura y cierre, también el orden, algunas opciones, qué es obligatorio, los días y los centros.
+- **Lo que no se cambia ahí:** lo que usan los indicadores, las alertas, el informe y los permisos. La pantalla dice por qué. Caja chica, plan semanal e informe semanal están cerradas. El texto de una opción no puede pasar a otra de la misma pregunta: lo contado antes y después sería distinto con el mismo nombre. La base detiene las palabras más comunes de dinero («costó», «pagaste», «ventas», «efectivo»), no toda pregunta sobre dinero: al publicar hay que leerlas. «Pesos» tampoco pasa, aunque sean de las aves: ahí va «peso».
+- **Borrador que se guarda solo,** y que los centros no ven. «Ver cómo queda» abre la rutina como sale en el celular, sin guardar ni enviar nada.
+- **Publicar** dice qué cambia, pide el motivo y entra al día siguiente. **Historial** dice quién, cuándo y por qué, y deja regresar a una versión.
+- **Respuestas:** lo que contestaron a las preguntas nuevas, por centro y día, con la pregunta y las opciones como estaban en la versión de esa captura. Si la pregunta cambió de palabras, cada forma va en su propia lista. No entran a los indicadores.
+- **Lo ya capturado no se mueve.** Cada captura conserva sus preguntas y cada día se cuenta con la versión que se usaba ese día. Lo que estaba a medias o por enviar termina con la suya.
+- **Dos celulares con versiones distintas de la misma tarea** ya no marcan error: la base junta las dos.
+- **Al salir** se borran del celular las entregas a clientes descargadas y las ya enviadas, con sus fotos. Lo que falta por enviar no se borra.
+- **Demostración:** limpieza ya tiene una pregunta nueva con respuestas, y el cierre del centro tiene un borrador.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Ernesto (administra la app) y abre Administración → Rutinas. Limpieza dice cuándo cambió y Cierre del centro, «Borrador sin publicar».
+2. Abre Cierre del centro, toca «Ver cómo queda» y después «Publicar»: dice qué cambia y cuándo entra. Escribe un motivo y publícalo.
+3. Abre Limpieza: mira «Respuestas» y, en «Historial», qué cambió.
+4. En otra rutina, agrega una pregunta que diga «precio»: la base no la acepta.
+5. Entra como Lucía (Dirección): ve lo mismo, sin poder cambiarlo. Como Graciela (responsable), no sale la pestaña.
+6. Automáticas: `npx vitest run supabase/tests/permisos.plantillas.test.ts tests/admin.rutinas.test.tsx tests/plantillas.integracion.test.ts src/lib/routines/versiones.test.ts src/lib/routines/cambiosPlantilla.test.ts tests/offline.entregas.test.ts`.
+
+### Supuestos
+
+- **Solo publica quien administra la app,** sin que otra persona lo apruebe.
+- **Entra al día siguiente.** Regresar a una versión entra el mismo día si no cambian los días ni los centros.
+- **En R-14 y R-15 los centros no se cambian:** el informe y los tableros los leen de la versión vigente, y se moverían semanas que ya pasaron.
+- **Una pregunta nueva no va en un paso que a veces no sale,** porque nadie la vería.
+
+### Lo que todavía no hace
+
+- Crear una rutina desde cero, ni cambiar sus límites, fórmulas o quién la captura: eso va en una migración.
+- Una hora distinta por centro: la hora es la misma para todos los de esa rutina.
+- Pasar las respuestas nuevas al informe, a los indicadores o al exporte como cifras.
+
+### Preguntas para Murlota
+
+- **P-078 · Dirección:** ¿quién publica los cambios? ¿Hace falta que otra persona los apruebe antes?
+- **P-079 · Dirección y MVZ:** ¿está bien que un cambio entre al día siguiente y que regresar a una versión pueda entrar el mismo día?
+- **P-080 · MVZ:** ¿quieres revisar los textos de bitácoras, vacunas y movimientos de parvada (R-01, R-02, R-05, R-07 y R-27) antes de que se publiquen?
+- **P-081 · Dirección y MVZ:** ¿bastan 5 preguntas nuevas por rutina? ¿Quién más debe ver las respuestas? ¿Cada centro necesita su propia hora de apertura y cierre?
+
+### Para ponerlo en uso
+
+- **Aplicar 0050 y publicar la app** (`supabase/APLICAR.md`, sección 28).
+- **Antes del primer cambio,** que todos los celulares tengan la app nueva: la anterior lo usa en cuanto lo baja, sin esperar al día en que entra.
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: la lista, el editor y la vista previa. Ya se vio en un navegador de computadora, a 320, 360 y 1280 px.
+- Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04 y 05.
+
+---
+
+## Portal de clientes · Ajustes (26 de diciembre de 2026)
+
+**Construido.** Primero se aplica la migración 0051 y después se publica la app (`supabase/APLICAR.md`, sección 29); si la app sale antes, con el portal cerrado no enseña el teléfono, y lo demás funciona. Ninguna función del servidor cambia. Mejora RF-POR-01, RF-POR-02, RF-POR-04 y RF-CEN-13. **Nada de esto abre el portal.**
+
+### Qué quedó
+
+- **Portal cerrado:** el texto vale para quien nunca ha entrado y para quien ya lo usaba, y dice a dónde llamar si Dirección puso un teléfono.
+- **Un reporte sin enviar ya no se pierde al cerrarse el portal.** Se borra al enviarlo, al salir o si la organización deja de ser suya.
+- **Salir** avisa si hay un reporte sin enviar, y el botón amarillo es seguir con él.
+- **Varias organizaciones:** se cambia desde el nombre, arriba. Inicio y Cuenta dicen cuál de las otras tiene avisos nuevos.
+- **Entrar** dice a quién pedirle otra contraseña: el equipo, a quien administra la app; los clientes, a su contacto en Grupo Murlota.
+- **Listas completas:** la bandeja de casos, las granjas con sus visitas y el acopio de 45 días se leen enteros, aunque haya muchos registros.
+- **Leer capturas:** el permiso se revisa una vez por centro y rutina, no en cada captura. Cada rol ve exactamente lo mismo que antes.
+- **Demostración:** Ofelia es de dos organizaciones, para ver cómo se cambia de una a otra.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Ofelia (empresa) y acepta el aviso: Inicio dice que hay avisos nuevos en la sociedad. Cambia a ella y regresa desde el nombre, arriba.
+2. Entra como Teresa (productora), empieza un reporte en «Algo pasa con mis aves» y toca Salir sin enviarlo: la app avisa que se borra. Toca «Seguir con el reporte».
+3. Entra como Lucía (Dirección) y cierra el portal en Clientes → Apertura del portal. Vuelve como Teresa: dice que por ahora no está abierto y a dónde llamar.
+4. Automáticas: `npx vitest run supabase/tests/permisos.lecturaCapturas.test.ts supabase/tests/permisos.apertura.test.ts tests/portal.inicio.test.tsx tests/portal.cierre.test.tsx tests/avisosPortal.test.tsx tests/lecturasCompletas.test.ts tests/demo.clientes.test.ts`.
+
+### Supuestos
+
+- **Un cliente con el portal cerrado, o que todavía no se le abre, puede ver el teléfono de atención.** Quien ya no es cliente o tiene la cuenta en pausa, no.
+- **Antes de entrar no se enseña ningún teléfono,** porque esa pantalla la puede abrir cualquiera.
+
+### Preguntas para Murlota
+
+- **P-082 · Dirección:** ¿está bien que un cliente con el portal cerrado vea el teléfono de atención?
+- **P-083 · Dirección:** ¿quieres que el teléfono salga también en la pantalla Entrar, a la vista de cualquiera?
+
+### Para ponerlo en uso
+
+- **Aplicar 0051 y publicar la app** (`supabase/APLICAR.md`, sección 29).
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: el nombre con «Cambiar», la pantalla de portal cerrado y Salir. Ya se vio en un navegador de computadora, a 320, 360 y 1280 px.
+- Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04, 05 y 08.

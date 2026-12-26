@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Aviso } from '../../../components/Aviso'
 import { Boton, EnlaceBoton } from '../../../components/Boton'
 import { Cargando } from '../../../components/Cargando'
@@ -120,6 +120,11 @@ export interface PropsFormularioCaptura {
   soloDeHoy?: boolean
   /** En una captura sin tarea, a dónde ir para empezar una de hoy si lo retomado es de otro día. */
   empezarDeHoy?: string
+  /**
+   * Vista previa de una rutina (RF-ADM-02): no lee, guarda ni envía nada, no toma fotos y se puede seguir sin llenar.
+   * Es lo que se ve al terminar, en lugar de «Enviada».
+   */
+  vistaPrevia?: ReactNode
 }
 
 /** Lo que va en la barra de arriba. Va suelto para que cada momento de la captura ponga el suyo. */
@@ -162,8 +167,9 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
 
   useEffect(() => {
     let activo = true
-    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales, otraArea, soloDeHoy, volverAPedir } = entrada.current
+    const { fila: f, centro: c, catalogo, tareaId: t, estadoServidor, fecha, lugar, capturaExistenteId, valoresIniciales, otraArea, soloDeHoy, volverAPedir, vistaPrevia } = entrada.current
     const cargar = async (): Promise<Carga> => {
+      if (vistaPrevia) return { estado: 'listo', fila: f, previa: null, ayer: null, pedido: f.codigo === 'R-04' ? PASO_DE_CARGA_NUEVA : null, incubadora: null, conDependientes: false }
       let previa: CapturaLocal | null = null
       const operacion = f.codigo === 'R-04' ? await leerOperacion(c.id).catch(() => null) : null
       try {
@@ -231,7 +237,7 @@ export function FormularioCaptura(props: PropsFormularioCaptura) {
   }, [clave])
 
   const actual = carga?.de === clave ? carga.valor : { estado: 'cargando' as const }
-  const barra = <EnLaBarra titulo={tituloBarra(props.textoLugar, props.lugar, fila.nombre)} />
+  const barra = props.vistaPrevia ? null : <EnLaBarra titulo={tituloBarra(props.textoLugar, props.lugar, fila.nombre)} />
   switch (actual.estado) {
     case 'cargando':
       return (
@@ -290,7 +296,7 @@ function vacio(v: ValorCampo): boolean {
   return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0)
 }
 
-function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, valoresApp, volverAPedir, otraArea, otra, empezarDeHoy }: PropsFormulario) {
+function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar, textoLugar, volverA, volverTexto, previa, ayer, pedido, incubadora, conDependientes, valoresIniciales, valoresApp, volverAPedir, otraArea, otra, empezarDeHoy, vistaPrevia }: PropsFormulario) {
   const { persona, sesion } = useSesion()
   // Un borrador de otro día se queda en su día, aunque se retome hoy desde Capturar.
   const fechaInicial = previa?.fecha ?? fechaNueva
@@ -313,7 +319,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   })
   // Aves presentes, último kilometraje y existencias guardados en el celular (RF-CEN-07, sin señal), con lo que falta
   // por enviar y sin esta misma captura: al corregirla no se compara contra lo que ella ya restó.
-  const { operacion } = useOperacionCentro(centro.id, hoyAlAbrir, { sinCaptura: capturaId })
+  const { operacion } = useOperacionCentro(vistaPrevia ? null : centro.id, hoyAlAbrir, { sinCaptura: capturaId })
   const [creadaEn] = useState(() => previa?.capturadoEn ?? new Date().toISOString())
   // Quién captura: el motor solo la envía con la sesión de esta persona (celular compartido).
   const autorId = sesion?.user?.id ?? persona?.id ?? null
@@ -485,8 +491,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   }, [catalogo, fila.modulo])
   const { areas, parvadas } = opcionesLugar
   const centros = useMemo(
-    () => (operacion?.centrosRed ?? []).filter((c) => c.id !== centro.id).map((c): OpcionEleccion => ({ valor: c.id, etiqueta: c.nombre })),
-    [operacion?.centrosRed, centro.id],
+    () => (vistaPrevia ? [{ id: 'otro', nombre: 'Centro de prueba' }] : (operacion?.centrosRed ?? [])).filter((c) => c.id !== centro.id).map((c): OpcionEleccion => ({ valor: c.id, etiqueta: c.nombre })),
+    [vistaPrevia, operacion?.centrosRed, centro.id],
   )
 
   const productos = useMemo((): ProductosBodega => {
@@ -600,6 +606,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     ultimo.current = { valores: nuevos, campos }
     setValores(nuevos)
     setActualizados(campos)
+    if (vistaPrevia) return
     // Borrador automático en cada cambio (sin señal también). Se guardan en orden.
     const captura = armarCaptura(nuevos, campos, 'borrador')
     sinGuardar.current = { captura, soltar: sinGuardar.current?.soltar ?? retenerActualizacion() }
@@ -666,7 +673,8 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     if (!actualPaso) return
     setIntentados((prev) => new Set(prev).add(pasoActual))
     const conError = actualPaso.campos.find((c) => errores.has(c.id))
-    if (conError) {
+    // En la vista previa, el segundo toque sigue sin llenar.
+    if (conError && !(vistaPrevia && intentados.has(pasoActual))) {
       enfocar(conError.id)
       return
     }
@@ -681,11 +689,15 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
     if (esDobleToque(pasoDesde.current)) return
     // Protección contra doble toque: solo el primero cuenta.
     if (enviandoRef.current || fase !== 'llenando') return
-    if (errores.size > 0) {
+    if (errores.size > 0 && !(vistaPrevia && intentoEnviar)) {
       setIntentoEnviar(true)
       setIntentados(new Set(pasos.map((_, i) => i)))
       // La lista de lo que falta puede quedar fuera de la pantalla.
       requestAnimationFrame(() => refErrores.current?.focus())
+      return
+    }
+    if (vistaPrevia) {
+      setFase('enviada')
       return
     }
     enviandoRef.current = true
@@ -709,6 +721,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   }
 
   const titulo = tituloBarra(textoLugar, lugar, fila.nombre)
+  if (fase === 'enviada' && vistaPrevia) return <>{vistaPrevia}</>
   if (fase === 'enviada') {
     const cerrar = porCerrar ? { a: urlCaptura('R-07', { parvada: porCerrar, tipo: 'cierre' }), texto: 'Cerrar parvada' } : undefined
     return (
@@ -720,7 +733,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
   }
 
   // «Guardado» quiere decir en el celular; antes de escribir algo, la barra sigue mostrando la conexión.
-  const enLaBarra = errorBorrador ? (
+  const enLaBarra = vistaPrevia ? null : errorBorrador ? (
     <EnLaBarra titulo={titulo} estado="Sin guardar" tono="error" />
   ) : tarda ? (
     <EnLaBarra titulo={titulo} estado="Guardando" />
@@ -744,6 +757,9 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
         <p className="-mt-3 text-base leading-snug text-tinta-2">
           <SinCortar>{contexto.join(', ')}</SinCortar>
         </p>
+      ) : null}
+      {vistaPrevia && (enResumen ? intentoEnviar && errores.size > 0 : intentados.has(pasoActual) && pasos[pasoActual]?.campos.some((c) => errores.has(c.id))) ? (
+        <p className="text-base text-tinta-2">En el celular hay que corregirlo. Aquí puedes seguir sin llenar: toca otra vez el botón.</p>
       ) : null}
       {errorBorrador ? (
         <Aviso id="error-borrador" tipo="error" tamano="captura" titulo="No pudimos guardar lo que llevas en tu celular.">
@@ -825,7 +841,7 @@ function Formulario({ fila, centro, catalogo, tareaId, fecha: fechaNueva, lugar,
               centros={centros}
               atajo={atajoTodas(fila.codigo, campo.id, valores, referencias)}
               fijo={fijoDe(campo)}
-              datosFoto={{ centroId: centro.id, tomadaPor: autorId }}
+              datosFoto={vistaPrevia ? null : { centroId: centro.id, tomadaPor: autorId }}
               productos={productos}
               onProducto={ponerProducto}
             />

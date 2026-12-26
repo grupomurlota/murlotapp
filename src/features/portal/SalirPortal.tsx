@@ -5,22 +5,45 @@ import { Boton } from '../../components/Boton'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { MarcoAcceso } from '../acceso/MarcoAcceso'
+import { reportesSinEnviar } from './borradorReporte'
+import { dejarElegida, estaAbierta } from './usePortal'
 
-/** «Salir» para clientes. Al salir se borra lo que el portal guardó en ese celular (`salir` de la sesión). */
+/** «Salir» para clientes. Al salir se borra lo que el portal guardó en ese celular (`salir` de la sesión), también un reporte sin enviar: antes se dice. */
 export function SalirPortal() {
-  const { salir } = useSesion()
+  const { salir, sesion } = useSesion()
   const navigate = useNavigate()
   const { key } = useLocation()
   const enLinea = useEnLinea()
   const [saliendo, setSaliendo] = useState(false)
+  const uid = sesion?.user.id ?? ''
+  // Una sola vez: al salir se borran, y la pantalla no debe cambiar antes de irse.
+  const [reportes] = useState(() => reportesSinEnviar(uid))
+  // Con el portal cerrado no se puede seguir con él: solo quedarse.
+  const [conReporte] = useState(() => reportes.find((org) => estaAbierta(uid, org)))
+  const mejorQuedarse = !enLinea || reportes.length > 0
 
   function confirmar() {
     setSaliendo(true)
     salir().catch(() => setSaliendo(false))
   }
 
+  function quedarse() {
+    if (conReporte) {
+      dejarElegida(uid, conReporte)
+      void navigate('/portal/incidencias/nueva')
+    }
+    // «default»: es la primera pantalla que se abrió, no hay a dónde regresar.
+    else if (key === 'default') void navigate('/')
+    else void navigate(-1)
+  }
+
   return (
     <MarcoAcceso titulo="¿Quiere salir?">
+      {reportes.length > 0 ? (
+        <Aviso tipo="atencion" tamano="captura" titulo={reportes.length === 1 ? 'Tiene un reporte sin enviar' : `Tiene ${reportes.length} reportes sin enviar`}>
+          {reportes.length === 1 ? 'Si sale, se borra.' : 'Si sale, se borran.'}
+        </Aviso>
+      ) : null}
       <p className="text-lg leading-snug text-tinta">
         Se borra lo que el portal guardó en este celular. Para volver a entrar necesita su correo y su contraseña.
       </p>
@@ -32,19 +55,18 @@ export function SalirPortal() {
         )}
       </div>
       <div className="flex flex-col gap-3">
-        {/* El amarillo es lo que más conviene: sin señal, quedarse. */}
-        <Boton variante={enLinea ? 'primario' : 'secundario'} tamano="captura" ancho onClick={confirmar} ocupado={saliendo} textoOcupado="Saliendo…">
+        {/* El amarillo es lo que más conviene: sin señal o con un reporte sin enviar, quedarse. */}
+        <Boton variante={mejorQuedarse ? 'secundario' : 'primario'} tamano="captura" ancho onClick={confirmar} ocupado={saliendo} textoOcupado="Saliendo…">
           Salir
         </Boton>
         <Boton
-          variante={enLinea ? 'secundario' : 'primario'}
+          variante={mejorQuedarse ? 'primario' : 'secundario'}
           tamano="captura"
           ancho
           disabled={saliendo}
-          // «default»: es la primera pantalla que se abrió, no hay a dónde regresar.
-          onClick={() => void (key === 'default' ? navigate('/') : navigate(-1))}
+          onClick={quedarse}
         >
-          Quedarme
+          {conReporte ? 'Seguir con el reporte' : 'Quedarme'}
         </Boton>
       </div>
     </MarcoAcceso>

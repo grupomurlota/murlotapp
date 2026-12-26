@@ -166,8 +166,11 @@ export const PERSONAS_DEMO: readonly PersonaDemo[] = [
     id: 'd0000000-0000-4000-8000-000000000018',
     email: 'ofelia.zarate@ejemplo.test',
     nombre: 'Ofelia Zárate Montes',
-    roles: [{ rol: 'cliente_admin', centroCodigo: null, organizacionId: ORGANIZACION_EMPRESA_DEMO }],
-    descripcion: 'Entras al portal como empresa: ves tu próxima entrega, tus pedidos y de dónde viene el huevo.',
+    roles: [
+      { rol: 'cliente_admin', centroCodigo: null, organizacionId: ORGANIZACION_EMPRESA_DEMO },
+      { rol: 'cliente_usuario', centroCodigo: null, organizacionId: ORGANIZACION_SOCIA_DEMO },
+    ],
+    descripcion: 'Entras al portal como empresa: ves tus entregas, tus pedidos y de dónde viene el huevo. También cambias a la sociedad de Beatriz.',
   },
   {
     id: 'd0000000-0000-4000-8000-000000000019',

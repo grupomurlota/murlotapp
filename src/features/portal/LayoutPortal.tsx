@@ -14,7 +14,7 @@ import { Campana } from '../avisos/Campana'
 import { AvisoDemo } from '../demo/AvisoDemo'
 import { useModoDemo } from '../demo/contextoDemo'
 import { Recorrido } from '../recorrido/Recorrido'
-import { useBandejaPortal } from './avisosPortal'
+import { ContextoOtrasConAvisos, useBandejaPortal, useOtrasConAvisos } from './avisosPortal'
 import { BarraPortal } from './BarraPortal'
 import { usePortal } from './contextoPortal'
 import { ContextoIncidencias, useIncidenciasPortal } from './incidenciasPortal'
@@ -22,12 +22,12 @@ import { ContextoIncidencias, useIncidenciasPortal } from './incidenciasPortal'
 /**
  * Portal de clientes (celular primero), con el mismo orden que Centros: arriba el sello y la organización, o la
  * flecha y el título de una pantalla interior; abajo, las secciones. Lee `handle` de la ruta igual que Centros.
- * También como en Centros, la campana de avisos va en las secciones y no en las pantallas con flecha.
+ * Quien tiene varias organizaciones cambia de una a otra desde su nombre. También como en Centros, la campana de avisos va en las secciones y no en las pantallas con flecha.
  */
 export function LayoutPortal() {
   const manejo = useManejoRuta()
   const regreso = useRegreso()
-  const { organizacion } = usePortal()
+  const { organizacion, organizaciones } = usePortal()
   const [pantalla, setPantalla] = useState<DatosPantalla | null>(null)
   const titulo = pantalla?.titulo ?? manejo.titulo ?? 'Portal'
   const tituloPropio = pantalla?.tituloPropio ?? manejo.tituloPropio ?? false
@@ -37,6 +37,7 @@ export function LayoutPortal() {
   const enLinea = useEnLinea()
   const incidencias = useIncidenciasPortal()
   const avisos = useBandejaPortal()
+  const otras = useOtrasConAvisos()
   const modoDemo = useModoDemo()
   return (
     <div className="flex min-h-dvh flex-col bg-costal print:block print:min-h-0 print:bg-white pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-tinta">
@@ -65,7 +66,19 @@ export function LayoutPortal() {
             ) : (
               <>
                 <img src="/marca/sello.png" alt="Grupo Murlota" width={36} height={36} className="size-[min(2.25rem,48px)] shrink-0" />
-                <p className="line-clamp-2 my-1 min-w-0 text-base leading-tight font-bold wrap-anywhere">{organizacion.nombre}</p>
+                {organizaciones.length > 1 ? (
+                  <Link
+                    to="/portal/cuenta"
+                    className="flex min-h-12 min-w-0 flex-col justify-center py-1 text-base leading-tight text-tinta no-underline focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-tinta"
+                  >
+                    <span className="line-clamp-2 font-bold wrap-anywhere">{organizacion.nombre}</span>{' '}
+                    <span className="text-enlace underline">
+                      Cambiar <span className="sr-only">de organización</span>
+                    </span>
+                  </Link>
+                ) : (
+                  <p className="line-clamp-2 my-1 min-w-0 text-base leading-tight font-bold wrap-anywhere">{organizacion.nombre}</p>
+                )}
                 <span data-recorrido="portal-campana" className="ml-auto shrink-0 empty:hidden">
                   <ContextoAvisos value={avisos}>
                     <Campana a="/portal/avisos" className="text-noche focus-visible:outline-tinta" />
@@ -99,7 +112,9 @@ export function LayoutPortal() {
         <ContextoPantalla value={setPantalla}>
           <ContextoIncidencias value={incidencias}>
             <ContextoAvisos value={avisos}>
-              <Outlet />
+              <ContextoOtrasConAvisos value={otras}>
+                <Outlet />
+              </ContextoOtrasConAvisos>
             </ContextoAvisos>
           </ContextoIncidencias>
         </ContextoPantalla>

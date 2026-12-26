@@ -32,6 +32,12 @@ beforeEach(() => {
 })
 afterEach(() => medidas.deshacer())
 
+it('con una sola organización, su nombre no lleva a cambiar', async () => {
+  abrir('/portal')
+  expect(await screen.findByText('Granja Inventada')).toBeVisible()
+  expect(screen.queryByRole('link', { name: /Cambiar/ })).toBeNull()
+})
+
 it('la campana y la Ayuda abren desde Inicio, y las dos regresan con la flecha', async () => {
   const { user, ruta } = abrir('/portal')
   await user.click(await screen.findByRole('link', { name: 'Avisos. Ninguno nuevo' }))

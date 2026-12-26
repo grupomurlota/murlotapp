@@ -29,7 +29,8 @@ export interface PropsCampoCaptura {
   atajo?: { texto: string; valor: number } | null
   /** Un dato que ya no se puede cambiar: se lee, con el porqué. */
   fijo?: { texto: string; motivo: string }
-  datosFoto: Omit<DatosFoto, 'campoId'>
+  /** Nulo en la vista previa: ahí no se toman fotos. */
+  datosFoto: Omit<DatosFoto, 'campoId'> | null
   /** Productos de la bodega y qué hacer al poner uno, para un texto con catálogo. */
   productos?: ProductosBodega
   onProducto?: (campoId: string, nombre: string) => void
@@ -172,6 +173,18 @@ export function CampoCaptura({ plantilla, campo, valores, calculados, ayer, deOt
         </div>
       )
     case 'foto': {
+      if (!datosFoto) {
+        return (
+          <div id={id} tabIndex={-1} className="flex flex-col gap-1 text-lg leading-snug">
+            <p className="font-bold">
+              {campo.etiqueta} {campo.obligatorio ? null : <span className="font-normal text-tinta-2">(opcional)</span>}
+            </p>
+            {campo.ayuda ? <p className="text-base text-tinta-2">{campo.ayuda}</p> : null}
+            <p className="text-tinta-2">Aquí no se toman fotos.</p>
+            <MensajeCampo id={`${id}-error`} tipo="error" mensajes={errores} />
+          </div>
+        )
+      }
       // Con varias fotos en el mismo paso, la indicación va una sola vez: en la primera.
       const primera = plantilla.campos.find((c) => c.tipo === 'foto' && c.paso === campo.paso)
       return (

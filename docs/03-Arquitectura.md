@@ -48,7 +48,7 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 | ADR-03 | Supabase: PostgreSQL, acceso, archivos, funciones y tiempo real | Firebase; Neon + Auth.js; servidor propio | PostgreSQL estándar con permisos por fila, acceso por código de correo o teléfono y archivos en un solo servicio. Es de código abierto y se puede instalar en servidor propio si un día hace falta. Además es conector oficial de Claude, lo que ayuda a los agentes. |
 | ADR-04 | Hosting en Vercel con plan Pro | Cloudflare, Netlify, servidor propio | Despliegue automático desde GitHub y vistas previas por cada cambio. El plan gratuito de Vercel es solo para uso personal no comercial, así que en producción se usa Pro. Cloudflare es la alternativa más económica si el costo importa más. |
 | ADR-05 | Sin conexión: base local en el navegador (IndexedDB), cola de envío con reintentos e identificadores creados en el celular | Solo en línea; sincronización completa tipo base replicada | Las bitácoras casi siempre se agregan y rara vez se editan, así que basta una cola confiable. Los conflictos se resuelven con "gana el último cambio por campo" y quedan registrados. |
-| ADR-06 | Rutinas definidas como datos: plantillas versionadas en JSON | Un formulario programado por rutina | Agregar o cambiar una rutina no requiere programar ni publicar una nueva versión. Cada registro guarda la versión de la plantilla con que se capturó. |
+| ADR-06 | Rutinas definidas como datos: plantillas versionadas en JSON | Un formulario programado por rutina | Agregar o cambiar una rutina no requiere programar ni publicar una nueva versión. Cada registro guarda la versión de la plantilla con que se capturó. Desde 0050 se cambian en la app (5.13). |
 | ADR-07 | Avisos por WhatsApp Cloud API (Meta) y correo transaccional (Resend o equivalente), más bandeja en la app | Proveedor intermediario de WhatsApp; SMS | La API oficial cobra por mensaje entregado, sin intermediario. El correo tiene un nivel gratuito suficiente para empezar. |
 | ADR-08 | Acceso sin contraseña: código por correo o por WhatsApp; verificación en dos pasos para Dirección y Administración | Usuario y contraseña | El personal de campo y muchos clientes no usan contraseñas de forma segura; el código es más simple y más seguro. |
 | ADR-09 | Integración con el Brain por cuenta de servicio de Google: lectura de la carpeta "Publicado para clientes" y escritura en una carpeta de exportes | Subir documentos a mano en la app | Mantiene al Brain como fuente de los documentos. En la fase 1 basta subir a mano; la sincronización llega en la fase 2. |
@@ -86,7 +86,7 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 3. Quien la atiende ve el aviso en su campana y contesta en la app. El portal le dice al cliente "Le respondieron" y se lo avisa en su campana (5.8). WhatsApp y correo van después (RF-AVI-03).
 4. Al quedar resuelta, el cliente la cierra y puede calificarla; si contesta, vuelve a estar en atención. Después alimentará los indicadores y, si aplica, una mejora de SOP.
 5. Si el cliente llamó, escribió por fuera o recibió una visita, quien atiende esa categoría registra el caso en el Mando con `registrar_incidencia`. Sigue el mismo camino: el primer mensaje cuenta como del cliente, así que corre el reloj y sale en la campana. El cliente ve que se registró a su petición, sin el nombre de quien lo hizo.
-6. Mientras el cliente no envía su reporte, lo escrito queda en su celular, sin las fotos y con los identificadores del último intento: si se pierde la respuesta y lo manda otra vez, no se abre otro caso. No se envía solo. Se borra al enviarse, al salir y al cerrarse el portal.
+6. Mientras el cliente no envía su reporte, lo escrito queda en su celular, sin las fotos y con los identificadores del último intento: si se pierde la respuesta y lo manda otra vez, no se abre otro caso. No se envía solo. Se borra al enviarse, al salir (antes se le dice) y cuando la organización deja de ser suya. Si se cierra el portal, se queda.
 
 ### 5.3 Solicitud de insumos o aves
 
@@ -153,7 +153,7 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 
 1. `preparacion_del_portal()` calcula al momento qué tiene ya cada cliente y en qué va cada una de sus cuentas, con las mismas reglas que usa el portal. No lleva nombres, correos ni montos.
 2. La app lo dice en palabras: «Listo para abrir» o «Le falta: …». Solo informa: Dirección decide y abre. Si no se pudo leer, lo dice y deja reintentar.
-3. El teléfono de atención lo escribe Dirección con `fijar_contacto_portal()`. Llega al cliente en `portal_inicio()`, solo si su portal está abierto. Sin teléfono, la app no manda llamar a ningún número.
+3. El teléfono de atención lo escribe Dirección con `fijar_contacto_portal()`. Llega al cliente en `portal_inicio()`, también con su portal cerrado (0051), para que sepa a quién preguntarle. A quien ya no es cliente, o tiene la cuenta en pausa, no. Sin teléfono, la app no manda llamar a ningún número.
 
 ### 5.11 Datos por revisar
 
@@ -167,6 +167,15 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 1. El responsable la anota en la puerta. Se guarda en el celular con su identificador y sale por la cola: primero la entrada y luego la salida, que es otro registro. Si dos celulares anotan la salida, cuenta la primera. Ya enviadas, los nombres quedan solo en la copia de esa persona, que se borra al salir o al dejar de ser responsable del centro (`src/lib/offline/borrarVisitas.ts`).
 2. La hora es la del celular. Si va adelantada, la base la baja a la hora en que llegó.
 3. La app dice hace cuántos días estuvo en otra granja con aves, sin juzgarlo. Solo avisa si pasaron menos días de los que haya puesto el MVZ en `ajustes_visitas`, que empieza sin definir, y nunca impide registrar.
+
+### 5.13 Cambiar una rutina en la app
+
+1. Quien administra la app abre la rutina en Administración. Lo que escribe se guarda solo como borrador; los centros no lo ven.
+2. La base arma la versión nueva: toma la vigente y le encima solo lo que `libertades_de_plantilla()` permite. No confía en lo que manda la pantalla.
+3. La vista previa abre esa versión con el mismo formulario de los centros, sin guardar, enviar ni tomar fotos.
+4. Publicar agrega una fila en `plantillas_rutina`, con quién, cuándo y por qué, y entra al día siguiente. Cada celular la baja al abrir la app con señal.
+5. Cada día se cuenta con la versión que se usaba ese día (`src/lib/routines/versiones.ts`), así que el cumplimiento, el informe y los tableros de antes no cambian.
+6. Lo que estaba a medias, con error o por enviar termina con su versión. Si dos celulares mandan la misma tarea con versiones distintas, la base las junta en la versión de la primera que llegó.
 
 ## 6. Datos y seguridad
 
@@ -185,7 +194,7 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 | Biblioteca del portal | La app lee la carpeta "Publicado para clientes" del Brain y guarda la versión publicada (PDF o video) con su fecha | Al publicar, o cada noche | 2 (en la 1, carga manual) |
 | Exportes operativos | Una hoja por centro y una de la red, en una carpeta de exportes del Brain (02_RED_CIIDENNA) | Cada noche | 1 |
 | Exportes de finanzas | Solo a la carpeta 08 | Cada semana | 1 |
-| Catálogo de rutinas | Se importa la hoja del Brain como plantillas versionadas | Al cambiar el catálogo | 1 |
+| Catálogo de rutinas | Se importa la hoja del Brain como plantillas versionadas | Al cambiar el catálogo. Si una rutina ya se cambió en la app, la migración se detiene | 1 |
 | Agentes de IA | Conector oficial de Supabase en Claude o tareas programadas con un rol de solo lectura sobre vistas | Según la automatización | 3 |
 
 ## 8. Costos mensuales estimados

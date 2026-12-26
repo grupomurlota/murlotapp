@@ -15,9 +15,9 @@ import { montarApp } from './apoyo/montar'
 const GRANJA = { id: '00000000-0000-4000-8000-0000000000c1', nombre: 'Granja Inventada', tipo: 'productor', rol: 'cliente_admin' }
 const SOCIA = { id: '00000000-0000-4000-8000-0000000000c2', nombre: 'Socia Inventada', tipo: 'socio_ciidenna', rol: 'cliente_usuario' }
 const AVISO = { version: 1, texto: 'Primer párrafo inventado.\n\nÚltimo párrafo inventado.' }
-const abierto = { estado: 'abierto', organizaciones: [GRANJA], aviso: AVISO }
+const abierto = { estado: 'abierto', organizaciones: [GRANJA], suyas: [GRANJA.id], aviso: AVISO }
 const porAceptar = { ...abierto, estado: 'aviso' }
-const cerrado = { estado: 'cerrado', organizaciones: [], aviso: null }
+const cerrado = { estado: 'cerrado', organizaciones: [], suyas: [GRANJA.id], aviso: null }
 const DATOS_GRANJA = {
   id: 'g1',
   nombre: 'Los Mezquites',
@@ -46,7 +46,7 @@ function montar({ inicio = abierto as unknown, ruta = '/portal', roles = ['clien
   falso.control.respuestasRpc.portal_mi_programa = bien([])
   falso.control.respuestasRpc.portal_incidencias = bien(casos)
   const { router, ...app } = montarApp(falso.comoSupabase, ruta)
-  return { ...falso, ...app, ruta: () => router.state.location.pathname, user: userEvent.setup() }
+  return { ...falso, ...app, router, ruta: () => router.state.location.pathname, user: userEvent.setup() }
 }
 
 const guardado = () => localStorage.getItem(PREFIJO_PORTAL + UID_PRUEBA)
@@ -82,12 +82,23 @@ describe('Quién entra al portal', () => {
 describe('Lo que contesta portal_inicio', () => {
   it('cerrado: lo dice, y al abrirse entra', async () => {
     const { control, user } = montar({ inicio: cerrado })
-    expect(await screen.findByRole('heading', { name: 'El portal todavía no está abierto para usted' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Por ahora el portal no está abierto para usted' })).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Revisar otra vez' }))
-    expect(await screen.findByText('Todavía no está abierto.')).toBeVisible()
+    expect(await screen.findByText('Por ahora sigue cerrado.')).toBeVisible()
     control.respuestasRpc.portal_inicio = bien(abierto)
     await user.click(screen.getByRole('button', { name: 'Revisar otra vez' }))
     expect(await screen.findByRole('heading', { name: 'Mi granja' })).toBeVisible()
+  })
+
+  it('cerrado: los textos valen también para quien ya lo usaba, y dice a dónde llamar si hay teléfono', async () => {
+    const primera = montar({ inicio: { ...cerrado, contacto: { telefono: '2290000000', horario: 'De 9 a 5' } } })
+    expect(await screen.findByText('Su cuenta sigue guardada.')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Llamar al 229 000 0000' })).toHaveAttribute('href', 'tel:+522290000000')
+    expect(document.body).not.toHaveTextContent(/todavía|ya está lista|reporte/)
+    primera.unmount()
+    montar({ inicio: cerrado })
+    expect(await screen.findByText(/hable con su contacto en Grupo Murlota/)).toBeVisible()
+    expect(screen.queryByRole('link', { name: /Llamar/ })).toBeNull()
   })
 
   it('aviso: muestra el texto completo y «Acepto» manda esa versión', async () => {
@@ -126,7 +137,7 @@ describe('Lo que contesta portal_inicio', () => {
     expect(await screen.findByText('Granja Inventada')).toBeVisible()
     control.respuestasRpc.portal_inicio = bien(cerrado)
     await volverALaApp()
-    expect(await screen.findByRole('heading', { name: /todavía no está abierto/ })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: /no está abierto/ })).toBeVisible()
     expect(guardado()).toBeNull()
   })
 
@@ -220,7 +231,7 @@ describe('Inicio y Cuenta', () => {
     await act(async () => void window.dispatchEvent(new Event('offline')))
     Reflect.deleteProperty(navigator, 'onLine')
     await act(async () => void window.dispatchEvent(new Event('online')))
-    expect(await screen.findByRole('heading', { name: /todavía no está abierto/ })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: /no está abierto/ })).toBeVisible()
   })
 
   it('en Cuenta cambia de organización, lee el aviso y sale; al salir se borra lo guardado', async () => {
@@ -316,7 +327,7 @@ describe('Lo que se guarda en el celular', () => {
     await waitFor(() => expect(granjasGuardadas()).toEqual([]))
   })
 
-  it('al cerrarse el portal se borran la granja y el reporte; con otro aviso por aceptar, se quedan', async () => {
+  it('al cerrarse el portal se borra la granja, pero el reporte sin enviar se queda y se dice; al abrirse sigue ahí', async () => {
     const { control } = await verla()
     const reporte = claveReporte(UID_PRUEBA, GRANJA.id)
     localStorage.setItem(reporte, '{"texto":"Inventado"}')
@@ -326,9 +337,63 @@ describe('Lo que se guarda en el celular', () => {
     expect([granjasGuardadas().length, localStorage.getItem(reporte)]).toEqual([1, '{"texto":"Inventado"}'])
     control.respuestasRpc.portal_inicio = bien(cerrado)
     await volverALaApp()
-    expect(await screen.findByRole('heading', { name: /todavía no está abierto/ })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: /no está abierto/ })).toBeVisible()
     await waitFor(() => expect(granjasGuardadas()).toEqual([]))
+    expect(localStorage.getItem(reporte)).not.toBeNull()
+    expect(screen.getByText(/También el reporte que no ha enviado, en este celular\./)).toBeVisible()
+    control.respuestasRpc.portal_inicio = bien(abierto)
+    await volverALaApp()
+    expect(await screen.findByText('Tiene un reporte sin enviar')).toBeVisible()
+    // Dejó de ser suya: ahora sí se borra.
+    control.respuestasRpc.portal_inicio = bien({ ...cerrado, suyas: [] })
+    await volverALaApp()
+    expect(await screen.findByRole('heading', { name: /no está abierto/ })).toBeVisible()
     expect(localStorage.getItem(reporte)).toBeNull()
+  })
+
+  it.each([null, undefined])('si la base no dice cuáles son suyas (%s), no se borra ningún reporte', async (suyas) => {
+    const reporte = claveReporte(UID_PRUEBA, GRANJA.id)
+    localStorage.setItem(reporte, '{"texto":"Inventado"}')
+    montar({ inicio: { ...cerrado, suyas } })
+    expect(await screen.findByRole('heading', { name: /no está abierto/ })).toBeVisible()
+    expect(localStorage.getItem(reporte)).not.toBeNull()
+  })
+
+  describe('Salir con un reporte sin enviar', () => {
+    const amarillos = () => [...document.querySelectorAll('.bg-yema')].map((b) => b.textContent)
+
+    it('lo dice, y lo amarillo es seguir con él, aunque sea de otra de sus organizaciones', async () => {
+      const reporte = claveReporte(UID_PRUEBA, SOCIA.id)
+      localStorage.setItem(reporte, '{"texto":"Se rompió el bebedero","categoria":"equipo","urgencia":"normal","fecha":"2026-12-01T15:00:00Z"}')
+      const app = montar({ inicio: { ...abierto, organizaciones: [GRANJA, SOCIA], suyas: [GRANJA.id, SOCIA.id] } })
+      await app.user.click(await screen.findByRole('link', { name: /^Cuenta/ }))
+      await app.user.click(await screen.findByRole('link', { name: 'Salir' }))
+      expect(await screen.findByText('Tiene un reporte sin enviar')).toBeVisible()
+      expect(screen.getByText('Si sale, se borra.')).toBeVisible()
+      expect(amarillos()).toEqual(['Seguir con el reporte'])
+      await app.user.click(screen.getByRole('button', { name: 'Seguir con el reporte' }))
+      expect(await screen.findByLabelText(/Cuéntenos qué pasa/)).toHaveValue('Se rompió el bebedero')
+
+      await act(() => app.router.navigate('/salir'))
+      await app.user.click(await screen.findByRole('button', { name: 'Salir' }))
+      await waitFor(() => expect(app.ruta()).toBe('/entrar'))
+      expect(localStorage.getItem(reporte)).toBeNull()
+    })
+
+    it('con el portal cerrado también lo dice, y lo amarillo es quedarse', async () => {
+      localStorage.setItem(claveReporte(UID_PRUEBA, GRANJA.id), '{"texto":"Inventado"}')
+      const app = montar({ inicio: cerrado })
+      await app.user.click(await screen.findByRole('link', { name: 'Salir' }))
+      expect(await screen.findByText('Tiene un reporte sin enviar')).toBeVisible()
+      expect(amarillos()).toEqual(['Quedarme'])
+    })
+
+    it('sin reporte no dice nada y lo amarillo es salir', async () => {
+      montar({ ruta: '/salir' })
+      expect(await screen.findByRole('heading', { name: '¿Quiere salir?' })).toBeVisible()
+      expect(screen.queryByText(/sin enviar/)).toBeNull()
+      expect(amarillos()).toEqual(['Salir'])
+    })
   })
 
   it('cuando una organización deja de ser suya se borra lo de esa, y nada más', async () => {

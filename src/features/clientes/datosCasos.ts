@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { leerTodo } from '../../../supabase/functions/_shared/paginas'
+import { leerPorGrupos } from '../../lib/leerPorGrupos'
 import { CATEGORIAS_CASO, type CategoriaCaso, type EstadoCaso, type MensajeCaso, type UrgenciaCaso } from '../../lib/dominio/casos'
 import type { Medio } from '../../lib/dominio/medios'
 import type { RolApp } from '../../lib/supabase/roles'
@@ -110,15 +111,12 @@ export async function cargarBandeja(cliente: SupabaseClient): Promise<Bandeja> {
     leerTodo<PersonaCaso>((de, a) => cliente.from('personas').select('id, nombre, activa').order('id').range(de, a)),
     cliente.from('objetivos_respuesta').select('categoria, horas').then(filas<{ categoria: CategoriaCaso; horas: number | null }>),
   ])
-  const desde = abiertos.reduce<string | null>((min, c) => (min === null || c.creado_en < min ? c.creado_en : min), null)
-  // El último de cada caso, sin traer los textos.
+  // El último mensaje de cada caso sin cerrar, sin traer los textos.
   const ultimos = new Map<string, { del_cliente: boolean; creado_en: string }>()
-  if (desde) {
-    const mensajes = await leerTodo<{ incidencia_id: string; del_cliente: boolean; creado_en: string }>((de, a) =>
-      cliente.from('mensajes_incidencia').select('incidencia_id, del_cliente, creado_en').gte('creado_en', desde).order('creado_en').order('id').range(de, a),
-    )
-    for (const m of mensajes) ultimos.set(m.incidencia_id, m)
-  }
+  const mensajes = await leerPorGrupos<{ incidencia_id: string; del_cliente: boolean; creado_en: string }>(abiertos.map((c) => c.id), (ids, de, a) =>
+    cliente.from('mensajes_incidencia').select('incidencia_id, del_cliente, creado_en').in('incidencia_id', ids).order('creado_en').order('id').range(de, a),
+  )
+  for (const m of mensajes) ultimos.set(m.incidencia_id, m)
   const casos = [...abiertos, ...cerrados].map((c): Caso => {
     const ultimo = ultimos.get(c.id)
     return { ...c, espera_respuesta: estaAbierto(c) && (ultimo?.del_cliente ?? !c.primera_respuesta_en), ultimo_en: ultimo?.creado_en ?? c.creado_en }

@@ -292,14 +292,15 @@ describe('firmar encima de un «No» de otro celular', () => {
     expect(JSON.stringify(constancia.rows)).toContain(NO.comentario)
   })
 
-  it('un «No» de la versión 1 se firma con la 1; con la 2 se rechaza sin tocar lo guardado', async () => {
-    const corte = '2026-08-15'
+  it('un «No» de la versión 1 se firma con la 1 o con la 2, y se queda en la 1', async () => {
+    const [corte, otro] = ['2026-08-15', '2026-08-08']
     const no = { comentario: 'Lo que ya estaba escrito', firma: false }
     await mandar(1, corte, '09:00', 'celular-a', no)
-    await expect(mandar(2, corte, '10:00', 'celular-b', { faltaron_rutinas: 'no', firma: true })).rejects.toMatchObject({ code: '22023' })
-    expect(await guardado(corte)).toEqual(no)
     expect(await mandar(1, corte, '10:00', 'celular-b', { firma: true })).toBe('fusionada')
-    expect((await informe('direccion', corte)).firma).toMatchObject({ comentario: no.comentario, contenido: { corte } })
+    await mandar(1, otro, '09:00', 'celular-a', no)
+    expect(await mandar(2, otro, '10:00', 'celular-b', { faltaron_rutinas: 'no', firma: true })).toBe('fusionada')
+    expect(await guardado(otro)).toEqual({ ...no, faltaron_rutinas: 'no', firma: true })
+    for (const c of [corte, otro]) expect((await informe('direccion', c)).firma).toMatchObject({ comentario: no.comentario, contenido: { corte: c } })
   })
 })
 

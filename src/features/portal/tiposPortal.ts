@@ -18,8 +18,10 @@ export interface InicioPortal {
   estado: 'cerrado' | 'aviso' | 'abierto'
   organizaciones: OrganizacionPortal[]
   aviso: AvisoPortal | null
-  /** Nulo si Dirección no ha puesto teléfono. No viene si la base, o lo guardado, es anterior a la app. */
+  /** También con el portal cerrado. Nulo si Dirección no ha puesto teléfono. No viene si la base, o lo guardado, es anterior a la app. */
   contacto?: ContactoPortal | null
+  /** Los ids de todas las suyas, abiertas o no. Nulo con la cuenta en pausa; no viene si la base es anterior a la app. */
+  suyas?: string[] | null
 }
 
 export const TIPOS_DOCUMENTO = {

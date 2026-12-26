@@ -3,6 +3,7 @@ import { CampoEleccion } from '../../components/CampoEleccion'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { Seccion } from '../../components/Seccion'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import { useOtras } from './avisosPortal'
 import { useAvisoAceptado, usePortal } from './contextoPortal'
 
 /** Cuenta del cliente: su organización, contraseña, el aviso que aceptó y salir. Sin botón amarillo. */
@@ -10,6 +11,7 @@ export function PaginaCuenta() {
   const { persona, sesion } = useSesion()
   const { organizacion, organizaciones, elegir } = usePortal()
   const aviso = useAvisoAceptado()
+  const conAvisos = useOtras()
   const [verAviso, setVerAviso] = useState(false)
   const correo = sesion?.user.email
   return (
@@ -25,7 +27,7 @@ export function PaginaCuenta() {
           etiqueta="¿Qué organización quiere ver?"
           obligatorio
           modo="una"
-          opciones={organizaciones.map((o) => ({ valor: o.id, etiqueta: o.nombre }))}
+          opciones={organizaciones.map((o) => ({ valor: o.id, etiqueta: o.nombre, detalle: conAvisos.some((c) => c.id === o.id) ? 'Tiene avisos nuevos' : undefined }))}
           valor={organizacion.id}
           onCambio={(id) => elegir(String(id))}
         />

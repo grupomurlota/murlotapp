@@ -2,6 +2,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { SeccionCatalogos } from '../admin/SeccionCatalogos'
 import { SeccionProductos } from '../admin/SeccionProductos'
+import { SeccionRutinas } from '../admin/SeccionRutinas'
 import { SeccionUmbrales } from '../admin/SeccionUmbrales'
 import { SeccionUsuarios } from '../admin/SeccionUsuarios'
 import {
@@ -19,7 +20,7 @@ import { useSesion } from '../../lib/supabase/sesionContexto'
 const BASE = '/mando/administracion'
 
 interface SeccionAdmin {
-  id: 'centros' | 'lineas' | 'usuarios' | 'umbrales' | 'productos'
+  id: 'centros' | 'lineas' | 'usuarios' | 'umbrales' | 'productos' | 'rutinas'
   etiqueta: string
   /** Lo que sigue a la etiqueta; en el celular solo se oye, para que quepan. */
   resto?: string
@@ -35,6 +36,7 @@ const SECCIONES_ADMIN: readonly SeccionAdmin[] = [
   { id: 'usuarios', etiqueta: 'Usuarios', a: `${BASE}/usuarios`, roles: ROLES_CATALOGOS },
   { id: 'umbrales', etiqueta: 'Umbrales', a: `${BASE}/umbrales`, roles: ROLES_VEN_UMBRALES },
   { id: 'productos', etiqueta: 'Productos', a: `${BASE}/productos`, roles: ROLES_VEN_INSUMOS },
+  { id: 'rutinas', etiqueta: 'Rutinas', a: `${BASE}/rutinas`, roles: ROLES_CATALOGOS },
 ]
 
 /** La sección que pide la dirección. Sin sección, la primera que le toca a la persona. */
@@ -46,8 +48,8 @@ function seccionPedida(seccion: string | undefined, lineas: boolean, visibles: r
 }
 
 /**
- * Mando → Administración: Centros y Líneas genéticas (RF-ADM-01), Usuarios (RF-ACC-05), Umbrales (RF-ADM-04)
- * y Productos (RF-CEN-10), en una sola fila de pestañas. Cada persona ve solo las suyas: el MVZ, Umbrales;
+ * Mando → Administración: Centros y Líneas genéticas (RF-ADM-01), Usuarios (RF-ACC-05), Umbrales (RF-ADM-04),
+ * Productos (RF-CEN-10) y Rutinas (RF-ADM-02), en una sola fila de pestañas. Cada persona ve solo las suyas: el MVZ, Umbrales;
  * Compras, Productos.
  * La base y la Edge Function vuelven a revisar cada cambio.
  * SUPUESTO: esta sección es para personal interno de oficina y también le habla de «tú».
@@ -96,6 +98,8 @@ export function PaginaAdministracion() {
         <SeccionCatalogos cliente={cliente} puedeSocio={membresias.some((m) => m.rol === 'direccion' && !m.centro_id)} />
       ) : abierta === 'productos' ? (
         <SeccionProductos cliente={cliente} puedeEditar={tieneAlgunRol(roles, ROLES_INSUMOS)} />
+      ) : abierta === 'rutinas' ? (
+        <SeccionRutinas cliente={cliente} puedeEditar={tieneAlgunRol(roles, ROLES_CUENTAS)} />
       ) : abierta === 'usuarios' ? (
         <SeccionUsuarios
           cliente={cliente}

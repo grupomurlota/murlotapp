@@ -35,6 +35,6 @@ function Puerta({ cliente, uid, children }: { cliente: SupabaseClient; uid: stri
 
   if (valor) return <ContextoPortal value={valor}>{children}</ContextoPortal>
   if (inicio?.estado === 'aviso') return <PantallaAviso cliente={cliente} aviso={inicio.aviso} contacto={inicio.contacto ?? null} revisar={revisar} />
-  if (inicio || fallo) return <PantallaPortalCerrado sinRespuesta={!inicio} revisar={revisar} />
+  if (inicio || fallo) return <PantallaPortalCerrado uid={uid} contacto={inicio?.contacto ?? null} sinRespuesta={!inicio} revisar={revisar} />
   return <Cargando pantallaCompleta />
 }

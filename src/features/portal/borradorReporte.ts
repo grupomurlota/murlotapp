@@ -3,7 +3,7 @@ import { PREFIJO_PORTAL, PREFIJO_PORTAL_BORRADOR } from '../../lib/supabase/sesi
 
 /**
  * El reporte que un cliente escribió y todavía no envía, guardado en su celular por persona y organización. Sin las
- * fotos. Se borra al enviarse, al salir, al cerrarse el portal y cuando la organización deja de ser suya; si la sesión
+ * fotos. Se borra al enviarse, al salir y cuando la organización deja de ser suya. Si se cierra el portal o la sesión
  * vence sola, se queda. SUPUESTO: no se envía solo; la persona lo revisa y toca «Enviar».
  */
 export interface BorradorReporte {
@@ -34,6 +34,19 @@ export function leerReporte(uid: string, org: string): BorradorReporte | null {
     return typeof b?.texto === 'string' ? b : null
   } catch {
     return null
+  }
+}
+
+/** Las organizaciones con un reporte de esa persona sin enviar en este celular. */
+export function reportesSinEnviar(uid: string): string[] {
+  const prefijo = claveReporte(uid, '')
+  try {
+    return Object.keys(localStorage)
+      .filter((clave) => clave.startsWith(prefijo))
+      .map((clave) => clave.slice(prefijo.length))
+      .filter((org) => leerReporte(uid, org))
+  } catch {
+    return []
   }
 }
 

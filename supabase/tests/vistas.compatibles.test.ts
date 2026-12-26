@@ -50,7 +50,9 @@ describe('lo que ya leía la app publicada', () => {
     const [antes, ahora] = await Promise.all([columnas(anterior), columnas(actual)])
     expect(antes.size).toBeGreaterThan(20)
     for (const [nombre, lista] of antes) expect(ahora.get(nombre)?.slice(0, lista.length), nombre).toEqual(lista)
-    expect(await permisos(actual)).toEqual(expect.arrayContaining(await permisos(anterior)))
+    // 0050 sí los quita: la app publicada nunca escribió ahí, y una versión de rutina ya usada no se altera.
+    const quitados = ['plantillas_rutina insert', 'plantillas_rutina update']
+    expect(await permisos(actual)).toEqual(expect.arrayContaining((await permisos(anterior)).filter((p) => !quitados.includes(p))))
   })
 
   it('ningún límite que hoy avisa se apaga ni cambia de valor, y todos avisan desde la primera ave', async () => {

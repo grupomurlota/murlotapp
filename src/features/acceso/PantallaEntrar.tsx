@@ -120,7 +120,8 @@ export function PantallaEntrar() {
       </form>
 
       <p className="text-base text-tinta-2">
-        Las cuentas las crea quien administra la app. Si se olvidó la contraseña, hay que pedirle una nueva.
+        Las cuentas las crea quien administra la app. Si se olvidó la contraseña, hay que pedir una nueva: el equipo, a quien administra la app; los
+        clientes, a su contacto en Grupo Murlota.
       </p>
     </>
   )

@@ -50,7 +50,7 @@ it('la productora de la demostración acepta el aviso y ve su granja; con el int
   expect(await screen.findByText('Cerramos el portal.')).toBeInTheDocument()
 
   const cerrada = await entrar('teresa.olvera')
-  expect(await screen.findByRole('heading', { name: 'El portal todavía no está abierto para usted' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Por ahora el portal no está abierto para usted' })).toBeInTheDocument()
   expect((await cerrada.cliente.rpc('portal_mi_granja', { p_org: 'de000000-0000-4000-8000-000000000701' })).error?.code).toBe('42501')
 })
 
