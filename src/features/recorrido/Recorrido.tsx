@@ -12,29 +12,30 @@ import {
 } from '../../lib/recorrido/memoria'
 import type { Espacio } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
+import type { TipoCliente } from '../../lib/supabase/tipos'
 import { DE_LA_PERSONA } from '../../lib/useVolverAlLugar'
 import { colocar, type Colocacion } from './colocar'
 import { ContextoRecorridoSolo, ESTADO_REPETIR } from './contexto'
 import { decidir } from './decidir'
-import { ANCLAS_AMARILLAS, recorridoDe, textoDe, type DefRecorrido, type PasoRecorrido } from './pasos'
+import { ANCLAS_AMARILLAS, recorridoDe, recorridoPortal, textoDe, type DefRecorrido, type PasoRecorrido } from './pasos'
 import { Resaltado } from './Resaltado'
 import { TarjetaPaso } from './TarjetaPaso'
 
 /** Con señal, cuánto se espera a que la cuenta diga si ya lo vio antes de empezar solo. */
 export const ESPERA_CUENTA_MS = 4_000
 
-interface Props {
-  espacio: Espacio
-}
+type Props = { espacio: Espacio } | { espacio: 'portal'; tipo: TipoCliente }
 
 /**
- * Recorrido inicial sobre la pantalla real, según el rol. Va como último hijo del marco: mientras está
- * abierto, sus hermanos quedan inertes. No guarda capturas ni cambia de pantalla.
+ * Recorrido inicial sobre la pantalla real, según el rol o, en el portal, el tipo de cliente. Va como último hijo del
+ * marco: mientras está abierto, sus hermanos quedan inertes. No guarda capturas ni cambia de pantalla.
  */
-export function Recorrido({ espacio }: Props) {
-  const uid = useSesion().sesion?.user?.id
+export function Recorrido(props: Props) {
+  const { sesion, roles } = useSesion()
+  const uid = sesion?.user?.id
+  const def = props.espacio === 'portal' ? recorridoPortal(props.tipo) : recorridoDe(props.espacio, roles)
   // Con `key`, quien entra después en el mismo celular empieza con lo suyo.
-  return uid ? <RecorridoDePersona key={uid} uid={uid} espacio={espacio} /> : null
+  return uid ? <RecorridoDePersona key={uid} uid={uid} def={def} /> : null
 }
 
 const contenido = () => document.getElementById('contenido')
@@ -55,14 +56,13 @@ function conLoVisto(nueva: MemoriaRecorrido, antes: MemoriaRecorrido): MemoriaRe
   return { ...nueva, vistos }
 }
 
-function RecorridoDePersona({ uid, espacio }: Props & { uid: string }) {
-  const { cliente, roles, destinoAcceso, sesionSinConexion } = useSesion()
+function RecorridoDePersona({ uid, def }: { uid: string; def: DefRecorrido | null }) {
+  const { cliente, destinoAcceso, sesionSinConexion } = useSesion()
   const { pathname, search, key, state } = useLocation()
   const navegar = useNavigate()
   const enLinea = useEnLinea()
   const solo = useContext(ContextoRecorridoSolo)
   const lista = useSyncExternalStore(vigilarLista, hayLista)
-  const def = recorridoDe(espacio, roles)
 
   const [memoria, setMemoria] = useState(() => leerMemoria(uid))
   const poner = (nueva: MemoriaRecorrido) => setMemoria((antes) => conLoVisto(nueva, antes))
@@ -202,7 +202,7 @@ function Abierto({ def, paso, alIr, alTerminar }: PropsAbierto) {
         paso={actual}
         numero={paso + 1}
         total={total}
-        enCentros={def.espacio === 'centros'}
+        grande={def.espacio !== 'mando'}
         alSeguir={() => (paso + 1 < total ? alIr(paso + 1) : alTerminar())}
         alVolver={() => alIr(paso - 1)}
         alSaltar={alTerminar}
@@ -215,7 +215,8 @@ interface PropsPaso {
   paso: PasoRecorrido
   numero: number
   total: number
-  enCentros: boolean
+  /** Botones de captura: Centros y el portal se usan en el celular. */
+  grande: boolean
   alSeguir: () => void
   alVolver: () => void
   alSaltar: () => void
@@ -250,7 +251,7 @@ function mismaVista(a: Vista, b: Vista): boolean {
   return medidas(a).every((valor, i) => valor === deB[i])
 }
 
-function PasoSobrePantalla({ paso, numero, total, enCentros, alSeguir, alVolver, alSaltar }: PropsPaso) {
+function PasoSobrePantalla({ paso, numero, total, grande, alSeguir, alVolver, alSaltar }: PropsPaso) {
   const tarjeta = useRef<HTMLDivElement>(null)
   const orillas = useRef<HTMLDivElement>(null)
   // Alto con el texto que señala: sin hueco se lee otro texto y su alto no dice si ahora sí cabría.
@@ -342,7 +343,7 @@ function PasoSobrePantalla({ paso, numero, total, enCentros, alSeguir, alVolver,
         dibujo={paso.dibujo}
         numero={numero}
         total={total}
-        tamano={enCentros ? 'captura' : 'normal'}
+        tamano={grande ? 'captura' : 'normal'}
         principal={senalada === null || !ANCLAS_AMARILLAS.includes(senalada)}
         lugar={lugar}
         altoMaximo={altoMaximo}

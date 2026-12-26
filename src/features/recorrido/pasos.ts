@@ -1,8 +1,9 @@
 import { ROLES_DE_RED, tieneAlgunRol } from '../../lib/supabase/roles'
 import type { Espacio, RolApp } from '../../lib/supabase/roles'
+import type { TipoCliente } from '../../lib/supabase/tipos'
 
 /**
- * Pasos del recorrido inicial, por rol. Cada paso busca en la pantalla la primera de sus `anclas`
+ * Pasos del recorrido inicial, por rol; en el portal, por tipo de cliente. Cada paso busca en la pantalla la primera de sus `anclas`
  * (atributo `data-recorrido`) que esté a la vista, y `textoDe` elige qué decir según cuál ganó.
  */
 
@@ -22,7 +23,7 @@ export interface PasoRecorrido extends TextoPaso {
 
 export interface DefRecorrido {
   clave: string
-  espacio: Espacio
+  espacio: Espacio | 'portal'
   /** Se sube a mano cuando cambia una pantalla que el recorrido señala: así vuelve a salir. */
   version: number
   ruta: string
@@ -269,9 +270,43 @@ const MANDO_RED: PasoRecorrido[] = [
   ),
 ]
 
-const RUTAS: Record<Espacio, string> = { centros: '/centros/hoy', mando: '/mando/red' }
+// Portal
 
-function definir(espacio: Espacio, nombre: string, pasos: PasoRecorrido[]): DefRecorrido {
+function pasoInicioPortal(titulo: string, texto: string): PasoRecorrido {
+  return { anclas: ['portal-inicio'], titulo, texto: `Aquí ve ${texto}`, sinAncla: { titulo, texto: `En Inicio ve ${texto}` } }
+}
+
+const PORTAL_BIBLIOTECA: PasoRecorrido = {
+  anclas: ['portal-biblioteca'],
+  titulo: 'Manuales y guías',
+  texto: 'En Biblioteca están los documentos que compartimos con usted.',
+}
+
+const PORTAL_INCIDENCIAS: PasoRecorrido = {
+  anclas: ['portal-incidencias'],
+  titulo: 'Si algo pasa, escríbanos',
+  texto: 'En Incidencias nos cuenta qué pasó y lee nuestra respuesta. Puede agregar fotos.',
+}
+
+const PORTAL_SOLICITUDES: PasoRecorrido = {
+  anclas: ['portal-solicitudes'],
+  titulo: 'Pida lo que necesita',
+  texto: 'En Solicitudes elige productos y le preparamos una cotización.',
+}
+
+const PORTAL_AYUDA: PasoRecorrido = {
+  anclas: ['portal-ayuda'],
+  titulo: 'Aquí está la Ayuda',
+  texto: 'Resuelve dudas y puede repetir este recorrido cuando quiera.',
+  sinAncla: {
+    titulo: 'La Ayuda está en Inicio',
+    texto: 'Al final de Inicio, Ayuda resuelve dudas y puede repetir este recorrido cuando quiera.',
+  },
+}
+
+const RUTAS: Record<DefRecorrido['espacio'], string> = { centros: '/centros/hoy', mando: '/mando/red', portal: '/portal' }
+
+function definir(espacio: DefRecorrido['espacio'], nombre: string, pasos: PasoRecorrido[]): DefRecorrido {
   return { clave: `${espacio}.${nombre}`, espacio, version: 1, ruta: RUTAS[espacio], pasos }
 }
 
@@ -283,6 +318,39 @@ export const RECORRIDOS: Record<string, DefRecorrido> = {
   'mando.direccion': definir('mando', 'direccion', MANDO_DIRECCION),
   'mando.mvz': definir('mando', 'mvz', MANDO_MVZ),
   'mando.red': definir('mando', 'red', MANDO_RED),
+  'portal.productor': definir('portal', 'productor', [
+    pasoInicioPortal('Su granja', 'sus aves, las visitas y las capacitaciones de su granja.'),
+    PORTAL_BIBLIOTECA,
+    PORTAL_INCIDENCIAS,
+    PORTAL_SOLICITUDES,
+    PORTAL_AYUDA,
+  ]),
+  'portal.empresa': definir('portal', 'empresa', [
+    pasoInicioPortal('Sus pedidos', 'sus próximas entregas y de dónde vino el huevo de las anteriores.'),
+    PORTAL_INCIDENCIAS,
+    PORTAL_SOLICITUDES,
+    PORTAL_AYUDA,
+  ]),
+  'portal.programa': definir('portal', 'programa', [
+    pasoInicioPortal('Su programa', 'el avance de su programa y sus documentos. Lo puede guardar en PDF.'),
+    PORTAL_BIBLIOTECA,
+    PORTAL_INCIDENCIAS,
+    PORTAL_AYUDA,
+  ]),
+  'portal.socio': definir('portal', 'socio', [
+    pasoInicioPortal('Su centro', 'cómo va su centro cada semana.'),
+    PORTAL_INCIDENCIAS,
+    PORTAL_SOLICITUDES,
+    PORTAL_AYUDA,
+  ]),
+}
+
+const DEL_PORTAL: Record<TipoCliente, string> = {
+  productor: 'portal.productor',
+  empresa: 'portal.empresa',
+  gobierno: 'portal.programa',
+  fundacion: 'portal.programa',
+  socio_ciidenna: 'portal.socio',
 }
 
 /**
@@ -307,6 +375,11 @@ const ORDEN: Record<Espacio, readonly (readonly [readonly RolApp[], string])[]> 
 export function recorridoDe(espacio: Espacio, roles: readonly RolApp[]): DefRecorrido | null {
   const suyo = ORDEN[espacio].find(([buscados]) => tieneAlgunRol(roles, buscados))
   return suyo ? (RECORRIDOS[suyo[1]] ?? null) : null
+}
+
+/** El recorrido del portal para ese tipo de cliente. */
+export function recorridoPortal(tipo: TipoCliente): DefRecorrido {
+  return RECORRIDOS[DEL_PORTAL[tipo]]!
 }
 
 /**
