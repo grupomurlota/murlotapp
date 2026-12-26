@@ -257,7 +257,7 @@ Los avisos de los clientes en el portal van aparte: están en la [sección 6.8](
 
 ### 5.5 Abasto
 
-Está en la migración 0047, por aplicar en el piloto. Los pasos están en [supabase/APLICAR.md, sección 25](../supabase/APLICAR.md#25-abasto-0047).
+Está en la migración 0047, **aplicada el 26 de diciembre de 2026**. Los pasos están en [supabase/APLICAR.md, sección 25](../supabase/APLICAR.md#25-abasto-0047).
 
 | Tabla o función | Qué guarda o da | Quién |
 |---|---|---|
@@ -285,7 +285,7 @@ Está en la migración 0047, por aplicar en el piloto. Los pasos están en [supa
 
 ### 5.6 Datos por revisar
 
-Está en la migración 0049, por aplicar en el piloto (`supabase/APLICAR.md`, sección 27).
+Está en la migración 0049, **aplicada el 26 de diciembre de 2026** (`supabase/APLICAR.md`, sección 27).
 
 | Tabla o vista | Qué guarda o da | Campos clave |
 |---|---|---|
@@ -306,7 +306,7 @@ Está en la migración 0049, por aplicar en el piloto (`supabase/APLICAR.md`, se
 
 ### 5.7 Visitas al centro
 
-Está en la migración 0049, por aplicar en el piloto (`supabase/APLICAR.md`, sección 27). Es la rutina R-13 del catálogo, con tablas propias: no se captura como las demás rutinas.
+Está en la migración 0049, **aplicada el 26 de diciembre de 2026** (`supabase/APLICAR.md`, sección 27). Es la rutina R-13 del catálogo, con tablas propias: no se captura como las demás rutinas.
 
 | Tabla o vista | Qué guarda o da | Campos clave |
 |---|---|---|
@@ -324,7 +324,7 @@ Está en la migración 0049, por aplicar en el piloto (`supabase/APLICAR.md`, se
 
 ### 5.8 Cambiar las rutinas en la app
 
-Está en la migración 0050 (RF-ADM-02).
+Está en la migración 0050, **aplicada el 26 de diciembre de 2026** (RF-ADM-02).
 
 - **Publicar agrega una fila** en `plantillas_rutina`. Una versión publicada no se cambia ni se borra, y nadie escribe directo en la tabla. Las versiones 1 a 100 son de migraciones; las de la app empiezan en 101. Una migración de plantillas que encuentre una versión de la app se detiene, para no pisar ese cambio.
 - **Qué versión se usa cada día:** la vigente desde su `vigente_desde`; antes de ese día, la de `anterior_id`. Los indicadores, el informe y Hoy usan esa regla (`src/lib/routines/versiones.ts`), así que un cambio no mueve los días que ya pasaron.
@@ -392,7 +392,7 @@ Está en la migración 0038, **aplicada el 26 de diciembre de 2026**. Los pasos 
 
 ### 6.3 Incidencias de clientes
 
-Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Lo que registra el equipo a petición del cliente está en la 0046, por aplicar en el piloto ([supabase/APLICAR.md, sección 24](../supabase/APLICAR.md#24-atención-a-clientes-0046)). Van aparte de `incidencias` (sección 5.3), que es solo de los centros. En las pantallas se llaman «casos».
+Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Lo que registra el equipo a petición del cliente está en la 0046, **aplicada el 26 de diciembre de 2026** ([supabase/APLICAR.md, sección 24](../supabase/APLICAR.md#24-atención-a-clientes-0046)). Van aparte de `incidencias` (sección 5.3), que es solo de los centros. En las pantallas se llaman «casos».
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
@@ -418,7 +418,7 @@ Están en la migración 0039, **aplicada el 26 de diciembre de 2026**. Lo que re
 
 ### 6.4 Catálogo, solicitudes y cotizaciones
 
-Están en la migración 0040, **aplicada el 26 de diciembre de 2026**. Necesita la 0039. Registrar a petición del cliente y pedir otra cotización están en la 0046, por aplicar en el piloto.
+Están en la migración 0040, **aplicada el 26 de diciembre de 2026**. Necesita la 0039. Registrar a petición del cliente y pedir otra cotización están en la 0046, **aplicada el 26 de diciembre de 2026**.
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
@@ -502,7 +502,7 @@ Están en la migración 0043, aplicada en el piloto el 26 de diciembre de 2026.
 
 ### 6.8 Avisos del cliente
 
-Están en la migración 0045, por aplicar en el piloto. Los pasos están en [supabase/APLICAR.md, sección 23](../supabase/APLICAR.md#23-avisos-de-los-clientes-0045).
+Están en la migración 0045, **aplicada el 26 de diciembre de 2026**. Los pasos están en [supabase/APLICAR.md, sección 23](../supabase/APLICAR.md#23-avisos-de-los-clientes-0045).
 
 | Tabla o función | Qué guarda o da | Quién |
 |---|---|---|
