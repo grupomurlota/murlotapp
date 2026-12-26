@@ -1933,9 +1933,9 @@ Además de lo que piden las secciones 20.4 y 21.8:
 
 > **Estado de `murlotapp-piloto`:** por aplicar.
 
-Con esto, cada cliente ve en el portal una campana con lo que pasó en los últimos 30 días: respuestas a sus casos, su cotización, sus entregas, documentos y visitas. En la campana del equipo, Comercial, Compras y la logística de cada centro ven además las entregas de clientes por registrar. **El portal sigue como esté:** aplicar esto no lo abre.
+Con esto, cada cliente ve en el portal una campana con lo que pasó en los últimos 30 días: respuestas a sus casos, su cotización, sus entregas, documentos y visitas. En la campana del equipo, Comercial, Compras y la logística de cada centro ven además las entregas de clientes por registrar. Y si dos personas registran la misma entrega, a la segunda se le dice en lugar de encimar lo de la primera. **El portal sigue como esté:** aplicar esto no lo abre.
 
-Va después de 0043 (sección 22): primero 0045 y al final la app. No hay que volver a desplegar ninguna función. La app publicada funciona igual con la base nueva; si la app nueva sale antes que la base, el portal no enseña la campana.
+Va después de 0043 (sección 22): primero 0045 y al final la app. No hay que volver a desplegar ninguna función. La app publicada funciona igual con la base nueva; si la app nueva sale antes que la base, el portal no enseña la campana y una entrega se puede encimar, como hoy.
 
 ### 23.1 Antes de empezar
 
@@ -1979,9 +1979,11 @@ select to_regclass('public.avisos_portal_vistos') is not null as ya_aplicada,
 
 1. Publica la versión nueva de la app.
 2. Con una cuenta del equipo, abre la campana en Mando y en un centro: los avisos de siempre deben seguir ahí.
-3. Con el portal cerrado, lo del cliente se prueba al abrirlo: con **un** cliente de prueba, contesta un caso y comprueba que su campana dice «1 nuevo» y que, al abrirla, deja de decirlo.
+3. Con la logística de un centro, abre Más → Clientes → Entregas con señal, y luego en modo avión: la lista debe seguir ahí y decir de cuándo es. Con una entrega **de prueba**, regístrala en modo avión y quítalo: debe salir sola de «Por enviar».
+4. Con el portal cerrado, lo del cliente se prueba al abrirlo: con **un** cliente de prueba, contesta un caso y comprueba que su campana dice «1 nuevo» y que, al abrirla, deja de decirlo.
 
 ### 23.4 Para regresar
 
-- **La app:** basta volver al despliegue anterior; funciona con la base nueva y no enseña la campana del portal.
+- **La app:** antes, pide a la logística de cada centro que abra la app con señal y confirme que «Por enviar» está vacío. La versión anterior no sabe enviar una entrega guardada sin señal: se queda en el celular hasta que vuelva la versión nueva. Después puedes volver al despliegue anterior: funciona con la base nueva y no enseña la campana del portal.
 - **La base se queda como está.** Las entregas por registrar siguen saliendo en la campana del equipo.
+- **Si la campana del equipo fallara** después de 0045, regresa la función de 0040: copia de `0040_portal_solicitudes.sql` el bloque de `mis_avisos` completo y córrelo. Dejan de salir las entregas por registrar; lo demás sigue igual.

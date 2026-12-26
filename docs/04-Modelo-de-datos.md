@@ -227,7 +227,6 @@ Están en la migración 0035, aplicada el 26 de diciembre de 2026. Los pasos est
 
 Los avisos de los clientes en el portal van aparte: están en la [sección 6.8](#68-avisos-del-cliente).
 
-
 - **Los avisos no se guardan.** Se calculan de las alertas, los pendientes, las firmas del informe (R-21), los datos distintos y los nombres por ligar. Al resolverse el asunto, el aviso deja de salir.
 - **Permisos:** la función corre con los de quien pregunta, así que no puede traer nada que esa persona no vea. Encima, cada aviso va solo a los roles a los que les toca:
 
