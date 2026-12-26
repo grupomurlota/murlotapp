@@ -10,6 +10,8 @@ import { MarcoFormulario } from './MarcoFormulario'
 
 interface Props {
   cliente: SupabaseClient
+  /** La granja es de un gobierno o una fundación, que en su portal solo ve conteos. */
+  dePrograma: boolean
   granja: Granja
   /** El que se edita; sin él es un registro nuevo. */
   seguimiento?: Seguimiento
@@ -21,8 +23,8 @@ interface Props {
 type Campo = 'fecha' | 'tema' | 'vivas' | 'postura'
 const CAMPOS: readonly Campo[] = ['fecha', 'tema', 'vivas', 'postura']
 
-/** Una visita o una capacitación. El tema y las recomendaciones los lee el cliente. */
-export function FormularioSeguimiento({ cliente, granja, seguimiento, alGuardar, alCancelar, disparador }: Props) {
+/** Una visita o una capacitación. El tema y las recomendaciones los lee el cliente, salvo un gobierno o una fundación. */
+export function FormularioSeguimiento({ cliente, dePrograma, granja, seguimiento, alGuardar, alCancelar, disparador }: Props) {
   const id = useId()
   const [nuevo] = useState(nuevoId)
   const [tipo, setTipo] = useState<DatosSeguimiento['tipo']>(seguimiento?.tipo ?? 'visita')
@@ -118,7 +120,7 @@ export function FormularioSeguimiento({ cliente, granja, seguimiento, alGuardar,
           valor={tema}
           onCambio={setTema}
           errores={deCampo('tema')}
-          ayuda="El cliente lo lee."
+          ayuda={dePrograma ? 'Solo lo ve el equipo.' : 'El cliente lo lee.'}
           maxLength={200}
         />
         {esVisita ? (
@@ -150,13 +152,17 @@ export function FormularioSeguimiento({ cliente, granja, seguimiento, alGuardar,
       </div>
       <CampoTexto
         id={`${id}-recomendaciones`}
-        etiqueta="Recomendaciones para el cliente"
+        etiqueta={dePrograma ? 'Recomendaciones para la granja' : 'Recomendaciones para el cliente'}
         tipo="multilinea"
         tamano="normal"
         renglones={4}
         valor={recomendaciones}
         onCambio={setRecomendaciones}
-        ayuda="El cliente las lee tal como las escribas. No pongas notas internas, precios ni promesas de producción."
+        ayuda={
+          dePrograma
+            ? 'Este cliente no las ve en su portal.'
+            : 'El cliente las lee tal como las escribas. No pongas notas internas, precios ni promesas de producción.'
+        }
         maxLength={2000}
       />
     </MarcoFormulario>

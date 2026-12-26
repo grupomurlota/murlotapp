@@ -3,6 +3,7 @@
  * Programas de gobiernos y fundaciones (0043, RF-POR-11, RF-MAN-07): quién ve y quién escribe, cómo se miden
  * las granjas a los 6 y 12 meses, y qué recibe el equipo y qué el cliente. Todo inventado.
  */
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { crearBaseDePrueba, type BaseDePrueba, type CodigoCentro, type RolApp } from './harness'
 
@@ -196,7 +197,7 @@ describe('medicion_de_granjas', () => {
     for (const [fecha, aves] of visitas) await visita(id, `'${fecha}'`, aves)
     return medir([id])
   }
-  const r = (medidas: number, activas: number, aves_vivas = 0, aves_entregadas = 0) => ({ cumplen: 1, medidas, activas, aves_vivas, aves_entregadas })
+  const r = (medidas: number, activas: number, aves_vivas = 0, aves_entregadas = 0) => ({ cumplen: 1, medidas, activas, granjas_con_aves: aves_entregadas / 30, aves_vivas, aves_entregadas })
 
   it('caso 1: la visita con aves contadas más cercana, de 1 mes antes a 2 después', async () => {
     expect(await caso([['2025-07-31', 28]])).toEqual(r(1, 1, 28, 30))
@@ -245,7 +246,7 @@ describe('medicion_de_granjas', () => {
       if (aves !== null) await visita(id, `'2025-08-01'`, aves)
       ids.push(id)
     }
-    expect(await medir(ids)).toEqual({ cumplen: 4, medidas: 3, activas: 1, aves_vivas: 28, aves_entregadas: 60 })
+    expect(await medir(ids)).toEqual({ cumplen: 4, medidas: 3, activas: 1, granjas_con_aves: 2, aves_vivas: 28, aves_entregadas: 60 })
   })
 })
 
@@ -355,6 +356,42 @@ describe('el avance y lo que ve el cliente', () => {
     expect(await intento(yo, 'update public.documentos_programa set version = 1, archivo = $2 where id = $1', [DOC, ruta(PROGRAMA, DOC)])).toBe('22023')
     await consultar(yo, 'update public.documentos_programa set retirado_en = now() where id = $1', [DOC])
     expect([await rutas(cliente), (await portal())[0]!.documentos]).toEqual([[], []])
+  })
+
+  it.each([['meses_6', 7], ['meses_12', 13]] as const)('%s: el cliente recibe las aves solo si las suman 5 granjas o más; el equipo, siempre', async (clave, hace) => {
+    const programa = (await consultar<{ id: string }>(u.comercial!, `insert into public.programas (organizacion_id, nombre, inicio) values ($1, $2, public.hoy_mx() - 500) returning id`, [org.fundacion, `Programa ${clave} (inventado)`]))[0]!.id
+    const ids: string[] = []
+    for (let n = 0; n < 5; n++) {
+      ids.push(await granja(`(public.hoy_mx() - interval '${hace} months')::date`, { estado: 'inactiva' }))
+      await consultar(u.comercial!, `insert into public.beneficiarios (programa_id, clave, municipio, granja_id) values ($1, $2, 'Municipio Inventado', $3)`, [programa, `C-${n}`, ids[n]])
+    }
+    const cifras = async () => [(await delEquipo(programa))[0]![clave], (await portal('fundacion')).find((p) => p.id === programa)![clave]]
+    const medicion = (activas: number, aves_vivas: number, aves_entregadas: number) => ({ cumplen: 5, medidas: 5, activas, aves_vivas, aves_entregadas })
+    // Las cinco están medidas. Las aves se van contando granja por granja.
+    for (const [n, id] of ids.entries()) {
+      await visita(id, 'public.hoy_mx() - 20', 29)
+      const todas = medicion(n + 1, 29 * (n + 1), 30 * (n + 1))
+      expect(await cifras(), `${n + 1} granjas`).toEqual([todas, n < 4 ? medicion(n + 1, 0, 0) : todas])
+    }
+  })
+
+  it('un gobierno o una fundación no recibe la lista de sus granjas; un productor, sí. Un caso con granja propia se sigue aceptando', async () => {
+    const misGranjas = async (quien: string) => (await consultar<{ r: object[] }>(u[`cliente_${quien}`]!, 'select public.portal_mi_granja($1) as r', [org[quien]]))[0]!.r
+    const caso = (granjaId: string) =>
+      intento(u.cliente_gobierno!, 'select public.portal_abrir_incidencia($1)', [
+        JSON.stringify({ id: randomUUID(), organizacion_id: org.gobierno, granja_id: granjaId, categoria: 'entrega', mensaje_id: randomUUID(), texto: 'Texto inventado', fotos: [] }),
+      ])
+    const suya: Record<string, string> = {}
+    for (const quien of ['gobierno', 'fundacion', 'productor']) {
+      suya[quien] = (
+        await base.db.query<{ id: string }>(`insert into public.granjas_cliente (organizacion_id, nombre, paquete) values ($1, 'Granja propia (inventada)', 'autoconsumo') returning id`, [org[quien]])
+      ).rows[0]!.id
+      await base.db.query(`insert into public.seguimientos_granja (granja_id, tipo, fecha, modalidad, recomendaciones) values ($1, 'visita', public.hoy_mx(), 'presencial', 'Recomendación inventada')`, [suya[quien]])
+    }
+    expect([await misGranjas('gobierno'), await misGranjas('fundacion')]).toEqual([[], []])
+    expect(await misGranjas('productor')).toContainEqual(expect.objectContaining({ id: suya.productor, seguimientos: [expect.objectContaining({ recomendaciones: 'Recomendación inventada' })] }))
+    expect(await intento(u.cliente_gobierno!, 'select public.portal_mi_granja($1)', [org.fundacion])).toBe('42501')
+    expect([await caso(suya.gobierno!), await caso(suya.fundacion!)]).toEqual([0, '42501'])
   })
 
   it('el seguimiento de la red suma todas las granjas de clientes', async () => {

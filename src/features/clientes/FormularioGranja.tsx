@@ -94,7 +94,7 @@ export function FormularioGranja({ cliente, organizacionId, dePrograma, granja, 
           onCambio={setNombre}
           errores={deCampo('nombre')}
           maxLength={120}
-          ayuda={dePrograma ? 'Este cliente ve el nombre al reportar un problema. No pongas nombres de personas ni claves del padrón.' : undefined}
+          ayuda={dePrograma ? 'Solo lo ve el equipo. No pongas nombres de personas ni claves del padrón.' : undefined}
         />
         <CampoOpciones
           id={`${id}-paquete`}

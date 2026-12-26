@@ -5,13 +5,14 @@
 --   - Bucket privado «programas»: los PDF, uno por versión, en <programa>/<documento>/<versión>.pdf.
 --   - avance_programas() y seguimiento_de_la_red(): el avance, para los roles de red.
 --   - portal_mi_programa(): lo que el cliente ve de sus programas, siempre en conteos.
+--   - portal_mi_granja() (0037): a un gobierno o una fundación le contesta una lista vacía.
 -- Leen los roles de red. Escriben Comercial y Administrador de la app; el MVZ, además, capacitaciones, y
 -- Dirección, además, documentos. Todo pide un aviso de privacidad publicado.
 --
 -- Decisiones (SUPUESTO):
 --   - De un beneficiario se guarda su clave del padrón, su municipio y su granja. Nada más.
 --   - En el portal, los municipios con menos de 3 beneficiarios van juntos, y las granjas con aves a los 6 y
---     12 meses solo salen con 5 medidas o más. El equipo ve todo.
+--     12 meses solo salen con 5 medidas o más. Sus aves, solo si las suman 5 granjas o más. El equipo ve todo.
 --   - Un beneficiario dado de baja no cuenta en nada.
 --   - Las visitas y capacitaciones con fecha posterior a hoy no cuentan.
 -- =============================================================================
@@ -218,13 +219,13 @@ create policy documentos_programa_editar on public.documentos_programa
 -- 3. Cifras. No revisan quién pregunta: uso interno.
 -- -----------------------------------------------------------------------------
 
--- {cumplen, medidas, activas, aves_vivas, aves_entregadas}: cuántas granjas siguen con aves a los p_meses de
--- su entrega, de las que ya los cumplieron. Para cada una:
+-- {cumplen, medidas, activas, granjas_con_aves, aves_vivas, aves_entregadas}: cuántas granjas siguen con aves a
+-- los p_meses de su entrega, de las que ya los cumplieron. Para cada una:
 --   1. la visita con aves contadas más cercana a esa fecha, de 1 mes antes a 2 después: activa si había aves;
 --   2. si no hay, una visita posterior con aves: activa, pero sin contar sus aves;
 --   3. si no hay y la granja está inactiva: medida y no activa;
 --   4. si no, no está medida.
--- Las aves suman solo granjas del caso 1 que dicen cuántas se entregaron.
+-- Las aves suman solo granjas del caso 1 que dicen cuántas se entregaron: son granjas_con_aves.
 create function public.medicion_de_granjas(p_granjas uuid[], p_meses integer)
 returns jsonb
 language sql
@@ -265,6 +266,7 @@ as $$
     'cumplen', count(*),
     'medidas', count(activa),
     'activas', count(*) filter (where activa),
+    'granjas_con_aves', count(*) filter (where aves_vivas is not null and aves_entregadas is not null),
     'aves_vivas', coalesce(sum(aves_vivas) filter (where aves_entregadas is not null), 0),
     'aves_entregadas', coalesce(sum(aves_entregadas) filter (where aves_vivas is not null), 0)
   )
@@ -351,8 +353,8 @@ begin
       'metas', jsonb_build_object('granjas', p.meta_granjas, 'aves', p.meta_aves, 'capacitaciones', p.meta_capacitaciones),
       'avance', c.avance,
       'municipios', c.municipios,
-      'meses_6', c.meses_6,
-      'meses_12', c.meses_12
+      'meses_6', c.meses_6 - 'granjas_con_aves',
+      'meses_12', c.meses_12 - 'granjas_con_aves'
     ) order by p.estado, p.inicio desc, p.nombre, p.id)
       from public.programas p
       cross join lateral public.cifras_de_programa(p.id) c
@@ -386,8 +388,8 @@ begin
       'granjas_visitadas', count(distinct s.granja_id) filter (where s.tipo = 'visita'),
       'visitas', count(*) filter (where s.tipo = 'visita'),
       'capacitaciones', count(*) filter (where s.tipo = 'capacitacion'),
-      'meses_6', public.medicion_de_granjas(v_granjas, 6),
-      'meses_12', public.medicion_de_granjas(v_granjas, 12)
+      'meses_6', public.medicion_de_granjas(v_granjas, 6) - 'granjas_con_aves',
+      'meses_12', public.medicion_de_granjas(v_granjas, 12) - 'granjas_con_aves'
     )
       from public.seguimientos_granja s
      where s.fecha <= v_hoy
@@ -407,7 +409,8 @@ comment on function public.seguimiento_de_la_red() is
 --   capacitaciones: [{fecha, tema, municipio, asistentes}],
 --   documentos: [{id, titulo, tipo, version, publicado_en, archivo}]}], primero los activos.
 -- Los municipios con menos de 3 beneficiarios van juntos al final, en {municipio: null}. meses_6 y meses_12
--- van nulos con menos de 5 granjas medidas. Capacitaciones, las 24 más recientes. Documentos, los publicados.
+-- van nulos con menos de 5 granjas medidas, y con las aves en 0 si las suman menos de 5. Capacitaciones, las 24
+-- más recientes. Documentos, los publicados.
 create function public.portal_mi_programa(p_org uuid)
 returns jsonb
 language plpgsql
@@ -437,8 +440,12 @@ begin
              group by n.nombre
           ) j
       ), '[]'::jsonb),
-      'meses_6', case when (c.meses_6 ->> 'medidas')::integer >= 5 then c.meses_6 end,
-      'meses_12', case when (c.meses_12 ->> 'medidas')::integer >= 5 then c.meses_12 end,
+      'meses_6', case when (c.meses_6 ->> 'medidas')::integer >= 5 then
+        case when (c.meses_6 ->> 'granjas_con_aves')::integer >= 5 then c.meses_6 else c.meses_6 || '{"aves_vivas": 0, "aves_entregadas": 0}' end - 'granjas_con_aves'
+      end,
+      'meses_12', case when (c.meses_12 ->> 'medidas')::integer >= 5 then
+        case when (c.meses_12 ->> 'granjas_con_aves')::integer >= 5 then c.meses_12 else c.meses_12 || '{"aves_vivas": 0, "aves_entregadas": 0}' end - 'granjas_con_aves'
+      end,
       'capacitaciones', coalesce((
         select jsonb_agg(jsonb_build_object('fecha', k.fecha, 'tema', k.tema, 'municipio', k.municipio, 'asistentes', k.asistentes) order by k.fecha desc, k.creado_en desc, k.id)
           from (
@@ -466,6 +473,60 @@ $$;
 
 comment on function public.portal_mi_programa(uuid) is
   'Los programas de una organización, como los ve su cliente: conteos, capacitaciones y documentos publicados (RF-POR-11).';
+
+-- Como en 0037, y con una lista vacía para un gobierno o una fundación: sus granjas las ven en conteos, en
+-- portal_mi_programa().
+create or replace function public.portal_mi_granja(p_org uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_hoy constant date := public.hoy_mx();
+begin
+  perform public.exigir_cliente(p_org);
+  if exists (select 1 from public.organizaciones o where o.id = p_org and o.tipo in ('gobierno', 'fundacion')) then
+    return '[]'::jsonb;
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', g.id,
+      'nombre', g.nombre,
+      'paquete', g.paquete,
+      'aves_entregadas', g.aves_entregadas,
+      'fecha_entrega', g.fecha_entrega,
+      'semanas_edad', case when g.fecha_nacimiento_aves <= v_hoy then (v_hoy - g.fecha_nacimiento_aves) / 7 end,
+      'centro', c.nombre,
+      'municipio', g.municipio,
+      'estado', g.estado,
+      'seguimientos', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'tipo', s.tipo, 'fecha', s.fecha, 'modalidad', s.modalidad, 'tema', s.tema, 'recomendaciones', s.recomendaciones
+        ) order by s.fecha desc, s.creado_en desc, s.id)
+          from public.seguimientos_granja s
+         where s.granja_id = g.id
+      ), '[]'::jsonb),
+      'proximas_vacunas', case
+        when g.fecha_nacimiento_aves is not null and exists (select 1 from public.portal_config where vacunas_aprobadas) then coalesce((
+          select jsonb_agg(jsonb_build_object('nombre', v.nombre, 'fecha', v.fecha) order by v.fecha, v.nombre)
+            from (
+              select pl.nombre, g.fecha_nacimiento_aves + pl.semana_edad * 7 as fecha
+                from public.planes_vacunacion pl
+               where pl.activo and pl.linea_id is null and g.fecha_nacimiento_aves + pl.semana_edad * 7 >= v_hoy
+               order by fecha, pl.nombre
+               limit 3
+            ) v
+        ), '[]'::jsonb)
+      end
+    ) order by g.nombre, g.id)
+      from public.granjas_cliente g
+      left join public.centros c on c.id = g.centro_id
+     where g.organizacion_id = p_org
+  ), '[]'::jsonb);
+end;
+$$;
 
 -- ¿La ruta es la de la versión vigente de un documento publicado de un programa de mis organizaciones?
 create function public.portal_puede_leer_documento_programa(p_ruta text)
@@ -531,11 +592,11 @@ grant select on table public.programas, public.beneficiarios, public.capacitacio
 revoke all on function
   public.programa_no_cambia_de_organizacion(), public.medicion_de_granjas(uuid[], integer),
   public.cifras_de_programa(uuid), public.avance_programas(uuid), public.seguimiento_de_la_red(),
-  public.portal_mi_programa(uuid), public.portal_puede_leer_documento_programa(text)
+  public.portal_mi_programa(uuid), public.portal_mi_granja(uuid), public.portal_puede_leer_documento_programa(text)
 from public, anon, authenticated;
 
 -- medicion_de_granjas() y cifras_de_programa() solo las llaman otras funciones.
 grant execute on function
   public.avance_programas(uuid), public.seguimiento_de_la_red(),
-  public.portal_mi_programa(uuid), public.portal_puede_leer_documento_programa(text)
+  public.portal_mi_programa(uuid), public.portal_mi_granja(uuid), public.portal_puede_leer_documento_programa(text)
 to authenticated;

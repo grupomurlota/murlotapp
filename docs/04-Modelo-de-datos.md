@@ -267,7 +267,7 @@ Están en las migraciones 0036 y 0037, aplicadas el 26 de diciembre de 2026, con
 |---|---|---|
 | `portal_inicio()` | `estado` (cerrado, aviso, abierto), sus organizaciones abiertas y el aviso vigente | Cualquier cuenta con sesión |
 | `portal_aceptar_aviso(version)` | Guarda que aceptó la última versión | Un cliente con el portal abierto |
-| `portal_mi_granja(organización)` | Sus granjas con edad en semanas, centro, visitas, capacitaciones y próximas vacunas | Un cliente de esa organización |
+| `portal_mi_granja(organización)` | Sus granjas con edad en semanas, centro, visitas, capacitaciones y próximas vacunas. Desde 0043, a un gobierno o una fundación le contesta una lista vacía | Un cliente de esa organización |
 | `soy_cuenta_de_cliente()` | Sí o no, para elegir entre «tú» y «usted». No da permisos | Cualquier cuenta con sesión |
 | `publicar_aviso_privacidad(texto)`, `cambiar_portal(abrir)`, `abrir_cliente(organización, abierto, bloques)` | Publicar el aviso, y abrir o cerrar | Dirección de toda la red |
 | `aprobar_vacunas_portal(sí o no)` | Deja que los clientes vean sus próximas vacunas | MVZ de toda la red |
@@ -372,7 +372,7 @@ Están en la migración 0042, **construida y sin aplicar** al 26 de diciembre de
 
 - **Leen los pedidos:** Dirección, Compras, Comercial, Administración y quien administra la app, de toda la red; responsable y logística, los de su centro. El centro ve el nombre del lugar, no el de la organización.
 - **Se escribe solo con funciones.** Ninguna de las cuatro tablas admite escritura directa.
-- **Fotos:** bucket `portal`, en `<organización>/<pedido>/<foto>.jpg`. El cliente solo baja las de una entrega ya entregada.
+- **Fotos:** bucket `portal`, en `<organización>/<pedido>/<foto>.jpg`. El cliente solo baja las de una entrega ya entregada. Desde 0042, el tope de 60 fotos en 24 horas de cada organización cuenta solo las que suben sus personas, no las del equipo.
 
 ### 6.7 Programas de gobiernos y fundaciones
 
@@ -393,7 +393,7 @@ Están en la migración 0043, **construida y sin aplicar** al 26 de diciembre de
 
 - **Escriben:** Comercial y quien administra la app, todo; el MVZ, además, capacitaciones; Dirección, además, documentos. Todos de toda la red, y solo con un aviso de privacidad publicado.
 - **Granjas con aves a los 6 y 12 meses:** de las granjas que ya cumplieron, se mide la visita con aves contadas más cercana, de 1 mes antes a 2 después. Si no hay, cuenta una visita posterior con aves; si tampoco y la granja está inactiva, cuenta sin aves; si no, queda sin medir.
-- **En el portal,** esa cifra sale con 5 granjas medidas o más, y los municipios con menos de 3 beneficiarios van juntos.
+- **En el portal,** esa cifra sale con 5 granjas medidas o más, sus aves solo si las suman 5 granjas o más, y los municipios con menos de 3 beneficiarios van juntos. Su lista de granjas (`portal_mi_granja`) llega vacía.
 - **Un beneficiario dado de baja no cuenta** en ninguna cifra.
 - **Archivos:** bucket privado `programas`, solo PDF de hasta 10 MB, en `<programa>/<documento>/<versión>.pdf`. No se cambian ni se borran. El cliente solo baja la versión vigente de un documento publicado.
 

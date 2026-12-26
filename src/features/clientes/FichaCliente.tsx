@@ -65,6 +65,7 @@ export function FichaCliente({ cliente, organizacion, portalAbierto, centros, pu
   const formularioSeguimiento = (granja: Granja, seguimiento?: Seguimiento) => (
     <FormularioSeguimiento
       {...comunes}
+      dePrograma={dePrograma}
       granja={granja}
       seguimiento={seguimiento}
       alGuardar={(s) => {

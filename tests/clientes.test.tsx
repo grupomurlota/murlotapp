@@ -163,12 +163,23 @@ describe('Mando · Clientes', () => {
     for (const tipo of ['gobierno', 'fundacion']) {
       const usuario = montar('comercial', crearBase({ organizaciones: [{ ...organizacion, tipo }], granjas_cliente: [] }), FICHA)
       await usuario.click(await screen.findByRole('button', { name: 'Agregar granja' }))
-      expect(screen.getByText(/No pongas nombres de personas/)).toBeInTheDocument()
+      expect(screen.getByText('Solo lo ve el equipo. No pongas nombres de personas ni claves del padrón.')).toBeInTheDocument()
       cleanup()
     }
     montar('comercial', crearBase({ organizaciones: [{ ...organizacion, tipo: 'empresa' }], granjas_cliente: [] }), FICHA)
     expect(await screen.findByRole('button', { name: 'Editar datos' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Agregar granja' })).toBeNull()
+  })
+
+  it('en la visita a una granja dice quién lee las recomendaciones: un productor, sí; un gobierno o una fundación, no', async () => {
+    for (const [tipo, lee] of [['productor', true], ['gobierno', false], ['fundacion', false]] as const) {
+      const usuario = montar('mvz', crearBase({ organizaciones: [{ ...organizacion, tipo }] }), FICHA)
+      await usuario.click(await screen.findByRole('button', { name: 'Registrar visita o capacitación de Corral de Prueba' }))
+      expect(screen.getByLabelText(/^Tema/)).toHaveAccessibleDescription(lee ? 'El cliente lo lee.' : 'Solo lo ve el equipo.')
+      const recomendaciones = screen.getByLabelText(lee ? /^Recomendaciones para el cliente/ : /^Recomendaciones para la granja/)
+      expect(recomendaciones).toHaveAccessibleDescription(lee ? /^El cliente las lee/ : /^Este cliente no las ve en su portal/)
+      cleanup()
+    }
   })
 
   it('avisa si ya hay un cliente con un nombre parecido antes de crearlo', async () => {
