@@ -333,7 +333,7 @@ describe('un celular con la app anterior', () => {
     expect(await nueva.fotos.toArray()).toEqual([foto])
     expect(await nueva.cola.toArray()).toEqual([caja])
     expect(await nueva.operacion.toArray()).toEqual([operacion])
-    expect(nueva.verno).toBe(8)
+    expect(nueva.verno).toBe(9)
     expect(await leerEstadoCola(nueva, ANA)).toMatchObject({ porEnviar: 3, conError: 1, borradores: 1 })
     await nueva.conteos.put(borrador([fila('Maíz', '5')]))
     expect(await leerEstadoCola(nueva, ANA)).toMatchObject({ borradores: 2 })
