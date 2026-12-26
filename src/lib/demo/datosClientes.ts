@@ -1,7 +1,7 @@
 /**
  * Clientes INVENTADOS de la demostración: una productora con su granja, una organización socia, una empresa y un
  * gobierno (`datosPedidosProgramas.ts`), cada una con una persona en `personas.ts`. La socia ve las cifras de CDMX, que trae semanas con el informe firmado y la
- * última sin firmar (`datosInformes.ts`). Aquí el portal empieza abierto y con un aviso de privacidad de ejemplo, sin
+ * última sin firmar (`datosInformes.ts`). Hay además una fundación recién dada de alta, sin cuenta ni programa: en Apertura se ve lo que le falta. Aquí el portal empieza abierto y con un aviso de privacidad de ejemplo, sin
  * aceptar: así se ve la primera entrada de un cliente. En una base de verdad nace cerrado y sin aviso.
  *
  * Se siembran una sola vez, sin sesión, al construir la base y antes que las personas.
@@ -23,7 +23,8 @@ export async function sembrarClientesDemo(db: EjecutorSql, hoy: string): Promise
        ($1, 'Granja Ejemplo Los Mezquites', 'productor', 'Municipio Ejemplo', 'Estado Ejemplo', 'Teresa Olvera (inventada)'),
        ($2, 'Sociedad Ejemplo del Valle', 'socio_ciidenna', 'Municipio Ejemplo', 'Estado Ejemplo', 'Beatriz Landa (inventada)'),
        ($3, 'Comedores Ejemplo del Centro', 'empresa', 'Municipio Ejemplo', 'Estado Ejemplo', 'Ofelia Zárate (inventada)'),
-       ($4, 'Gobierno de Ejemplo', 'gobierno', 'Municipio Ejemplo', 'Estado Ejemplo', 'Damián Ocampo (inventado)')`,
+       ($4, 'Gobierno de Ejemplo', 'gobierno', 'Municipio Ejemplo', 'Estado Ejemplo', 'Damián Ocampo (inventado)'),
+       ('de000000-0000-4000-8000-000000000705', 'Fundación Inventada de Ejemplo', 'fundacion', 'Municipio Ejemplo', 'Estado Ejemplo', null)`,
     [ORGANIZACION_PRODUCTORA_DEMO, ORGANIZACION_SOCIA_DEMO, ORGANIZACION_EMPRESA_DEMO, ORGANIZACION_GOBIERNO_DEMO],
   )
   await db.query('insert into public.avisos_privacidad (texto) values ($1)', [AVISO_DEMO])

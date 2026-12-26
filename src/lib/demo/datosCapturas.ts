@@ -736,8 +736,10 @@ export async function generarCapturas(ctx: ContextoDemo): Promise<number> {
     })
   }
 
-  // Una racha: la última parvada de reproductoras repite los mismos números en sus últimas 4 bitácoras de antes de hoy (datos por revisar).
-  const racha = capturas.filter((c) => c.codigo === 'R-01' && c.parvada_id === reproductoras.at(-1)?.id && c.fecha < ctx.hoy).slice(-4)
+  // Una racha (datos por revisar): una parvada de reproductoras de Veranda, sin malos días, repite los mismos números en sus últimas 4 bitácoras de antes de hoy.
+  const veranda = ctx.centros.find((c) => c.codigo === 'VER')
+  const repetida = reproductoras.find((p) => p.centro_id === veranda?.id && ![...fijas.keys()].some((k) => k.startsWith(p.id)))
+  const racha = capturas.filter((c) => c.codigo === 'R-01' && c.parvada_id === repetida?.id && c.fecha < ctx.hoy).slice(-4)
   for (const c of racha.slice(1)) {
     const { foto, observaciones } = c.datos
     c.datos = limpiar({ ...racha[0]!.datos, foto, observaciones } as ValoresCaptura)

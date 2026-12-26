@@ -16,7 +16,7 @@ import {
 import { cargarEntregas, cargarPedidos, cargarRecepciones, registrarEntrega } from '../src/features/clientes/datosPedidos'
 import { agregarBeneficiarios, cargarPrograma, cargarProgramas, guardarDocumentoPrograma, guardarPrograma } from '../src/features/clientes/datosProgramas'
 import { subirPdf, rutaPdf } from '../src/features/clientes/datosBiblioteca'
-import { cargarPlanPortal } from '../src/features/clientes/datosClientes'
+import { cargarPlanPortal, queLeFalta, type Preparacion } from '../src/features/clientes/datosClientes'
 import { bajarPdf } from '../src/features/portal/guardados'
 import type { MisPedidosPortal } from '../src/features/portal/MisPedidos'
 import type { AbastoRed } from '../src/lib/mando/abasto'
@@ -96,6 +96,14 @@ it('la socia ve vencida la cotización de lo que pidió por WhatsApp; pide otra 
   expect(await pedir(await entrar('paulina.cervantes'), 'cotizaciones_por_renovar')).toEqual([{ solicitud_id: solicitud!.id, estado: 'vencida' }])
   await pedir(await entrar('beatriz.landa'), 'portal_pedir_cotizacion_nueva', { p_solicitud: solicitud!.id })
   expect(await pedir(await entrar('paulina.cervantes'), 'cotizaciones_por_renovar')).toEqual([{ solicitud_id: solicitud!.id, estado: 'nueva_pedida' }])
+})
+
+it('el portal de demostración trae un teléfono inventado, y a la fundación recién dada de alta se le ve lo que le falta', async () => {
+  expect(await pedir(await entrar('teresa.olvera'), 'portal_inicio')).toMatchObject({ contacto: { telefono: '5500000000', horario: expect.any(String) as string } })
+  const preparacion = await pedir<Preparacion[]>(await entrar('lucia.ortega'), 'preparacion_del_portal')
+  const de = (id: string) => preparacion.find((p) => p.organizacion_id === id)!
+  expect(queLeFalta('productor', de(PRODUCTORA))).toEqual([])
+  expect(queLeFalta('fundacion', de('de000000-0000-4000-8000-000000000705'))).toEqual(['una cuenta para entrar', 'su programa', 'productos para pedir'])
 })
 
 it('Compras ve en Abasto lo que aceptó la productora, sin decir quién es', async () => {

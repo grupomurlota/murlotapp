@@ -100,6 +100,12 @@ it('la demostración trae datos por revisar y dos visitas; quien no los revisa n
   const { data: visitas } = await direccion.cliente.from('v_visitas_centro').select('nombre, salio_en').order('entro_en')
   expect(visitas).toMatchObject([{ salio_en: null }, { salio_en: expect.any(String) }])
 
+  // La responsable de Veranda ve la racha de su centro, y no el kilometraje de CDMX.
+  const responsable = await entrarComo('graciela.montiel')
+  const suyos = ((await responsable.cliente.from('v_datos_por_revisar').select('regla')).data as { regla: string }[]).map((d) => d.regla)
+  expect(suyos).toContain('repite')
+  expect(suyos).not.toContain('km')
+
   const campo = await entrarComo('efrain.hernandez')
   expect((await campo.cliente.from('v_datos_por_revisar').select('*')).data).toEqual([])
   expect((await campo.cliente.from('v_visitas_centro').select('*')).data).toEqual([])
