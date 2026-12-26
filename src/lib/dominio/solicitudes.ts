@@ -42,6 +42,7 @@ const SINGULAR: Readonly<Record<string, string>> = {
   cajas: 'caja',
   charolas: 'charola',
   costales: 'costal',
+  frascos: 'frasco',
   kilos: 'kilo',
   litros: 'litro',
   paquetes: 'paquete',

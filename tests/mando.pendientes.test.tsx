@@ -4,7 +4,6 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { LayoutMando } from '../src/features/mando/LayoutMando'
-import { PaginaAbasto } from '../src/features/mando/PaginaAbasto'
 import { PaginaPendientesRed } from '../src/features/mando/PaginaPendientesRed'
 import { sumarDiasFecha } from '../src/lib/dominio/fechas'
 import type { CambioIncidencia, Incidencia } from '../src/lib/dominio/incidencias'
@@ -42,7 +41,6 @@ function abrir(ruta: string, { roles = ['direccion'] as RolApp[], pendientes = T
         element: <LayoutMando />,
         children: [
           { path: '/mando/pendientes', element: <PaginaPendientesRed />, handle: { titulo: 'Pendientes' } },
-          { path: '/mando/abasto', element: <PaginaAbasto />, handle: { titulo: 'Abasto' } },
           { path: '/mando/*', element: <p>Otra pantalla</p>, handle: { titulo: 'Otra' } },
         ],
       },
@@ -203,20 +201,5 @@ describe('Pendientes de la red', () => {
     )
     expect(await screen.findByText('Todavía no está listo')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Agregar pendiente' })).not.toBeInTheDocument()
-  })
-})
-
-describe('Abasto', () => {
-  it('sigue en preparación y lleva a lo que piden los centros', async () => {
-    abrir('/mando/abasto', { roles: ['compras'] })
-    expect(await screen.findByRole('link', { name: 'Ver lo que piden los centros' })).toHaveAttribute('href', '/mando/pendientes?tipo=abasto')
-    expect(screen.getByText('Todavía no está listo')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /^Abasto\s*En preparación$/ })).toBeInTheDocument()
-  })
-
-  it('Comercial no ve el enlace a Pendientes', async () => {
-    abrir('/mando/abasto', { roles: ['comercial'] })
-    expect(await screen.findByRole('link', { name: 'Ver alertas' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Ver lo que piden los centros' })).not.toBeInTheDocument()
   })
 })
