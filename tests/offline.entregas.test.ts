@@ -112,14 +112,15 @@ describe('Registrar sin señal', () => {
     await motor.intentar()
     expect(llamadas).toEqual([`portal:${CARPETA}/f1.jpg`, `portal:${CARPETA}/f2.jpg`, 'rpc'])
     const envio = await fila()
-    expect(recibidas).toEqual([{ ...cambio(), id: envio.id, pedido_id: 'pedido-inventado', fecha: '2026-12-21', antes: 'programada', fotos: [`${CARPETA}/f1.jpg`, `${CARPETA}/f2.jpg`] }])
+    expect(recibidas).toEqual([{ ...cambio(), id: envio.id, pedido_id: 'pedido-inventado', fecha: '2026-12-21', antes: 'programada', visto_en: null, fotos: [`${CARPETA}/f1.jpg`, `${CARPETA}/f2.jpg`] }])
     // Ya enviada, se libera el espacio de las fotos.
     expect((await db.fotos.toArray()).map((f) => f.blob)).toEqual([null, null])
   })
 
   it('una que ya existe en la base conserva su identificador', async () => {
-    await encolarEntrega(entrega({ entrega_id: 'e1', estado: 'cancelada' }), cambio({ estado: 'programada' }), [], UID_PRUEBA)
-    expect(payload(await fila()).p).toMatchObject({ id: 'e1', antes: 'cancelada' })
+    const actualizado_en = '2026-12-20T18:00:00.123456+00:00'
+    await encolarEntrega(entrega({ entrega_id: 'e1', estado: 'cancelada', actualizado_en }), cambio({ estado: 'programada' }), [], UID_PRUEBA)
+    expect(payload(await fila()).p).toMatchObject({ id: 'e1', antes: 'cancelada', visto_en: actualizado_en })
     expect((await fila()).id).not.toBe('e1')
   })
 
@@ -279,7 +280,7 @@ describe('La lista', () => {
     const base = entrega()
     const envio = (estado: EnvioCola['estado'], cambios: Partial<EnvioCola> = {}): EnvioCola => ({
       id: 'x', tipo: TIPO_ENTREGA, intentos: 0, estado, ultimoError: null, siguienteIntento: null, creadoEn: '2026-12-21T15:00:00.000Z',
-      payload: { autorId: UID_PRUEBA, p: { ...cambio(), id: 'x', pedido_id: base.pedido_id, fecha: base.fecha, antes: 'programada' }, fotoIds: [], entrega: base } satisfies PayloadEntrega,
+      payload: { autorId: UID_PRUEBA, p: { ...cambio(), id: 'x', pedido_id: base.pedido_id, fecha: base.fecha, antes: 'programada', visto_en: null }, fotoIds: [], entrega: base } satisfies PayloadEntrega,
       ...cambios,
     })
     const espera = envio('pendiente')
@@ -320,6 +321,25 @@ describe('La lista', () => {
     await act(enviar)
     await waitFor(async () => expect((await db.entregas.get([CENTRO, UID_PRUEBA]))?.enviadas).toHaveLength(1), { timeout: 5_000 })
     await waitFor(() => expect(result.current.entregas.map((e) => [e.entrega_id, e.envio])).toEqual([['e9', undefined], ['e1', undefined]]))
+  })
+
+  it('si la base la rechaza, vuelve a descargar: se corrige desde lo que anotó la otra persona', async () => {
+    let enElServidor = [entrega()]
+    const cargar = vi.fn(async (_c: SupabaseClient, _centro: string) => enElServidor)
+    const sesion = { cliente: crearClienteFalso().comoSupabase, sesion: crearSesionFalsa(), persona: null } as unknown as EstadoSesion
+    conSenal(true)
+    const { result } = renderHook(() => useEntregasCentro(CENTRO, cargar), {
+      wrapper: ({ children }: { children: ReactNode }) => createElement(SesionContexto, { value: sesion }, children),
+    })
+    await waitFor(() => expect(result.current.entregas).toHaveLength(1))
+    enElServidor = [entrega({ entrega_id: 'e1', estado: 'cancelada', nota_interna: 'De Comercial', actualizado_en: '2026-12-21T18:00:00Z' })]
+    fallosRpc = [RECHAZO]
+    await act(async () => {
+      await encolarEntrega(entrega(), cambio(), [], UID_PRUEBA)
+      await enviar()
+    })
+    await waitFor(() => expect(result.current.entregas).toMatchObject([{ estado: 'cancelada', nota_interna: 'De Comercial', envio: { estado: 'error' } }]), { timeout: 5_000 })
+    expect(cargar).toHaveBeenCalledTimes(2)
   })
 })
 

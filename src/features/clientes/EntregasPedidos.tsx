@@ -29,7 +29,7 @@ interface Props {
   guardar: (entrega: Entrega, cambio: CambioEntrega, nuevas: FotoNueva[]) => Promise<void>
   /** Se agrega a lo que se dice al guardar. */
   notaExito?: string
-  /** Se guardó un cambio: hay que volver a leer. */
+  /** Se guardó un cambio, o la base lo rechazó porque ya no estaba así: hay que volver a leer. */
   alCambiar?: () => void
   /** Lo demás de la pantalla. Se esconde, sin perderse, mientras se registra una entrega. */
   children?: ReactNode
@@ -133,7 +133,12 @@ export function EntregasPedidos({ cliente, entregas, puedeRegistrar, guardar, no
           cliente={cliente}
           entrega={registrando.entrega}
           previo={registrando.previo}
-          guardar={(cambio, nuevas) => guardar(registrando.entrega, cambio, nuevas)}
+          guardar={(cambio, nuevas) =>
+            guardar(registrando.entrega, cambio, nuevas).catch((e: unknown) => {
+              if ((e as { code?: string } | null)?.code === '22023') alCambiar?.()
+              throw e
+            })
+          }
           alTerminar={(texto) => {
             setRegistrando(null)
             setAbierta(null)

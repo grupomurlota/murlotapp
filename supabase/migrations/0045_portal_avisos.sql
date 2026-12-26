@@ -1,12 +1,14 @@
 -- =============================================================================
 -- MurlotApp · 0045_portal_avisos.sql
--- Avisos para los clientes en el portal (RF-AVI-01), y tres cambios que los acompañan.
+-- Avisos para los clientes en el portal (RF-AVI-01), y los cambios que los acompañan.
 --   - portal_avisos(): lo que pasó en los últimos 30 días con lo de su organización: casos, solicitudes, entregas,
 --     documentos y visitas. Se calcula al leer; no se guarda ni se dispara.
 --   - avisos_portal_vistos: hasta cuándo vio cada persona los de cada organización. Se escribe con
 --     portal_marcar_avisos_vistos().
 --   - mis_avisos(): un tema más para el equipo, las entregas de pedidos que tocan hoy o se atrasaron.
---   - registrar_entrega(): no encima lo que otra persona ya registró.
+--   - entregas_del_equipo(): de cuándo es el último cambio de cada entrega guardada.
+--   - registrar_entrega(): no encima lo que otra persona cambió y quien la manda no había visto, y recibe lo que ya se
+--     entregó aunque el pedido haya cambiado antes de que llegara.
 --   - portal_solicitud(): de qué granja es.
 -- La app publicada sigue igual con esta base.
 --
@@ -14,7 +16,10 @@
 --   - La cotización lista solo le avisa al administrador de la organización, sin monto.
 --   - Cada tipo de cliente recibe solo lo que su Inicio le enseña: entregas, las empresas; documentos de programa,
 --     gobiernos y fundaciones; visitas y capacitaciones, los productores.
---   - Si el equipo cambia otro dato de una solicitud programada, el aviso vuelve a salir como nuevo.
+--   - Si el equipo cambia otro dato de una solicitud programada, el aviso vuelve a salir como nuevo. Igual con una entrega
+--     guardada que sigue en su fecha: cualquier cambio posterior avisa que sí habrá entrega.
+--   - Lo entregado tampoco encima en silencio una cancelación o una fecha nueva: se rechaza, y quien lo manda lo confirma
+--     después de ver lo que anotó la otra persona.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -159,14 +164,18 @@ begin
                 join public.entregas_pedido e on e.pedido_id = p.id
                where v_tipo = 'empresa' and p.organizacion_id = p_org and e.estado in ('entregada', 'cancelada')
               union all
-              -- Cambió de fecha y sigue por entregarse.
-              select 'entrega', 'entrega:' || e.id || ':' || e.estado, 'Cambió la fecha de una entrega de ' || p.nombre,
-                     'Era el ' || public.fecha_corta(a.fecha) || '. Será el ' || public.fecha_corta(a.fecha_efectiva) || '.',
+              -- Sigue por entregarse: cambió de fecha, o volvió a la suya después de cancelarse o moverse.
+              select 'entrega', 'entrega:' || e.id || ':' || e.estado,
+                     case when a.fecha = a.fecha_efectiva then 'Sí habrá entrega en ' else 'Cambió la fecha de una entrega de ' end || p.nombre,
+                     case when a.fecha = a.fecha_efectiva then '' else 'Era el ' || public.fecha_corta(a.fecha) || '. ' end
+                       || 'Será el ' || public.fecha_corta(a.fecha_efectiva) || '.',
                      e.actualizado_en, '/portal'
                 from public.pedidos_huevo p
                cross join lateral public.agenda_de_pedido(p, v_hoy, v_hoy + 14) a
                 join public.entregas_pedido e on e.id = a.entrega_id
-               where v_tipo = 'empresa' and p.organizacion_id = p_org and a.estado = 'programada' and a.fecha <> a.fecha_efectiva
+               where v_tipo = 'empresa' and p.organizacion_id = p_org and a.estado = 'programada'
+                 -- Guardada por primera vez sin cambiar de fecha no es noticia.
+                 and (a.fecha <> a.fecha_efectiva or e.actualizado_en > e.creado_en)
               union all
               select 'documento', 'documento:' || d.id || ':' || d.version,
                      case d.version when 1 then 'Hay un documento nuevo' else 'Actualizamos un documento' end,
@@ -577,10 +586,67 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 4. registrar_entrega() de 0042, sin encimar lo de otra persona. p trae además «antes»: el estado que tenía la
---    entrega cuando la abrió quien la manda. Repetir el propio envío sigue pasando. Lo demás queda igual.
+-- 4. Entregas: no encimar lo de otra persona ni perder lo que ya se entregó. Lo demás queda igual que en 0042.
 -- -----------------------------------------------------------------------------
 
+-- La de 0042 con «actualizado_en»: cuándo cambió por última vez, o nulo si es una fecha del plan que nadie ha tocado.
+create or replace function public.entregas_del_equipo(p_centro uuid, p_desde date, p_hasta date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_de_centro constant public.rol_app[] := array['responsable_centro', 'logistica'];
+begin
+  if not (
+    public.tengo_rol_de_red(array['direccion', 'compras', 'comercial', 'administracion', 'admin_app']::public.rol_app[])
+    or case when p_centro is null then public.tengo_rol(v_de_centro) else public.tengo_rol_en_centro(p_centro, v_de_centro) end
+  ) then
+    raise exception 'No puedes ver estas entregas.' using errcode = '42501';
+  end if;
+  if p_desde is null or p_hasta is null or p_hasta - p_desde not between 0 and 92 then
+    raise exception 'Pide hasta 92 días.' using errcode = '22023';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'entrega_id', a.entrega_id,
+      'pedido_id', p.id,
+      'carpeta', p.organizacion_id || '/' || p.id,
+      'folio', p.folio,
+      'nombre', p.nombre,
+      'lugar_entrega', p.lugar_entrega,
+      'indicaciones', p.indicaciones,
+      'centro_id', p.centro_id,
+      'fecha', a.fecha,
+      'fecha_efectiva', a.fecha_efectiva,
+      'estado', a.estado,
+      'entregada_en', e.entregada_en,
+      'actualizado_en', e.actualizado_en,
+      'lineas', case when a.estado = 'entregada' then e.lineas else public.lineas_de_pedido(p.id) end,
+      'nota_cliente', e.nota_cliente,
+      'nota_interna', e.nota_interna,
+      'fotos', coalesce(e.fotos, '{}'),
+      'origenes', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'captura_id', o.captura_id, 'productor', o.productor, 'comunidad', o.comunidad, 'municipio', o.municipio, 'estado', o.estado
+        ) order by o.productor, o.comunidad, o.id)
+          from public.origenes_entrega o
+         where o.entrega_id = a.entrega_id
+      ), '[]'::jsonb)
+    ) order by a.fecha_efectiva, p.nombre, p.id, a.fecha)
+      from public.pedidos_huevo p
+     cross join lateral public.agenda_de_pedido(p, p_desde, p_hasta) a
+      left join public.entregas_pedido e on e.id = a.entrega_id
+     where (p_centro is null or p.centro_id = p_centro)
+       and public.puedo_ver_pedido(p.id)
+  ), '[]'::jsonb);
+end;
+$$;
+
+-- La de 0042. p trae además cómo estaba la entrega cuando la abrió quien la manda: «antes», su estado, y «visto_en», su
+-- «actualizado_en». Repetir el propio envío sigue pasando.
 create or replace function public.registrar_entrega(p jsonb)
 returns jsonb
 language plpgsql
@@ -605,15 +671,23 @@ begin
   select * into v_antes from public.entregas_pedido e where e.pedido_id = v_pedido.id and e.fecha = v_fecha;
 
   if v_fecha is null
-     or (v_antes.id is null and not exists (select 1 from public.fechas_de_pedido(v_pedido, v_fecha, v_fecha))) then
+     or (v_antes.id is null
+         and not exists (select 1 from public.fechas_de_pedido(v_pedido, v_fecha, v_fecha))
+         -- Si ya se entregó, basta que la fecha haya sido del pedido: pudo cambiar mientras el celular no tenía señal.
+         and not (v_estado is not distinct from 'entregada' and exists (
+           select 1
+             from public.auditoria a
+            cross join lateral public.fechas_de_pedido(jsonb_populate_record(null::public.pedidos_huevo, a.antes), v_fecha, v_fecha)
+            where a.tabla = 'public.pedidos_huevo' and a.registro_id = v_pedido.id::text and a.accion = 'update'
+         ))) then
     raise exception 'Esa fecha no es de este pedido.' using errcode = '22023';
   end if;
   if v_antes.estado = 'entregada' and v_antes.entregada_en < now() - interval '7 days' then
     raise exception 'Esta entrega se registró hace más de 7 días: ya no se puede corregir.' using errcode = '22023';
   end if;
-  -- «antes»: cómo la veía quien la manda. Sin ella (app anterior), igual que siempre.
-  if v_antes.estado = 'entregada' and p ->> 'antes' in ('programada', 'cancelada')
-     and v_antes.actualizado_por is distinct from auth.uid() then
+  -- Otra persona la cambió y quien la manda no lo había visto. Sin «antes» (app anterior), igual que siempre.
+  if v_antes.id is not null and p ? 'antes' and v_antes.actualizado_por is distinct from auth.uid()
+     and (v_antes.estado, v_antes.actualizado_en) is distinct from (p ->> 'antes', (p ->> 'visto_en')::timestamptz) then
     raise exception 'Alguien más ya registró esta entrega. Revisa lo que anotó antes de cambiarla.' using errcode = '22023';
   end if;
   if v_estado = 'entregada' and v_efectiva > public.hoy_mx() then
@@ -750,9 +824,9 @@ grant all on table public.avisos_portal_vistos to service_role;
 
 revoke all on function
   public.portal_avisos(uuid), public.portal_marcar_avisos_vistos(uuid, timestamptz),
-  public.mis_avisos(uuid), public.registrar_entrega(jsonb), public.portal_solicitud(uuid)
+  public.mis_avisos(uuid), public.entregas_del_equipo(uuid, date, date), public.registrar_entrega(jsonb), public.portal_solicitud(uuid)
 from public, anon, authenticated;
 grant execute on function
   public.portal_avisos(uuid), public.portal_marcar_avisos_vistos(uuid, timestamptz),
-  public.mis_avisos(uuid), public.registrar_entrega(jsonb), public.portal_solicitud(uuid)
+  public.mis_avisos(uuid), public.entregas_del_equipo(uuid, date, date), public.registrar_entrega(jsonb), public.portal_solicitud(uuid)
 to authenticated;

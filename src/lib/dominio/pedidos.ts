@@ -78,6 +78,8 @@ export interface Entrega {
   estado: EstadoEntrega
   /** Cuándo se registró como entregada. */
   entregada_en: string | null
+  /** Su último cambio guardado; nulo si nadie la ha tocado. Una base sin 0045 no lo trae. */
+  actualizado_en?: string | null
   /** Lo que se entregó. Mientras no se entrega, lo que pide el pedido. */
   lineas: LineaEntrega[]
   /** Lo que pide el pedido hoy. */

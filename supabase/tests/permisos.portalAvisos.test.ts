@@ -205,6 +205,20 @@ describe('qué avisa', () => {
     expect((await avisos(u.deEmpresa!, org.empresa)).map((a) => a.id)).not.toContain(`entrega:${movida}:programada`)
   })
 
+  it('la que vuelve a su fecha después de cancelarse o moverse también se avisa, como nueva', async () => {
+    const pedido = await nuevoPedido()
+    for (const [n, cambio] of [[1, { estado: 'cancelada' }], [2, { estado: 'programada', fecha_efectiva: dia(4) }]] as const) {
+      const suya = { fecha: dia(n), fecha_efectiva: dia(n) }
+      const id = await entregar(pedido, { ...suya, ...cambio })
+      const primero = (await avisos(u.deEmpresa!, org.empresa)).find((a) => a.id.startsWith(`entrega:${id}:`))!
+      await pausa()
+      await entregar(pedido, { ...suya, estado: 'programada' })
+      const suyos = (await avisos(u.deEmpresa!, org.empresa)).filter((a) => a.id.startsWith(`entrega:${id}:`))
+      expect(suyos).toMatchObject([{ id: `entrega:${id}:programada`, tipo: 'entrega', titulo: 'Sí habrá entrega en Comedor Inventado', detalle: `Será el ${corta(dia(n))}.`, ruta: '/portal' }])
+      expect(Date.parse(suyos[0]!.fecha)).toBeGreaterThan(Date.parse(primero.fecha))
+    }
+  })
+
   it('los documentos publicados para su tipo; los de un programa, a su gobierno', async () => {
     const nuevo = await documento({ titulo: 'Manual inventado' })
     const corregido = await documento({ titulo: 'Guía inventada', version: 3 })

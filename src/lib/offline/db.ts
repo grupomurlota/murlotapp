@@ -108,10 +108,10 @@ export interface PayloadEntrega {
   /** `auth.uid()` de quien la registró: solo se envía con su sesión. */
   autorId: string | null
   /**
-   * Lo que recibe `registrar_entrega`. En `fotos`, solo las que ya estaban guardadas; al enviarse, todas. `antes` es el
-   * estado que tenía cuando la persona la vio: con él la base no deja encimar lo de alguien más.
+   * Lo que recibe `registrar_entrega`. En `fotos`, solo las que ya estaban guardadas; al enviarse, todas. `antes` y
+   * `visto_en` son su estado y su último cambio cuando la persona la vio: con ellos la base no deja encimar lo de alguien más.
    */
-  p: CambioEntrega & { id: string; pedido_id: string; fecha: string; antes: EstadoEntrega }
+  p: CambioEntrega & { id: string; pedido_id: string; fecha: string; antes: EstadoEntrega; visto_en: string | null }
   /** Fotos nuevas, en orden: están en la tabla `fotos`, ligadas por `colaId`. Suben antes que la entrega. */
   fotoIds: string[]
   /** Como se veía al registrarla: con ella se dibuja aunque ya no venga en la lista. */

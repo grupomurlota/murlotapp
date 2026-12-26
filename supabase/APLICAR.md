@@ -1933,7 +1933,7 @@ Además de lo que piden las secciones 20.4 y 21.8:
 
 > **Estado de `murlotapp-piloto`:** por aplicar.
 
-Con esto, cada cliente ve en el portal una campana con lo que pasó en los últimos 30 días: respuestas a sus casos, su cotización, sus entregas, documentos y visitas. En la campana del equipo, Comercial, Compras y la logística de cada centro ven además las entregas de clientes por registrar. Y si dos personas registran la misma entrega, a la segunda se le dice en lugar de encimar lo de la primera. **El portal sigue como esté:** aplicar esto no lo abre.
+Con esto, cada cliente ve en el portal una campana con lo que pasó en los últimos 30 días: respuestas a sus casos, su cotización, sus entregas, documentos y visitas. En la campana del equipo, Comercial, Compras y la logística de cada centro ven además las entregas de clientes por registrar. Y si dos personas registran, mueven o cancelan la misma entrega, a la segunda se le dice en lugar de encimar lo de la primera. **El portal sigue como esté:** aplicar esto no lo abre.
 
 Va después de 0043 (sección 22): primero 0045 y al final la app. No hay que volver a desplegar ninguna función. La app publicada funciona igual con la base nueva; si la app nueva sale antes que la base, el portal no enseña la campana y una entrega se puede encimar, como hoy.
 
@@ -1962,14 +1962,14 @@ select to_regclass('public.avisos_portal_vistos') is not null as ya_aplicada,
     where c.oid = 'public.avisos_portal_vistos'::regclass;
    ```
 
-3. Revisa las funciones. Solo lee; deben salir 5 renglones, con `app` en `true` y `visitante` en `false`. Si algo no coincide, detente y pide ayuda.
+3. Revisa las funciones. Solo lee; deben salir 6 renglones, con `app` en `true` y `visitante` en `false`. Si algo no coincide, detente y pide ayuda.
 
    ```sql
    select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
           has_function_privilege('anon', p.oid, 'execute') as visitante
      from pg_proc p
     where p.pronamespace = 'public'::regnamespace
-      and p.proname in ('portal_avisos', 'portal_marcar_avisos_vistos', 'mis_avisos', 'registrar_entrega', 'portal_solicitud')
+      and p.proname in ('portal_avisos', 'portal_marcar_avisos_vistos', 'mis_avisos', 'entregas_del_equipo', 'registrar_entrega', 'portal_solicitud')
     order by 1;
    ```
 

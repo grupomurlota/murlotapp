@@ -148,7 +148,7 @@ export async function cargarRecepciones(cliente: SupabaseClient, pedidoId: strin
 
 /**
  * Guarda directo, con señal: es la del Mando. Primero sube las fotos nuevas. Repetirlo no duplica nada: la entrega se
- * reconoce por su pedido y su fecha. Con `antes`, la base no deja encimar lo que otra persona registró mientras tanto.
+ * reconoce por su pedido y su fecha. Con `antes` y `visto_en`, la base no deja encimar lo que otra persona registró mientras tanto.
  */
 export async function registrarEntrega(cliente: SupabaseClient, id: string, entrega: Entrega, cambio: CambioEntrega, nuevas: FotoNueva[]): Promise<void> {
   const [organizacion = '', pedido = ''] = entrega.carpeta.split('/')
@@ -165,6 +165,7 @@ export async function registrarEntrega(cliente: SupabaseClient, id: string, entr
       ...cambio,
       fotos: [...cambio.fotos, ...rutas],
       antes: entrega.estado,
+      visto_en: entrega.actualizado_en ?? null,
     },
   })
   if (error) throw error

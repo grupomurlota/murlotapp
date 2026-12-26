@@ -340,6 +340,28 @@ describe('Centros: entregas', () => {
     expect(enviado('registrar_entrega')).toMatchObject([{ antes: 'programada' }])
   })
 
+  it('si alguien más la canceló y sí se entregó, se corrige sin perder lo escrito', async () => {
+    const respuestas = {
+      entregas_del_equipo: bien([entrega(HOY)]),
+      registrar_entrega: { data: null, error: { code: '22023', message: 'Alguien más ya registró esta entrega. Revisa lo que anotó antes de cambiarla.' } } as Respuesta,
+    }
+    const { user, control, enviado } = montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], respuestas)
+    await abrirFila(user)
+    await user.click(screen.getByRole('button', { name: 'Registrar o cambiar' }))
+    await user.type(screen.getByLabelText('Huevo rojo que se entregó'), '28')
+    control.respuestasRpc.entregas_del_equipo = bien([entrega(HOY, { entrega_id: 'e1', estado: 'cancelada', actualizado_en: '2026-12-21T18:00:00Z', nota_interna: 'Cerraron por hoy' })])
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Cocina Inventada/ })).toHaveTextContent(/Cancelada.*Con error/), { timeout: 5_000 })
+    await abrirFila(user)
+    expect(screen.getByText('Cerraron por hoy')).toBeVisible()
+    control.respuestasRpc.registrar_entrega = bien({ id: 'e1' })
+    await user.click(screen.getByRole('button', { name: 'Corregir y enviar' }))
+    expect(await screen.findByLabelText('Huevo rojo que se entregó')).toHaveValue('28')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(enviado('registrar_entrega')).toHaveLength(2))
+    expect(enviado('registrar_entrega')[1]).toMatchObject({ id: 'e1', estado: 'entregada', antes: 'cancelada', visto_en: '2026-12-21T18:00:00Z', lineas: [{ cantidad: 28 }] })
+  })
+
   it('sin señal y sin haberlas bajado nunca, lo dice', async () => {
     conSenal(false)
     montar(() => <EntregasCentro />, [membresia('logistica', CENTRO)], {})
@@ -366,6 +388,26 @@ describe('Mando: pedidos', () => {
     expect(await screen.findByText('Guardamos la entrega de Cocina Inventada.')).toBeVisible()
     expect(enviado('registrar_entrega')).toMatchObject([{ antes: 'programada', fecha: HOY }, { antes: 'programada', fecha: HOY }])
     expect(await db.cola.count()).toBe(0)
+  })
+
+  it('si alguien más la cambió, trae otra vez la lista: al abrirla de nuevo sale como quedó', async () => {
+    const RECHAZO = 'Alguien más ya registró esta entrega. Revisa lo que anotó antes de cambiarla.'
+    const { user, control, enviado } = mando('comercial', { registrar_entrega: { data: null, error: { code: '22023', message: RECHAZO } } })
+    await user.click(within(await screen.findByRole('region', { name: 'Hoy (1)' })).getByRole('button', { name: /Cocina Inventada/ }))
+    await user.click(screen.getByRole('button', { name: 'Registrar o cambiar' }))
+    await user.click(await screen.findByRole('button', { name: /Lo del pedido: 30 cajas/ }))
+    control.respuestasRpc.entregas_del_equipo = bien([entrega(HOY, { entrega_id: 'e1', actualizado_en: '2026-12-21T18:00:00Z', nota_interna: 'De logística' })])
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText(RECHAZO)).toBeVisible()
+    expect(screen.getByLabelText('Huevo rojo que se entregó')).toHaveValue('30')
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(await screen.findByText('De logística')).toBeVisible()
+    control.respuestasRpc.registrar_entrega = bien({ id: 'e1' })
+    await user.click(screen.getByRole('button', { name: 'Registrar o cambiar' }))
+    await user.click(await screen.findByRole('button', { name: /Lo del pedido: 30 cajas/ }))
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('Guardamos la entrega de Cocina Inventada.')).toBeVisible()
+    expect(enviado('registrar_entrega').map((p) => (p as { visto_en: string | null }).visto_en)).toEqual([null, '2026-12-21T18:00:00Z'])
   })
 
   it('Comercial da de alta; un folio repetido se intenta con otro identificador', async () => {

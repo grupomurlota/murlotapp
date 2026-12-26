@@ -1078,7 +1078,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 - **Campana del cliente:** lo de los últimos 30 días, según su tipo: respuestas a sus casos, cambios en sus solicitudes y entregas, visitas y documentos nuevos. Cada aviso abre su pantalla. Ninguno lleva montos.
 - **Campana del equipo:** Comercial, Compras y la logística de cada centro ven las entregas a clientes de hoy y las atrasadas.
-- **Entregas sin señal en Centros:** logística las registra con fotos y salen solas al volver la señal. Si otra persona ya registró la misma, no se encima: dice por qué, y se corrige o se descarta. Esa revisión también protege las que se registran en el Mando.
+- **Entregas sin señal en Centros:** logística las registra con fotos y salen solas al volver la señal. Si otra persona ya registró, movió o canceló la misma, no se encima: dice por qué, y se corrige o se descarta. Si el pedido cambió antes de que llegara una entrega ya hecha, sí entra. Esa revisión también protege las que se registran en el Mando.
 - **Recorrido y Ayuda del portal:** 4 o 5 pasos según el tipo de cliente, dudas por pantalla y cómo instalar la app. La Ayuda se abre desde Inicio.
 - **Mi programa** se imprime o se guarda en PDF, con todos los municipios y capacitaciones.
 - **Arreglos:** la solicitud dice de qué granja es. El MVZ lee el plan de vacunas antes de mostrarlo a los clientes. Las pestañas de Clientes van en un renglón. Si se pierde la respuesta de un mensaje y después cambia el texto, la app revisa si el primero llegó.
@@ -1098,7 +1098,8 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - **La campana** sale en las secciones del portal, no en las pantallas con flecha, igual que en Centros.
 - **Entregas por registrar:** van en un solo renglón, que cuenta como nuevo cada día que toca una entrega.
 - **En el celular de logística** se guardan las entregas por hacer de su centro, con el nombre del lugar y sus indicaciones. Hay que abrir la lista una vez con señal antes de salir.
-- **Si dos personas registran la misma entrega,** gana la primera que llega a la base.
+- **Si dos personas registran la misma entrega,** gana la primera que llega a la base. También si una la canceló y la otra sí la entregó: quien la entregó lo confirma después de ver la nota.
+- **Una entrega cancelada o movida que vuelve a su fecha** le avisa al cliente «Sí habrá entrega».
 - **Sin señal,** el origen del huevo se escribe a mano: las recepciones de acopio no se guardan en el celular.
 
 ### Lo que todavía no hace

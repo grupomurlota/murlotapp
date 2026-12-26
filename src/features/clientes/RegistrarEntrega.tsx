@@ -69,7 +69,8 @@ export function RegistrarEntrega({ cliente, entrega: e, previo, guardar, alTermi
   const id = useId()
   const hoy = fechaHoyMexico()
   const ultimoDia = sumarDiasFecha(hoy, DIAS_ADELANTE)
-  const opciones = opcionesDeEntrega(e)
+  // Si alguien más la canceló y la persona ya había anotado que sí se entregó, puede confirmarlo.
+  const opciones: EstadoEntrega[] = e.estado === 'cancelada' && previo?.p.estado === 'entregada' ? ['entregada', 'programada'] : opcionesDeEntrega(e)
   const yaEntregada = e.estado === 'entregada'
   // Lo que la persona había escrito, si todavía se puede hacer: a una que alguien más ya entregó solo se le corrige.
   const [escrito] = useState(previo && opciones.includes(previo.p.estado) ? previo.p : null)

@@ -121,7 +121,8 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 3. La logística del centro, Comercial o Compras registran la entrega: lo entregado, hasta 3 fotos sin ubicación y el origen, tomado de las recepciones de acopio (R-16) o escrito.
 4. La empresa la ve en Mis pedidos con la comunidad, el municipio y el estado de origen, sin el nombre de la productora. Si algo estuvo mal, abre un caso de calidad.
 5. En Centros se registra también sin señal, con la misma cola que las capturas: primero las fotos y luego la entrega. En el Mando pide señal.
-6. Cada envío dice cómo estaba la entrega cuando la persona la vio. Si alguien más la registró mientras tanto, gana la primera y la base rechaza la segunda, que se puede corregir o descartar.
+6. Cada envío dice cómo estaba la entrega cuando la persona la vio. Si alguien más la registró, la movió, la canceló o la corrigió mientras tanto, gana la primera y la base rechaza la segunda, que se puede corregir o descartar. Lo mismo si la segunda dice que sí se entregó: se confirma después de ver lo que anotó la otra persona.
+7. Si Comercial cambió los días del pedido o lo puso en pausa antes de que llegara una entrega ya hecha, la base la recibe igual, siempre que esa fecha haya sido del pedido.
 
 ### 5.7 Avance de un programa
 

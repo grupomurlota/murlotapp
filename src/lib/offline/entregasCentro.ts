@@ -15,8 +15,8 @@ import { useEnLinea } from './useEnLinea'
  * SUPUESTO: aunque traen datos de clientes, se guardan en el celular, por persona y centro; sin ellas, logística no
  * podría registrar en la calle.
  *
- * Dos personas pueden registrar la misma: gana la primera que llega. A la segunda la base le contesta que alguien más ya
- * la registró, y lo suyo se queda aquí hasta que lo corrija o lo descarte.
+ * Dos personas pueden registrar, mover o cancelar la misma: gana la primera que llega. A la segunda la base le contesta
+ * que alguien más ya la registró, y lo suyo se queda aquí hasta que lo corrija o lo descarte.
  */
 
 /** Una foto nueva, ya redibujada. Su `id` es el nombre del archivo: volver a subirla no la repite. */
@@ -51,7 +51,7 @@ export async function encolarEntrega(entrega: Entrega, cambio: CambioEntrega, nu
   const fotoIds = nuevas.map((f) => f.id)
   const payload: PayloadEntrega = {
     autorId,
-    p: { id: entrega.entrega_id ?? id, pedido_id: entrega.pedido_id, fecha: entrega.fecha, ...cambio, antes: entrega.estado },
+    p: { id: entrega.entrega_id ?? id, pedido_id: entrega.pedido_id, fecha: entrega.fecha, ...cambio, antes: entrega.estado, visto_en: entrega.actualizado_en ?? null },
     fotoIds,
     entrega,
   }
@@ -179,7 +179,9 @@ export function useEntregasCentro(centroId: string, cargar: Cargar): EstadoEntre
     }).subscribe({
       next: ({ copia, envios }) => {
         setLectura({ de, copia, envios, fallo: false })
-        revisar(envios.filter((e) => e.estado === 'enviado' && !copia?.enviadas.includes(e.id)).map((e) => e.id).sort().join())
+        // Con una rechazada también se descarga otra vez: para corregirla hace falta ver lo que anotó la otra persona.
+        const porTraer = envios.filter((e) => e.estado === 'error' || (e.estado === 'enviado' && !copia?.enviadas.includes(e.id)))
+        revisar(porTraer.map((e) => `${e.id}/${e.intentos}`).sort().join())
       },
       error: () => setLectura({ de, copia: null, envios: [], fallo: true }),
     })
