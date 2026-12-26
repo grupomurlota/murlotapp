@@ -9,7 +9,7 @@ import { CampoOpciones } from '../admin/Campos'
 import { textoONulo } from '../admin/datosCatalogos'
 import { nuevoId } from '../centros/captura/logica'
 import { TIPOS_DOCUMENTO, type TipoDocumento } from '../portal/tiposPortal'
-import { guardarDocumento, rutaPdf, subirPdf, type Contenido, type DatosDocumento, type DocumentoBiblioteca } from './datosBiblioteca'
+import { guardarDocumento, problemaPdf, rutaPdf, subirPdf, type Contenido, type DatosDocumento, type DocumentoBiblioteca } from './datosBiblioteca'
 import { PAQUETES, TIPOS_CLIENTE } from './datosClientes'
 import { MarcoFormulario } from './MarcoFormulario'
 
@@ -26,17 +26,7 @@ type Fuente = 'archivo' | 'texto' | 'enlace'
 type Campo = 'titulo' | 'tipo' | 'audiencia' | Fuente
 const CAMPOS: readonly Campo[] = ['titulo', 'tipo', 'audiencia', 'archivo', 'texto', 'enlace']
 
-/** El máximo del bucket. */
-const BYTES_MAXIMOS = 10 * 1024 * 1024
-
 const opciones = (nombres: Record<string, string>) => Object.entries(nombres).map(([valor, etiqueta]) => ({ valor, etiqueta }))
-
-function problemaPdf(pdf: File | null): string | null {
-  if (!pdf) return 'Elige el PDF.'
-  if (pdf.type !== 'application/pdf' && !/\.pdf$/i.test(pdf.name)) return 'Ese archivo no es un PDF. Elige otro.'
-  if (pdf.size === 0) return 'Ese PDF está vacío. Elige otro.'
-  return pdf.size > BYTES_MAXIMOS ? 'Ese PDF pesa más de 10 MB. Elige uno más ligero.' : null
-}
 
 /** Un documento de la biblioteca. Uno nuevo queda en borrador; cambiar el PDF, el texto o el enlace crea otra versión. */
 export function FormularioDocumento({ cliente, documento, alGuardar, alCancelar, disparador }: Props) {
