@@ -266,6 +266,7 @@ export const rutas: RouteObject[] = [
             ),
             children: [
               { index: true, element: <PaginaInicioPortal />, handle: titulo('Inicio', { tituloPropio: true }) },
+              { path: 'avisos', element: <PaginaAvisos espacio="portal" />, handle: titulo('Avisos', { volver: { a: '/portal', nombre: 'Inicio' } }) },
               { path: 'biblioteca', element: <PaginaBiblioteca />, handle: titulo('Biblioteca') },
               { path: 'incidencias', element: <PaginaIncidencias />, handle: titulo('Incidencias') },
               { path: 'incidencias/nueva', element: <NuevaIncidencia />, handle: titulo('Reportar un problema', { ...A_INCIDENCIAS, sinBarra: true }) },

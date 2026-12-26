@@ -25,31 +25,60 @@ const ICONOS: Record<string, NombreIcono> = {
   informe_sin_firmar: 'reportes',
   datos_distintos: 'cambiar',
   nombres_por_ligar: 'inventario',
+  entregas_clientes: 'abasto',
+  // En el portal.
+  caso: 'alertas',
+  solicitud: 'lista',
+  entrega: 'abasto',
+  documento: 'reportes',
+  seguimiento: 'inventario',
 }
 
-/** Avisos (RF-AVI-01), en Centros y en Mando: lo nuevo, lo anterior y a dónde ir. Al verla se marcan como vistos. */
-export function PaginaAvisos({ espacio }: { espacio: Espacio }) {
+type EspacioAvisos = Espacio | 'portal'
+
+/** Lo que cambia de un espacio a otro. En el portal, de usted. */
+const DEL_EQUIPO = {
+  dias: 14,
+  abriendo: 'Abriendo tus avisos…',
+  fallo: { nota: 'No pudimos leer tus avisos', detalle: 'Revisa tu conexión e inténtalo de nuevo.' },
+  sinSenal: { nota: 'Necesitas señal una vez para ver tus avisos', detalle: 'Después los puedes ver sin señal.' },
+}
+const TEXTOS: Record<EspacioAvisos, typeof DEL_EQUIPO & { inicio: string }> = {
+  centros: { ...DEL_EQUIPO, inicio: '/centros/hoy' },
+  mando: { ...DEL_EQUIPO, inicio: '/mando/red' },
+  portal: {
+    inicio: '/portal',
+    dias: 30,
+    abriendo: 'Abriendo sus avisos…',
+    fallo: { nota: 'No pudimos leer sus avisos', detalle: 'Revise su conexión e intente de nuevo.' },
+    sinSenal: { nota: 'Necesita señal para ver sus avisos', detalle: 'Aparecen solos cuando vuelva.' },
+  },
+}
+
+/** Avisos (RF-AVI-01), en Centros, en Mando y en el portal: lo nuevo, lo anterior y a dónde ir. Al verla se marcan como vistos. */
+export function PaginaAvisos({ espacio }: { espacio: EspacioAvisos }) {
   const { de, bandeja, cargando, disponible, error, actualizar, actualizando } = useAvisos()
   const enLinea = useEnLinea()
-  if (!disponible) return <Navigate to={espacio === 'centros' ? '/centros/hoy' : '/mando/red'} replace />
-  if (cargando) return <Cargando texto="Abriendo tus avisos…" />
+  const { inicio, abriendo, fallo, sinSenal } = TEXTOS[espacio]
+  if (!disponible) return <Navigate to={inicio} replace />
+  if (cargando) return <Cargando texto={abriendo} />
   if (bandeja) return <Lista key={de} espacio={espacio} />
   return enLinea && error ? (
     <EstadoVacio
-      nota="No pudimos leer tus avisos"
-      detalle="Revisa tu conexión e inténtalo de nuevo."
+      {...fallo}
       accion={
-        <Boton tamano={espacio === 'centros' ? 'captura' : 'normal'} onClick={actualizar} ocupado={actualizando} textoOcupado="Leyendo…">
+        <Boton tamano={espacio === 'mando' ? 'normal' : 'captura'} onClick={actualizar} ocupado={actualizando} textoOcupado="Leyendo…">
           Reintentar
         </Boton>
       }
     />
   ) : (
-    <EstadoVacio nota="Necesitas señal una vez para ver tus avisos" detalle="Después los puedes ver sin señal." />
+    <EstadoVacio {...sinSenal} />
   )
 }
 
-function Lista({ espacio }: { espacio: Espacio }) {
+function Lista({ espacio }: { espacio: EspacioAvisos }) {
+  const { dias } = TEXTOS[espacio]
   const { bandeja, visto, nuevos, descargadoEn, actualizando, error, actualizar, marcarVistos } = useAvisos()
   const enLinea = useEnLinea()
   // Lo que era nuevo al abrir se queda en «Nuevos» mientras la página siga abierta, aunque ya cuente como visto.
@@ -73,7 +102,7 @@ function Lista({ espacio }: { espacio: Espacio }) {
       <div className="flex flex-col gap-3 empty:hidden">
         {espacio === 'mando' ? (
           <DatosDeLas leido={descargadoEn} actualizando={actualizando} fallo={error} alActualizar={actualizar} />
-        ) : !enLinea ? (
+        ) : !enLinea && espacio === 'portal' ? null /* Lo dice la franja de arriba. */ : !enLinea ? (
           <Aviso tipo="info" icono="sinSenal" titulo={`Esta lista es de ${cuandoFue(descargadoEn)}`} tamano="captura">
             Al volver la señal se actualiza sola.
           </Aviso>
@@ -98,14 +127,14 @@ function Lista({ espacio }: { espacio: Espacio }) {
         ) : null}
       </div>
       {bandeja.avisos.length === 0 ? (
-        <EstadoVacio vacia nota="No hay avisos" detalle="Aquí aparece lo que pasó en los últimos 14 días." />
+        <EstadoVacio vacia nota="No hay avisos" detalle={`Aquí aparece lo que pasó en los últimos ${dias} días.`} />
       ) : (
         <>
           <Seccion titulo="Nuevos">
             {lista.length > 0 ? <Renglones avisos={lista} espacio={espacio} /> : <p className="text-lg text-tinta-2">No hay avisos nuevos.</p>}
           </Seccion>
           {anteriores.length > 0 ? (
-            <Seccion titulo="Anteriores" detalle="De los últimos 14 días">
+            <Seccion titulo="Anteriores" detalle={`De los últimos ${dias} días`}>
               <Renglones avisos={anteriores} espacio={espacio} />
             </Seccion>
           ) : null}
@@ -115,13 +144,13 @@ function Lista({ espacio }: { espacio: Espacio }) {
   )
 }
 
-function Renglones({ avisos, espacio }: { avisos: AvisoApp[]; espacio: Espacio }) {
+function Renglones({ avisos, espacio }: { avisos: AvisoApp[]; espacio: EspacioAvisos }) {
   const hoy = fechaHoyMexico()
   return (
     <ListaFilas>
       {avisos.map((a) => {
         const cuando = haceDias(fechaHoyMexico(new Date(a.fecha)), hoy)
-        // En Centros todo es del mismo centro.
+        // En Centros todo es del mismo centro; en el portal, de la misma organización.
         const donde = espacio === 'mando' && a.centro ? `${nombreCentro(a.centro)}, ${cuando}` : cuando.charAt(0).toUpperCase() + cuando.slice(1)
         return (
           <FilaLista
