@@ -1401,7 +1401,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 - **Aplicar 0050 y publicar la app** (`supabase/APLICAR.md`, sección 28).
 - **Antes del primer cambio,** que todos los celulares tengan la app nueva: la anterior lo usa en cuanto lo baja, sin esperar al día en que entra.
-- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: la lista, el editor y la vista previa. Hasta ahora solo tiene pruebas automáticas.
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: la lista, el editor y la vista previa. Ya se vio en un navegador de computadora, a 320, 360 y 1280 px.
 - Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04 y 05.
 
 ---
@@ -1441,5 +1441,5 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 ### Para ponerlo en uso
 
 - **Aplicar 0051 y publicar la app** (`supabase/APLICAR.md`, sección 29).
-- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: el nombre con «Cambiar», la pantalla de portal cerrado y Salir. Hasta ahora solo tiene pruebas automáticas.
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: el nombre con «Cambiar», la pantalla de portal cerrado y Salir. Ya se vio en un navegador de computadora, a 320, 360 y 1280 px.
 - Pasar a los originales del Brain los cambios de docs/01, 02, 03, 04, 05 y 08.
