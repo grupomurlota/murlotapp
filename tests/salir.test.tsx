@@ -114,6 +114,7 @@ afterEach(async () => {
 describe('Salir', () => {
   it('muestra lo pendiente, lo que tiene error y lo que está a medias, y no sale hasta confirmar', async () => {
     await guardarLocal({ pendientes: 2, conError: 1, borradores: 1, deOtraPersona: 3, borradoresAjenos: 2 })
+    await db.entregas.put({ centroId: CENTRO, personaId: UID_PRUEBA, descargadoEn: '2026-12-18T16:05:00.000Z', enviadas: [], entregas: [] })
     const { signOut, user } = abrirSalir()
     expect(await screen.findByText('2 por enviar')).toBeVisible()
     expect(screen.getByText('1 con error')).toBeVisible()
@@ -126,6 +127,8 @@ describe('Salir', () => {
     expect(signOut).toHaveBeenCalledOnce()
     expect(await db.capturas.count()).toBe(9)
     expect(obtenerMotor().iniciado).toBe(false)
+    // Las entregas a clientes no se quedan en el celular.
+    expect(await db.entregas.count()).toBe(0)
   })
 
   it('cuenta la caja chica y las entregas propias, y las rutinas a medias', async () => {

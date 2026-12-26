@@ -5,7 +5,7 @@ import type { DatoPorRevisar } from '../src/lib/dominio/datosPorRevisar'
 import type { VisitaCentro } from '../src/lib/dominio/visitasCentro'
 import { db, type PayloadRegistro } from '../src/lib/offline/db'
 import { encolarDatoRevisado, useDatosPorRevisar } from '../src/lib/offline/datosRevisados'
-import { borrarVisitasAlSalir } from '../src/lib/offline/borrarVisitas'
+import { borrarAlSalir } from '../src/lib/offline/borrarVisitas'
 import { descartarRegistro, listarRegistrosSinEnviar } from '../src/lib/offline/pendientesCentro'
 import { leerOperacion, sincronizarOperacion } from '../src/lib/offline/operacion'
 import { configurarSincronizacion, detenerSincronizacion, type MotorSincronizacion } from '../src/lib/offline/sincronizar'
@@ -141,7 +141,7 @@ describe('visitas sin señal', () => {
     let seguir = () => {}
     falso.control.esperas.v_visitas_centro = new Promise<void>((listo) => (seguir = listo))
     const descarga = sincronizarVisitas(CENTRO, UID_PRUEBA, falso.comoSupabase, HOY)
-    await borrarVisitasAlSalir(UID_PRUEBA)
+    await borrarAlSalir(UID_PRUEBA)
     seguir()
     await descarga
     expect(await db.visitasCentro.count()).toBe(0)
