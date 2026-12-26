@@ -268,7 +268,7 @@ it('mientras se comprime y guarda una foto, espera', async () => {
 })
 
 const escribir = async (etiqueta: string | RegExp, texto: string) => userEvent.setup().type(await screen.findByLabelText(etiqueta), texto)
-const centroAdmin = { ...CENTRO, estado: null, municipio: null, zona_horaria: 'America/Mexico_City', fecha_arranque: null, archivado_en: null }
+const centroAdmin = { ...CENTRO, estado: null, municipio: null, zona_horaria: 'America/Mexico_City', fecha_arranque: null, socio_id: null, archivado_en: null }
 const umbral = { id: 'u1', indicador: 'postura_minima', etapa: null, centro_id: null, severidad: 'aviso', valor: 70, por_definir: true, activo: true, notas: null }
 const alerta = {
   clave: 'x1', indicador: 'postura_minima', centro_id: CENTRO.id, parvada_id: null, lugar: null, fecha: '2026-12-18', valor: 60, umbral: 70,

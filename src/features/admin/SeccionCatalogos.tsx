@@ -11,7 +11,7 @@ import { ListaCentros } from './ListaCentros'
  * las pestañas las pone `PaginaAdministracion`.
  * Quién puede cambiar qué lo decide la base (permisos por fila); si rechaza, se avisa en pantalla.
  */
-export function SeccionCatalogos({ cliente }: { cliente: SupabaseClient }) {
+export function SeccionCatalogos({ cliente, puedeSocio }: { cliente: SupabaseClient; puedeSocio?: boolean }) {
   const [parametros] = useSearchParams()
   const centroId = parametros.get('centro')
   const vista = useRef<HTMLDivElement>(null)
@@ -27,7 +27,7 @@ export function SeccionCatalogos({ cliente }: { cliente: SupabaseClient }) {
   if (parametros.get('catalogo') === 'lineas') return <LineasGeneticas cliente={cliente} />
   return (
     <div ref={vista} tabIndex={-1} className="focus:outline-none">
-      {centroId ? <DetalleCentro key={centroId} cliente={cliente} centroId={centroId} /> : <ListaCentros cliente={cliente} />}
+      {centroId ? <DetalleCentro key={centroId} cliente={cliente} centroId={centroId} puedeSocio={puedeSocio} /> : <ListaCentros cliente={cliente} />}
     </div>
   )
 }

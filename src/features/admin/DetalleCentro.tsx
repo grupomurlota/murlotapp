@@ -9,11 +9,11 @@ import { nombreCentro } from '../../lib/nombreCentro'
 import { AreasCentro } from './AreasCentro'
 import { ErrorCarga } from './Avisos'
 import { DatosCentroFormulario } from './DatosCentroFormulario'
-import { listarAreas, listarModulos, listarPlanSemanal, obtenerCentro } from './datosCatalogos'
+import { listarAreas, listarModulos, listarPlanSemanal, listarSocios, obtenerCentro } from './datosCatalogos'
 import { InsigniaActivo } from './InsigniaActivo'
 import { ModulosCentro } from './ModulosCentro'
 import { PlanSemanal } from './PlanSemanal'
-import type { Area, CentroCatalogo, DiaPlan, ModuloCentro } from './tipos'
+import type { Area, CentroCatalogo, DiaPlan, ModuloCentro, SocioCentro } from './tipos'
 import { useCarga } from './useCarga'
 
 type Parte = 'datos' | 'areas' | 'plan'
@@ -23,23 +23,27 @@ interface DetalleDatos {
   modulos: ModuloCentro[]
   areas: Area[]
   plan: DiaPlan[]
+  socios: SocioCentro[]
 }
 
 interface Props {
   cliente: SupabaseClient
   centroId: string
+  /** Dirección de red: la única que cambia el socio del centro. */
+  puedeSocio?: boolean
 }
 
 /** Detalle de un centro: sus datos, módulos (activar/desactivar), áreas y plan semanal. */
-export function DetalleCentro({ cliente, centroId }: Props) {
+export function DetalleCentro({ cliente, centroId, puedeSocio }: Props) {
   const cargar = useCallback(async (): Promise<DetalleDatos> => {
-    const [centro, modulos, areas, plan] = await Promise.all([
+    const [centro, modulos, areas, plan, socios] = await Promise.all([
       obtenerCentro(cliente, centroId),
       listarModulos(cliente, centroId),
       listarAreas(cliente, centroId),
       listarPlanSemanal(cliente, centroId),
+      listarSocios(cliente),
     ])
-    return { centro, modulos, areas, plan }
+    return { centro, modulos, areas, plan, socios }
   }, [cliente, centroId])
   const { datos, cargando, error, recargar, fijar } = useCarga(cargar)
 
@@ -71,7 +75,7 @@ export function DetalleCentro({ cliente, centroId }: Props) {
     )
   }
 
-  const { centro, modulos, areas, plan } = datos
+  const { centro, modulos, areas, plan, socios } = datos
   const actualizar = (cambio: Partial<DetalleDatos>) => fijar((actual) => (actual ? { ...actual, ...cambio } : actual))
   // Con una función de cambio, dos guardados seguidos no se pisan.
   const cambiarModulos = (cambio: (actual: ModuloCentro[]) => ModuloCentro[]) =>
@@ -94,6 +98,8 @@ export function DetalleCentro({ cliente, centroId }: Props) {
         <DatosCentroFormulario
           cliente={cliente}
           centro={centro}
+          socios={socios}
+          puedeSocio={puedeSocio}
           alGuardar={(nuevo) => actualizar({ centro: nuevo })}
           principal={enUso === 'datos'}
         />

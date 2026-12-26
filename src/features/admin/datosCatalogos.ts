@@ -10,6 +10,7 @@ import type {
   DiaPlan,
   LineaGenetica,
   ModuloCentro,
+  SocioCentro,
   TipoModulo,
 } from './tipos'
 
@@ -21,7 +22,7 @@ import type {
  * Nunca se borran áreas ni centros: se archivan (`archivado_en`) o se desactivan.
  */
 
-const COLUMNAS_CENTRO = 'id, codigo, nombre, estado, municipio, zona_horaria, activo, fecha_arranque, archivado_en'
+const COLUMNAS_CENTRO = 'id, codigo, nombre, estado, municipio, zona_horaria, activo, fecha_arranque, socio_id, archivado_en'
 const COLUMNAS_CENTRO_CON_CONTEO = `${COLUMNAS_CENTRO}, dia_conteo`
 const COLUMNAS_AREA = 'id, centro_id, modulo_id, nombre, tipo_area, capacidad, activa, archivado_en'
 const COLUMNAS_LINEA = 'id, nombre, color_huevo, origen, notas'
@@ -70,6 +71,13 @@ export async function actualizarCentro(cliente: SupabaseClient, centroId: string
   const columnas = datos.dia_conteo === undefined ? COLUMNAS_CENTRO : COLUMNAS_CENTRO_CON_CONTEO
   const respuesta = await cliente.from('centros').update(datos).eq('id', centroId).select(columnas)
   return exigirCambio(respuesta as unknown as Respuesta<CentroCatalogo[]>)
+}
+
+/** Los socios de CIIDENNA que se pueden asignar a un centro. Se dan de alta en Mando → Clientes. */
+export async function listarSocios(cliente: SupabaseClient): Promise<SocioCentro[]> {
+  return filas(
+    await cliente.from('organizaciones').select('id, nombre, activa').eq('tipo', 'socio_ciidenna').is('archivado_en', null).order('nombre'),
+  )
 }
 
 // Módulos ---------------------------------------------------------------------
