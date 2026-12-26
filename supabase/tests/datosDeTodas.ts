@@ -93,4 +93,14 @@ export async function sembrarTodasLasTablas(base: BaseDePrueba, toda: string): P
      insert into public.aceptaciones_aviso (persona_id, version) select $1, version from aviso`,
     [toda],
   )
+  await base.db.query(
+    `with granja as (
+       insert into public.granjas_cliente (organizacion_id, nombre, paquete, centro_id)
+       select id, 'Granja ${MARCA_INTERNA}', 'autoconsumo', $1 from public.organizaciones where nombre = 'Granja ${MARCA_INTERNA}'
+       returning id
+     )
+     insert into public.seguimientos_granja (granja_id, tipo, fecha, recomendaciones)
+     select id, 'capacitacion', public.hoy_mx(), 'Nota inventada ${MARCA_INTERNA}' from granja`,
+    [VER],
+  )
 }
