@@ -139,7 +139,11 @@ describe('Datos al día', () => {
     expect(screen.queryByText('Leyendo los datos otra vez…')).not.toBeInTheDocument()
     const ahora = Date.now()
     const reloj = vi.spyOn(Date, 'now').mockReturnValue(ahora + 6 * 60_000)
-    volverALaVentana()
+    // El título sale un instante antes de que la pantalla empiece a escuchar: se vuelve hasta que escuche.
+    await waitFor(() => {
+      volverALaVentana()
+      expect(screen.getByText('Leyendo los datos otra vez…')).toBeInTheDocument()
+    })
     reloj.mockRestore()
     // No llegó nada nuevo: lo dice y deja lo que había.
     expect(await screen.findByText('No se pudo actualizar')).toBeInTheDocument()

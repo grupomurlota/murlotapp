@@ -89,6 +89,12 @@ async function salir() {
   cleanup()
 }
 
+/** El foco pasa al buscador un momento después de tocar el botón: si no se espera, llega a media palabra y se lleva las demás letras. */
+async function abrirAgregar(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Agregar otro producto' }))
+  await waitFor(() => expect(screen.getByLabelText(/^Buscar en la lista/)).toHaveFocus())
+}
+
 const renglon = (producto: string) => screen.getByLabelText(producto).closest('li')!
 const amarillos = () => [...document.querySelectorAll('a.bg-yema, button.bg-yema')]
 const capturas = () => db.capturas.orderBy('capturadoEn').toArray()
@@ -264,7 +270,8 @@ describe('lo que esperaba la app', () => {
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Alimento crecimiento'), '150')
     // Mientras se escribe ya tiene su lugar: si apareciera al salir del cuadro, movería «Enviar conteo» a medio toque y ese toque se perdería.
-    expect(within(renglon('Alimento crecimiento')).getByText(/La app esperaba/)).not.toBeVisible()
+    // La comparación espera a leer lo guardado en el celular.
+    expect(await within(renglon('Alimento crecimiento')).findByText(/La app esperaba/)).not.toBeVisible()
     await user.type(screen.getByLabelText('Maíz'), '35')
     expect(renglon('Alimento crecimiento')).toHaveTextContent(/La app esperaba 155\skg, contaste 150\skg: faltan 5\skg\./)
     expect(within(renglon('Alimento crecimiento')).getByText(/La app esperaba/)).toBeVisible()
@@ -343,19 +350,19 @@ describe('agregar otro producto', () => {
     await guardar()
     montar()
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Agregar otro producto' }))
+    await abrirAgregar(user)
     await user.click(screen.getByRole('radio', { name: /Otro/ }))
     await user.type(screen.getByLabelText('Nombre del producto'), 'MAIZ')
     await user.click(screen.getByRole('button', { name: 'Agregar al conteo' }))
     await waitFor(() => expect(screen.getByLabelText('Maíz')).toHaveFocus())
 
-    await user.click(screen.getByRole('button', { name: 'Agregar otro producto' }))
+    await abrirAgregar(user)
     await user.click(screen.getByRole('radio', { name: 'Sal' }))
     await user.click(screen.getByRole('button', { name: 'Agregar al conteo' }))
     await waitFor(() => expect(screen.getByLabelText('Sal')).toHaveFocus())
 
     // Fuera de la lista: la unidad la dice la persona.
-    await user.click(screen.getByRole('button', { name: 'Agregar otro producto' }))
+    await abrirAgregar(user)
     await user.click(screen.getByRole('radio', { name: /Otro/ }))
     await user.type(screen.getByLabelText('Nombre del producto'), 'Producto Prueba')
     await user.click(screen.getByRole('button', { name: 'Agregar al conteo' }))

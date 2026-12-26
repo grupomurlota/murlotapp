@@ -1299,7 +1299,8 @@ describe('Movimientos de parvada', () => {
     await escribir(user, 'Hembras', '10')
     await escribir(user, 'Machos', '0')
     await siguiente(user)
-    expect(opcionesDe(/Centro al que van/)).toEqual([OTRO.id])
+    // La lista de centros se lee del celular.
+    await waitFor(() => expect(opcionesDe(/Centro al que van/)).toEqual([OTRO.id]))
     await elegir(user, 'CIIDENNA Ejemplo')
     await waitFor(() => expect(cola.guardarBorrador.mock.calls.at(-1)?.[0].datos).toMatchObject({ centro_destino: OTRO.id, aves: 10 }))
   })

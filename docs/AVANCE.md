@@ -1477,3 +1477,22 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **Por enviar** todavía dice la rutina y la parvada de lo que capturó otra persona en ese celular; de sus conteos y respuestas, solo cuántos son.
 - **Sin probar** en un celular real, con lector de pantalla ni en impresora. Falta ver en iPhone y en Android que el teclado traiga el signo menos, y revisarlo todo a 320 px con letra muy grande. En un navegador de computadora, a 320 px, ya se vieron Salir, Por enviar, «Revisa y envía», Administración y la barra del Mando.
 - Pasar a los originales del Brain los cambios de docs/02 y 05.
+
+## Pulido (26 de diciembre de 2026)
+
+**Lleva una migración, 0052, aplicada en el piloto el 26 de diciembre de 2026; la app no cambia.** Los pasos están en la sección 30 de `supabase/APLICAR.md`. No hay función del servidor que volver a desplegar. Mejora RF-POR-04 y RF-POR-10.
+
+### Qué quedó
+
+- **Fotos de clientes:** el tope de 60 en 24 horas ya no cuenta las de una persona del equipo que también es de la organización, y borrar el acceso de alguien ya no quita de la cuenta las que subió.
+- **Pruebas automáticas:** las del conteo de bodega, la salida a otro centro y las revisiones fallaban a veces con la computadora ocupada, porque revisaban la pantalla antes de que terminara de leer el celular. Ahora esperan lo que esperaría una persona, sin alargar ningún tiempo límite. La de salir mientras se renueva el acceso fallaba porque la prueba anterior todavía no terminaba y le quitaba su sesión guardada; cada una espera ya a que se cierre la suya. La app no tenía ese problema. La de volver a la ventana en el Mando avisaba antes de que la pantalla empezara a escuchar; ahora avisa hasta que escuche.
+
+### Cómo probarlo
+
+1. El tope de fotos solo está en las pruebas automáticas.
+2. Automáticas: `npx vitest run supabase/tests/permisos.portalPedidos.test.ts tests/centros.conteo.test.tsx tests/centros.revisiones.test.tsx tests/captura.formulario.test.tsx tests/sesion.test.tsx`.
+
+### Lo que todavía no hace
+
+- **Sin probar** en un celular real.
+- `SUPUESTO:` quien es del equipo y también de una organización sube fotos como equipo: no gastan el tope del cliente.

@@ -202,7 +202,8 @@ describe('Visitas al centro', () => {
     await user.type(screen.getByLabelText('¿Qué día fue la última vez?'), '2026-12-20')
     await elegir(/desinfectó/, 'No')
     const aviso = 'El MVZ pide 5 días desde la otra granja y van 2. Háblale antes de que pase con las aves.'
-    expect(screen.getByText(aviso)).toBeInTheDocument()
+    // Los días que pide el MVZ se leen del celular.
+    expect(await screen.findByText(aviso)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Guardar entrada' }))
     const adentro = await screen.findByRole('region', { name: 'Adentro ahora' })
     expect(adentro).toHaveTextContent(aviso)

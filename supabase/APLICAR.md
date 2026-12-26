@@ -53,7 +53,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 43. `supabase/migrations/0049_revisiones_y_visitas.sql`: los datos por revisar y las visitas al centro. Solo agrega. Necesita 0034. Los pasos están en la [sección 27](#27-datos-por-revisar-y-visitas-al-centro-0049).
 44. `supabase/migrations/0050_editor_de_plantillas.sql`: cambiar las rutinas desde la app, con borrador, motivo e historial. Agrega una tabla y dos columnas, quita el permiso de escribir directo en las rutinas y redefine `enviar_captura`. Necesita 0024. Los pasos están en la [sección 28](#28-cambiar-las-rutinas-en-la-app-0050).
 45. `supabase/migrations/0051_ajustes_del_portal.sql`: el teléfono de atención también con el portal cerrado, y leer las capturas más rápido con los mismos permisos. No crea tablas. Necesita 0048. Los pasos están en la [sección 29](#29-portal-cerrado-y-lectura-de-capturas-0051).
-46. Las migraciones que vengan después, siempre en orden numérico.
+46. `supabase/migrations/0052_tope_de_fotos.sql`: el tope de fotos de cada cliente ya no cuenta las del equipo ni olvida las de quien perdió su acceso. No crea tablas. Necesita 0042. Los pasos están en la [sección 30](#30-tope-de-fotos-de-clientes-0052).
+47. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -2497,3 +2498,41 @@ rollback;
 
 - **El teléfono con el portal cerrado:** si Dirección no lo quiere así, copia de `0048_apertura_y_contacto.sql` su bloque de `portal_inicio` y córrelo. Con el portal cerrado, la app deja de enseñarlo y ya no borra sola el reporte de una organización que dejó de ser suya; se borra al salir.
 - **La base se queda como está.** No borres `rutinas_que_veo()`: de ella depende el permiso de leer capturas.
+
+## 30. Tope de fotos de clientes: 0052
+
+Cada organización puede subir 60 fotos en 24 horas. Ahora cuentan todas las de su carpeta, menos las que subió alguien del equipo. Antes, si una persona del equipo también era de esa organización, sus fotos le gastaban el tope al cliente; y si se borraba el acceso de alguien, las suyas dejaban de contar.
+
+No crea tablas, no cambia quién puede hacer qué ni abre el portal.
+
+Va después de 0051 (sección 29). No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva.
+
+### 30.1 Antes de empezar
+
+Revisa en qué punto vas. Solo lee; debe decir `ya_aplicada` en `false` y `lista_para_aplicar` en `true`. Si no, detente y pide ayuda.
+
+```sql
+select coalesce((select p.prosrc like '%America/Mexico_City%' from pg_proc p where p.oid = to_regprocedure('public.portal_puede_subir_foto(text)')), false) as ya_aplicada,
+       to_regprocedure('public.portal_puede_subir_foto(text)') is not null
+         and to_regprocedure('public.puedo_subir_foto_de_entrega(text)') is not null
+         and to_regprocedure('public.rutinas_que_veo()') is not null as lista_para_aplicar;
+```
+
+### 30.2 La base
+
+1. Aplica `supabase/migrations/0052_tope_de_fotos.sql`, como dice la sección 1. Se puede correr dos veces sin problema.
+2. Revisa la función. Solo lee; debe salir 1 renglón, con `app`, `con_permisos_de_la_base` y `es_la_nueva` en `true` y `visitante` en `false`.
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante, p.prosecdef as con_permisos_de_la_base,
+          p.prosrc like '%America/Mexico_City%' as es_la_nueva
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.proname = 'portal_puede_subir_foto';
+   ```
+
+3. Corre otra vez las tres revisiones de la [sección 7](#7-verificar-que-rls-está-activo-en-todas-las-tablas).
+
+### 30.3 Para regresar
+
+Copia de `0042_portal_pedidos.sql` su bloque, desde `create or replace function public.portal_puede_subir_foto` hasta el primer `$$;`, y córrelo.
