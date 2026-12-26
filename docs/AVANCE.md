@@ -37,8 +37,8 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Bodega y alimento (productos de una lista, costales de 40 y 50 kg, conteo en una pantalla y nombres por ligar): **publicado** el 24 de diciembre de 2026, con las migraciones 0027 a 0029 aplicadas (ver «Centros · Bodega y alimento» al final).
 - Informe semanal y tableros de toda la red: **publicados** el 25 de diciembre de 2026, con las migraciones 0030 a 0032 aplicadas (PR 17; ver «Centros y Mando · Informe semanal y tableros» al final).
 - Arreglos menores de Centros, Mando y Administración, y separaciones que se anulan antes de que llegue una captura: **publicados** el 25 de diciembre de 2026, con la migración 0033 aplicada (PR 17; ver «Arreglos antes de publicar» al final).
-- Pendientes del centro (lo que falta, lo que hay que enviar y lo que hay que arreglar): **construido, sin publicar**. La migración 0034 no está aplicada (ver «Centros y Mando · Pendientes del centro» al final).
-- Avisos dentro de la app y mapa de la red: **construidos, sin publicar**. La migración 0035 no está aplicada (ver «Centros y Mando · Avisos dentro de la app» al final).
+- Pendientes del centro (lo que falta, lo que hay que enviar y lo que hay que arreglar): **publicados** el 26 de diciembre de 2026, con la migración 0034 aplicada (PR 18; ver «Centros y Mando · Pendientes del centro» al final).
+- Avisos dentro de la app y mapa de la red: **publicados** el 26 de diciembre de 2026, con la migración 0035 aplicada (PR 18; ver «Centros y Mando · Avisos dentro de la app» al final).
 - Portal de clientes, primera parte (cimientos, sección Clientes del Mando, cuentas y Mi granja): **construida, sin publicar y con el portal cerrado**. Las migraciones 0036 y 0037 no están aplicadas (ver «Portal de clientes · Primera parte» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
@@ -808,7 +808,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Centros y Mando · Pendientes del centro (26 de diciembre de 2026)
 
-**Construido, sin publicar.** Cambia la base con la migración 0034, que todavía no se aplica. Va primero la base y después la app (`supabase/APLICAR.md`, sección 18). Cubre RF-CEN-16 y RF-CEN-17, menos el aviso fuera de la app.
+**Publicado el 26 de diciembre de 2026** (PR 18). Cambia la base con la migración 0034, ya aplicada. Fue primero la base y después la app (`supabase/APLICAR.md`, sección 18). Cubre RF-CEN-16 y RF-CEN-17, menos el aviso fuera de la app.
 
 ### Qué quedó
 
@@ -847,7 +847,6 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- Aplicar 0034 y publicar la app, con autorización.
 - Aviso por correo o WhatsApp de lo urgente (H-050).
 - Pasar a los originales del Brain los cambios de docs/02, 04, 05 y el backlog.
 - Probar en un celular de gama de entrada: modo avión, letra grande, agregar con foto y volver la señal.
@@ -856,7 +855,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Centros y Mando · Avisos dentro de la app (26 de diciembre de 2026)
 
-**Construido, sin publicar.** Cambia la base con la migración 0035, que todavía no se aplica y va después de la 0034 (`supabase/APLICAR.md`, sección 19). Cubre RF-AVI-01 para el personal; la bandeja de los clientes llega con el portal. En la misma rama va el mapa de la red (RF-MAN-01), que no cambia la base.
+**Publicado el 26 de diciembre de 2026** (PR 18). Cambia la base con la migración 0035, ya aplicada después de la 0034 (`supabase/APLICAR.md`, sección 19). Cubre RF-AVI-01 para el personal; la bandeja de los clientes llega con el portal. En la misma rama va el mapa de la red (RF-MAN-01), que no cambia la base.
 
 ### Qué quedó
 
@@ -897,9 +896,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- Aplicar 0035 después de 0034 y publicar la app, con autorización.
-- Los pendientes en Centros se abren en `/centros/pendientes-centro`, que llega con la otra rama: hay que publicarlas juntas.
-- Revisarlo en un navegador y en un celular de gama de entrada, a 360 px y con letra al 200 %. Hasta ahora solo tiene pruebas automáticas.
+- Revisarlo en un celular de gama de entrada y con letra al 200 %. En un navegador ya se revisó, a 360 y 1280 px y con datos inventados.
 - Pasar a los originales del Brain los cambios de docs/02, 04 y 05.
 
 ---
@@ -945,7 +942,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 ### Pendiente
 
 - Aplicar 0036 y 0037, desplegar la función y publicar la app, con autorización.
-- **Revisarlo en un navegador y en un celular de gama de entrada,** a 360 px y con letra muy grande: el aviso largo, Mi granja, Cuenta, la contraseña temporal, la ficha del cliente y la apertura. Hasta ahora solo tiene pruebas automáticas.
+- **Revisarlo en un celular de gama de entrada,** a 360 px y con letra muy grande: el aviso largo, Mi granja, Cuenta, la contraseña temporal, la ficha del cliente y la apertura. Hasta ahora solo tiene pruebas automáticas.
 - Falta la pantalla con la que el MVZ aprueba las vacunas para clientes; la función de la base ya está.
 - La pantalla Entrar dice «Entra a tu centro», también a un cliente. Conviene un texto neutro antes de abrir.
 - Responsable y logística pueden leer las granjas de su centro, pero todavía no tienen dónde verlas en Centros.

@@ -332,6 +332,9 @@ describe('quién abre y quién da cuentas', () => {
     for (const cambio of [SIN_AVISO, baja]) {
       expect([await codigo(ensayo(cambio, yo, nueva(e.org))), await puedo(cambio, yo, e.org)]).toEqual(['42501', false])
       expect(await ensayo(cambio, yo, fin)).toHaveLength(1)
+      // Quitar una que empezó hoy también pasa su inicio a ayer, como hace la pantalla.
+      const deHoy = `update public.membresias set desde = public.hoy_mx() where persona_id = '${e.cliente}';`
+      expect(await ensayo(deHoy + cambio, yo, cambiar('desde = public.hoy_mx() - 1, hasta = public.hoy_mx() - 1'))).toHaveLength(1)
       const terminada = `update public.membresias set hasta = public.hoy_mx() where persona_id = '${e.cliente}';`
       expect(await codigo(ensayo(terminada + cambio, yo, cambiar('hasta = null')))).toBe('42501')
     }

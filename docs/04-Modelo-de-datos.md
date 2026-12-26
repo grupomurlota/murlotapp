@@ -198,7 +198,7 @@ Están en las migraciones 0030 a 0032, aplicadas el 25 de diciembre de 2026. Los
 
 ### 5.3 Pendientes del centro
 
-Están en la migración 0034, **construida y sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 18](../supabase/APLICAR.md#18-pendientes-del-centro-0034).
+Están en la migración 0034, aplicada el 26 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 18](../supabase/APLICAR.md#18-pendientes-del-centro-0034).
 
 | Tabla, vista o función | Qué guarda o da | Campos clave |
 |---|---|---|
@@ -217,7 +217,7 @@ Están en la migración 0034, **construida y sin aplicar**. Los pasos están en 
 
 ### 5.4 Avisos dentro de la app
 
-Están en la migración 0035, **construida y sin aplicar**. Los pasos están en [supabase/APLICAR.md, sección 19](../supabase/APLICAR.md#19-avisos-dentro-de-la-app-0035).
+Están en la migración 0035, aplicada el 26 de diciembre de 2026. Los pasos están en [supabase/APLICAR.md, sección 19](../supabase/APLICAR.md#19-avisos-dentro-de-la-app-0035).
 
 | Tabla o función | Qué guarda o da | Campos clave |
 |---|---|---|

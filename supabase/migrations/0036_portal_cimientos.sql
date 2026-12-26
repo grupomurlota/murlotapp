@@ -361,7 +361,7 @@ as $$
 $$;
 
 -- La misma regla para lo que se escribe directo en la tabla. Ponerle fin a una membresía siempre se
--- puede; darla o alargarla, no. Sin sesión (SQL Editor y llave de servicio) no interviene, como en 0012.
+-- puede; darla o alargarla, no. Para quitar una que empezó hoy, la app también pasa su inicio a ayer. Sin sesión (SQL Editor y llave de servicio) no interviene, como en 0012.
 create function public.revisar_membresia_de_cliente()
 returns trigger
 language plpgsql
@@ -374,7 +374,7 @@ begin
   end if;
   if tg_op = 'UPDATE' then
     if (new.persona_id, new.organizacion_id, new.rol) is not distinct from (old.persona_id, old.organizacion_id, old.rol)
-       and new.desde >= old.desde
+       and (new.desde >= old.desde or new.hasta < public.hoy_mx())
        and coalesce(new.hasta, 'infinity') <= coalesce(old.hasta, 'infinity') then
       return new;
     end if;
