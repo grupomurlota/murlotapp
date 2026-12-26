@@ -44,8 +44,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 34. `supabase/migrations/0039_portal_incidencias.sql`: los casos de clientes, con su conversación, las notas del equipo, el tiempo objetivo y el bucket privado `portal` para las fotos. Necesita 0037. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
 35. `supabase/migrations/0040_portal_solicitudes.sql`: el catálogo sin precios, las solicitudes y las cotizaciones, que viven en `finanzas`. Suma a los avisos del equipo los casos y las solicitudes de clientes. Necesita 0039. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
 36. `supabase/migrations/0041_portal_mi_centro.sql`: las semanas firmadas que ve un socio de su centro, y que solo Dirección cambie el socio de un centro. Necesita 0032 y 0036. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.** Los pasos de las cuatro están en la [sección 21](#21-portal-biblioteca-incidencias-solicitudes-y-mi-centro-0038-a-0041).
-37. `supabase/migrations/0042_portal_pedidos.sql`: los pedidos recurrentes de empresas, sus entregas con fotos y el origen del huevo. Sin montos. Necesita 0039 y 0040, y PostgreSQL 14 o más nuevo. **Construida y sin aplicar.**
-38. `supabase/migrations/0043_portal_programas.sql`: los programas de gobiernos y fundaciones, sus beneficiarios por clave, sus capacitaciones, sus documentos y el bucket privado `programas`. Necesita 0037 y 0038. **Construida y sin aplicar.** Los pasos de las dos están en la [sección 22](#22-portal-pedidos-de-empresas-y-programas-0042-y-0043).
+37. `supabase/migrations/0042_portal_pedidos.sql`: los pedidos recurrentes de empresas, sus entregas con fotos y el origen del huevo. Sin montos. Necesita 0039 y 0040, y PostgreSQL 14 o más nuevo. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
+38. `supabase/migrations/0043_portal_programas.sql`: los programas de gobiernos y fundaciones, sus beneficiarios por clave, sus capacitaciones, sus documentos y el bucket privado `programas`. Necesita 0037 y 0038. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.** Los pasos de las dos están en la [sección 22](#22-portal-pedidos-de-empresas-y-programas-0042-y-0043).
 39. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
@@ -1799,7 +1799,7 @@ Además de lo que pide la sección 20.4:
 
 ## 22. Portal, pedidos de empresas y programas: 0042 y 0043
 
-> **Estado de `murlotapp-piloto`:** 0042 y 0043 están construidas y **sin aplicar**. Solo se han probado en la base local de las pruebas y en la demostración. El portal sigue cerrado.
+> **Estado de `murlotapp-piloto`:** 0042 y 0043 están aplicadas desde el 26 de diciembre de 2026 y pasaron las revisiones de la base de 22.2 y 22.3. Falta 22.4 (los archivos), que pide subir archivos de prueba. El portal sigue cerrado.
 
 Con esto, una empresa ve **Mis pedidos** y un gobierno o una fundación, **Mi programa**. En el Mando, Clientes gana las pestañas Pedidos y Programas, y en Centros → Más → Clientes, logística registra las entregas de su centro. **El portal sigue como esté:** aplicar esto no lo abre.
 

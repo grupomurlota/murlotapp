@@ -41,7 +41,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Avisos dentro de la app y mapa de la red: **publicados** el 26 de diciembre de 2026, con la migración 0035 aplicada (PR 18; ver «Centros y Mando · Avisos dentro de la app» al final).
 - Portal de clientes, primera parte (cimientos, sección Clientes del Mando, cuentas y Mi granja): la base tiene 0036 y 0037 y la función `admin-usuarios` desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal está cerrado y no hay aviso de privacidad publicado** (ver «Portal de clientes · Primera parte» al final).
 - Portal de clientes, segunda parte (biblioteca, incidencias, solicitudes y cotizaciones, y Mi centro): la base tiene 0038 a 0041 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Segunda parte» al final).
-- Portal de clientes, tercera parte (Mis pedidos para empresas y Mi programa para gobiernos y fundaciones): **construida, sin publicar y con 0042 y 0043 sin aplicar** (ver «Portal de clientes · Tercera parte» al final).
+- Portal de clientes, tercera parte (Mis pedidos para empresas y Mi programa para gobiernos y fundaciones): la base tiene 0042 y 0043 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Tercera parte» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -1018,7 +1018,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ## Portal de clientes · Tercera parte (26 de diciembre de 2026)
 
-**Construida y sin publicar. Las migraciones 0042 y 0043 no están aplicadas** en ningún proyecto (`supabase/APLICAR.md`, sección 22). La función `admin-usuarios` no cambia. Cubre RF-POR-10, RF-POR-11 y RF-MAN-07, y lo que faltaba de RF-POR-01. El portal sigue cerrado.
+**Migraciones 0042 y 0043 aplicadas el 26 de diciembre de 2026; la app se publica con ellas** (`supabase/APLICAR.md`, sección 22). La función `admin-usuarios` no cambia. Cubre RF-POR-10, RF-POR-11 y RF-MAN-07, y lo que faltaba de RF-POR-01. El portal sigue cerrado.
 
 ### Qué quedó
 
@@ -1063,8 +1063,7 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Pendiente
 
-- **Aplicar 0042 y 0043** y publicar la app, en ese orden.
 - **Comprobar en Supabase real** el tamaño y el tipo de archivo del bucket `programas`, y quién puede bajar las fotos y los documentos (`supabase/APLICAR.md`, secciones 22.4 y 22.6).
-- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: las pestañas de Clientes, el registro de una entrega, Mis pedidos y Mi programa. Hasta ahora solo tiene pruebas automáticas.
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: las pestañas de Clientes, el registro de una entrega, Mis pedidos y Mi programa. Hasta ahora se probó en el navegador de la computadora a 360 px y con letra al 200 %, sin subir archivos.
 - Antes de abrirlo a una empresa o un gobierno: productos de huevo en el catálogo, sus pedidos o su programa, y la respuesta a P-053 y P-054.
 - Pasar a los originales del Brain los cambios de docs/02, 03, 04 y 05.

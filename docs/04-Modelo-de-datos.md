@@ -353,7 +353,7 @@ Está en la migración 0041, **aplicada el 26 de diciembre de 2026**. No agrega 
 
 ### 6.6 Pedidos de empresas
 
-Están en la migración 0042, **construida y sin aplicar** al 26 de diciembre de 2026. Los pasos de 0042 y 0043 están en [supabase/APLICAR.md, sección 22](../supabase/APLICAR.md#22-portal-pedidos-de-empresas-y-programas-0042-y-0043).
+Están en la migración 0042, aplicada en el piloto el 26 de diciembre de 2026. Los pasos de 0042 y 0043 están en [supabase/APLICAR.md, sección 22](../supabase/APLICAR.md#22-portal-pedidos-de-empresas-y-programas-0042-y-0043).
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
@@ -376,7 +376,7 @@ Están en la migración 0042, **construida y sin aplicar** al 26 de diciembre de
 
 ### 6.7 Programas de gobiernos y fundaciones
 
-Están en la migración 0043, **construida y sin aplicar** al 26 de diciembre de 2026.
+Están en la migración 0043, aplicada en el piloto el 26 de diciembre de 2026.
 
 | Tabla | Qué guarda | Campos clave |
 |---|---|---|
