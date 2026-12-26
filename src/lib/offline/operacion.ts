@@ -235,8 +235,8 @@ export interface Operacion {
   insumos: Insumo[]
   insumosNombres: InsumoNombre[]
   centrosRed: CentroRed[]
-  /** Los que nadie ha aclarado. Como todo aquí, lo comparten las personas del celular: se filtra con `puedeRevisar`. */
-  porRevisar: DatoPorRevisar[]
+  /** Los que nadie ha aclarado; nulo si no se han podido leer. Como todo aquí, lo comparten las personas del celular: se filtra con `puedeRevisar`. */
+  porRevisar: DatoPorRevisar[] | null
 }
 
 export function operacionVacia(centroId: string): Operacion {
@@ -258,7 +258,7 @@ export function operacionVacia(centroId: string): Operacion {
     insumos: [],
     insumosNombres: [],
     centrosRed: [],
-    porRevisar: [],
+    porRevisar: null,
   }
 }
 
@@ -336,7 +336,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
       filas(cliente.from('insumos').select('*').order('nombre')),
       siExiste(filas(cliente.from('insumos_nombres').select('*')), []),
       siExiste(filas(cliente.rpc('centros_de_la_red')) as Promise<CentroRed[]>, centrosPrevios),
-      siExiste(filas(cliente.from('v_datos_por_revisar').select('*').eq('centro_id', centroId).is('motivo', null)), []),
+      siExiste(filas(cliente.from('v_datos_por_revisar').select('*').eq('centro_id', centroId).is('motivo', null)), null),
     ]))
   const operacion: Operacion = {
     centroId,
@@ -365,7 +365,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
     insumos: insumos as Insumo[],
     insumosNombres: insumosNombres as InsumoNombre[],
     centrosRed,
-    porRevisar: conNumeros(porRevisar, ['cuantas', 'km_antes', 'km_despues']),
+    porRevisar: porRevisar && conNumeros(porRevisar, ['cuantas', 'km_antes', 'km_despues']),
   }
   await db.operacion.put({ ...operacion, sincronizadoEn })
   return operacion

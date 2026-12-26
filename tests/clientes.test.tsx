@@ -93,8 +93,9 @@ function crearBase(cambios: Record<string, Fila[]> = {}) {
     return consulta
   }
   /** Lo que contesta `preparacion_del_portal`; nulo: la base todavía no la tiene. */
-  const preparacion: { filas: Preparacion[] | null } = { filas: null }
+  const preparacion: { filas: Preparacion[] | null; error?: unknown } = { filas: null }
   const rpc = async (nombre: string, parametros: Record<string, unknown>) => {
+    if (nombre === 'preparacion_del_portal' && preparacion.error) return { data: null, error: preparacion.error }
     if (nombre === 'preparacion_del_portal') return preparacion.filas ? { data: preparacion.filas, error: null } : { data: null, error: { code: 'PGRST202', message: 'no existe' } }
     llamadas.push([nombre, parametros])
     if (nombre === 'publicar_aviso_privacidad') tablas.avisos_privacidad = [{ ...aviso, texto: parametros.p_texto }]
@@ -307,7 +308,8 @@ describe('Mando · Clientes', () => {
     await usuario.click(screen.getByRole('button', { name: 'Guardar teléfono' }))
     expect(screen.getByText('Escribe el teléfono con 10 números.')).toBeInTheDocument()
     expect(base.llamadas).toEqual([])
-    await usuario.type(screen.getByLabelText('Teléfono'), '-0000')
+    await usuario.clear(screen.getByLabelText('Teléfono'))
+    await usuario.type(screen.getByLabelText('Teléfono'), '+52 (55) 0000-0000')
     await usuario.type(screen.getByLabelText(/^Horario/), 'De 9 a 5')
     await usuario.click(screen.getByRole('button', { name: 'Guardar teléfono' }))
     expect(await screen.findByText('Teléfono guardado.')).toBeInTheDocument()
@@ -365,6 +367,32 @@ describe('Mando · Clientes', () => {
       if (!abierto) return
       await usuario.click(screen.getByRole('button', { name: 'Abrir el portal' }))
       expect(screen.getByRole('alertdialog')).toHaveTextContent('Va a poder entrar 1 cliente.')
+    })
+
+    it('sin una cuenta no dice que ya podrán entrar', async () => {
+      const base = crearBase({ clientes_portal: [] })
+      base.preparacion.filas = [{ ...lista, cuentas: [] }]
+      const usuario = montar('direccion', base, APERTURA)
+      await screen.findByText('Le falta: una cuenta para entrar.')
+      await usuario.click(screen.getByRole('button', { name: 'Abrir a Granja Prueba Uno' }))
+      const pregunta = screen.getByRole('alertdialog')
+      expect(pregunta).toHaveTextContent('Todavía no va a poder entrar nadie de este cliente.Le falta: una cuenta para entrar.')
+      expect(pregunta).not.toHaveTextContent('podrán entrar')
+    })
+
+    it('si no se pudo leer lo dice, también al abrir, y deja reintentar', async () => {
+      const base = crearBase({ clientes_portal: [] })
+      base.preparacion.filas = [lista]
+      base.preparacion.error = { code: '', message: 'Failed to fetch' }
+      const usuario = montar('direccion', base, APERTURA)
+      expect(await screen.findByText('No se pudo leer qué le falta a cada cliente')).toBeInTheDocument()
+      await usuario.click(screen.getByRole('button', { name: 'Abrir a Granja Prueba Uno' }))
+      expect(screen.getByRole('alertdialog')).toHaveTextContent('No se pudo leer qué le falta.')
+      await usuario.click(screen.getByRole('button', { name: 'Cancelar' }))
+      base.preparacion.error = undefined
+      await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
+      expect(await screen.findByText('Listo para abrir')).toBeInTheDocument()
+      expect(screen.queryByText('No se pudo leer qué le falta a cada cliente')).toBeNull()
     })
 
     it('si la base todavía no lo dice, todo queda como antes', async () => {

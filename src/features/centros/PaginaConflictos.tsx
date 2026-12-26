@@ -121,11 +121,11 @@ export function PaginaConflictos() {
   const { centro, catalogo, operacion, aviso } = useCatalogoActivo()
   const { roles } = useSesion()
   // Con señal, la refresca en segundo plano.
-  useOperacionCentro(centro?.id ?? null, fechaHoyMexico())
+  const descarga = useOperacionCentro(centro?.id ?? null, fechaHoyMexico())
   if (aviso || !centro) return <>{aviso}</>
   return (
     <div className="flex flex-col gap-8">
-      <DatosPorRevisar operacion={operacion} />
+      <DatosPorRevisar operacion={operacion} descarga={descarga} />
       {tieneAlgunRol(roles, ROLES_CONFLICTOS) ? (
         <Seccion titulo="Datos distintos">
           <DatosDistintos centro={centro} catalogo={catalogo} />

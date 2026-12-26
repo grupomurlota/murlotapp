@@ -3,15 +3,17 @@ import { liveQuery } from 'dexie'
 import { Aviso } from '../../components/Aviso'
 import { EnlaceBoton } from '../../components/Boton'
 import { Cargando } from '../../components/Cargando'
-import { EstadoVacio } from '../../components/EstadoVacio'
 import { ListaFilas } from '../../components/FilaLista'
 import { diaYMes, type DatoPorRevisar } from '../../lib/dominio/datosPorRevisar'
 import { encolarDatoRevisado, useDatosPorRevisar } from '../../lib/offline/datosRevisados'
 import { db, esDe } from '../../lib/offline/db'
-import type { Operacion } from '../../lib/offline/operacion'
+import type { EstadoOperacion, Operacion } from '../../lib/offline/operacion'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { FilaPorRevisar } from './FilaPorRevisar'
+import { cuandoFue } from './formatoHora'
+
+const SIN_DATOS: readonly DatoPorRevisar[] = []
 
 /** De esas capturas, las que esta persona puede abrir en este celular. */
 function useEnEsteCelular(datos: readonly DatoPorRevisar[], personaId: string | undefined): Set<string> {
@@ -29,13 +31,14 @@ function useEnEsteCelular(datos: readonly DatoPorRevisar[], personaId: string | 
 
 /**
  * Números que se repiten o que no cuadran en los últimos 14 días (RF-CEN-07). Se ve y se aclara sin señal. Corregir es
- * abrir la captura en el celular que la tiene; aquí no hay otra forma.
+ * abrir la captura en el celular que la tiene; aquí no hay otra forma. Sin nada que revisar lo dice sin celebrar: abajo, en
+ * «Datos distintos», puede haber algo.
  */
-export function DatosPorRevisar({ operacion }: { operacion: Operacion | null }) {
+export function DatosPorRevisar({ operacion, descarga }: { operacion: Operacion | null; descarga: Pick<EstadoOperacion, 'sincronizando' | 'error'> }) {
   const { sesion, persona } = useSesion()
   const personaId = sesion?.user?.id ?? persona?.id
   const enLinea = useEnLinea()
-  const datos = operacion?.porRevisar ?? []
+  const datos = operacion?.porRevisar ?? SIN_DATOS
   const grupos = useDatosPorRevisar(datos)
   const enCelular = useEnEsteCelular(datos, personaId)
   const [abierta, setAbierta] = useState<string | null>(null)
@@ -92,10 +95,18 @@ export function DatosPorRevisar({ operacion }: { operacion: Operacion | null }) 
             })}
           </ListaFilas>
         </>
-      ) : operacion.sincronizadoEn === null ? (
-        <p className="text-lg leading-snug">Con señal verás si hay algo por revisar.</p>
+      ) : descarga.sincronizando ? (
+        <Cargando texto="Buscando números por revisar…" />
       ) : (
-        <EstadoVacio vacia nota="Todo en orden" detalle="Aquí salen los números que se repiten o que no cuadran." />
+        <p className="text-lg leading-snug">
+          {operacion.porRevisar === null
+            ? enLinea
+              ? 'No se pudo leer si hay números por revisar. Vuelve a abrir esta pantalla más tarde.'
+              : 'Con señal verás si hay números por revisar.'
+            : !enLinea || descarga.error
+              ? `Ningún número por revisar en lo guardado en tu celular, ${cuandoFue(operacion.sincronizadoEn)}. Con señal se actualiza.`
+              : 'Ningún número se repite ni deja de cuadrar.'}
+        </p>
       )}
     </div>
   )

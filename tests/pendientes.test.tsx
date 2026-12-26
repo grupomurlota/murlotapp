@@ -384,6 +384,7 @@ describe('Pendientes: caja chica', () => {
     await db.cola.put(movimiento('m1', OTRO.id, { estado: 'enviado' }))
     montar()
     expect(await screen.findByText('¡Todo enviado!')).toBeInTheDocument()
+    expect(screen.getByText(/^No tienes capturas, pendientes del centro, visitas, datos revisados, entregas ni movimientos/)).toBeInTheDocument()
   })
 
   it('si no se puede leer lo guardado, no dice que todo está enviado', async () => {

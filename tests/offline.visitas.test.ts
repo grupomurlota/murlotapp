@@ -5,6 +5,7 @@ import type { DatoPorRevisar } from '../src/lib/dominio/datosPorRevisar'
 import type { VisitaCentro } from '../src/lib/dominio/visitasCentro'
 import { db, type PayloadRegistro } from '../src/lib/offline/db'
 import { encolarDatoRevisado, useDatosPorRevisar } from '../src/lib/offline/datosRevisados'
+import { borrarVisitasAlSalir } from '../src/lib/offline/borrarVisitas'
 import { descartarRegistro, listarRegistrosSinEnviar } from '../src/lib/offline/pendientesCentro'
 import { leerOperacion, sincronizarOperacion } from '../src/lib/offline/operacion'
 import { configurarSincronizacion, detenerSincronizacion, type MotorSincronizacion } from '../src/lib/offline/sincronizar'
@@ -102,7 +103,9 @@ describe('visitas sin señal', () => {
       await motor.reintentarAhora()
     })
     expect(llegadas.map(([t]) => t)).toEqual(['visitas_centro', 'visitas_centro_salidas'])
-    await waitFor(async () => expect((await db.visitasCentro.get([CENTRO, UID_PRUEBA]))?.enviadas).toHaveLength(2), { timeout: 5_000 })
+    // Ya descargadas, los nombres dejan de estar también en la cola.
+    await waitFor(async () => expect(await db.cola.count()).toBe(0), { timeout: 5_000 })
+    expect((await db.visitasCentro.get([CENTRO, UID_PRUEBA]))?.visitas).toMatchObject([{ id: VISITA.id, salio_en: expect.any(String) }])
     expect(result.current.visitas).toHaveLength(1)
     expect(result.current.visitas[0]!.salio_en).toEqual(expect.any(String))
   })
@@ -116,6 +119,32 @@ describe('visitas sin señal', () => {
     await waitFor(() => expect(result.current.cargando).toBe(false))
     expect(result.current.visitas).toEqual([])
     expect(await listarRegistrosSinEnviar(OTRA)).toEqual([])
+  })
+
+  it('lo que la base ya no regresa se borra del celular; lo que falta por enviar, no', async () => {
+    await encolarVisita(VISITA, UID_PRUEBA)
+    conSenal(true)
+    await motor.reintentarAhora()
+    await sincronizarVisitas(CENTRO, UID_PRUEBA, falso.comoSupabase, HOY)
+    expect((await db.visitasCentro.get([CENTRO, UID_PRUEBA]))?.visitas).toHaveLength(1)
+    conSenal(false)
+    await encolarSalida(VISITA, UID_PRUEBA)
+    await encolarVisita({ ...VISITA, id: 'e0000000-0000-4000-8000-000000000002' }, UID_PRUEBA)
+    falso.control.tablas.v_visitas_centro = []
+    await sincronizarVisitas(CENTRO, UID_PRUEBA, falso.comoSupabase, HOY)
+    expect((await db.visitasCentro.get([CENTRO, UID_PRUEBA]))?.visitas).toEqual([])
+    expect((await db.cola.toArray()).map((e) => [e.tipo, e.estado]).sort()).toEqual([['visita', 'pendiente'], ['visita_salida', 'pendiente']])
+  })
+
+  it('una descarga que termina después de salir no se guarda', async () => {
+    falso.control.tablas.v_visitas_centro = [{ ...VISITA, salio_en: null }]
+    let seguir = () => {}
+    falso.control.esperas.v_visitas_centro = new Promise<void>((listo) => (seguir = listo))
+    const descarga = sincronizarVisitas(CENTRO, UID_PRUEBA, falso.comoSupabase, HOY)
+    await borrarVisitasAlSalir(UID_PRUEBA)
+    seguir()
+    await descarga
+    expect(await db.visitasCentro.count()).toBe(0)
   })
 
   it('si la entrada se rechaza, la salida espera; al descartarla se va también la salida', async () => {

@@ -6,6 +6,7 @@ import { Insignia } from '../../components/Insignia'
 import { describirPorRevisar } from '../../lib/dominio/datosPorRevisar'
 import { fechaCorta } from '../../lib/dominio/fechas'
 import { filaDeRevision } from '../../lib/offline/datosRevisados'
+import { DIAS_CONSERVAR_ENVIADAS } from '../../lib/offline/sincronizar'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { FilaPorRevisar } from '../centros/FilaPorRevisar'
@@ -24,6 +25,9 @@ export function DatosPorRevisarRed({ revision, centros }: { revision: DatosPorRe
   const [listo, setListo] = useState<object | null>(null)
   const aviso = useRef<HTMLDivElement>(null)
   useEffect(() => aviso.current?.focus(), [listo])
+  // El id de cada «Está bien así» que no se ha confirmado: si se perdió la respuesta, al reintentar no se guarda dos veces
+  // y vale el primer motivo que llegó.
+  const intentos = useRef(new Map<string, string>())
   if (!revision.hay) return null
   const centroDe = (id: string) => centros.get(id) ?? 'Un centro'
 
@@ -55,6 +59,12 @@ export function DatosPorRevisarRed({ revision, centros }: { revision: DatosPorRe
           </p>
         )}
         {pendientes.length > 0 ? (
+          <p className="max-w-prose text-base">
+            Si un número está mal, avisa al responsable del centro: lo corrige quien lo capturó, en el mismo celular y hasta {DIAS_CONSERVAR_ENVIADAS} días después de enviarlo. Al
+            corregirlo se quita de aquí. Si está bien, di por qué.
+          </p>
+        ) : null}
+        {pendientes.length > 0 ? (
           <ListaFilas aria-label="Datos por revisar" className="w-full">
             {pendientes.map((g) => {
               const clave = g[0].clave
@@ -72,11 +82,15 @@ export function DatosPorRevisarRed({ revision, centros }: { revision: DatosPorRe
                   }}
                   alCancelar={() => setAbierta(null)}
                   alGuardar={async (motivo) => {
-                    const { error } = await cliente!.from('datos_revisados').insert(filaDeRevision(g, motivo))
+                    const claves = g.map((d) => d.clave)
+                    const fila = filaDeRevision(g, motivo, intentos.current.get(claves.join()))
+                    intentos.current.set(claves.join(), fila.id)
+                    const { error } = await cliente!.from('datos_revisados').upsert(fila, { onConflict: 'id', ignoreDuplicates: true })
                     if (error) return error.code === '42501' ? 'No tienes permiso para revisar este dato.' : 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.'
+                    intentos.current.delete(claves.join())
                     setAbierta(null)
                     setListo({})
-                    revision.aclarar(g.map((d) => d.clave))
+                    revision.aclarar(claves)
                     return null
                   }}
                 />

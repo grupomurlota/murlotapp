@@ -2,6 +2,8 @@ import { StrictMode } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
+import type { VisitaCentro } from '../src/lib/dominio/visitasCentro'
+import { db, TIPO_VISITA, type EnvioCola } from '../src/lib/offline/db'
 import { CLAVE_SESION } from '../src/lib/supabase/cliente'
 import { cortarRenovaciones, redDeSupabase } from '../src/lib/supabase/red'
 import { PREFIJO_PERFIL, SesionProvider } from '../src/lib/supabase/sesion'
@@ -765,6 +767,46 @@ describe('Salir y entrar', () => {
     await act(async () => sonda.emitir('TOKEN_REFRESHED', deAna))
     expect(sonda.ultimo().sesion?.user.id ?? null).toBe(uid)
     expect(JSON.parse(localStorage.getItem(CLAVE_SESION) ?? 'null')).toEqual(JSON.parse(antes ?? 'null'))
+  })
+})
+
+describe('Los nombres de las visitas en el celular', () => {
+  const PROPIOS = [membresia('responsable_centro', VERANDA), membresia('responsable_centro', CDMX)]
+  const visita = (id: string, centro_id: string) => ({ id, centro_id, nombre: 'Visitante Inventado' }) as VisitaCentro
+  const envio = (id: string, centro_id: string, estado: EnvioCola['estado']): EnvioCola => ({
+    id, tipo: TIPO_VISITA, payload: { autorId: UID_PRUEBA, fila: { ...visita(id, centro_id) } }, estado, intentos: 0, ultimoError: null, siguienteIntento: null, creadoEn: '2026-12-22T12:00:00.000Z',
+  })
+  const enCelular = async () => ({
+    copias: (await db.visitasCentro.toArray()).map((c) => [c.personaId, c.centroId]).sort(),
+    cola: (await db.cola.toArray()).map((e) => e.id).sort(),
+  })
+  beforeEach(async () => {
+    await Promise.all([db.visitasCentro.clear(), db.cola.clear()])
+    for (const [personaId, centroId] of [[UID_PRUEBA, VERANDA], [UID_PRUEBA, CDMX], [UID_B, VERANDA]] as const)
+      await db.visitasCentro.put({ centroId, personaId, descargadoEn: '2026-12-22T12:00:00.000Z', visitas: [visita('v', centroId)], diasOtraGranja: null })
+    await db.cola.bulkPut([envio('ver-enviada', VERANDA, 'enviado'), envio('ver-pendiente', VERANDA, 'pendiente'), envio('cdmx-enviada', CDMX, 'enviado'), envio('cdmx-error', CDMX, 'error')])
+  })
+  afterEach(() => Promise.all([db.visitasCentro.clear(), db.cola.clear()]))
+
+  it('se borran al salir; lo que falta por enviar y lo de otra persona se queda', async () => {
+    const sonda = await montarSonda({ tablas: { ...conRoles, membresias: PROPIOS } })
+    expect((await enCelular()).copias).toHaveLength(3)
+    await sonda.salir()
+    await waitFor(async () => expect(await enCelular()).toEqual({ copias: [[UID_B, VERANDA]], cola: ['cdmx-error', 'ver-pendiente'] }))
+  })
+
+  it('se borran las del centro del que ya no es responsable', async () => {
+    const sonda = await montarSonda({ tablas: { ...conRoles, membresias: PROPIOS } })
+    sonda.control.tablas = { ...conRoles, membresias: [PROPIOS[0]!, membresia('logistica', CDMX)] }
+    await sonda.revisar()
+    await waitFor(async () =>
+      expect(await enCelular()).toEqual({ copias: [[UID_PRUEBA, VERANDA], [UID_B, VERANDA]].sort(), cola: ['cdmx-error', 'ver-enviada', 'ver-pendiente'] }),
+    )
+  })
+
+  it('en pausa no se borran: ahí la base puede contestar sin roles', async () => {
+    await montarSonda({ tablas: { ...conRoles, membresias: [] }, estadoAcceso: 'contrasena_temporal' })
+    expect((await enCelular()).copias).toHaveLength(3)
   })
 })
 

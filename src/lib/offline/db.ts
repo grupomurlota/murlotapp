@@ -348,8 +348,6 @@ export interface VisitasGuardadas {
   personaId: string
   /** Marca de tiempo ISO de cuando empezó la descarga. */
   descargadoEn: string
-  /** Ids de lo que este celular ya había enviado al empezar: ya viene contado en esta descarga. */
-  enviadas: string[]
   visitas: VisitaCentro[]
   /** Los días que pide el MVZ desde otra granja con aves. Nulo: sin definir. */
   diasOtraGranja: number | null

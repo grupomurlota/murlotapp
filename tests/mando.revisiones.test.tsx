@@ -29,8 +29,8 @@ const POR_REVISAR = [
 function montar(elemento: React.ReactNode, tablas: Record<string, unknown[]>, roles: RolApp[] = ['direccion']) {
   const { cliente, control } = crearClienteFalso({ tablas: { centros: CENTROS, v_alertas: [], ...tablas } })
   const resultado = { error: null as unknown }
-  const insert = vi.fn(async (_fila: Record<string, unknown>) => resultado)
-  const conGuardar = { ...cliente, from: (tabla: string) => Object.assign(cliente.from(tabla), { insert }) } as unknown as SupabaseClient
+  const upsert = vi.fn(async (_fila: Record<string, unknown>, _opciones: object) => resultado)
+  const conGuardar = { ...cliente, from: (tabla: string) => Object.assign(cliente.from(tabla), { upsert }) } as unknown as SupabaseClient
   const sesion = { cliente: conGuardar, roles, persona: null, membresias: [], centros: [], sesion: null } as unknown as EstadoSesion
   const router = createMemoryRouter([{ path: '*', element: elemento }])
   render(
@@ -38,7 +38,7 @@ function montar(elemento: React.ReactNode, tablas: Record<string, unknown[]>, ro
       <RouterProvider router={router} />
     </SesionContexto>,
   )
-  return { control, insert, resultado, user: userEvent.setup(), cliente: conGuardar }
+  return { control, upsert, resultado, user: userEvent.setup(), cliente: conGuardar }
 }
 const amarillos = () => [...document.querySelectorAll('.bg-yema')]
 
@@ -47,12 +47,14 @@ describe('Datos por revisar en Alertas', () => {
     montar(<PaginaAlertas />, { v_datos_por_revisar: filas, personas: [{ id: 'p1', nombre: 'Persona Inventada' }] }, roles)
 
   it('van aparte, con el centro enfrente, y se aclaran con señal sin botón amarillo', async () => {
-    const { insert, resultado, user } = abrir()
+    const { upsert, resultado, user } = abrir()
     const parte = await screen.findByRole('region', { name: 'Datos por revisar' })
     expect(within(parte).getByText('2 por revisar')).toBeInTheDocument()
     // No contradice: si hay algo por revisar, no dice «Nada por atender».
     expect(screen.getByText('Sin alertas abiertas')).toBeInTheDocument()
     expect(within(parte).getByRole('heading', { name: 'Prueba. REP-01: los mismos números 4 días' })).toBeInTheDocument()
+    // Aprobarlo no es el único camino: dice quién lo corrige.
+    expect(parte).toHaveTextContent('Si un número está mal, avisa al responsable del centro: lo corrige quien lo capturó')
     await user.click(within(parte).getByRole('button', { name: /Está bien así: Camioneta 1/ }))
     expect(amarillos()).toEqual([])
     await user.type(screen.getByLabelText('¿Por qué está bien?'), 'Cambiaron el tablero (inventado)')
@@ -63,7 +65,10 @@ describe('Datos por revisar en Alertas', () => {
     resultado.error = null
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
     expect(await screen.findByText('Listo. Ya no vuelve a salir.')).toBeInTheDocument()
-    expect(insert).toHaveBeenLastCalledWith(expect.objectContaining({ centro_id: 'c2', regla: 'km', claves: ['b'], motivo: 'Cambiaron el tablero (inventado)' }))
+    expect(upsert).toHaveBeenLastCalledWith(expect.objectContaining({ centro_id: 'c2', regla: 'km', claves: ['b'], motivo: 'Cambiaron el tablero (inventado)' }), { onConflict: 'id', ignoreDuplicates: true })
+    // La respuesta pudo perderse después de guardar: el reintento lleva el mismo id.
+    const ids = upsert.mock.calls.map(([fila]) => fila.id)
+    expect(ids).toEqual([ids[0], ids[0]])
     await waitFor(() => expect(within(parte).queryByText(/Camioneta 1/)).toBeNull())
     expect(within(parte).getByText('1 por revisar')).toBeInTheDocument()
   })

@@ -131,10 +131,26 @@ describe('números que se repiten', () => {
     expect(await deLugar(p)).toEqual([])
   })
 
-  it('una parvada sana, con todo en 0, no sale', async () => {
-    const p = await parvada()
-    for (const d of [-5, -4, -3, -2]) await capturar('R-02', d, { ...R02, mortalidad: 0 }, { lugar: p })
-    expect(await deLugar(p)).toEqual([])
+  it('una parvada sana no sale aunque coma, beba y tenga la misma temperatura cada día', async () => {
+    const [seca, conAgua, chica] = [await parvada(), await parvada(), await parvada()]
+    const SIN_HUEVO = Object.fromEntries(Object.keys(R01).filter((k) => k.startsWith('huevo_')).map((k) => [k, 0]))
+    for (const d of [-5, -4, -3, -2]) {
+      await capturar('R-02', d, { ...R02, mortalidad: 0 }, { lugar: seca })
+      await capturar('R-02', d, { ...R02, mortalidad: 0, agua_litros: 100, temperatura_criadora: 30 }, { lugar: conAgua })
+      // Pocas gallinas: el mismo huevo de una sola clase varios días puede pasar.
+      await capturar('R-01', d, { ...R01, ...SIN_HUEVO, mortalidad_hembras: 0, huevo_primera_incubable: 8, agua_litros: 5 }, { lugar: chica })
+    }
+    expect([await deLugar(seca), await deLugar(conAgua), await deLugar(chica)]).toEqual([[], [], []])
+  })
+
+  it('sale con dos clases de huevo iguales, o con muertes y las mismas aves', async () => {
+    const [postura, crecedora] = [await parvada(), await parvada()]
+    for (const d of [-4, -3, -2]) {
+      await capturar('R-01', d, { ...R01, mortalidad_hembras: 0 }, { lugar: postura })
+      await capturar('R-02', d, { ...R02, agua_litros: 100 }, { lugar: crecedora })
+    }
+    expect(await deLugar(postura)).toMatchObject([{ regla: 'repite', cuantas: 3 }])
+    expect(await deLugar(crecedora)).toMatchObject([{ regla: 'repite', cuantas: 3 }])
   })
 
   it('en R-03 se comparan sus enteros obligatorios, por área', async () => {

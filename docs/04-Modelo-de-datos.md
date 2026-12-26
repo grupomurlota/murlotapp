@@ -291,13 +291,13 @@ Está en la migración 0049, por aplicar en el piloto (`supabase/APLICAR.md`, se
 
 | Regla | Cuándo sale | Quién la ve y la aclara |
 |---|---|---|
-| `repite` | 3 o más bitácoras seguidas (R-01, R-02, R-03) del mismo lugar con los mismos números. Con huevo, mortalidad y agua en 0 no cuenta | Responsable, MVZ y Dirección |
+| `repite` | 3 o más bitácoras seguidas (R-01, R-02, R-03) del mismo lugar con los mismos números, si además se repiten dos o más clases de huevo o hubo muertes y las aves siguen iguales. Repetir solo aves, alimento, agua o temperatura es normal y no sale | Responsable, MVZ y Dirección |
 | `vacia` | Una bitácora de parvada con 0 aves o sin alimento. Con 0 aves, solo mientras la parvada sigue activa: al cerrarla se quita | Los mismos |
 | `incompleta` | Falta un campo obligatorio de la versión con que se capturó | Los mismos |
 | `km` | En R-14: va para atrás, salta más de 1,500 km, no tiene regreso aunque ya hubo otro viaje, o fue de 0 km | Responsable, logística y Dirección |
 
 - **No son alertas.** No están en `v_alertas` ni en los avisos, no detienen ninguna captura y no dicen quién capturó.
-- **SUPUESTO:** las 3 bitácoras y los 1,500 km, por confirmar con el MVZ y Dirección.
+- **SUPUESTO:** las 3 bitácoras, qué números hacen rara una racha y los 1,500 km, por confirmar con el MVZ y Dirección.
 - **La clave** no cambia mientras los números sean los mismos: por eso lo aclarado no vuelve a salir. Si se corrige la captura, el renglón se quita solo o sale con otra clave.
 - **Los permisos** son los de cada captura (`puedo_ver_captura`), y encima `puedo_revisar_datos(centro, regla)`. La copia del celular la comparten varias personas, así que la pantalla repite el filtro (`src/lib/dominio/datosPorRevisar.ts`).
 
@@ -316,7 +316,8 @@ Está en la migración 0049, por aplicar en el piloto (`supabase/APLICAR.md`, se
 - **Los nombres son de personas.** No van al exporte del Brain, a las hojas de cálculo, a los reportes, al Abasto, a los avisos, a la auditoría, al portal ni a las vistas `v_agente_*`. En «Por enviar» se lee la hora, nunca el nombre. Por eso estas tablas no llevan el disparador de auditoría.
 - **Lo que no se pide:** teléfono, identificación, placas ni foto.
 - **Sin juzgar:** mientras los días estén sin definir, la app solo dice hace cuántos días fue. Definidos, avisa si pasaron menos y deja registrar.
-- **Falta decidir** cuánto tiempo se guardan los nombres y qué aviso de privacidad se pone en la entrada. Hoy nada los borra.
+- **En el celular** los nombres se borran al salir, al dejar de ser responsable de ese centro y cuando la base ya no los regresa. Una visita que falta por enviar nunca se borra sola.
+- **Falta decidir** cuánto tiempo se guardan los nombres y qué aviso de privacidad se pone en la entrada. Hoy nada los borra de la base.
 
 ## 6. Clientes, programas y portal
 

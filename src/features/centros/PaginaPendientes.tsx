@@ -221,7 +221,7 @@ export function PaginaPendientes() {
           <EstadoVacio
             celebracion
             nota="¡Todo enviado!"
-            detalle="No tienes capturas, pendientes del centro, entregas ni movimientos de caja chica esperando señal en este celular."
+            detalle="No tienes capturas, pendientes del centro, visitas, datos revisados, entregas ni movimientos de caja chica esperando señal en este celular."
           />
         ) : (
           // Con algo a medias o de otra persona no se celebra: daría a entender que ya no falta nada.
@@ -503,7 +503,7 @@ export function PaginaPendientes() {
             {enviosDeOtra.enEspera + enviosDeOtra.conError > 0 ? (
               <FilaLista
                 huevo="por_enviar"
-                titulo="Entregas, caja chica y pendientes del centro"
+                titulo="Entregas, caja chica, visitas, datos revisados y pendientes del centro"
                 detalle={faltanEnPalabras(enviosDeOtra.conError, enviosDeOtra.enEspera)}
               />
             ) : null}

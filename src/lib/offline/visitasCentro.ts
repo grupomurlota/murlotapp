@@ -6,6 +6,7 @@ import { DIAS_VISITAS, diaDeVisita, type VisitaCentro } from '../dominio/visitas
 import { descargarParaCelular } from '../supabase/estadoAcceso'
 import { useSesion } from '../supabase/sesionContexto'
 import { db, esDeCola, TIPO_VISITA, TIPO_VISITA_SALIDA, type EnvioCola, type PayloadRegistro, type VisitasGuardadas } from './db'
+import { vecesQueSalio } from './borrarVisitas'
 import { altaDe } from './dependencias'
 import { siExiste, useDescargaTrasEnvio } from './operacion'
 import { encolarRegistro } from './pendientesCentro'
@@ -13,7 +14,8 @@ import { useEnLinea } from './useEnLinea'
 
 /**
  * Visitas al centro en el celular (RF-CEN-19): se registran y se ven sin señal, y salen solas al volver. La copia es de
- * cada persona, porque trae nombres: quien entra después en el mismo celular no los ve.
+ * cada persona, porque trae nombres: quien entra después en el mismo celular no los ve, y se borra al salir o al dejar de
+ * ser responsable del centro (`borrarVisitas.ts`).
  */
 
 export const COLUMNAS_VISITA =
@@ -52,11 +54,15 @@ export async function leerDiasOtraGranja(cliente: SupabaseClient): Promise<numbe
   return (data?.[0] as { dias_otra_granja: number | null } | undefined)?.dias_otra_granja ?? null
 }
 
-/** Descarga las de los últimos días. Si falla, o si la base todavía no tiene la tabla, la copia anterior sigue. */
+/**
+ * Descarga las de los últimos días en lugar de la copia anterior, y borra de la cola lo ya enviado, que también trae nombres:
+ * lo que la base ya no regresa deja de estar en el celular. Si falla, o si la base todavía no tiene la tabla, todo sigue igual.
+ */
 export async function sincronizarVisitas(centroId: string, personaId: string, cliente: SupabaseClient, hoy: string): Promise<void> {
   const descargadoEn = new Date().toISOString()
+  const alEmpezar = vecesQueSalio()
   // Antes de preguntar: todo lo que ya se había enviado viene en esta descarga.
-  const enviadas = (await enviosDelCentro(centroId)).filter((e) => e.estado === 'enviado').map((e) => e.id)
+  const enviadas = (await enviosDelCentro(centroId)).filter((e) => e.estado === 'enviado' && esDeCola(e, personaId)).map((e) => e.id)
   const datos = await siExiste(
     descargarParaCelular(cliente, async () => {
       const visitas = cliente.from('v_visitas_centro').select(COLUMNAS_VISITA).eq('centro_id', centroId)
@@ -69,15 +75,18 @@ export async function sincronizarVisitas(centroId: string, personaId: string, cl
     }),
     null,
   )
-  if (datos) await db.visitasCentro.put({ centroId, personaId, descargadoEn, enviadas, ...datos })
+  if (!datos || vecesQueSalio() !== alEmpezar) return
+  await db.transaction('rw', [db.visitasCentro, db.cola], async () => {
+    await db.visitasCentro.put({ centroId, personaId, descargadoEn, ...datos })
+    await db.cola.bulkDelete(enviadas)
+  })
 }
 
 /** Lo descargado con lo que esta persona registró y todavía no viene en la descarga, de la más nueva a la más vieja. */
 export function combinarVisitas(copia: VisitasGuardadas | null, envios: readonly EnvioCola[], hoy: string): VisitaCentro[] {
-  const suyos = envios.filter((e) => !(e.estado === 'enviado' && copia?.enviadas.includes(e.id)))
   const porId = new Map((copia?.visitas ?? []).map((v) => [v.id, v]))
-  for (const e of suyos) if (e.tipo === TIPO_VISITA && !porId.has(e.id)) porId.set(e.id, { ...(filaDe(e) as unknown as VisitaCentro), salio_en: null })
-  for (const e of suyos) {
+  for (const e of envios) if (e.tipo === TIPO_VISITA && !porId.has(e.id)) porId.set(e.id, { ...(filaDe(e) as unknown as VisitaCentro), salio_en: null })
+  for (const e of envios) {
     // Una salida que el servidor rechazó no cuenta: para los demás sigue adentro.
     const v = e.tipo === TIPO_VISITA_SALIDA && e.estado !== 'error' ? porId.get(altaDe(e)) : undefined
     if (v && !v.salio_en) porId.set(v.id, { ...v, salio_en: String(filaDe(e).salio_en) })
@@ -116,7 +125,7 @@ export function useVisitasCentro(centroId: string | null, hoy: string): EstadoVi
     })).subscribe({
       next: ({ copia, envios }) => {
         setLectura({ de, copia, envios })
-        revisar(envios.filter((e) => e.estado === 'enviado' && !copia?.enviadas.includes(e.id)).map((e) => e.id).sort().join())
+        revisar(envios.filter((e) => e.estado === 'enviado').map((e) => e.id).sort().join())
       },
       error: () => setLectura({ de, copia: null, envios: [] }),
     })

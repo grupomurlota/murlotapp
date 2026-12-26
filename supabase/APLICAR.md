@@ -2202,7 +2202,7 @@ select abierto, vacunas_aprobadas, (select count(*) from public.clientes_portal 
 
 Con esto, cada centro ve los números que se repiten o que no cuadran, y dice por qué están bien; y el responsable anota quién entra al centro, también sin señal. No son alertas: no cambian las alertas ni los avisos, y no detienen ninguna captura. La base gana cuatro tablas y dos vistas; no cambia nada de lo que ya hay.
 
-Va después de 0048 (sección 26) y antes de la app. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva; si la app nueva sale antes que 0049, no se pierde nada: los datos por revisar salen vacíos y las visitas esperan en el celular hasta que la apliques.
+Va después de 0048 (sección 26) y antes de la app. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva; si la app nueva sale antes que 0049, no se pierde nada: los datos por revisar dicen que no se pudieron leer y las visitas esperan en el celular hasta que la apliques.
 
 **Las visitas guardan nombres de personas.** Antes de registrar la primera de verdad, Dirección decide qué aviso de privacidad se pone en la entrada y cuánto tiempo se guardan los nombres (docs/AVANCE.md, P-076). Hoy nada los borra solo.
 
@@ -2262,7 +2262,7 @@ En el SQL Editor, `v_datos_por_revisar` siempre sale vacía: solo enseña lo que
 ### 27.3 La app nueva
 
 1. Publica la versión nueva de la app.
-2. Con el responsable de un centro, abre Más → Datos por revisar: debe abrir sin error. Si hay renglones, compara uno con su captura antes de tocar «Está bien así»: lo aclarado no vuelve a salir.
+2. Con el responsable de un centro, abre Más → Datos por revisar: debe abrir sin error. Si hay renglones, compara uno con su captura antes de tocar «Está bien así»: lo aclarado no vuelve a salir. Una parvada sin huevo ni muertes no debe salir por repetir el alimento o el agua.
 3. Con el responsable, en modo avión, abre Capturar → Registrar una visita y anota una **de prueba**, con el nombre `Visita de prueba`. Quita el modo avión: debe salir sola de «Por enviar». Después toca «Registrar salida».
 4. Con el MVZ, abre Mando → Indicadores, entra a ese centro y busca «Visitas al centro»: ahí está la de prueba. Con personal de campo o logística no debe salir en ningún lado.
 5. Con el MVZ, abre Mando → Administración → Umbrales: «Días desde otra granja» debe estar vacío. Déjalo así hasta que lo defina (P-074).
@@ -2278,7 +2278,7 @@ En el SQL Editor, `v_datos_por_revisar` siempre sale vacía: solo enseña lo que
   delete from public.visitas_centro where nombre = 'Visita de prueba' returning id, entro_en;
   ```
 
-- **Si los centros dejaran de actualizarse** después de 0049 y fuera por los datos por revisar, quita solo esa vista. No guarda nada: la app sigue y la lista sale vacía.
+- **Si los centros dejaran de actualizarse** después de 0049 y fuera por los datos por revisar, quita solo esa vista. No guarda nada: la app sigue y esa pantalla dice que no se pudo leer.
 
   ```sql
   drop view public.v_datos_por_revisar;

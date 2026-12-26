@@ -1257,9 +1257,9 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ### Qué quedó
 
-- **Qué le falta a cada cliente** (Mando → Clientes → Apertura del portal): cada uno dice «Listo para abrir» o «Le falta: …», y la confirmación lo repite. No impide abrirle.
+- **Qué le falta a cada cliente** (Mando → Clientes → Apertura del portal): cada uno dice «Listo para abrir» o «Le falta: …», y la confirmación lo repite. No impide abrirle. Si no se pudo leer, lo dice.
 - **En qué va cada cuenta de cliente:** si falta cambiar la contraseña temporal y cuándo vence, si ya venció, o si falta aceptar el aviso.
-- **Teléfono de atención y horario:** los pone Dirección y empiezan vacíos. El cliente los ve en un reporte urgente, en Ayuda y en la pantalla del aviso de privacidad. Sin teléfono, un reporte urgente le pide llamar a su contacto en Grupo Murlota.
+- **Teléfono de atención y horario:** los pone Dirección y empiezan vacíos. Se puede escribir con paréntesis, guiones o +52: la app guarda las 10 cifras. El cliente los ve en un reporte urgente, en Ayuda y en la pantalla del aviso de privacidad. Sin teléfono, un reporte urgente le pide llamar a su contacto en Grupo Murlota.
 - **Un reporte sin enviar se queda en el celular del cliente,** sin las fotos. Inicio e Incidencias se lo recuerdan. Si se pierde la respuesta y lo manda otra vez, no se abre otro caso.
 - **Mi granja sin señal:** enseña lo último que se vio, con su fecha.
 - **Al salir se borra todo eso del celular.** También cuando se cierra el portal o la organización deja de ser suya.
@@ -1272,7 +1272,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 2. Abre la ficha de un cliente: junto a su cuenta dice en qué va.
 3. Entra como Teresa (productora) y acepta el aviso. En «Algo pasa con mis aves», escribe algo, cierra la pestaña y vuelve a abrir la app: Inicio dice «Tiene un reporte sin enviar».
 4. Con Teresa, abre Mi granja, quita la señal y vuelve a abrirla: dice de cuándo es lo que ves.
-5. Automáticas: `npx vitest run supabase/tests/permisos.apertura.test.ts tests/clientes.test.tsx tests/clientes.cuentas.test.tsx tests/incidencias.clientes.test.tsx tests/portal.inicio.test.tsx tests/ayudaPortal.test.tsx tests/demo.clientes.test.ts`.
+5. Automáticas: `npx vitest run supabase/tests/permisos.apertura.test.ts tests/clientes.test.tsx tests/clientes.cuentas.test.tsx tests/incidencias.clientes.test.tsx tests/portal.inicio.test.tsx tests/ayudaPortal.test.tsx tests/demo.clientes.test.ts src/lib/dominio/telefono.test.ts`.
 
 ### Supuestos
 
@@ -1299,7 +1299,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ## Centros · Datos por revisar y visitas (26 de diciembre de 2026)
 
-**Construido, sin publicar.** Primero se aplica la migración 0049 y después se publica la app (`supabase/APLICAR.md`, sección 27); si la app sale antes, los datos por revisar salen vacíos y las visitas esperan en el celular. Ninguna función del servidor cambia. Cubre lo que faltaba de RF-CEN-07 y RF-CEN-19.
+**Construido, sin publicar.** Primero se aplica la migración 0049 y después se publica la app (`supabase/APLICAR.md`, sección 27); si la app sale antes, los datos por revisar dicen que no se pudieron leer y las visitas esperan en el celular. Ninguna función del servidor cambia. Cubre lo que faltaba de RF-CEN-07 y RF-CEN-19.
 
 ### Qué quedó
 
@@ -1307,7 +1307,8 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 - **«Está bien así»:** pide por qué, y ese dato no vuelve a salir. Si hay que corregir, «Abrir captura» sale en el celular que la tiene. «Datos distintos» quedó en la misma pantalla, abajo.
 - **Visitas al centro** (Centros → Más y Capturar): nombre, de dónde viene, si estuvo en otra granja con aves y cuándo, si se desinfectó, y sus horas de entrada y salida. Sin teléfono, identificación ni foto.
 - **Las dos cosas funcionan sin señal,** salen solas al volver y no se duplican.
-- **En Mando:** los datos por revisar van plegados al final de Alertas, con los ya aclarados. Las visitas de los últimos 30 días, y las más antiguas, van en Indicadores de cada centro, para el MVZ y Dirección.
+- **Los nombres de las visitas no se quedan en el celular:** se borran al salir, al dejar de ser responsable del centro y cuando la base ya no los regresa. Lo que falta por enviar no se borra.
+- **En Mando:** los datos por revisar van plegados al final de Alertas, con los ya aclarados. Dice qué hacer si un número está mal: lo corrige quien lo capturó, en su celular y hasta 7 días después de enviarlo. Las visitas de los últimos 30 días, y las más antiguas, van en Indicadores de cada centro, para el MVZ y Dirección.
 - **«Días desde otra granja»** (Mando → Administración → Umbrales): lo pone el MVZ y empieza sin definir. Mientras tanto la app solo dice hace cuántos días fue.
 - **Demostración:** una racha en Veranda, un salto de kilometraje en CDMX y dos visitas en Veranda.
 
@@ -1318,11 +1319,11 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 3. Entra como Adriana (responsable de CDMX) o Rocío (logística): ven el kilometraje que salta.
 4. Entra como Ramiro (MVZ): en Alertas abre «Datos por revisar», y en Indicadores de Veranda, «Visitas al centro». En Umbrales, pon un número en «Días desde otra granja». Vuelve como Graciela, registra una visita que estuvo antes en otra granja y mira el aviso.
 5. Entra como Efraín (campo): no ve ninguna de las dos cosas.
-6. Automáticas: `npx vitest run supabase/tests/permisos.revisiones.test.ts supabase/tests/permisos.visitas.test.ts tests/offline.visitas.test.ts tests/centros.revisiones.test.tsx tests/mando.revisiones.test.tsx tests/demo.pendientes.test.ts src/lib/dominio/datosPorRevisar.test.ts src/lib/dominio/visitasCentro.test.ts`.
+6. Automáticas: `npx vitest run supabase/tests/permisos.revisiones.test.ts supabase/tests/permisos.visitas.test.ts tests/offline.visitas.test.ts tests/centros.revisiones.test.tsx tests/mando.revisiones.test.tsx tests/demo.pendientes.test.ts tests/sesion.test.tsx src/lib/dominio/datosPorRevisar.test.ts src/lib/dominio/visitasCentro.test.ts`.
 
 ### Supuestos
 
-- **Cuándo sale un dato:** 3 bitácoras seguidas iguales y más de 1,500 km de un jalón. Con huevo, mortalidad y agua en 0, repetirse no cuenta.
+- **Cuándo sale un dato:** 3 bitácoras seguidas iguales y más de 1,500 km de un jalón. Que se repitan las aves, el alimento, el agua o la temperatura es normal; la racha sale si se repiten dos o más clases de huevo, o si hubo muertes y las aves siguen iguales.
 - **El personal de campo no ve los datos por revisar,** para que no se lean como un regaño.
 - **Solo el responsable registra visitas.** Los nombres los ven él, el MVZ y Dirección. No van a la auditoría, al exporte ni a los reportes.
 - **Una entrada de otro día sin salida** se queda como «Sin salida anotada»: ponerla después sería inventar la hora.
@@ -1334,7 +1335,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ### Preguntas para Murlota
 
-- **P-073 · MVZ y Dirección:** ¿3 bitácoras iguales seguidas y 1,500 km son los puntos correctos para pedir que alguien revise?
+- **P-073 · MVZ y Dirección:** ¿3 bitácoras iguales seguidas y 1,500 km son los puntos correctos para pedir que alguien revise? ¿Está bien que una crecedora sin muertes no salga aunque repita el alimento y el agua?
 - **P-074 · MVZ:** ¿cuántos días deben pasar desde que alguien estuvo en otra granja con aves, y qué se hace si fueron menos?
 - **P-075 · Dirección:** ¿está bien que el personal de campo no vea los datos por revisar?
 - **P-076 · Dirección:** ¿qué aviso de privacidad se pone en la entrada, cuánto tiempo se guardan los nombres y quién los borra? La propuesta es 12 meses. Hace falta decidirlo antes de registrar la primera visita real.

@@ -87,11 +87,11 @@ export function describirPorRevisar(grupo: GrupoPorRevisar): { titulo: string; d
     case 'incompleta':
       return { titulo: `${lugar}: faltan datos`, detalle: cuando }
     case 'atras':
-      return { titulo: `${lugar}: el kilometraje va para atrás`, detalle: `Iba en ${km(d.km_antes)} y el siguiente viaje empezó en ${km(d.km_despues)}.` }
+      return { titulo: `${lugar}: el kilometraje va para atrás`, detalle: `${cuando} Iba en ${km(d.km_antes)} y el siguiente viaje empezó en ${km(d.km_despues)}.` }
     case 'salto':
       return {
         titulo: `${lugar}: ${km((d.km_despues ?? 0) - (d.km_antes ?? 0))} km de un jalón`,
-        detalle: `De ${km(d.km_antes)} a ${km(d.km_despues)}. Puede sobrar un número o faltar un viaje.`,
+        detalle: `${cuando} De ${km(d.km_antes)} a ${km(d.km_despues)}. Puede sobrar un número o faltar un viaje.`,
       }
     case 'sin_regreso':
       return { titulo: `${lugar}: falta el kilometraje de regreso`, detalle: `Viaje del ${diaYMes(d.hasta)}.` }

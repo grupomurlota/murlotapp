@@ -370,7 +370,6 @@ function avisoDiasAnteriores(faltan: number): AvisoHoy | null {
   }
 }
 
-/** Solo lo urgente o con la fecha vencida (RF-CEN-16). Los demás pendientes se ven en Más. */
 /** Números que se repiten o que no cuadran (RF-CEN-07). No es una alerta: va en neutro. */
 function avisoPorRevisar(cuantos: number): AvisoHoy | null {
   if (cuantos === 0) return null
@@ -385,6 +384,7 @@ function avisoPorRevisar(cuantos: number): AvisoHoy | null {
   }
 }
 
+/** Solo lo urgente o con la fecha vencida (RF-CEN-16). Los demás pendientes se ven en Más. */
 function avisoPendientes(incidencias: Incidencia[], hoy: string): AvisoHoy | null {
   const abiertos = incidencias.filter((i) => !estaCerrada(i.estado))
   const urgentes = abiertos.filter((i) => i.prioridad === 'urgente').length

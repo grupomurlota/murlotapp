@@ -80,8 +80,10 @@ create policy datos_revisados_crear on public.datos_revisados for insert to auth
 
 -- Reglas:
 --   repite: 3 o más bitácoras seguidas del mismo lugar con los mismos números. Un día sin capturar no corta la racha;
---     una bitácora distinta, sí. Con huevo, mortalidad y agua en 0 no cuenta: en una parvada chica y sana lo demás se
---     repite de verdad. Los campos son los que R-01 y R-02 ya comparan con ayer; en R-03, sus enteros obligatorios.
+--     una bitácora distinta, sí. Que se repitan las aves, el alimento, el agua o la temperatura es normal: se sirve y se
+--     ajusta lo mismo cada día. Lo raro es que se repitan dos o más clases de huevo, que se cuentan pieza por pieza, o que
+--     haya muertes y las aves sigan iguales. SUPUESTO: sin nada de eso no sale. Los campos son los que R-01 y R-02 ya
+--     comparan con ayer; en R-03, sus enteros obligatorios.
 --   vacia: 0 aves o sin alimento. Con 0 aves solo mientras la parvada sigue activa: cerrarla es justo lo que se pide.
 --   incompleta: falta un campo obligatorio de la versión con que se capturó. Los que dependen de otro campo no cuentan.
 --   km: el kilometraje va para atrás, salta, no tiene regreso aunque ya hubo otro viaje, o el viaje fue de 0 km.
@@ -108,11 +110,12 @@ bitacora as materialized (
 -- La última bitácora de cada lugar y fecha, con sus números en un solo texto.
 dia as (
   select distinct on (lugar, b.fecha) b.id, b.fecha, coalesce(b.parvada_id, b.area_id) as lugar,
-         b.codigo || ':' || n.numeros as numeros, n.con_algo
+         b.codigo || ':' || n.numeros as numeros, n.raro
     from bitacora b
    cross join lateral (
      select string_agg(x.campo || '=' || coalesce(trim_scale(x.numero)::text, ''), ',' order by x.campo) as numeros,
-            coalesce(bool_or(x.numero > 0 and x.campo ~ '^(huevo_|mortalidad|agua_)'), false) as con_algo
+            count(*) filter (where x.numero > 0 and x.campo ~ '^huevo_') >= 2
+              or count(*) filter (where x.numero > 0 and x.campo ~ '^mortalidad') > 0 as raro
        from (
          select q.campo, public.numero_captura(b.datos -> q.campo) as numero
            from (
@@ -138,7 +141,7 @@ racha as (
                   - row_number() over (partition by d.lugar, d.numeros order by d.fecha) as isla
         from dia d
     ) i
-   where i.con_algo
+   where i.raro
    group by i.lugar, i.numeros, i.isla
   having count(*) >= 3
    order by i.lugar, i.numeros, max(i.fecha) desc

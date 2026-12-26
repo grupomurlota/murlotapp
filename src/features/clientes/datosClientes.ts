@@ -15,6 +15,7 @@ import type {
   TipoSeguimiento,
 } from '../../lib/supabase/tipos'
 import { plural } from '../../components/trenteraConteo'
+import { siExiste } from '../../lib/offline/operacion'
 import { exigirCambio, filas } from '../admin/datosCatalogos'
 import { mensajeErrorCatalogo } from '../admin/errores'
 import { ROLES_VEN_CASOS } from './datosCasos'
@@ -168,15 +169,9 @@ export interface Preparacion {
   cuentas: { persona_id: string; estado: EstadoCuentaCliente; vence_en: string | null }[]
 }
 
-/** Qué tiene ya cada cliente. Nulo si falla o la base es anterior a la app: las pantallas siguen sin este dato. */
-export async function cargarPreparacion(cliente: SupabaseClient): Promise<Preparacion[] | null> {
-  try {
-    const { data, error } = await cliente.rpc('preparacion_del_portal')
-    return error ? null : (data as Preparacion[] | null)
-  } catch {
-    return null
-  }
-}
+/** Qué tiene ya cada cliente. Nulo si la base es anterior a la app: las pantallas siguen sin este dato. */
+export const cargarPreparacion = (cliente: SupabaseClient): Promise<Preparacion[] | null> =>
+  siExiste(Promise.resolve(cliente.rpc('preparacion_del_portal')).then(filas<Preparacion>), null)
 
 const FALTA_EN_INICIO: Record<TipoCliente, string> = {
   productor: 'registrar su granja',

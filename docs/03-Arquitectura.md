@@ -152,19 +152,19 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 ### 5.10 Abrir el portal a un cliente
 
 1. `preparacion_del_portal()` calcula al momento qué tiene ya cada cliente y en qué va cada una de sus cuentas, con las mismas reglas que usa el portal. No lleva nombres, correos ni montos.
-2. La app lo dice en palabras: «Listo para abrir» o «Le falta: …». Solo informa: Dirección decide y abre.
+2. La app lo dice en palabras: «Listo para abrir» o «Le falta: …». Solo informa: Dirección decide y abre. Si no se pudo leer, lo dice y deja reintentar.
 3. El teléfono de atención lo escribe Dirección con `fijar_contacto_portal()`. Llega al cliente en `portal_inicio()`, solo si su portal está abierto. Sin teléfono, la app no manda llamar a ningún número.
 
 ### 5.11 Datos por revisar
 
-1. No hay tarea programada: `v_datos_por_revisar` busca, cada vez que se lee, los números que se repiten o que no cuadran en los últimos 14 días. Al corregir la captura, el renglón se quita solo.
+1. No hay tarea programada: `v_datos_por_revisar` busca, cada vez que se lee, los números que se repiten o que no cuadran en los últimos 14 días. Al corregir la captura, el renglón se quita solo. Repetir solo aves, alimento, agua o temperatura es normal y no sale.
 2. El celular la baja con el resto de la operación del centro, así que se ve sin señal.
 3. «Está bien así» guarda el motivo en `datos_revisados` y sale por la cola, como lo demás. Lo aclarado no vuelve a salir mientras los números sean los mismos.
 4. No es una alerta: no detiene capturas, no entra a los avisos y no dice quién capturó.
 
 ### 5.12 Visita al centro
 
-1. El responsable la anota en la puerta. Se guarda en el celular con su identificador y sale por la cola: primero la entrada y luego la salida, que es otro registro. Si dos celulares anotan la salida, cuenta la primera.
+1. El responsable la anota en la puerta. Se guarda en el celular con su identificador y sale por la cola: primero la entrada y luego la salida, que es otro registro. Si dos celulares anotan la salida, cuenta la primera. Ya enviadas, los nombres quedan solo en la copia de esa persona, que se borra al salir o al dejar de ser responsable del centro (`src/lib/offline/borrarVisitas.ts`).
 2. La hora es la del celular. Si va adelantada, la base la baja a la hora en que llegó.
 3. La app dice hace cuántos días estuvo en otra granja con aves, sin juzgarlo. Solo avisa si pasaron menos días de los que haya puesto el MVZ en `ajustes_visitas`, que empieza sin definir, y nunca impide registrar.
 

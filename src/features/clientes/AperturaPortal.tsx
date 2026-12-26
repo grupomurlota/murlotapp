@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
 import { CampoTexto } from '../../components/CampoTexto'
 import { Confirmar } from '../../components/Confirmar'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Seccion } from '../../components/Seccion'
 import { enLista } from '../../components/trenteraConteo'
-import { telefonoLegible } from '../../lib/dominio/telefono'
+import { diezCifras, telefonoLegible } from '../../lib/dominio/telefono'
 import { fechaConAnio } from '../../lib/dominio/fechas'
 import { esDobleToque } from '../../lib/dobleToque'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
@@ -99,11 +100,9 @@ export function AperturaPortal({ cliente, datos, recargar: recargarClientes }: P
   const apertura = (id: string) => aperturas.find((a) => a.organizacion_id === id)
   // Uno inactivo no puede entrar: solo se lista si quedó abierto, para poder cerrarlo.
   const clientes = datos.clientes.filter((c) => c.activa || apertura(c.id)?.abierto)
-  const falta = (c: Cliente) => {
-    const suya = preparacion.datos?.find((p) => p.organizacion_id === c.id)
-    return suya && queLeFalta(c.tipo, suya)
-  }
-  const entrarian = preparacion.datos?.filter((p) => apertura(p.organizacion_id)?.abierto && puedeEntrar(p)).length
+  // Si la última lectura falló, lo anterior ya no se da por cierto.
+  const preparados = preparacion.error ? null : preparacion.datos
+  const entrarian = preparados?.filter((p) => apertura(p.organizacion_id)?.abierto && puedeEntrar(p)).length
   const escribiendo = modo === 'aviso' || !aviso
   const confirmacion = { ocupado, error, alCancelar: cancelar, disparador }
 
@@ -201,6 +200,18 @@ export function AperturaPortal({ cliente, datos, recargar: recargarClientes }: P
       </Seccion>
 
       <Seccion titulo="Clientes" detalle="Cada uno se abre aparte.">
+        {preparacion.error && clientes.length > 0 ? (
+          <Aviso
+            tipo="atencion"
+            anunciar
+            titulo="No se pudo leer qué le falta a cada cliente"
+            accion={
+              <Boton variante="enlace" onClick={preparacion.recargar}>
+                Reintentar
+              </Boton>
+            }
+          />
+        ) : null}
         {clientes.length === 0 ? (
           <EstadoVacio nota="Todavía no hay clientes que abrir" detalle="Los dan de alta Comercial y el Administrador de la app, cuando ya hay aviso publicado." />
         ) : (
@@ -209,7 +220,8 @@ export function AperturaPortal({ cliente, datos, recargar: recargarClientes }: P
               const abierto = apertura(c.id)?.abierto ?? false
               const encendidos = BLOQUES.filter((b) => apertura(c.id)?.bloques_centro.includes(b))
               const esSocio = c.tipo === 'socio_ciidenna'
-              const leFalta = falta(c)
+              const suya = preparados?.find((p) => p.organizacion_id === c.id)
+              const leFalta = suya && queLeFalta(c.tipo, suya)
               const textoFalta = leFalta?.length ? `Le falta: ${enLista(leFalta)}.` : null
               return (
                 <RenglonAcciones
@@ -259,10 +271,12 @@ export function AperturaPortal({ cliente, datos, recargar: recargarClientes }: P
                     >
                       {abierto
                         ? 'Sus personas ya no podrán entrar. Sus datos se quedan.'
-                        : portalAbierto
-                          ? 'Sus personas podrán entrar en cuanto acepten el aviso.'
-                          : 'Sus personas podrán entrar cuando también abras el portal.'}
-                      {!abierto && textoFalta ? <span className="block font-bold">{textoFalta}</span> : null}
+                        : suya && !puedeEntrar(suya)
+                          ? 'Todavía no va a poder entrar nadie de este cliente.'
+                          : portalAbierto
+                            ? 'Sus personas podrán entrar en cuanto acepten el aviso.'
+                            : 'Sus personas podrán entrar cuando también abras el portal.'}
+                      {!abierto && (textoFalta || preparacion.error) ? <span className="block font-bold">{textoFalta ?? 'No se pudo leer qué le falta.'}</span> : null}
                     </Confirmar>
                   ) : modo === `bloques:${c.id}` ? (
                     <BloquesSocio
@@ -302,16 +316,15 @@ function FormularioContacto({ cliente, contacto, alGuardar, alCancelar, disparad
   const [telefono, setTelefono] = useState(contacto ? telefonoLegible(contacto.telefono) : '')
   const [horario, setHorario] = useState(contacto?.horario ?? '')
   const [revisar, setRevisar] = useState(false)
-  const limpio = telefono.replace(/[\s-]/g, '')
   // Vacío lo quita, si ya había uno.
-  const mal = !/^\d{10}$/.test(limpio) && !(contacto && limpio === '')
+  const limpio = contacto && telefono.trim() === '' ? '' : diezCifras(telefono)
   return (
     <MarcoFormulario
       titulo={contacto ? 'Cambiar el teléfono' : 'Poner el teléfono'}
       textoGuardar="Guardar teléfono"
       preparar={() => {
         setRevisar(true)
-        if (mal) {
+        if (limpio === null) {
           document.getElementById(`${id}-telefono`)?.focus()
           return null
         }
@@ -331,8 +344,8 @@ function FormularioContacto({ cliente, contacto, alGuardar, alCancelar, disparad
         tamano="normal"
         valor={telefono}
         onCambio={setTelefono}
-        ayuda={`10 números. Lo ven todos los clientes.${contacto ? ' Déjalo vacío para quitarlo.' : ''}`}
-        errores={revisar && mal ? ['Escribe el teléfono con 10 números.'] : []}
+        ayuda={`10 números, con o sin +52. Lo ven todos los clientes.${contacto ? ' Déjalo vacío para quitarlo.' : ''}`}
+        errores={revisar && limpio === null ? ['Escribe el teléfono con 10 números.'] : []}
       />
       <CampoTexto id={`${id}-horario`} etiqueta="Horario" tamano="normal" maxLength={80} valor={horario} onCambio={setHorario} ayuda="Por ejemplo: lunes a viernes, de 9 a 5." />
     </MarcoFormulario>

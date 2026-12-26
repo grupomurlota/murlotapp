@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { dobleToque } from '../src/lib/dobleToque'
@@ -31,7 +31,7 @@ async function guardar({ porRevisar = [], visitas = [], diasOtraGranja = null }:
   await db.centros.put(VER)
   await db.sincronizaciones.put({ centroId: VER.id, sincronizadoEn, fechaTareas: HOY })
   await db.operacion.put({ ...operacionVacia(VER.id), sincronizadoEn, porRevisar })
-  await db.visitasCentro.put({ centroId: VER.id, personaId: UID_PRUEBA, descargadoEn: sincronizadoEn, enviadas: [], visitas, diasOtraGranja })
+  await db.visitasCentro.put({ centroId: VER.id, personaId: UID_PRUEBA, descargadoEn: sincronizadoEn, visitas, diasOtraGranja })
 }
 function abrir(ruta: string, rol: RolApp = 'responsable_centro') {
   const tablas = { membresias: [membresia(rol, VER.id)], centros: [VER] }
@@ -110,11 +110,24 @@ describe('Datos por revisar', () => {
     expect(screen.queryByText(/REP-01/)).toBeNull()
   })
 
-  it('sin nada por revisar lo dice, con una sola nota a mano', async () => {
+  it('sin nada por revisar lo dice sin celebrar, y sin señal dice de cuándo es', async () => {
     await guardar()
     abrir('/centros/choques')
-    expect(await screen.findByText('Todo en orden')).toBeInTheDocument()
-    expect(document.querySelectorAll('main .font-marcador')).toHaveLength(1)
+    expect(await screen.findByText('Ningún número por revisar en lo guardado en tu celular, hoy a las 06:00. Con señal se actualiza.')).toBeInTheDocument()
+    expect(document.querySelectorAll('main .font-marcador')).toHaveLength(0)
+  })
+
+  it('con señal y recién leído, lo dice; si no se pudo leer, no dice que no hay', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
+    await guardar()
+    abrir('/centros/choques')
+    expect(await screen.findByText('Ningún número se repite ni deja de cuadrar.')).toBeInTheDocument()
+    cleanup()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    await db.operacion.put({ ...operacionVacia(VER.id), sincronizadoEn: `${HOY}T12:00:00.000Z` })
+    abrir('/centros/choques')
+    expect(await screen.findByText('Con señal verás si hay números por revisar.')).toBeInTheDocument()
+    expect(screen.queryByText(/Ningún número/)).toBeNull()
   })
 })
 

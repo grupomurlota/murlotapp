@@ -6,8 +6,8 @@ import { db, esDeCola, TIPO_DATO_REVISADO, type PayloadRegistro } from './db'
 import { encolarRegistro } from './pendientesCentro'
 
 /** La fila de `datos_revisados` con la que se aclara un renglón. */
-export const filaDeRevision = ([d, ...demas]: GrupoPorRevisar, motivo: string) => ({
-  id: globalThis.crypto.randomUUID() as string,
+export const filaDeRevision = ([d, ...demas]: GrupoPorRevisar, motivo: string, id: string = globalThis.crypto.randomUUID()) => ({
+  id,
   centro_id: d.centro_id,
   regla: d.regla,
   claves: [d, ...demas].map((x) => x.clave),

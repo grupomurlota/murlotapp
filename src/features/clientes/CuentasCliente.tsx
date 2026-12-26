@@ -78,7 +78,8 @@ async function leerCuentas(cliente: SupabaseClient, organizacionId: string, conA
       .select('id, nombre, correo, activa')
       .in('id', [...new Set(membresias.map((x) => x.persona_id))])
       .order('nombre'),
-    conAvance ? cargarPreparacion(cliente) : null,
+    // Si no se pudo leer, la ficha sigue sin ese dato.
+    conAvance ? cargarPreparacion(cliente).catch(() => null) : null,
   ])
   if (p.error) throw p.error
   const avances = preparacion?.find((o) => o.organizacion_id === organizacionId)?.cuentas
