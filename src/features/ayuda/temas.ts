@@ -265,6 +265,15 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     respuesta: 'Toca «Imprimir o guardar PDF». Donde se elige la impresora, escoge guardar como PDF. Sale lo que tienes abierto: la hoja de la red o el informe de un centro.',
   },
   {
+    id: 'clientes-registrar',
+    espacio: 'mando',
+    pantalla: 'Clientes',
+    roles: ['comercial', 'compras', 'mvz', 'administracion'],
+    pregunta: 'Un cliente me llamó. ¿Cómo lo registro?',
+    respuesta:
+      'Si es un problema, en Clientes, Incidencias, toca «Registrar un caso». Si pide productos, en Solicitudes, toca «Registrar una solicitud». Comercial registra las dos cosas; el MVZ y Administración, los casos que atienden; Compras, las solicitudes. El cliente lo lee en su portal tal como lo escribas, sin tu nombre.',
+  },
+  {
     id: 'administracion-cuentas',
     espacio: 'mando',
     pantalla: 'Administración',
