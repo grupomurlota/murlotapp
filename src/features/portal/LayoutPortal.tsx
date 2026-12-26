@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, Outlet } from 'react-router'
 import { Icono } from '../../components/Icono'
 import { SaltarAlContenido } from '../../components/SaltarAlContenido'
+import { ContextoAvisos } from '../../lib/offline/avisos'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useFocoAlNavegar } from '../../lib/useFocoAlNavegar'
 import { useMargenBarra } from '../../lib/useMargenBarra'
@@ -9,8 +10,11 @@ import { ContextoPantalla, type DatosPantalla } from '../../lib/usePantalla'
 import { useRegreso } from '../../lib/useRegreso'
 import { useManejoRuta } from '../../lib/useTituloRuta'
 import { AvisoContrasenaCambiada } from '../acceso/AvisoContrasenaCambiada'
+import { Campana } from '../avisos/Campana'
 import { AvisoDemo } from '../demo/AvisoDemo'
 import { useModoDemo } from '../demo/contextoDemo'
+import { Recorrido } from '../recorrido/Recorrido'
+import { useBandejaPortal } from './avisosPortal'
 import { BarraPortal } from './BarraPortal'
 import { usePortal } from './contextoPortal'
 import { ContextoIncidencias, useIncidenciasPortal } from './incidenciasPortal'
@@ -18,6 +22,7 @@ import { ContextoIncidencias, useIncidenciasPortal } from './incidenciasPortal'
 /**
  * Portal de clientes (celular primero), con el mismo orden que Centros: arriba el sello y la organización, o la
  * flecha y el título de una pantalla interior; abajo, las secciones. Lee `handle` de la ruta igual que Centros.
+ * También como en Centros, la campana de avisos va en las secciones y no en las pantallas con flecha.
  */
 export function LayoutPortal() {
   const manejo = useManejoRuta()
@@ -31,13 +36,18 @@ export function LayoutPortal() {
   useMargenBarra(barra)
   const enLinea = useEnLinea()
   const incidencias = useIncidenciasPortal()
+  const avisos = useBandejaPortal()
   const modoDemo = useModoDemo()
   return (
-    <div className="flex min-h-dvh flex-col bg-costal pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-tinta">
+    <div className="flex min-h-dvh flex-col bg-costal print:block print:min-h-0 print:bg-white pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-tinta">
       <title>{`${titulo} · MurlotApp`}</title>
       <SaltarAlContenido />
-      {modoDemo ? <AvisoDemo /> : null}
-      <div ref={barra} className="sticky top-0 z-30 data-alta:static data-alta:z-auto [@media(max-height:26rem)]:static [@media(max-height:26rem)]:z-auto">
+      {modoDemo ? (
+        <div className="print:hidden">
+          <AvisoDemo />
+        </div>
+      ) : null}
+      <div ref={barra} className="sticky top-0 z-30 data-alta:static data-alta:z-auto [@media(max-height:26rem)]:static [@media(max-height:26rem)]:z-auto print:hidden">
         <header className="border-b-2 border-noche bg-costal">
           <div className={`mx-auto flex min-h-[3.375rem] max-w-xl items-center pr-4 ${regreso ? 'gap-x-1 pl-1' : 'gap-x-2.5 pl-4'}`}>
             {regreso ? (
@@ -56,6 +66,11 @@ export function LayoutPortal() {
               <>
                 <img src="/marca/sello.png" alt="Grupo Murlota" width={36} height={36} className="size-[min(2.25rem,48px)] shrink-0" />
                 <p className="line-clamp-2 my-1 min-w-0 text-base leading-tight font-bold wrap-anywhere">{organizacion.nombre}</p>
+                <span data-recorrido="portal-campana" className="ml-auto shrink-0 empty:hidden">
+                  <ContextoAvisos value={avisos}>
+                    <Campana a="/portal/avisos" className="text-noche focus-visible:outline-tinta" />
+                  </ContextoAvisos>
+                </span>
               </>
             )}
           </div>
@@ -75,13 +90,17 @@ export function LayoutPortal() {
         ref={contenido}
         id="contenido"
         tabIndex={-1}
-        className={`mx-auto w-full max-w-xl flex-1 px-4 pt-4 focus:outline-none ${manejo.sinBarra ? 'pb-8' : 'pb-28'}`}
+        className={`mx-auto w-full max-w-xl flex-1 px-4 pt-4 focus:outline-none print:max-w-none print:p-0 ${manejo.sinBarra ? 'pb-8' : 'pb-28'}`}
       >
-        <AvisoContrasenaCambiada usted />
+        <div className="print:hidden">
+          <AvisoContrasenaCambiada usted />
+        </div>
         {regreso || tituloPropio ? null : <h1 className="mb-4 text-[1.75rem]">{titulo}</h1>}
         <ContextoPantalla value={setPantalla}>
           <ContextoIncidencias value={incidencias}>
-            <Outlet />
+            <ContextoAvisos value={avisos}>
+              <Outlet />
+            </ContextoAvisos>
           </ContextoIncidencias>
         </ContextoPantalla>
       </main>
@@ -90,6 +109,7 @@ export function LayoutPortal() {
           <BarraPortal />
         </ContextoIncidencias>
       )}
+      <Recorrido espacio="portal" tipo={organizacion.tipo} />
     </div>
   )
 }

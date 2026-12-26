@@ -11,6 +11,8 @@ import { fechaConAnio } from '../../lib/dominio/fechas'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { ListaCorta } from '../centros/operacion/ListaCorta'
+import { EncabezadoImpreso, Imprimir } from '../informe/Papel'
+import { useTituloAlImprimir } from '../informe/useTituloAlImprimir'
 import { AvancePrograma } from './AvancePrograma'
 import { usePortal } from './contextoPortal'
 import { ErrorPedido } from './ErrorPedido'
@@ -30,12 +32,14 @@ export function MiPrograma() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-[1.75rem]">Mi programa</h1>
+      <h1 className="text-[1.75rem] print:hidden">Mi programa</h1>
       <ErrorPedido que="los datos de su programa" pedido={pedido} />
       {cargando && !datos ? <Cargando /> : null}
       {!cargando && !error && !programa ? <EstadoVacio vacia nota="Aún no hay programas" detalle="Cuando registremos el suyo, lo verá aquí." /> : null}
       {programa && programas.length > 1 ? (
-        <Selector etiqueta="Elija un programa" etiquetaVisible opciones={programas.map((p) => ({ valor: p.id, etiqueta: p.nombre }))} valor={programa.id} onCambio={setElegido} />
+        <div className="print:hidden">
+          <Selector etiqueta="Elija un programa" etiquetaVisible opciones={programas.map((p) => ({ valor: p.id, etiqueta: p.nombre }))} valor={programa.id} onCambio={setElegido} />
+        </div>
       ) : null}
       {programa ? <Programa key={programa.id} programa={programa} /> : null}
     </div>
@@ -44,19 +48,24 @@ export function MiPrograma() {
 
 function Programa({ programa: p }: { programa: ProgramaPortal }) {
   const { cliente } = useSesion()
+  const titulo = `Avance de ${p.nombre}`
+  useTituloAlImprimir(titulo)
   return (
     <>
+      <EncabezadoImpreso titulo={titulo} />
       <div>
-        <h2 className="text-2xl wrap-anywhere">{p.nombre}</h2>
+        <h2 className="text-2xl wrap-anywhere print:hidden">{p.nombre}</h2>
         <p className="text-lg leading-snug wrap-anywhere text-tinta-2">{vigencia(p)}</p>
         {p.estado === 'cerrado' ? <p className="text-lg leading-snug font-bold">Este programa ya terminó.</p> : null}
       </div>
+      <Imprimir usted />
       <AvancePrograma programa={p} />
       <Seccion titulo="Capacitaciones">
         {p.capacitaciones.length === 0 ? (
           <p className="text-lg leading-snug">Todavía no hay capacitaciones registradas.</p>
         ) : (
           <ListaCorta
+            enPapel
             nombre="capacitaciones"
             filas={p.capacitaciones.map((c, i) => (
               <FilaLista key={i} titulo={c.tema} detalle={[fechaConAnio(c.fecha), c.municipio].filter(Boolean).join(', ')} masDetalle={plural(c.asistentes, 'asistente', 'asistentes')} />
@@ -64,7 +73,7 @@ function Programa({ programa: p }: { programa: ProgramaPortal }) {
           />
         )}
       </Seccion>
-      <Seccion titulo="Documentos">
+      <Seccion titulo="Documentos" className="print:hidden">
         {p.documentos.length === 0 ? (
           <p className="text-lg leading-snug">Todavía no hay documentos publicados.</p>
         ) : (

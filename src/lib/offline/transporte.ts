@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { BUCKET_PORTAL } from '../dominio/casos'
 import { leerEstadoAcceso, type EstadoAcceso } from '../supabase/estadoAcceso'
 import type { ResultadoEnvioCaptura } from './db'
 import { CODIGO_FOTO_RECHAZADA, ErrorTransporte } from './errores'
@@ -45,9 +46,10 @@ export interface PayloadCaptura {
 export interface Transporte {
   /**
    * Sube una foto sin sobrescribir. Si ya existía (reintento), responde 'ya_existia'. `autorId` es quien
-   * hizo la captura; se guarda en los metadatos de la foto.
+   * hizo la captura; se guarda en los metadatos de la foto. Por omisión va al bucket `evidencias`; en el del portal,
+   * que leen los clientes, va sin metadatos.
    */
-  subirFoto(ruta: string, blob: Blob, autorId?: string | null): Promise<'ok' | 'ya_existia'>
+  subirFoto(ruta: string, blob: Blob, autorId?: string | null, bucket?: string): Promise<'ok' | 'ya_existia'>
   /** Llama a la RPC idempotente. */
   enviarCaptura(payload: PayloadCaptura): Promise<ResultadoEnvioCaptura>
   /**
@@ -67,6 +69,8 @@ export interface Transporte {
   registrarCaja?(movimiento: MovimientoCajaEnvio): Promise<void>
   /** Inserta un pendiente del centro o un cambio, idempotente por id: reenviar la misma fila no la duplica. */
   insertarRegistro?(tabla: TablaRegistro, fila: Record<string, unknown>): Promise<void>
+  /** Llama a `registrar_entrega`. Repetir el propio envío no duplica: la entrega se reconoce por su pedido y su fecha. */
+  registrarEntrega?(p: object): Promise<void>
 }
 
 export type TablaRegistro = 'incidencias' | 'incidencias_cambios'
@@ -148,13 +152,13 @@ export function crearTransporteSupabase(obtenerCliente: () => SupabaseClient | n
     return c
   }
   return {
-    async subirFoto(ruta, blob, autorId) {
+    async subirFoto(ruta, blob, autorId, bucket = BUCKET_EVIDENCIAS) {
       const { error } = await cliente()
-        .storage.from(BUCKET_EVIDENCIAS)
+        .storage.from(bucket)
         .upload(ruta, blob, {
           upsert: false,
           contentType: blob.type || 'image/jpeg',
-          ...(autorId ? { metadata: { autor_id: autorId } } : {}),
+          ...(autorId && bucket !== BUCKET_PORTAL ? { metadata: { autor_id: autorId } } : {}),
         })
       if (!error) return 'ok'
       const e = error as ErrorStorage
@@ -185,6 +189,10 @@ export function crearTransporteSupabase(obtenerCliente: () => SupabaseClient | n
         const e = error as { message?: string; code?: string }
         throw new ErrorTransporte(e.message || 'No se pudo guardar.', { status: status ?? 0, code: e.code ?? '' })
       }
+    },
+    async registrarEntrega(p) {
+      const { error, status } = await cliente().rpc('registrar_entrega', { p })
+      if (error) throw new ErrorTransporte(error.message || 'No se pudo guardar la entrega.', { status: status ?? 0, code: error.code ?? '' })
     },
     async usuarioActual() {
       const c = obtenerCliente()

@@ -1,0 +1,26 @@
+import { useNavigate } from 'react-router'
+import { Boton } from '../../components/Boton'
+import { Seccion } from '../../components/Seccion'
+import { InstalarApp } from '../ayuda/InstalarApp'
+import { DudasPorPantalla } from '../ayuda/PaginaAyuda'
+import { temasPortal } from '../ayuda/temasPortal'
+import { ESTADO_REPETIR } from '../recorrido/contexto'
+import { recorridoPortal } from '../recorrido/pasos'
+import { usePortal } from './contextoPortal'
+
+/** Ayuda del portal (RF-ACC-12, RF-ACC-13): repetir el recorrido, dudas según el tipo de cliente e instalar la app. Abre sin señal. */
+export function PaginaAyudaPortal() {
+  const { organizacion } = usePortal()
+  const navegar = useNavigate()
+  return (
+    <div className="flex flex-col gap-8">
+      <Boton tamano="captura" ancho onClick={() => void navegar(recorridoPortal(organizacion.tipo).ruta, { state: ESTADO_REPETIR })}>
+        Repetir recorrido
+      </Boton>
+      <DudasPorPantalla temas={temasPortal(organizacion.tipo)} />
+      <Seccion titulo="Instalar la app">
+        <InstalarApp />
+      </Seccion>
+    </div>
+  )
+}

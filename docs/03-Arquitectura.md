@@ -83,7 +83,7 @@ Cada decisión tiene su alternativa y la razón, para poder revisarla después. 
 
 1. El productor abre "Algo pasa con mis aves": describe, adjunta fotos y marca la urgencia. La app vuelve a dibujar cada foto para quitarle la ubicación; si no puede, no la sube.
 2. La app le da un folio y la categoría decide quién la atiende: sanitaria y producción, el MVZ; entregas, la logística del centro que atiende la granja; administrativa, Administración; todas, Comercial.
-3. Quien la atiende ve el aviso en su campana y contesta en la app. El portal le dice al cliente "Le respondieron". WhatsApp y correo van después (RF-AVI-03).
+3. Quien la atiende ve el aviso en su campana y contesta en la app. El portal le dice al cliente "Le respondieron" y se lo avisa en su campana (5.8). WhatsApp y correo van después (RF-AVI-03).
 4. Al quedar resuelta, el cliente la cierra y puede calificarla; si contesta, vuelve a estar en atención. Después alimentará los indicadores y, si aplica, una mejora de SOP.
 
 ### 5.3 Solicitud de insumos o aves
@@ -120,12 +120,21 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 2. No hay tarea programada: la base calcula las fechas cada vez que alguien abre la lista. Solo se guarda una entrega cuando alguien la entrega, la cambia de fecha o la cancela.
 3. La logística del centro, Comercial o Compras registran la entrega: lo entregado, hasta 3 fotos sin ubicación y el origen, tomado de las recepciones de acopio (R-16) o escrito.
 4. La empresa la ve en Mis pedidos con la comunidad, el municipio y el estado de origen, sin el nombre de la productora. Si algo estuvo mal, abre un caso de calidad.
+5. En Centros se registra también sin señal, con la misma cola que las capturas: primero las fotos y luego la entrega. En el Mando pide señal.
+6. Cada envío dice cómo estaba la entrega cuando la persona la vio. Si alguien más la registró, la movió, la canceló o la corrigió mientras tanto, gana la primera y la base rechaza la segunda, que se puede corregir o descartar. Lo mismo si la segunda dice que sí se entregó: se confirma después de ver lo que anotó la otra persona.
+7. Si Comercial cambió los días del pedido o lo puso en pausa antes de que llegara una entrega ya hecha, la base la recibe igual, siempre que esa fecha haya sido del pedido.
 
 ### 5.7 Avance de un programa
 
 1. Comercial crea el programa con sus metas, y agrega beneficiarios por clave y municipio. Al entregar una granja, la liga a su beneficiario.
 2. Las visitas a esas granjas son las mismas de siempre. A los 6 y 12 meses de cada entrega, la base busca la visita con aves contadas más cercana.
 3. El gobierno o la fundación recibe solo conteos y los documentos publicados.
+
+### 5.8 Avisos del cliente
+
+1. Al abrir el portal, al volver a la app y al regresar la señal, la app pide `portal_avisos(organización)`. La base los calcula en ese momento con lo de los últimos 30 días; no se guardan ni hay tarea programada.
+2. Al abrir la página de avisos, `portal_marcar_avisos_vistos` guarda hasta cuándo los vio esa persona en esa organización.
+3. Ningún aviso lleva montos, cantidades, nombres del equipo ni lo que se escribió en un caso. Que la cotización está lista solo le llega al administrador del cliente.
 
 ## 6. Datos y seguridad
 

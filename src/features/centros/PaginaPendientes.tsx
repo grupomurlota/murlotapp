@@ -12,8 +12,9 @@ import { plural } from '../../components/trenteraConteo'
 import { plantillaPorId, type CatalogoCentro } from '../../lib/offline/cache'
 import { esDe, listarBorradores, listarPendientes, reintentarAhora } from '../../lib/offline/cola'
 import { conteoContados, listarConteos } from '../../lib/offline/conteos'
+import { fechaLarga } from '../../lib/dominio/fechas'
 import type { Incidencia } from '../../lib/dominio/incidencias'
-import { db, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal, type PayloadRegistro } from '../../lib/offline/db'
+import { db, esDeCola, type CapturaLocal, type ConteoBorrador, type EnvioCola, type PayloadCajaLocal, type PayloadEntrega, type PayloadRegistro } from '../../lib/offline/db'
 import { cambiosEnEspera, esperaParvada, parvadasSinCrear } from '../../lib/offline/dependencias'
 import type { MovimientoParvada } from '../../lib/offline/operacion'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
@@ -24,6 +25,8 @@ import { useCatalogoCentro } from '../../lib/offline/useCatalogoCentro'
 import { DescartarCaptura } from './captura/DescartarCaptura'
 import { listarCajaSinEnviar } from '../../lib/offline/cajaChica'
 import { listarRegistrosSinEnviar, pendientesDeRegistros } from '../../lib/offline/pendientesCentro'
+import { listarEntregasSinEnviar } from '../../lib/offline/entregasCentro'
+import { EntregaSinEnviar, EstadoEnvioEntrega } from '../clientes/EntregaSinEnviar'
 import { MovimientoSinEnviar } from './MovimientoSinEnviar'
 import { esAnulacion, porQueNoSeAnulo } from './operacion/anulacion'
 import { DescartarConteo } from './operacion/DescartarConteo'
@@ -38,10 +41,14 @@ interface Listas {
   conteos: ConteoBorrador[]
   /** De otra persona que usó este celular: se envían cuando vuelva a entrar; aquí no se tocan. */
   deOtraPersona: CapturaLocal[]
+  /** Cuántas entregas, movimientos de caja chica y pendientes del centro de otra persona faltan por enviar. */
+  enviosDeOtra: number
   /** Movimientos de caja chica de la persona, de todos los centros. */
   caja: EnvioCola[]
   /** Pendientes del centro y sus cambios, de la persona y de todos los centros. */
   registros: EnvioCola[]
+  /** Entregas de pedidos, de la persona y de todos los centros. */
+  entregas: EnvioCola[]
   /** El pendiente de cada registro. */
   pendienteDe: Map<string, Incidencia>
   /** Registros que esperan a que llegue su pendiente. */
@@ -66,8 +73,10 @@ function useSinEnviar(personaId: string | null): Listas | 'error' | null {
         borradores: borradores.filter((c) => esDe(c, quien)),
         conteos: (await listarConteos()).filter((c) => esDe(c, quien)),
         deOtraPersona: [...pendientes, ...borradores].filter((c) => !esDe(c, quien)),
+        enviosDeOtra: await db.cola.where('estado').anyOf('pendiente', 'enviando', 'error').filter((e) => !esDeCola(e, quien)).count(),
         caja: await listarCajaSinEnviar(quien),
         registros,
+        entregas: await listarEntregasSinEnviar(quien),
         pendienteDe: await pendientesDeRegistros(registros),
         esperanPendiente: await cambiosEnEspera(registros),
         sinCrear: await parvadasSinCrear(),
@@ -127,6 +136,15 @@ function MotivoAnulacion({ captura: c }: { captura: CapturaLocal }) {
   return motivo ? <span className="block wrap-anywhere">{`Motivo: ${motivo}`}</span> : null
 }
 
+/** «1 con error, 2 por enviar» */
+function cuantosFaltan(envios: readonly EnvioCola[]): string {
+  const conError = envios.filter((e) => e.estado === 'error').length
+  const porEnviar = envios.length - conError
+  return [conError > 0 ? `${conError} con error` : null, porEnviar > 0 ? `${porEnviar} por enviar` : null].filter(Boolean).join(', ')
+}
+
+const primeroConError = (envios: readonly EnvioCola[]) => [...envios].sort((a, b) => Number(b.estado === 'error') - Number(a.estado === 'error'))
+
 /** Alinea lo que va debajo de un renglón con su texto (huevo de 40 px y 12 de separación). */
 const BAJO_EL_TEXTO = 'pl-13'
 
@@ -140,7 +158,7 @@ function rutaDe(c: CapturaLocal): string {
  * aún no llega al servidor, con su estado, último intento y el botón «Reintentar». Primero lo que tiene
  * error, porque es lo único que necesita que alguien haga algo. Los borradores
  * van aparte (no se envían hasta que los termines). Los pendientes del centro tienen su propia pantalla: aquí solo
- * salen los que no se han enviado, para resolver los rechazados. La caja chica se lista completa, de todos los
+ * salen los que no se han enviado, para resolver los rechazados. Igual las entregas a clientes. La caja chica se lista completa, de todos los
  * centros de la persona, sin el monto: ese solo se ve en Caja chica.
  */
 export function PaginaPendientes() {
@@ -158,7 +176,7 @@ export function PaginaPendientes() {
       </Aviso>
     )
   }
-  const { pendientes, borradores, conteos, deOtraPersona, caja, registros, pendienteDe, esperanPendiente, sinCrear, centros } = listas
+  const { pendientes, borradores, conteos, deOtraPersona, enviosDeOtra, caja, registros, entregas, pendienteDe, esperanPendiente, sinCrear, centros } = listas
   const centroDe = (e: EnvioCola) => (e.payload as PayloadCajaLocal).movimiento.centro_id
   const centroEnPalabras = (id: string) => {
     const nombre = centrosDeSesion.find((c) => c.id === id)?.nombre ?? centros.get(id)
@@ -170,8 +188,8 @@ export function PaginaPendientes() {
   const conError = pendientes.filter((c) => c.estado === 'error')
   const porAbrir = conError.filter((c) => !esAnulacion(c))
   const enEspera = pendientes.filter((c) => c.estado !== 'error')
-  const registrosConError = registros.filter((e) => e.estado === 'error')
-  const nadaEnEspera = pendientes.length + caja.length + registros.length === 0
+  const totalDeOtra = deOtraPersona.length + enviosDeOtra
+  const nadaEnEspera = pendientes.length + caja.length + registros.length + entregas.length === 0
 
   const reintentar = async () => {
     if (reintentando) return
@@ -186,11 +204,11 @@ export function PaginaPendientes() {
   return (
     <div className="flex flex-col gap-6">
       {nadaEnEspera ? (
-        borradores.length + conteos.length + deOtraPersona.length === 0 ? (
+        borradores.length + conteos.length + totalDeOtra === 0 ? (
           <EstadoVacio
             celebracion
             nota="¡Todo enviado!"
-            detalle="No tienes capturas, pendientes del centro ni movimientos de caja chica esperando señal en este celular."
+            detalle="No tienes capturas, pendientes del centro, entregas ni movimientos de caja chica esperando señal en este celular."
           />
         ) : (
           // Con algo a medias o de otra persona no se celebra: daría a entender que ya no falta nada.
@@ -258,15 +276,10 @@ export function PaginaPendientes() {
       {registros.length > 0 ? (
         <Seccion
           titulo="Pendientes del centro"
-          detalle={[
-            registrosConError.length > 0 ? `${registrosConError.length} con error` : null,
-            registros.length > registrosConError.length ? `${registros.length - registrosConError.length} por enviar` : null,
-          ]
-            .filter(Boolean)
-            .join(', ')}
+          detalle={cuantosFaltan(registros)}
         >
           <ListaFilas>
-            {[...registrosConError, ...registros.filter((e) => e.estado !== 'error')].map((e) => (
+            {primeroConError(registros).map((e) => (
               <li key={e.id}>
                 <RegistroSinEnviar
                   envio={e}
@@ -276,6 +289,54 @@ export function PaginaPendientes() {
                 />
               </li>
             ))}
+          </ListaFilas>
+        </Seccion>
+      ) : null}
+
+      {entregas.length > 0 ? (
+        <Seccion titulo="Entregas a clientes" detalle={cuantosFaltan(entregas)}>
+          <ListaFilas>
+            {primeroConError(entregas).map((e) => {
+              const { entrega, p } = e.payload as PayloadEntrega
+              const aqui = entrega.centro_id === centroActivo?.id
+              return (
+                <li key={e.id}>
+                  <FilaLista
+                    como="article"
+                    huevo="por_enviar"
+                    titulo={`Entrega de ${entrega.nombre}`}
+                    nivel={3}
+                    detalle={[
+                      `${p.estado === 'entregada' ? 'Entregada el' : p.estado === 'cancelada' ? 'Cancelada, era el' : 'Cambia para el'} ${fechaLarga(p.fecha_efectiva)}`,
+                      aqui ? null : centroEnPalabras(entrega.centro_id ?? ''),
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
+                    masDetalle={
+                      <>
+                        <EstadoEnvioEntrega envio={e} />
+                        <span className="block">Guardada {cuandoFue(e.creadoEn)}</span>
+                      </>
+                    }
+                  >
+                    {e.estado === 'error' || e.ultimoError ? (
+                      <EntregaSinEnviar
+                        envio={e}
+                        corregir={
+                          aqui ? (
+                            <EnlaceBoton to="/centros/clientes/entregas" variante="secundario" tamano="captura" ancho>
+                              Corregir <span className="sr-only">{`la entrega de ${entrega.nombre}`}</span>
+                            </EnlaceBoton>
+                          ) : (
+                            <p className="text-lg leading-snug">Para corregirla, elige ese centro y abre sus entregas.</p>
+                          )
+                        }
+                      />
+                    ) : null}
+                  </FilaLista>
+                </li>
+              )
+            })}
           </ListaFilas>
         </Seccion>
       ) : null}
@@ -383,11 +444,11 @@ export function PaginaPendientes() {
         </Seccion>
       ) : null}
 
-      {deOtraPersona.length > 0 ? (
+      {totalDeOtra > 0 ? (
         <Seccion titulo="De otra persona en este celular">
           <p className="text-lg leading-snug">
-            {plural(deOtraPersona.length, 'captura espera', 'capturas esperan')} a que vuelva a entrar en este celular quien{' '}
-            {deOtraPersona.length === 1 ? 'la capturó' : 'las capturó'}. Se envían con su sesión, no con la tuya.
+            {plural(totalDeOtra, 'registro espera', 'registros esperan')} a que vuelva a entrar en este celular quien{' '}
+            {totalDeOtra === 1 ? 'lo guardó. Se envía' : 'los guardó. Se envían'} con su sesión, no con la tuya.
           </p>
           <ListaFilas>
             {deOtraPersona.map((c) => {
@@ -402,6 +463,9 @@ export function PaginaPendientes() {
                 />
               )
             })}
+            {enviosDeOtra > 0 ? (
+              <FilaLista huevo="por_enviar" titulo="Entregas, caja chica y pendientes del centro" detalle={`${enviosDeOtra} por enviar`} />
+            ) : null}
           </ListaFilas>
         </Seccion>
       ) : null}

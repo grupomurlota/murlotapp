@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Pedidos recurrentes de empresas (0042, RF-POR-10): quién los ve, quién los guarda y quién registra una
+ * Pedidos recurrentes de empresas (0042 y 0045, RF-POR-10): quién los ve, quién los guarda y quién registra una
  * entrega, qué fechas salen, las fotos y lo que recibe el cliente. Todo inventado.
  */
 import { randomUUID } from 'node:crypto'
@@ -280,11 +280,11 @@ describe('registrar una entrega', () => {
       pedido_id: id, carpeta: `${empresa}/${id}`, folio: `P-${id.slice(0, 8).toUpperCase()}`, nombre: 'Comedor (inventado)', lugar_entrega: 'Bodega (inventada)',
       indicaciones: 'Por la mañana (inventado)', centro_id: VER, fecha: hoy, fecha_efectiva: hoy, lineas: [LINEA],
     }
-    expect(await agenda(u.logistica!, id, hoy, hoy)).toEqual([{ ...comun, entrega_id: null, estado: 'programada', entregada_en: null, nota_cliente: null, nota_interna: null, fotos: [], origenes: [] }])
+    expect(await agenda(u.logistica!, id, hoy, hoy)).toEqual([{ ...comun, entrega_id: null, estado: 'programada', entregada_en: null, actualizado_en: null, nota_cliente: null, nota_interna: null, fotos: [], origenes: [] }])
     const origen = { captura_id: null, productor: 'Productora Inventada', comunidad: 'Comunidad Inventada', municipio: 'Municipio Inventado', estado: 'Veracruz' }
     const entrega_id = await registrar(u.logistica!, entrega(id, { lineas: [{ ...LINEA, cantidad: 1 }], nota_cliente: 'Llegó una caja menos (inventado)', nota_interna: 'Nota (inventada)', origenes: [origen] }))
     expect(await agenda(u.responsable!, id, hoy, hoy)).toEqual([
-      { ...comun, lineas: [{ ...LINEA, cantidad: 1 }], entrega_id, estado: 'entregada', entregada_en: expect.any(String), nota_cliente: 'Llegó una caja menos (inventado)', nota_interna: 'Nota (inventada)', fotos: [], origenes: [origen] },
+      { ...comun, lineas: [{ ...LINEA, cantidad: 1 }], entrega_id, estado: 'entregada', entregada_en: expect.any(String), actualizado_en: expect.any(String), nota_cliente: 'Llegó una caja menos (inventado)', nota_interna: 'Nota (inventada)', fotos: [], origenes: [origen] },
     ])
   })
 
@@ -312,6 +312,108 @@ describe('registrar una entrega', () => {
     for (const cambios of [{}, { id: suya }])
       for (const estado of ['cancelada', 'programada']) expect(await codigo(registrar(u.comercial!, entrega(id, { ...cambios, estado, lineas: [] }))), estado).toBe('22023')
     expect((await agenda(u.compras!, id, hoy, hoy))[0]).toMatchObject({ entrega_id: suya, estado: 'entregada', lineas: [LINEA], fotos: [foto], origenes: [{ comunidad: 'Comunidad Inventada' }] })
+  })
+
+  it('con «antes», la segunda persona no encima lo que registró la primera', async () => {
+    const id = await nuevo()
+    const p = entrega(id, { antes: 'programada', nota_interna: 'De la primera (inventado)', origenes: [{ comunidad: 'Comunidad Inventada' }] })
+    const suya = await registrar(u.logistica!, p)
+    // Se repite el propio envío porque no llegó la respuesta.
+    expect(await registrar(u.logistica!, p)).toBe(suya)
+    const guardada = await agenda(u.compras!, id, hoy, hoy)
+    for (const antes of ['programada', 'cancelada']) {
+      const error = await registrar(u.comercial!, entrega(id, { antes, nota_interna: 'De la segunda (inventado)' })).catch((e: { code?: string; message: string }) => e)
+      expect(error, antes).toMatchObject({ code: '22023', message: 'Alguien más ya registró esta entrega. Revisa lo que anotó antes de cambiarla.' })
+    }
+    expect(await agenda(u.compras!, id, hoy, hoy)).toEqual(guardada)
+    // Quien ya la vio entregada la corrige; la app anterior no manda «antes» y sigue igual.
+    for (const cambios of [{ antes: 'entregada', visto_en: guardada[0]!.actualizado_en }, {}]) expect(await registrar(u.comercial!, entrega(id, { ...cambios, nota_interna: 'Corregida (inventado)' }))).toBe(suya)
+    expect((await agenda(u.compras!, id, hoy, hoy))[0]).toMatchObject({ nota_interna: 'Corregida (inventado)' })
+  })
+
+  it('tampoco encima lo que otra persona canceló, movió o corrigió mientras no había señal', async () => {
+    const YA = { code: '22023', message: 'Alguien más ya registró esta entrega. Revisa lo que anotó antes de cambiarla.' }
+    const notas = { nota_cliente: 'Aviso (inventado)', nota_interna: 'De Comercial (inventado)' }
+    const otroDia = { estado: 'programada', fecha_efectiva: dia(1) }
+    // [lo primero que se guardó, lo que hizo Comercial después, lo que manda logística con lo que vio al principio]
+    const casos: [string, Datos | null, Datos, Datos[]][] = [
+      ['cancelada', null, { estado: 'cancelada', ...notas }, [otroDia, { estado: 'entregada' }]],
+      ['movida', null, { estado: 'programada', fecha_efectiva: dia(3), ...notas }, [{ estado: 'cancelada' }, otroDia, { estado: 'entregada' }]],
+      ['movida otra vez', otroDia, { estado: 'programada', fecha_efectiva: dia(3), ...notas }, [{ estado: 'cancelada' }]],
+      ['corregida', { estado: 'entregada' }, { lineas: [{ ...LINEA, cantidad: 1 }], ...notas }, [{ lineas: [{ ...LINEA, cantidad: 9 }] }]],
+    ]
+    for (const [caso, primero, deComercial, tardias] of casos) {
+      const id = await nuevo()
+      const ver = async () => (await agenda(u.logistica!, id)).find((e) => e.fecha === hoy)!
+      if (primero) await registrar(u.compras!, entrega(id, primero))
+      const vista = await ver()
+      await registrar(u.comercial!, entrega(id, deComercial))
+      const guardada = await ver()
+      expect(guardada, caso).toMatchObject(notas)
+      for (const tardia of tardias) {
+        const p = entrega(id, { ...tardia, antes: vista.estado, visto_en: vista.actualizado_en })
+        expect(await registrar(u.logistica!, p).catch((e: unknown) => e), caso).toMatchObject(YA)
+        expect(await ver(), caso).toEqual(guardada)
+      }
+      // Ya que la vio, sí la cambia; y repetir su propio envío sigue pasando.
+      const p = entrega(id, { antes: guardada.estado, visto_en: guardada.actualizado_en, nota_interna: 'De logística (inventado)' })
+      for (let vez = 0; vez < 2; vez++) expect(await codigo(registrar(u.logistica!, p)), caso).toBe('ok')
+      expect(await ver(), caso).toMatchObject({ estado: 'entregada', nota_interna: 'De logística (inventado)' })
+    }
+  })
+
+  it('lo que ya se entregó entra aunque el pedido haya cambiado antes de que llegara', async () => {
+    const isodow = (fecha: string) => new Date(fecha).getUTCDay() || 7
+    const ayer = { fecha: dia(-1), fecha_efectiva: dia(-1), antes: 'programada', visto_en: null }
+    const cambios: [string, Datos][] = [
+      ['otros días', { dias: TODOS.filter((d) => d !== isodow(dia(-1))) }],
+      ['otra frecuencia', { frecuencia: 'mensual', dias: [], inicio: dia(-10) }],
+      ['otro inicio', { inicio: dia(3) }],
+      ['otro fin', { fin: dia(-5) }],
+    ]
+    for (const [caso, cambio] of cambios) {
+      const p = pedido()
+      await guardar(u.comercial!, p)
+      await guardar(u.comercial!, { ...p, ...cambio })
+      expect((await agenda(u.logistica!, p.id)).map((e) => e.fecha), caso).not.toContain(dia(-1))
+      // Solo lo que sí se entregó, y solo en una fecha que tuvo el pedido.
+      for (const estado of ['programada', 'cancelada']) expect(await codigo(registrar(u.logistica!, entrega(p.id, { ...ayer, estado, fecha_efectiva: hoy }))), caso).toBe('22023')
+      expect(await codigo(registrar(u.logistica!, entrega(p.id, { ...ayer, fecha: dia(-11) }))), caso).toBe('22023')
+      expect(await codigo(registrar(u.mvz!, entrega(p.id, ayer))), caso).toBe('42501')
+      await registrar(u.logistica!, entrega(p.id, ayer))
+      expect((await agenda(u.logistica!, p.id)).find((e) => e.fecha === dia(-1)), caso).toMatchObject({ estado: 'entregada', lineas: [LINEA] })
+    }
+
+    // En pausa desde ayer: la de hoy ya no estaba en la lista.
+    const id = await nuevo()
+    await base.db.query('update public.pedidos_huevo set sin_entregas = datemultirange(daterange(public.hoy_mx(), null)) where id = $1', [id])
+    expect(await agenda(u.logistica!, id, hoy, hoy)).toEqual([])
+    expect(await codigo(registrar(u.logistica!, entrega(id, { antes: 'programada', visto_en: null })))).toBe('ok')
+  })
+
+  it('lo ya entregado entra aunque alguien lo haya movido, si el cambio del pedido lo dejó fuera de la lista', async () => {
+    const cambios: [string, Datos][] = [['en pausa', { estado: 'pausado' }], ['terminado', { estado: 'terminado' }], ['fin anterior', { fin: dia(-1) }]]
+    for (const [caso, cambio] of cambios) {
+      const p = pedido()
+      await guardar(u.comercial!, p)
+      const tardia = { antes: 'programada', visto_en: null }
+      const movida = await registrar(u.compras!, entrega(p.id, { estado: 'programada', fecha_efectiva: dia(1) }))
+      // Mientras se ve en la lista, primero hay que verla.
+      expect(await codigo(registrar(u.logistica!, entrega(p.id, tardia))), caso).toBe('22023')
+      await guardar(u.comercial!, { ...p, ...cambio })
+      for (const yo of [u.logistica!, u.comercial!]) expect((await agenda(yo, p.id)).map((e) => e.fecha), caso).not.toContain(hoy)
+      // Cancelarla o moverla no: eso sí encimaría lo de la otra persona.
+      for (const estado of ['programada', 'cancelada']) expect(await codigo(registrar(u.logistica!, entrega(p.id, { ...tardia, estado }))), caso).toBe('22023')
+      expect(await codigo(registrar(u.logistica!, entrega(p.id, tardia))), caso).toBe('ok')
+      expect((await agenda(u.logistica!, p.id, hoy, hoy))[0], caso).toMatchObject({ entrega_id: movida, estado: 'entregada', lineas: [LINEA] })
+    }
+
+    // Una cancelada siempre se ve: sigue protegida aunque el pedido esté en pausa.
+    const p = pedido()
+    await guardar(u.comercial!, p)
+    await registrar(u.compras!, entrega(p.id, { estado: 'cancelada' }))
+    await guardar(u.comercial!, { ...p, estado: 'pausado' })
+    expect(await codigo(registrar(u.logistica!, entrega(p.id, { antes: 'programada', visto_en: null })))).toBe('22023')
   })
 
   it('la fecha es del plan, no se entrega a futuro, y lo entregado se corrige 7 días', async () => {

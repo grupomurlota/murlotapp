@@ -262,3 +262,25 @@ it('en el centro, el responsable la ve y logística la programa y la entrega, si
   expect(schema).not.toHaveBeenCalled()
   expect(document.body.textContent).not.toContain('$')
 })
+
+it('la solicitud dice de qué granja es, y si no viene no sale', async () => {
+  const solicitud = { id: 's1', folio: 'PRUEBA01', estado: 'recibida', fecha_deseada: null, fecha_programada: null, creada_en: '2026-12-01T15:00:00Z', productos: [], lugar_entrega: null, notas: null, se_puede_cancelar: false, lineas: [] }
+  const organizacion: OrganizacionPortal = { id: ORG, nombre: 'Cliente Inventado', tipo: 'productor', rol: 'cliente_usuario' }
+  for (const extra of [{ granja: 'Corral Inventado' }, { granja: null }, {}]) {
+    cleanup()
+    const cliente = { rpc: async () => ({ data: { ...solicitud, ...extra }, error: null }) }
+    render(
+      <SesionContexto value={{ cliente } as unknown as EstadoSesion}>
+        <ContextoPortal value={{ portal: { organizacion, organizaciones: [organizacion], elegir: () => {} }, aviso: null, revisar: async () => true }}>
+          <MemoryRouter initialEntries={['/portal/solicitudes/s1']}>
+            <Routes>
+              <Route path="/portal/solicitudes/:id" element={<DetalleSolicitud />} />
+            </Routes>
+          </MemoryRouter>
+        </ContextoPortal>
+      </SesionContexto>,
+    )
+    const datos = within(await screen.findByRole('region', { name: 'Entrega' })).getAllByRole('term')
+    expect(datos.map((d) => d.textContent)).toEqual(extra.granja ? ['Granja', 'La envió el'] : ['La envió el'])
+  }
+})

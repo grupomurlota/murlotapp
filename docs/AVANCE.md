@@ -42,6 +42,7 @@ Sin Supabase todo se puede probar en **modo demostración** (`npm run dev`, boto
 - Portal de clientes, primera parte (cimientos, sección Clientes del Mando, cuentas y Mi granja): la base tiene 0036 y 0037 y la función `admin-usuarios` desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal está cerrado y no hay aviso de privacidad publicado** (ver «Portal de clientes · Primera parte» al final).
 - Portal de clientes, segunda parte (biblioteca, incidencias, solicitudes y cotizaciones, y Mi centro): la base tiene 0038 a 0041 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Segunda parte» al final).
 - Portal de clientes, tercera parte (Mis pedidos para empresas y Mi programa para gobiernos y fundaciones): la base tiene 0042 y 0043 desde el 26 de diciembre de 2026, y la app se publica con ella. **El portal sigue cerrado** (ver «Portal de clientes · Tercera parte» al final).
+- Portal de clientes, cuarta parte (avisos del cliente, entregas sin señal en Centros, recorrido y Ayuda del portal): **construida, sin publicar**. Falta aplicar 0045 y después publicar la app (ver «Portal de clientes · Cuarta parte» al final).
 - Convenciones técnicas para todos los bloques: `docs/TECNICO-PILOTO.md`.
 
 ---
@@ -1049,9 +1050,8 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 
 ### Lo que todavía no hace
 
-- Avisar en la campana de una entrega atrasada, ni avisar al cliente que su entrega cambió de fecha.
-- Registrar una entrega sin señal.
-- Firma de quien recibe, ni descargar el avance de un programa en un archivo.
+- Firma de quien recibe.
+- Avisar de una entrega atrasada o que cambió de fecha, registrar una entrega sin señal y guardar en PDF el avance de un programa: están en la cuarta parte.
 
 ### Preguntas para Murlota
 
@@ -1067,3 +1067,58 @@ Publicada el 24 de diciembre de 2026 (PR 14), con sus migraciones aplicadas. Fal
 - **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: las pestañas de Clientes, el registro de una entrega, Mis pedidos y Mi programa. Hasta ahora se probó en el navegador de la computadora a 360 px y con letra al 200 %, sin subir archivos.
 - Antes de abrirlo a una empresa o un gobierno: productos de huevo en el catálogo, sus pedidos o su programa, y la respuesta a P-053 y P-054.
 - Pasar a los originales del Brain los cambios de docs/02, 03, 04 y 05.
+
+---
+
+## Portal de clientes · Cuarta parte (26 de diciembre de 2026)
+
+**Construida, sin publicar.** Primero se aplica la migración 0045 y después se publica la app (`supabase/APLICAR.md`, sección 23). Ninguna función del servidor cambia. Cubre RF-AVI-01 para clientes, RF-ACC-12 y RF-ACC-13 en el portal, y las entregas sin señal de RF-POR-10. El portal sigue cerrado.
+
+### Qué quedó
+
+- **Campana del cliente:** lo de los últimos 30 días, según su tipo: respuestas a sus casos, cambios en sus solicitudes y entregas, visitas y documentos nuevos. Cada aviso abre su pantalla. Ninguno lleva montos.
+- **Campana del equipo:** Comercial, Compras y la logística de cada centro ven las entregas a clientes de hoy y las atrasadas.
+- **Entregas sin señal en Centros:** logística las registra con fotos y salen solas al volver la señal. Si otra persona ya registró, movió o canceló la misma, no se encima: dice por qué, y se corrige o se descarta. Si el pedido cambió antes de que llegara una entrega ya hecha, sí entra. Esa revisión también protege las que se registran en el Mando.
+- **Recorrido y Ayuda del portal:** 4 o 5 pasos según el tipo de cliente, dudas por pantalla y cómo instalar la app. La Ayuda se abre desde Inicio.
+- **Mi programa** se imprime o se guarda en PDF, con todos los municipios y capacitaciones.
+- **Arreglos:** la solicitud dice de qué granja es. El MVZ lee el plan de vacunas antes de mostrarlo a los clientes. Las pestañas de Clientes van en un renglón. Si se pierde la respuesta de un mensaje y después cambia el texto, la app revisa si el primero llegó.
+
+### Cómo probarlo
+
+1. En modo demostración, entra como Teresa (productora) y acepta el aviso: empieza el recorrido. Al terminar, abre la campana, y luego Ayuda, al final de Inicio.
+2. Entra como Ofelia (empresa): la campana trae una entrega que cambió de fecha.
+3. Entra como Rocío (logística de CDMX): la campana dice cuántas entregas faltan por registrar. En Más → Clientes → Entregas, quita la señal, registra la de hoy con una foto y mírala en Por enviar. Al volver la señal sale sola.
+4. Entra como Damián (gobierno): en Inicio, toca «Imprimir o guardar PDF».
+5. Entra como Ramiro (MVZ): en Clientes → Apertura del portal, lee el plan de vacunas.
+6. Automáticas: `npx vitest run supabase/tests/permisos.portalAvisos.test.ts supabase/tests/permisos.avisosClientes.test.ts supabase/tests/permisos.portalPedidos.test.ts tests/portal.cierre.test.tsx tests/avisosPortal.test.tsx tests/ayudaPortal.test.tsx tests/offline.entregas.test.ts tests/offline.integracion.test.ts`.
+
+### Supuestos
+
+- **Avisos del cliente:** se calculan al abrir y piden señal. Salen 50 cuando mucho. Que la cotización está lista solo le llega al administrador de la organización.
+- **La campana** sale en las secciones del portal, no en las pantallas con flecha, igual que en Centros.
+- **Entregas por registrar:** van en un solo renglón, que cuenta como nuevo cada día que toca una entrega.
+- **En el celular de logística** se guardan las entregas por hacer de su centro, con el nombre del lugar y sus indicaciones. Hay que abrir la lista una vez con señal antes de salir.
+- **Si dos personas registran la misma entrega,** gana la primera que llega a la base. También si una la canceló y la otra sí la entregó: quien la entregó lo confirma después de ver la nota.
+- **Una entrega cancelada o movida que vuelve a su fecha** le avisa al cliente «Sí habrá entrega», una sola vez. Cambiarle otro dato no avisa.
+- **Sin señal,** el origen del huevo se escribe a mano: las recepciones de acopio no se guardan en el celular.
+
+### Lo que todavía no hace
+
+- Avisar al cliente por correo o WhatsApp.
+- Registrar entregas sin señal desde el Mando, ni imprimir desde ahí el avance de un programa.
+- Que Comercial abra un caso o una solicitud a nombre de un cliente.
+- Quitar el aviso de una cotización al vencer: sigue hasta que se retire o pasen los 30 días.
+- Recordar el recorrido en otro celular: ahí vuelve a salir, igual que al equipo.
+
+### Preguntas para Murlota
+
+- **P-058 · Dirección:** ¿está bien que el celular de logística guarde el lugar y las indicaciones de las entregas por hacer? Sin eso no se pueden registrar sin señal.
+- **P-059 · Comercial:** si un cliente llama por teléfono, ¿Comercial debe poder abrir el caso o la solicitud a su nombre? ¿Qué debe ver el cliente en ese caso?
+- **P-060 · Administración:** cuando una cotización está por vencer o ya venció, ¿se le avisa al cliente?
+
+### Pendiente
+
+- **Aplicar 0045 y publicar la app,** en ese orden (`supabase/APLICAR.md`, sección 23).
+- **Revisarlo en un celular de gama de entrada,** a 320 y 360 px y con letra muy grande: la campana, el recorrido, la Ayuda y una entrega registrada en modo avión con fotos. Hasta ahora solo tiene pruebas automáticas.
+- **Revisar en papel** o en un PDF el avance de un programa.
+- Pasar a los originales del Brain los cambios de docs/02, 03, 04, 05 y 08.

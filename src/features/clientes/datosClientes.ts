@@ -143,6 +143,19 @@ export async function cargarClientes(cliente: SupabaseClient): Promise<DatosClie
   return { clientes, aviso, portalAbierto: config[0]?.abierto ?? false, vacunasAprobadas: config[0]?.vacunas_aprobadas ?? false, aperturas }
 }
 
+/** Una vacuna del plan, como la ven los clientes. */
+export interface VacunaPlan {
+  nombre: string
+  semana_edad: number
+}
+
+/** Lo que el portal enseña del plan: las activas que son para todas las líneas (`portal_mi_granja`, 0037). */
+export async function cargarPlanPortal(cliente: SupabaseClient): Promise<VacunaPlan[]> {
+  return filas<VacunaPlan>(
+    await cliente.from('planes_vacunacion').select('nombre, semana_edad').eq('activo', true).is('linea_id', null).order('semana_edad').order('nombre'),
+  )
+}
+
 export async function cargarGranjas(cliente: SupabaseClient, organizacionId: string): Promise<{ granjas: Granja[]; seguimientos: Seguimiento[] }> {
   const granjas = filas<Granja>(await cliente.from('granjas_cliente').select(COLUMNAS_GRANJA).eq('organizacion_id', organizacionId).order('nombre'))
   if (granjas.length === 0) return { granjas, seguimientos: [] }

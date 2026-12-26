@@ -46,7 +46,8 @@ En Supabase: **SQL Editor → New query**. Para cada archivo, copia todo su cont
 36. `supabase/migrations/0041_portal_mi_centro.sql`: las semanas firmadas que ve un socio de su centro, y que solo Dirección cambie el socio de un centro. Necesita 0032 y 0036. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.** Los pasos de las cuatro están en la [sección 21](#21-portal-biblioteca-incidencias-solicitudes-y-mi-centro-0038-a-0041).
 37. `supabase/migrations/0042_portal_pedidos.sql`: los pedidos recurrentes de empresas, sus entregas con fotos y el origen del huevo. Sin montos. Necesita 0039 y 0040, y PostgreSQL 14 o más nuevo. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.**
 38. `supabase/migrations/0043_portal_programas.sql`: los programas de gobiernos y fundaciones, sus beneficiarios por clave, sus capacitaciones, sus documentos y el bucket privado `programas`. Necesita 0037 y 0038. **Aplicada en `murlotapp-piloto` el 26 de diciembre de 2026.** Los pasos de las dos están en la [sección 22](#22-portal-pedidos-de-empresas-y-programas-0042-y-0043).
-39. Las migraciones que vengan después, siempre en orden numérico.
+39. `supabase/migrations/0045_portal_avisos.sql`: los avisos de los clientes en el portal. Suma a los del equipo las entregas por registrar, y no deja que dos personas encimen la misma entrega. Necesita 0043. Los pasos están en la [sección 23](#23-avisos-de-los-clientes-0045).
+40. Las migraciones que vengan después, siempre en orden numérico.
 
 **En otro proyecto donde la app ya esté en uso, no apliques 0011 a 0013 seguidas:** sigue la [sección 11](#11-acceso-y-cuentas-0011-a-0013), que incluye revisiones previas y varios días de espera.
 
@@ -1925,3 +1926,64 @@ Además de lo que piden las secciones 20.4 y 21.8:
 - **Un pedido** se pone en pausa o se termina: sus entregas de mañana en adelante dejan de salir.
 - **La app:** puedes volver al despliegue anterior; funciona con la base nueva y no enseña estas pantallas.
 - **La base se queda como está.** No borres tablas, buckets ni archivos.
+
+---
+
+## 23. Avisos de los clientes: 0045
+
+> **Estado de `murlotapp-piloto`:** por aplicar.
+
+Con esto, cada cliente ve en el portal una campana con lo que pasó en los últimos 30 días: respuestas a sus casos, su cotización, sus entregas, documentos y visitas. En la campana del equipo, Comercial, Compras y la logística de cada centro ven además las entregas de clientes por registrar. Y si dos personas registran, mueven o cancelan la misma entrega, a la segunda se le dice en lugar de encimar lo de la primera. **El portal sigue como esté:** aplicar esto no lo abre.
+
+Va después de 0043 (sección 22): primero 0045 y al final la app. No hay que volver a desplegar ninguna función. La app publicada funciona igual con la base nueva; si la app nueva sale antes que la base, no se pierde nada, pero el portal no enseña la campana, una entrega se puede encimar, como hoy, y una entrega ya hecha se rechaza si el pedido cambió de días: se queda en el celular y entra con «Enviar otra vez» al aplicar 0045.
+
+### 23.1 Antes de empezar
+
+Revisa en qué punto vas. Solo lee; debe decir `ya_aplicada` en `false` y `lista_para_aplicar` en `true`. Si no, detente y pide ayuda.
+
+```sql
+select to_regclass('public.avisos_portal_vistos') is not null as ya_aplicada,
+       to_regclass('public.documentos_programa') is not null
+         and to_regprocedure('public.entregas_del_equipo(uuid, date, date)') is not null as lista_para_aplicar;
+```
+
+### 23.2 La base
+
+1. Aplica `supabase/migrations/0045_portal_avisos.sql`, como dice la sección 1. Si el editor avisa «This query includes destructive operations», es esperado: al aplicarla no se borra nada.
+2. Revisa la tabla. Solo lee; `con_rls` debe decir `true`; `lee`, `agrega` y `visitante`, `false`; y `politicas`, 0. Nadie la lee directo, así que el Security Advisor puede sugerir ponerle políticas: no hace falta.
+
+   ```sql
+   select c.relrowsecurity as con_rls,
+          has_table_privilege('authenticated', c.oid, 'select') as lee,
+          has_table_privilege('authenticated', c.oid, 'insert') as agrega,
+          has_table_privilege('anon', c.oid, 'select') as visitante,
+          (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as politicas
+     from pg_class c
+    where c.oid = 'public.avisos_portal_vistos'::regclass;
+   ```
+
+3. Revisa las funciones. Solo lee; deben salir 6 renglones, con `app` en `true` y `visitante` en `false`. Si algo no coincide, detente y pide ayuda.
+
+   ```sql
+   select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
+          has_function_privilege('anon', p.oid, 'execute') as visitante
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('portal_avisos', 'portal_marcar_avisos_vistos', 'mis_avisos', 'entregas_del_equipo', 'registrar_entrega', 'portal_solicitud')
+    order by 1;
+   ```
+
+4. Corre otra vez las tres revisiones de la [sección 7](#7-verificar-que-rls-está-activo-en-todas-las-tablas).
+
+### 23.3 La app nueva
+
+1. Publica la versión nueva de la app.
+2. Con una cuenta del equipo, abre la campana en Mando y en un centro: los avisos de siempre deben seguir ahí.
+3. Con la logística de un centro, abre Más → Clientes → Entregas con señal, y luego en modo avión: la lista debe seguir ahí y decir de cuándo es. Con una entrega **de prueba**, regístrala en modo avión y quítalo: debe salir sola de «Por enviar».
+4. Con el portal cerrado, lo del cliente se prueba al abrirlo: con **un** cliente de prueba, contesta un caso y comprueba que su campana dice «1 nuevo» y que, al abrirla, deja de decirlo.
+
+### 23.4 Para regresar
+
+- **La app:** antes, pide a la logística de cada centro que abra la app con señal y confirme que «Por enviar» está vacío. La versión anterior no sabe enviar una entrega guardada sin señal: se queda en el celular hasta que vuelva la versión nueva, y mientras tanto «Por enviar» dice que no falta nada. Después puedes volver al despliegue anterior: funciona con la base nueva y no enseña la campana del portal.
+- **La base se queda como está.** Las entregas por registrar siguen saliendo en la campana del equipo.
+- **Si la campana del equipo fallara** después de 0045, regresa la función de 0040: copia de `0040_portal_solicitudes.sql` el bloque de `mis_avisos` completo y córrelo. Dejan de salir las entregas por registrar; lo demás sigue igual. Para volver a ponerla, copia de `0045_portal_avisos.sql` solo su bloque de `mis_avisos`: el archivo completo no se puede correr dos veces.

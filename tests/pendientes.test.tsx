@@ -5,7 +5,7 @@ import { vi } from 'vitest'
 import { LayoutCentros } from '../src/features/centros/LayoutCentros'
 import { PaginaPendientes } from '../src/features/centros/PaginaPendientes'
 import { operacionVacia } from '../src/lib/offline/operacion'
-import { db, TIPO_CAJA_CHICA, TIPO_INCIDENCIA, TIPO_INCIDENCIA_CAMBIO, type CapturaLocal, type EnvioCola } from '../src/lib/offline/db'
+import { db, TIPO_CAJA_CHICA, TIPO_ENTREGA, TIPO_INCIDENCIA, TIPO_INCIDENCIA_CAMBIO, type CapturaLocal, type EnvioCola } from '../src/lib/offline/db'
 import type { EstadoCola } from '../src/lib/offline/useEstadoCola'
 import { SesionContexto, type EstadoSesion } from '../src/lib/supabase/sesionContexto'
 import type { CentroResumen, PlantillaRutinaFila } from '../src/lib/supabase/tipos'
@@ -575,11 +575,30 @@ describe('Pendientes: descartar y celular compartido', () => {
     montar()
     expect(await screen.findByRole('heading', { name: '1 captura por enviar' })).toBeInTheDocument()
     const seccion = screen.getByRole('heading', { name: 'De otra persona en este celular' }).closest('section') as HTMLElement
-    expect(seccion).toHaveTextContent('1 captura espera a que vuelva a entrar en este celular quien la capturó')
+    expect(seccion).toHaveTextContent('1 registro espera a que vuelva a entrar en este celular quien lo guardó')
     expect(await within(seccion).findByText('Bitácora diaria de reproductoras')).toBeInTheDocument()
     expect(within(seccion).queryByRole('button')).not.toBeInTheDocument()
     expect(within(seccion).queryByRole('link')).not.toBeInTheDocument()
     expect(screen.queryByText('No tienes permiso.')).not.toBeInTheDocument()
+  })
+
+  it('las entregas, la caja chica y los pendientes de otra persona también cuentan, sin decir qué son', async () => {
+    personaSesion = 'persona-b'
+    const ajeno = (id: string, tipo: string, payload: object, estado: EnvioCola['estado'] = 'pendiente'): EnvioCola => ({
+      id, tipo, payload: { autorId: 'persona-a', ...payload }, intentos: 0, estado, ultimoError: null, siguienteIntento: null, creadoEn: '2026-12-18T16:05:00.000Z',
+    })
+    await db.cola.bulkPut([
+      ajeno('e1', TIPO_ENTREGA, { entrega: { nombre: 'Cocina Inventada' } }, 'error'),
+      ajeno('c1', TIPO_CAJA_CHICA, { movimiento: { concepto: 'Compra inventada' } }),
+      ajeno('i1', TIPO_INCIDENCIA, { fila: { titulo: 'Focos inventados' } }),
+      ajeno('ya', TIPO_ENTREGA, {}, 'enviado'),
+    ])
+    montar()
+    const seccion = (await screen.findByRole('heading', { name: 'De otra persona en este celular' })).closest('section') as HTMLElement
+    expect(seccion).toHaveTextContent('3 registros esperan a que vuelva a entrar en este celular quien los guardó')
+    expect(seccion).not.toHaveTextContent(/inventad/i)
+    expect(screen.getByText('Nada tuyo está esperando señal.')).toBeInTheDocument()
+    expect(screen.queryByText('¡Todo enviado!')).not.toBeInTheDocument()
   })
 })
 

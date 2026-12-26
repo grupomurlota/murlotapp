@@ -14,6 +14,8 @@ export interface SolicitudPortal {
 
 /** Lo que contesta `portal_solicitud(p_id)`. Sin montos. */
 export interface SolicitudCompletaPortal extends SolicitudPortal {
+  /** Nombre de la granja, si es para una. No viene si la base es anterior a la app. */
+  granja?: string | null
   lugar_entrega: string | null
   notas: string | null
   se_puede_cancelar: boolean

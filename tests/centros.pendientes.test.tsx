@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 import { dobleToque } from '../src/lib/dobleToque'
 import type { CambioIncidencia, Incidencia } from '../src/lib/dominio/incidencias'
 import { db, TIPO_INCIDENCIA, TIPO_INCIDENCIA_CAMBIO, type PayloadRegistro } from '../src/lib/offline/db'
+import { encolarEntrega } from '../src/lib/offline/entregasCentro'
 import { detenerSincronizacion } from '../src/lib/offline/sincronizar'
 import type { RolApp } from '../src/lib/supabase/roles'
 import type { PlantillaRutinaFila } from '../src/lib/supabase/tipos'
@@ -322,4 +323,37 @@ describe('Más, Hoy y Capturar', () => {
     expect(screen.queryByText('Pedido interno de insumos a CDMX')).not.toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /insumos/i })).toHaveLength(1)
   })
+})
+
+it('Por enviar enseña las entregas a clientes, primero las que tienen error, y deja descartarlas', async () => {
+  await guardar()
+  const registrar = (nombre: string, centro_id: string, fecha_efectiva = HOY) =>
+    encolarEntrega(
+      {
+        entrega_id: null, pedido_id: nombre, carpeta: `org/${nombre}`, folio: 'P-INVENTADO', nombre, lugar_entrega: null, indicaciones: null, centro_id,
+        fecha: HOY, fecha_efectiva: HOY, estado: 'programada', entregada_en: null, lineas: [], pedidas: [], nota_cliente: null, nota_interna: null, fotos: [], origenes: [],
+      },
+      { estado: 'entregada', fecha_efectiva, lineas: [{ nombre: 'Huevo rojo', cantidad: 5, unidad: 'cajas' }], nota_cliente: null, nota_interna: null, fotos: [], origenes: [] },
+      [],
+      UID_PRUEBA,
+    )
+  await registrar('Cocina Inventada', VER.id)
+  await registrar('Comedor Inventado', VER.id)
+  const rechazada = (await db.cola.toArray()).find((e) => (e.payload as { entrega: { nombre: string } }).entrega.nombre === 'Comedor Inventado')!
+  await db.cola.update(rechazada.id, { estado: 'error', ultimoError: 'Alguien más ya registró esta entrega.' })
+
+  abrir('/centros/pendientes', 'logistica')
+  const seccion = within(await screen.findByRole('region', { name: 'Entregas a clientes' }))
+  expect(seccion.getByText('1 con error, 1 por enviar')).toBeVisible()
+  expect(seccion.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Entrega de Comedor Inventado', 'Entrega de Cocina Inventada'])
+  expect(seccion.getByText('Alguien más ya registró esta entrega.')).toBeVisible()
+  expect(seccion.getByRole('link', { name: /^Corregir/ })).toHaveAttribute('href', '/centros/clientes/entregas')
+  expect(amarillos()).toEqual(['Reintentar'])
+
+  const user = userEvent.setup()
+  await user.click(seccion.getByRole('button', { name: /^Descartar/ }))
+  expect(screen.getByText('Se borra de tu celular con sus fotos y no se envía. No se puede deshacer.')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Sí, descartar' }))
+  await waitFor(() => expect(seccion.getAllByRole('heading', { level: 3 })).toHaveLength(1))
+  expect(await db.cola.count()).toBe(1)
 })

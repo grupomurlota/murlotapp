@@ -89,7 +89,10 @@ async function abrir(quien: string, ruta: string, fallas: Record<string, { error
   cleanup()
   const cliente = await entrar(quien)
   const rpc = cliente.rpc.bind(cliente)
+  /** Con qué identificador se mandó cada mensaje. */
+  const enviados: string[] = []
   cliente.rpc = (async (nombre: string, args?: never) => {
+    if (nombre.endsWith('responder_incidencia')) enviados.push((args as unknown as { p: { id: string } }).p.id)
     const falla = fallas[nombre]?.shift()
     if (!falla) return rpc(nombre, args)
     if (falla.guarda) await rpc(nombre, args)
@@ -97,7 +100,7 @@ async function abrir(quien: string, ruta: string, fallas: Record<string, { error
   }) as unknown as Demo['rpc']
   const router = createMemoryRouter(rutas, { initialEntries: [ruta] }) as unknown as RouterApp
   render(<App cliente={cliente as never} router={router} />)
-  return { user: userEvent.setup({ applyAccept: false }), router, donde: () => router.state.location.pathname + router.state.location.search }
+  return { user: userEvent.setup({ applyAccept: false }), router, enviados, donde: () => router.state.location.pathname + router.state.location.search }
 }
 
 const foto = () => new File([new Uint8Array(10)], 'foto.jpg', { type: 'image/jpeg' })
@@ -317,6 +320,84 @@ describe('Reportar con señal que va y viene', () => {
     expect(await screen.findByText('Recibimos su reporte')).toBeVisible()
     await abrir('logistica', '/centros/clientes')
     expect(await screen.findByRole('link', { name: /La Única/ })).toBeVisible()
+  })
+})
+
+describe('Contestar con señal que va y viene', () => {
+  const abrirCaso = async (fallas: Parameters<typeof abrir>[2]) => {
+    const [caso] = await mensajes('Falta un bulto')
+    const montado = await abrir('rosa', `/portal/incidencias/${caso!.incidencia_id}`, fallas)
+    return { ...montado, campo: await screen.findByLabelText(/^Su mensaje/) }
+  }
+
+  it('si cambió lo escrito y el anterior sí llegó, no lo envía: enseña la conversación y lo dice', async () => {
+    const { user, campo, enviados } = await abrirCaso({ portal_responder_incidencia: [{ error: SIN_SENAL, guarda: true }] })
+    await user.type(campo, 'Llegó mojado')
+    await user.click(await boton('Enviar mensaje'))
+    expect(await screen.findByText(/No hay señal/)).toBeVisible()
+    await user.type(campo, ' y abierto')
+    await user.click(await boton('Enviar mensaje'))
+    expect(await screen.findByText('Su mensaje anterior sí llegó. Revise la conversación y envíe este solo si hace falta.')).toBeVisible()
+    expect(await screen.findByText('Llegó mojado')).toBeVisible()
+    expect(campo).toHaveValue('Llegó mojado y abierto')
+    expect(await mensajes('Llegó mojado y abierto')).toHaveLength(0)
+    expect(enviados).toHaveLength(1)
+
+    await user.click(await boton('Enviar mensaje'))
+    expect(await screen.findByText(/^Enviamos su mensaje/)).toBeVisible()
+    expect(await mensajes('Llegó mojado')).toHaveLength(1)
+    expect(await mensajes('Llegó mojado y abierto')).toHaveLength(1)
+    expect(enviados[1]).not.toBe(enviados[0])
+  })
+
+  it('si no llegó, lo nuevo ocupa su lugar con el mismo identificador; repetirlo sin cambios, también', async () => {
+    const { user, campo, enviados } = await abrirCaso({ portal_responder_incidencia: [{ error: SIN_SENAL }, { error: SIN_SENAL }] })
+    await user.type(campo, 'Faltan dos')
+    for (const veces of [1, 2]) {
+      await user.click(await boton('Enviar mensaje'))
+      await waitFor(() => expect(enviados).toHaveLength(veces))
+      expect(await screen.findByText(/No hay señal/)).toBeVisible()
+    }
+    await user.type(campo, ' bultos')
+    await user.click(await boton('Enviar mensaje'))
+    expect(await screen.findByText(/^Enviamos su mensaje/)).toBeVisible()
+    expect(await mensajes('Faltan dos')).toHaveLength(0)
+    expect(await mensajes('Faltan dos bultos')).toHaveLength(1)
+    expect(new Set(enviados).size).toBe(1)
+  })
+
+  it('si no se pudo preguntar, no envía y lo escrito se queda', async () => {
+    const fallas = { portal_responder_incidencia: [{ error: SIN_SENAL, guarda: true }], portal_incidencia: [] as { error: unknown }[] }
+    const { user, campo, enviados } = await abrirCaso(fallas)
+    await user.type(campo, 'Ya vinieron')
+    await user.click(await boton('Enviar mensaje'))
+    expect(await screen.findByText(/No hay señal/)).toBeVisible()
+    await user.type(campo, ' ayer')
+    fallas.portal_incidencia.push({ error: SIN_SENAL })
+    await user.click(await boton('Enviar mensaje'))
+    await waitFor(() => expect(fallas.portal_incidencia).toHaveLength(0))
+    expect(await screen.findByText(/No hay señal/)).toBeVisible()
+    expect(campo).toHaveValue('Ya vinieron ayer')
+    expect(enviados).toHaveLength(1)
+    // Al volver la señal pregunta por el mismo.
+    await user.click(await boton('Enviar mensaje'))
+    expect(await screen.findByText(/^Su mensaje anterior sí llegó/)).toBeVisible()
+  })
+
+  it('al equipo también se lo dice, y el caso queda «En atención»', async () => {
+    const [caso] = await mensajes('Bolsas rotas')
+    const estado = () => sql('select estado from public.incidencias_cliente where id = $1', [caso!.incidencia_id])
+    expect(await estado()).toEqual([{ estado: 'abierta' }])
+    const { user } = await abrir('comercial', `/mando/clientes?parte=incidencias&caso=${caso!.incidencia_id}`, { responder_incidencia: [{ error: SIN_SENAL, guarda: true }] })
+    const campo = await screen.findByLabelText(/^Respuesta/)
+    await user.type(campo, 'Se las cambiamos')
+    await user.click(await boton('Enviar respuesta'))
+    expect(await screen.findByText(/No hay señal/)).toBeVisible()
+    await user.type(campo, ' el lunes')
+    await user.click(await boton('Enviar respuesta'))
+    expect(await screen.findByText('Tu respuesta anterior sí llegó. Revisa la conversación y envía esta solo si hace falta.')).toBeVisible()
+    expect(await mensajes('Se las cambiamos el lunes')).toHaveLength(0)
+    expect(await estado()).toEqual([{ estado: 'en_atencion' }])
   })
 })
 

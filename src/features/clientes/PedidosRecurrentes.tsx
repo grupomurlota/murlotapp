@@ -16,7 +16,8 @@ import { useSesion } from '../../lib/supabase/sesionContexto'
 import { AvisosGuardado, ErrorCarga } from '../admin/Avisos'
 import { useCarga } from '../admin/useCarga'
 import type { Cliente } from './datosClientes'
-import { cargarEntregas, cargarPedidos, permisosPedidos, type Pedido } from './datosPedidos'
+import { nuevoId } from '../centros/captura/logica'
+import { cargarEntregas, cargarPedidos, permisosPedidos, registrarEntrega, type Pedido } from './datosPedidos'
 import { DatosPedidoLeidos } from './DatosPedidoLeidos'
 import { EntregasPedidos } from './EntregasPedidos'
 import { FormularioPedido } from './FormularioPedido'
@@ -146,6 +147,7 @@ export function PedidosRecurrentes({ cliente, organizaciones, hayAviso }: Props)
               cliente={cliente}
               entregas={entregas}
               puedeRegistrar={permisos.registrar}
+              guardar={(entrega, cambio, nuevas) => registrarEntrega(cliente, entrega.entrega_id ?? nuevoId(), entrega, cambio, nuevas)}
               alCambiar={() => {
                 setExito(null)
                 recargar()

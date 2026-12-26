@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Boton } from '../../components/Boton'
+import { Cargando } from '../../components/Cargando'
 import { Confirmar } from '../../components/Confirmar'
+import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { Seccion } from '../../components/Seccion'
-import { AvisosGuardado } from '../admin/Avisos'
+import { AvisosGuardado, ErrorCarga } from '../admin/Avisos'
 import { InsigniaActivo } from '../admin/InsigniaActivo'
-import { aprobarVacunas, mensajeErrorClientes } from './datosClientes'
+import { useCarga } from '../admin/useCarga'
+import { aprobarVacunas, cargarPlanPortal, mensajeErrorClientes } from './datosClientes'
 
 interface Props {
   cliente: SupabaseClient
@@ -14,8 +17,12 @@ interface Props {
   recargar: () => void
 }
 
+const cuando = (semana: number) => (semana === 0 ? 'La primera semana' : semana === 1 ? 'A la semana de edad' : `A las ${semana} semanas de edad`)
+
 /** Lo único que decide el MVZ de red en Apertura del portal: si los clientes ven las próximas vacunas de sus granjas (RF-POR-09). */
 export function VacunasPortal({ cliente, aprobadas, recargar }: Props) {
+  const cargar = useCallback(() => cargarPlanPortal(cliente), [cliente])
+  const { datos: plan, error: errorPlan, recargar: recargarPlan } = useCarga(cargar)
   const [preguntando, setPreguntando] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -43,6 +50,18 @@ export function VacunasPortal({ cliente, aprobadas, recargar }: Props) {
       <p className="max-w-prose text-base text-tinta-2">
         Cada productor ve en su granja hasta tres vacunas, con su fecha. Salen del plan de vacunación activo y de la fecha de nacimiento de sus aves.
       </p>
+      {errorPlan ? <ErrorCarga mensaje={errorPlan} alReintentar={recargarPlan} /> : null}
+      {plan === null ? (
+        errorPlan ? null : <Cargando texto="Cargando el plan de vacunación…" />
+      ) : plan.length === 0 ? (
+        <p className="max-w-prose text-base">El plan no tiene vacunas para todas las líneas: los clientes no verían ninguna.</p>
+      ) : (
+        <ListaFilas aria-label="Plan de vacunación que ven los clientes">
+          {plan.map((v, i) => (
+            <FilaLista key={i} titulo={v.nombre} detalle={cuando(v.semana_edad)} />
+          ))}
+        </ListaFilas>
+      )}
       {preguntando ? (
         <Confirmar
           pregunta={aprobadas ? '¿Dejar de mostrar las próximas vacunas?' : '¿Mostrar las próximas vacunas a los clientes?'}
@@ -60,7 +79,8 @@ export function VacunasPortal({ cliente, aprobadas, recargar }: Props) {
           {aprobadas ? 'Los productores ya no las verán en el portal.' : 'Al confirmar, apruebas el plan de vacunación activo para los clientes.'}
         </Confirmar>
       ) : null}
-      <div hidden={preguntando}>
+      {/* Sin haber leído el plan no se aprueba; dejar de mostrarlo sí se puede. */}
+      <div hidden={preguntando || (!aprobadas && plan === null)}>
         <Boton
           ref={disparador}
           variante="secundario"

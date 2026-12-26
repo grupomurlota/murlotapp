@@ -111,6 +111,19 @@ export const MENSAJES_REGISTRO = {
   sinRpc: 'El servidor todavía no recibe pendientes. Se vuelve a intentar sola.',
 } as const satisfies Mensajes
 
+/** Los mismos avisos para una entrega de un pedido. */
+export const MENSAJES_ENTREGA = {
+  ...MENSAJES_REGISTRO,
+  permiso: 'No puedes registrar esta entrega, o una de sus fotos no llegó. Pide ayuda a Comercial.',
+  rutinaNoExiste: 'El pedido ya no existe en el servidor. Pide ayuda a Comercial.',
+  parvadaNoExiste: 'El pedido ya no existe en el servidor. Pide ayuda a Comercial.',
+  choque: 'Esto choca con algo ya guardado en el servidor. Pide ayuda a Comercial.',
+  fotoFaltante: 'Una de las fotos ya no está en este celular.',
+  fotoRechazada: 'El servidor no aceptó una de las fotos (formato o tamaño).',
+  rechazada: 'El servidor no aceptó esta entrega. Pide ayuda a Comercial.',
+  sinRpc: 'El servidor todavía no recibe entregas. Se vuelve a intentar sola.',
+} as const satisfies Mensajes
+
 interface ErrorConDatos {
   name?: unknown
   code?: unknown
@@ -170,6 +183,14 @@ export function clasificarErrorDeRegistro(error: unknown): Clasificacion {
   const code = (error as ErrorConDatos | null | undefined)?.code
   if (typeof code === 'string' && SIN_TABLA.has(code)) return { reintentar: true, mensaje: MENSAJES_REGISTRO.sinRpc, soloEsta: true }
   return clasificar(error, MENSAJES_REGISTRO)
+}
+
+/** `clasificarError` para una entrega. Lo que explica la función de la base se enseña tal cual: ya dice qué hacer. */
+export function clasificarErrorDeEntrega(error: unknown): Clasificacion {
+  const { code, message } = (error ?? {}) as ErrorConDatos
+  if (code === '22023' && typeof message === 'string' && message.trim()) return { reintentar: false, mensaje: message.trim() }
+  if (code === 'PGRST202') return { reintentar: true, mensaje: MENSAJES_ENTREGA.sinRpc, soloEsta: true }
+  return clasificar(error, MENSAJES_ENTREGA)
 }
 
 function clasificar(error: unknown, mensajes: Mensajes): Clasificacion {

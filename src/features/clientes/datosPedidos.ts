@@ -1,13 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { leerTodo } from '../../../supabase/functions/_shared/paginas'
 import { sumarDiasFecha } from '../../lib/dominio/fechas'
-import type { EstadoEntrega, EstadoPedido, FrecuenciaPedido, LineaEntrega, LugarOrigen } from '../../lib/dominio/pedidos'
+import { DIAS_ADELANTE, DIAS_ATRAS, type CambioEntrega, type Entrega, type EstadoEntrega, type EstadoPedido, type FrecuenciaPedido, type LineaEntrega } from '../../lib/dominio/pedidos'
 import { guardarConFolio } from '../../lib/dominio/solicitudes'
 import type { RolApp } from '../../lib/supabase/roles'
 import { fechaHoyMexico, type Membresia } from '../../lib/supabase/tipos'
 import { esErrorDeRed } from '../admin/errores'
 import { subirFotos, type FotoNueva } from '../casos/enviar'
 import { nuevoId } from '../centros/captura/logica'
+
+export { claveEntrega, DIAS_ADELANTE, DIAS_ATRAS, type CambioEntrega, type Entrega, type Origen } from '../../lib/dominio/pedidos'
 
 /**
  * Pedidos recurrentes de las empresas y sus entregas, como los lee el equipo en Mando y en Centros. Sin montos. Todo va
@@ -85,48 +87,8 @@ export async function guardarPedido(
 
 // Entregas ------------------------------------------------------------------------
 
-/**
- * Cuánto se ve hacia atrás y hacia adelante. La base contesta hasta 92 días, y no deja cambiar una entrega a un día
- * más lejano que `DIAS_ADELANTE`: saldría de la lista.
- */
-export const DIAS_ATRAS = 60
-export const DIAS_ADELANTE = 14
 /** La base deja corregir una entrega registrada durante estos días. */
 const DIAS_PARA_CORREGIR = 7
-
-export interface Origen extends LugarOrigen {
-  /** La recepción de acopio (R-16) de donde salió; nula si se escribió a mano. */
-  captura_id: string | null
-  /** Solo lo ve el equipo. */
-  productor: string
-}
-
-export interface Entrega {
-  /** Nulo si es una fecha del plan que nadie ha tocado. */
-  entrega_id: string | null
-  pedido_id: string
-  /** `<organización>/<pedido>`: donde van sus fotos. */
-  carpeta: string
-  folio: string
-  nombre: string
-  lugar_entrega: string | null
-  indicaciones: string | null
-  centro_id: string | null
-  /** La del plan: con el pedido, dice cuál entrega es. */
-  fecha: string
-  fecha_efectiva: string
-  estado: EstadoEntrega
-  /** Cuándo se registró como entregada. */
-  entregada_en: string | null
-  /** Lo que se entregó. Mientras no se entrega, lo que pide el pedido. */
-  lineas: LineaEntrega[]
-  /** Lo que pide el pedido hoy. */
-  pedidas: LineaEntrega[]
-  nota_cliente: string | null
-  nota_interna: string | null
-  fotos: string[]
-  origenes: Origen[]
-}
 
 type EntregaDeLaBase = Omit<Entrega, 'pedidas' | 'fecha_efectiva' | 'lineas' | 'fotos' | 'origenes'> & {
   [K in 'fecha_efectiva' | 'lineas' | 'fotos' | 'origenes']: Entrega[K] | null
@@ -157,9 +119,6 @@ export async function cargarEntregas(cliente: SupabaseClient, centroId: string |
     .sort((a, b) => a.fecha_efectiva.localeCompare(b.fecha_efectiva) || a.nombre.localeCompare(b.nombre, 'es-MX'))
 }
 
-/** Distingue una entrega de otra, también las que todavía no se guardan. */
-export const claveEntrega = (e: Pick<Entrega, 'pedido_id' | 'fecha'>) => `${e.pedido_id}/${e.fecha}`
-
 /**
  * Qué se puede hacer con ella: una entregada solo se corrige, y una cancelada solo se vuelve a programar. Los días
  * para corregir se cuentan desde que se registró, como en la base.
@@ -187,18 +146,10 @@ export async function cargarRecepciones(cliente: SupabaseClient, pedidoId: strin
   return (data ?? []) as Recepcion[]
 }
 
-export interface CambioEntrega {
-  estado: EstadoEntrega
-  fecha_efectiva: string
-  lineas: LineaEntrega[]
-  nota_cliente: string | null
-  nota_interna: string | null
-  /** Rutas de las que ya estaban y se quedan. */
-  fotos: string[]
-  origenes: Origen[]
-}
-
-/** Primero sube las fotos nuevas. Repetirlo no duplica nada: la entrega se reconoce por su pedido y su fecha. */
+/**
+ * Guarda directo, con señal: es la del Mando. Primero sube las fotos nuevas. Repetirlo no duplica nada: la entrega se
+ * reconoce por su pedido y su fecha. Con `antes` y `visto_en`, la base no deja encimar lo que otra persona registró mientras tanto.
+ */
 export async function registrarEntrega(cliente: SupabaseClient, id: string, entrega: Entrega, cambio: CambioEntrega, nuevas: FotoNueva[]): Promise<void> {
   const [organizacion = '', pedido = ''] = entrega.carpeta.split('/')
   const rutas = await subirFotos(cliente, organizacion, pedido, nuevas).catch((e: unknown) => {
@@ -207,7 +158,15 @@ export async function registrarEntrega(cliente: SupabaseClient, id: string, entr
     throw Object.assign(new Error('No pudimos subir las fotos. Intenta otra vez, o quítalas para guardar sin ellas.'), { code: '22023' })
   })
   const { error } = await cliente.rpc('registrar_entrega', {
-    p: { id, pedido_id: entrega.pedido_id, fecha: entrega.fecha, ...cambio, fotos: [...cambio.fotos, ...rutas] },
+    p: {
+      id,
+      pedido_id: entrega.pedido_id,
+      fecha: entrega.fecha,
+      ...cambio,
+      fotos: [...cambio.fotos, ...rutas],
+      antes: entrega.estado,
+      visto_en: entrega.actualizado_en ?? null,
+    },
   })
   if (error) throw error
 }
