@@ -24,10 +24,12 @@ import { PaginaInventario } from './features/centros/PaginaInventario'
 import { PaginaMas } from './features/centros/PaginaMas'
 import { PaginaParvadas } from './features/centros/PaginaParvadas'
 import { PaginaPendientes } from './features/centros/PaginaPendientes'
+import { PaginaVisitas } from './features/centros/PaginaVisitas'
+import { FormularioVisita } from './features/centros/FormularioVisita'
 import { FormularioPendiente } from './features/centros/pendientes/FormularioPendiente'
 import { PaginaDetallePendiente } from './features/centros/pendientes/PaginaDetallePendiente'
 import { PaginaPendientesCentro } from './features/centros/pendientes/PaginaPendientesCentro'
-import { ROLES_CASOS_CENTRO, ROLES_CONFLICTOS, ROLES_CREAN_PENDIENTES, ROLES_INVENTARIO, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES } from './features/centros/permisosCentros'
+import { ROLES_CASOS_CENTRO, ROLES_CREAN_PENDIENTES, ROLES_DATOS_POR_REVISAR, ROLES_INVENTARIO, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES, ROLES_VISITAS } from './features/centros/permisosCentros'
 import { PaginaCajaChica } from './features/centros/operacion/PaginaCajaChica'
 import { PaginaConteo } from './features/centros/operacion/PaginaConteo'
 import { PaginaFormularioParvada } from './features/centros/operacion/PaginaFormularioParvada'
@@ -200,11 +202,29 @@ export const rutas: RouteObject[] = [
               {
                 path: 'choques',
                 element: (
-                  <RequiereRol roles={ROLES_CONFLICTOS} otraRuta="/centros/mas">
+                  <RequiereRol roles={ROLES_DATOS_POR_REVISAR} otraRuta="/centros/mas">
                     <PaginaConflictos />
                   </RequiereRol>
                 ),
-                handle: titulo('Datos distintos', A_MAS),
+                handle: titulo('Datos por revisar', A_MAS),
+              },
+              {
+                path: 'visitas',
+                element: (
+                  <RequiereRol roles={ROLES_VISITAS} otraRuta="/centros/mas">
+                    <PaginaVisitas />
+                  </RequiereRol>
+                ),
+                handle: titulo('Visitas al centro', A_MAS),
+              },
+              {
+                path: 'visitas/nueva',
+                element: (
+                  <RequiereRol roles={ROLES_VISITAS} otraRuta="/centros/mas">
+                    <FormularioVisita />
+                  </RequiereRol>
+                ),
+                handle: titulo('Registrar una visita', { volver: { a: '/centros/visitas', nombre: 'Visitas al centro' }, sinBarra: true }),
               },
               { path: 'ayuda', element: <PaginaAyuda espacio="centros" />, handle: titulo('Ayuda', A_MAS) },
               { path: '*', element: <Navigate to="/centros/hoy" replace /> },

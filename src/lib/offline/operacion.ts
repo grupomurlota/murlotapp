@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DatoPorRevisar } from '../dominio/datosPorRevisar'
 import type { EtapaAlimento, Insumo, InsumoNombre, UnidadBase } from '../dominio/insumos'
 import { buscarInsumo, claveInsumo, enUnidadBase } from '../dominio/insumos'
 import { KG_POR_UNIDAD } from '../routines/calcular'
@@ -234,6 +235,8 @@ export interface Operacion {
   insumos: Insumo[]
   insumosNombres: InsumoNombre[]
   centrosRed: CentroRed[]
+  /** Los que nadie ha aclarado. Como todo aquí, lo comparten las personas del celular: se filtra con `puedeRevisar`. */
+  porRevisar: DatoPorRevisar[]
 }
 
 export function operacionVacia(centroId: string): Operacion {
@@ -255,6 +258,7 @@ export function operacionVacia(centroId: string): Operacion {
     insumos: [],
     insumosNombres: [],
     centrosRed: [],
+    porRevisar: [],
   }
 }
 
@@ -315,7 +319,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
   const enviadas = await marcasDeEnvio(centroId)
   const desde = haceDias(hoy, DIAS_HISTORIAL_OPERACION)
   const { centrosRed: centrosPrevios } = await leerOperacion(centroId)
-  const [aves, movimientos, calendario, lotes, existencias, dias, inventario, vehiculos, ultimoKm, salidas, entregas, acopio, insumos, insumosNombres, centrosRed] =
+  const [aves, movimientos, calendario, lotes, existencias, dias, inventario, vehiculos, ultimoKm, salidas, entregas, acopio, insumos, insumosNombres, centrosRed, porRevisar] =
     await descargarParaCelular(cliente, () => Promise.all([
       filas(cliente.from('v_aves_parvada').select('*').eq('centro_id', centroId)),
       filas(cliente.from('v_movimientos_parvada').select('*').eq('centro_id', centroId).order('capturado_en', { ascending: false }).limit(200)),
@@ -332,6 +336,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
       filas(cliente.from('insumos').select('*').order('nombre')),
       siExiste(filas(cliente.from('insumos_nombres').select('*')), []),
       siExiste(filas(cliente.rpc('centros_de_la_red')) as Promise<CentroRed[]>, centrosPrevios),
+      siExiste(filas(cliente.from('v_datos_por_revisar').select('*').eq('centro_id', centroId).is('motivo', null)), []),
     ]))
   const operacion: Operacion = {
     centroId,
@@ -360,6 +365,7 @@ export async function sincronizarOperacion(centroId: string, cliente: SupabaseCl
     insumos: insumos as Insumo[],
     insumosNombres: insumosNombres as InsumoNombre[],
     centrosRed,
+    porRevisar: conNumeros(porRevisar, ['cuantas', 'km_antes', 'km_despues']),
   }
   await db.operacion.put({ ...operacion, sincronizadoEn })
   return operacion

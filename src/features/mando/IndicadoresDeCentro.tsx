@@ -11,11 +11,17 @@ import { enLista, plural } from '../../components/trenteraConteo'
 import { fechaCorta } from '../../lib/dominio/fechas'
 import type { CumplimientoDia } from '../../lib/mando/cumplimiento'
 import { nombreCentro } from '../../lib/nombreCentro'
+import { tieneAlgunRol, type RolApp } from '../../lib/supabase/roles'
+import { useSesion } from '../../lib/supabase/sesionContexto'
 import { DatosDeLas } from './DatosDeLas'
 import { conUnidad } from './formatoAlertas'
 import { SinCentros } from './SinCentros'
+import { VisitasDeCentro } from './VisitasDeCentro'
 import type { Alerta, DatosEnPantalla, DatosMando, ResumenCentro } from './useDatosMando'
 import { DIAS_INDICADORES, useIndicadoresDia, type FilaIndicador } from './useIndicadoresDia'
+
+/** Los nombres de quien visita solo los ven ellos y el responsable del centro (visitas_centro_ver de 0049). */
+const ROLES_VEN_VISITAS: readonly RolApp[] = ['mvz', 'direccion']
 
 const n = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 })
 
@@ -108,6 +114,7 @@ export function IndicadoresDeCentro({ mando, codigo, regreso }: Props) {
 }
 
 function Indicadores({ datos, filas, codigo, regreso }: { datos: DatosMando; filas: FilaIndicador[]; codigo: string | null; regreso?: string }) {
+  const { roles } = useSesion()
   const [elegido, setElegido] = useState(() => datos.centros.find((c) => c.centro.codigo === codigo)?.centro.id ?? null)
   const resumen = datos.centros.find((c) => c.centro.id === elegido) ?? datos.centros[0]!
   const suyas = filas.filter((f) => f.centro_id === resumen.centro.id)
@@ -139,6 +146,7 @@ function Indicadores({ datos, filas, codigo, regreso }: { datos: DatosMando; fil
           }
         />
       )}
+      {tieneAlgunRol(roles, ROLES_VEN_VISITAS) ? <VisitasDeCentro key={resumen.centro.id} centroId={resumen.centro.id} hoy={datos.hoy} /> : null}
     </>
   )
 }

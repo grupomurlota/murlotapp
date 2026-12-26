@@ -280,6 +280,44 @@ Está en la migración 0047, por aplicar en el piloto. Los pasos están en [supa
 - **SUPUESTO:** los plazos de 28, 56, 120, 14 y 7 días están por confirmar.
 - **Sin montos.**
 
+### 5.6 Datos por revisar
+
+Está en la migración 0049, por aplicar en el piloto.
+
+| Tabla o vista | Qué guarda o da | Campos clave |
+|---|---|---|
+| `v_datos_por_revisar` | Los números de los últimos 14 días que se repiten o que no cuadran, y si alguien ya los aclaró | `clave`, `regla`, `tipo`, centro, `lugar` (parvada, área o vehículo), captura, `desde`, `hasta`, `cuantas`, `km_antes`, `km_despues`, `motivo`, `revisado_por`, `revisado_en` |
+| `datos_revisados` | «Está bien así», con su motivo. Solo se agrega | centro, `regla`, `claves`, `motivo` (hasta 300 letras), `hecho_en` (hora del celular) |
+
+| Regla | Cuándo sale | Quién la ve y la aclara |
+|---|---|---|
+| `repite` | 3 o más bitácoras seguidas (R-01, R-02, R-03) del mismo lugar con los mismos números. Con huevo, mortalidad y agua en 0 no cuenta | Responsable, MVZ y Dirección |
+| `vacia` | Una bitácora de parvada con 0 aves o sin alimento | Los mismos |
+| `incompleta` | Falta un campo obligatorio de la versión con que se capturó | Los mismos |
+| `km` | En R-14: va para atrás, salta más de 1,500 km, no tiene regreso aunque ya hubo otro viaje, o fue de 0 km | Responsable, logística y Dirección |
+
+- **No son alertas.** No están en `v_alertas` ni en los avisos, no detienen ninguna captura y no dicen quién capturó.
+- **SUPUESTO:** las 3 bitácoras y los 1,500 km, por confirmar con el MVZ y Dirección.
+- **La clave** no cambia mientras los números sean los mismos: por eso lo aclarado no vuelve a salir. Si se corrige la captura, el renglón se quita solo o sale con otra clave.
+- **Los permisos** son los de cada captura (`puedo_ver_captura`), y encima `puedo_revisar_datos(centro, regla)`. La copia del celular la comparten varias personas, así que la pantalla repite el filtro (`src/lib/dominio/datosPorRevisar.ts`).
+
+### 5.7 Visitas al centro
+
+Está en la migración 0049, por aplicar en el piloto. Es la rutina R-13 del catálogo, con tablas propias: no se captura como las demás rutinas.
+
+| Tabla o vista | Qué guarda o da | Campos clave |
+|---|---|---|
+| `visitas_centro` | Quién entró | centro, `nombre`, `viene_de`, `otra_granja` (si, no, no_sabe), `ultima_granja`, `ultima_granja_el`, `desinfeccion`, `entro_en` |
+| `visitas_centro_salidas` | La salida. Si dos celulares la anotan, cuenta la primera | visita, centro, `salio_en` |
+| `v_visitas_centro` | La visita con su salida y `dias_desde_otra_granja` | Los mismos |
+| `ajustes_visitas` | Cuántos días deben pasar desde otra granja con aves | Un solo renglón, `dias_otra_granja` (1 a 365). Empieza sin renglón: sin definir |
+
+- **Quién:** el responsable registra las de su centro. Las leen él, el MVZ y Dirección. Nadie las edita ni las borra. Los días los cambian el MVZ y `admin_app` de toda la red.
+- **Los nombres son de personas.** No van al exporte del Brain, a las hojas de cálculo, a los reportes, al Abasto, a los avisos, a la auditoría, al portal ni a las vistas `v_agente_*`. En «Por enviar» se lee la hora, nunca el nombre. Por eso estas tablas no llevan el disparador de auditoría.
+- **Lo que no se pide:** teléfono, identificación, placas ni foto.
+- **Sin juzgar:** mientras los días estén sin definir, la app solo dice hace cuántos días fue. Definidos, avisa si pasaron menos y deja registrar.
+- **Falta decidir** cuánto tiempo se guardan los nombres y qué aviso de privacidad se pone en la entrada. Hoy nada los borra.
+
 ## 6. Clientes, programas y portal
 
 ### 6.1 El portal: quién entra y Mi granja

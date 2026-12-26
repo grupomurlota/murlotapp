@@ -32,5 +32,9 @@ export const ROLES_VEN_PENDIENTES: readonly RolApp[] = ['direccion', 'mvz', 'com
 export const ROLES_CREAN_PENDIENTES: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'responsable_centro', 'logistica', 'campo']
 /** Ven los casos de clientes de su centro (`puedo_ver_incidencia` de 0039). Logística, solo los de entregas, y los contesta. */
 export const ROLES_CASOS_CENTRO: readonly RolApp[] = ['responsable_centro', 'logistica']
+/** Entran a Datos por revisar (`puedo_revisar_datos` de 0049 dice qué ve cada quien) o a los choques, que ahí mismo se ven. */
+export const ROLES_DATOS_POR_REVISAR: readonly RolApp[] = ['responsable_centro', 'mvz', 'logistica']
+/** Registran las visitas al centro (política visitas_centro_crear de 0049). SUPUESTO: solo el responsable. */
+export const ROLES_VISITAS: readonly RolApp[] = ['responsable_centro']
 /** Cambian su estado y a quién le toca (incidencias_cambios_crear de 0034). */
 export const ROLES_CAMBIAN_PENDIENTES: readonly RolApp[] = ['direccion', 'mvz', 'compras', 'responsable_centro', 'logistica']

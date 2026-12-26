@@ -10,7 +10,7 @@ import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { BotonReiniciarDemo } from '../demo/BotonReiniciarDemo'
 import { useModoDemo } from '../demo/contextoDemo'
-import { ROLES_CAJA, ROLES_CASOS_CENTRO, ROLES_CONFLICTOS, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES } from './permisosCentros'
+import { ROLES_CAJA, ROLES_CASOS_CENTRO, ROLES_DATOS_POR_REVISAR, ROLES_VEN_INFORME, ROLES_VEN_PENDIENTES, ROLES_VISITAS } from './permisosCentros'
 import { useCatalogoActivo } from './useCatalogoActivo'
 
 const ROLES_PRODUCCION: readonly RolApp[] = ['responsable_centro', 'campo', 'mvz', 'direccion', 'compras', 'comercial']
@@ -29,7 +29,7 @@ export function PaginaMas() {
   const puedeIrAMando = espaciosPermitidos(roles).includes('mando')
   const modoDemo = useModoDemo()
   const { porEnviar, conError } = useEstadoCola(sesion?.user?.id ?? null)
-  const revisaChoques = tieneAlgunRol(roles, ROLES_CONFLICTOS)
+  const revisaDatos = tieneAlgunRol(roles, ROLES_DATOS_POR_REVISAR)
   const { catalogo } = useCatalogoActivo()
   const vePendientes = tieneAlgunRol(roles, ROLES_VEN_PENDIENTES) && centroActivo !== null
   const { incidencias } = usePendientesCentro(vePendientes ? centroActivo.id : null, fechaHoyMexico())
@@ -64,6 +64,9 @@ export function PaginaMas() {
   }
   if (tieneAlgunRol(roles, ROLES_CAJA)) operacion.push({ a: '/centros/caja', texto: 'Caja chica', detalle: 'Gastos con su comprobante', icono: 'efectivo' })
 
+  if (centroActivo && tieneAlgunRol(roles, ROLES_VISITAS)) {
+    operacion.push({ a: '/centros/visitas', texto: 'Visitas al centro', detalle: 'Quién entró y si se desinfectó', icono: 'cuenta' })
+  }
   if (centroActivo && tieneAlgunRol(roles, ROLES_CASOS_CENTRO)) {
     operacion.push({ a: '/centros/clientes', texto: 'Clientes', detalle: 'Lo que reportan y lo que piden', icono: 'cuenta' })
   }
@@ -85,8 +88,8 @@ export function PaginaMas() {
       <Seccion titulo="Envíos">
         <ListaFilas>
           <FilaLista a="/centros/pendientes" icono={conError > 0 ? 'error' : 'enviado'} tono={conError > 0 ? 'error' : 'normal'} titulo="Por enviar" detalle={enEspera} />
-          {revisaChoques ? (
-            <FilaLista a="/centros/choques" icono="cambiar" titulo="Datos distintos" detalle="Cuando dos celulares anotan algo diferente" />
+          {revisaDatos ? (
+            <FilaLista a="/centros/choques" icono="cambiar" titulo="Datos por revisar" detalle="Números que se repiten o que no cuadran" />
           ) : null}
         </ListaFilas>
       </Seccion>

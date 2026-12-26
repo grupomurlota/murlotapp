@@ -120,7 +120,9 @@ describe('un cliente no lee tablas', () => {
     expect(tablas.length).toBeGreaterThan(40)
 
     const vacias: string[] = []
-    for (const { r, lee } of rows) if (lee && (await base.db.query(`select 1 from ${r} limit 1`)).rows.length === 0) vacias.push(r)
+    // Una vista que revisa el rol sale vacía sin sesión: esa se lee con la de quien tiene todos los roles.
+    const conAlgo = async (sql: string) => (await base.db.query(sql)).rows.length > 0 || (await consultar(e.toda, sql)).length > 0
+    for (const { r, lee } of rows) if (lee && !(await conAlgo(`select 1 from ${r} limit 1`))) vacias.push(r)
     // Si falla con una tabla o vista nueva: agrega un dato en datosDeTodas.ts.
     expect(vacias).toEqual([])
 

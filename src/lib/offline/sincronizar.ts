@@ -6,10 +6,9 @@ import {
   esDe,
   esDeCola,
   esRegistro,
+  TABLA_DE_REGISTRO,
   TIPO_CAJA_CHICA,
   TIPO_ENTREGA,
-  TIPO_INCIDENCIA,
-  TIPO_INCIDENCIA_CAMBIO,
   type BaseMurlotApp,
   type CapturaLocal,
   type EnvioCola,
@@ -17,9 +16,10 @@ import {
   type PayloadCajaLocal,
   type PayloadEntrega,
   type PayloadRegistro,
+  type TipoRegistro,
 } from './db'
 import { guardarAnterior } from './anterior'
-import { cambiosEnEspera, esperaOtraAnulacion, esperaParvada, parvadasSinCrear, pendienteDelCambio } from './dependencias'
+import { altaDe, cambiosEnEspera, esDeOtro, esperaOtraAnulacion, esperaParvada, parvadasSinCrear } from './dependencias'
 import {
   clasificarError,
   clasificarErrorDeEntrega,
@@ -123,15 +123,14 @@ function filaEnEspera(siguienteIntento: string | null | undefined, ahora: number
 const seEnvia = (e: EnvioCola): boolean => e.tipo === TIPO_CAJA_CHICA || e.tipo === TIPO_ENTREGA || esRegistro(e)
 
 /**
- * Primero lo de menos intentos y luego lo más antiguo. Un cambio nunca va antes que su pendiente: cuenta al menos los
- * intentos de él.
+ * Primero lo de menos intentos y luego lo más antiguo. Un cambio nunca va antes que su pendiente, ni una salida
+ * antes que su visita: cuenta al menos los intentos de su alta.
  */
 function enOrdenDeEnvio(pendientes: readonly EnvioCola[]): EnvioCola[] {
   const deLaFila = new Map(pendientes.map((e) => [e.id, e.intentos]))
-  const esCambio = (e: EnvioCola) => e.tipo === TIPO_INCIDENCIA_CAMBIO
-  const intentos = (e: EnvioCola) => (esCambio(e) ? Math.max(e.intentos, deLaFila.get(pendienteDelCambio(e)) ?? 0) : e.intentos)
+  const intentos = (e: EnvioCola) => (esDeOtro(e) ? Math.max(e.intentos, deLaFila.get(altaDe(e)) ?? 0) : e.intentos)
   return [...pendientes].sort(
-    (a, b) => intentos(a) - intentos(b) || Number(esCambio(a)) - Number(esCambio(b)) || a.creadoEn.localeCompare(b.creadoEn),
+    (a, b) => intentos(a) - intentos(b) || Number(esDeOtro(a)) - Number(esDeOtro(b)) || a.creadoEn.localeCompare(b.creadoEn),
   )
 }
 
@@ -656,11 +655,11 @@ export class MotorSincronizacion {
     await this.#marcarEnviado(envio, { ...payload, movimiento: sinMonto }, [payload.fotoId])
   }
 
-  /** Un pendiente del centro, con su foto primero, o un cambio. */
+  /** Un registro: si es un pendiente del centro con foto, primero la foto. */
   async #enviarRegistro(envio: EnvioCola): Promise<void> {
     const payload = envio.payload as PayloadRegistro
     const { autorId, fotoId } = payload
-    if (!this.#transporte.insertarRegistro) throw new ErrorTransporte('Este servidor no recibe pendientes.', { status: 0, code: 'PGRST205' })
+    if (!this.#transporte.insertarRegistro) throw new ErrorTransporte('Este servidor no recibe registros.', { status: 0, code: 'PGRST205' })
     // Sin autor, `creado_por` no va: lo pone la base con la sesión.
     const { creado_por: _autor, ...fila } = payload.fila
     void _autor
@@ -668,7 +667,7 @@ export class MotorSincronizacion {
     if (fotoId) fila.foto_ruta = await this.#subirFotoDeCola(envio, fotoId, autorId, rutaFoto(String(fila.centro_id), String(fila.abierta_el), fotoId))
     await this.#exigirQuePuedaEnviar(autorId)
     await conTiempoLimite(
-      this.#transporte.insertarRegistro(envio.tipo === TIPO_INCIDENCIA ? 'incidencias' : 'incidencias_cambios', fila),
+      this.#transporte.insertarRegistro(TABLA_DE_REGISTRO[envio.tipo as TipoRegistro], fila),
       this.#limiteRpc,
     )
     await this.#marcarEnviado(envio, { ...payload, fila }, fotoId ? [fotoId] : [])
@@ -881,7 +880,7 @@ export class MotorSincronizacion {
  * Limpieza: capturas «enviada» con más de 7 días (y sus fotos, ya sin blob) y fotos que nadie usa
  * con más de 7 días (se tomaron y se descartó el formulario). Borradores, pendientes y errores nunca
  * se borran solos, ni las fotos de envíos de la `cola` que todavía no se han enviado. De la `cola` se borran los
- * pendientes del centro y las entregas enviados hace más de 7 días, que ya vienen en la descarga; la caja chica se queda.
+ * registros y las entregas enviados hace más de 7 días, que ya vienen en la descarga; la caja chica se queda.
  */
 export async function limpiarCapturasViejas(base: BaseMurlotApp = baseLocal, ahora: number = Date.now()): Promise<number> {
   const corte = new Date(ahora - DIAS_CONSERVAR_ENVIADAS * DIA_MS).toISOString()

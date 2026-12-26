@@ -1761,7 +1761,7 @@ describe('Pendientes del centro en la cola', () => {
     motor.iniciar()
     await motor.esperarInactivo()
     expect(await db.cola.get(PENDIENTE)).toMatchObject({
-      estado: 'pendiente', intentos: 1, ultimoError: 'El servidor todavía no recibe pendientes. Se vuelve a intentar sola.', siguienteIntento: '2026-12-18T15:00:05.000Z',
+      estado: 'pendiente', intentos: 1, ultimoError: 'El servidor todavía no recibe esto. Se vuelve a intentar solo.', siguienteIntento: '2026-12-18T15:00:05.000Z',
     })
     expect((await db.cola.get('z-caja'))?.estado).toBe('enviado')
 

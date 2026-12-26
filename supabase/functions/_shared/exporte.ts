@@ -39,7 +39,7 @@ export const VISTAS_EXPORTE: readonly VistaExportable[] = [
   { vista: 'v_recepciones_acopio', pestana: 'Acopio', columnaFecha: 'fecha', orden: ['id'] },
 ]
 
-const PROHIBIDO = /^(finanzas\.|auth\.|storage\.)|movimientos_caja|cotizacion|contrasena|auditoria|membresias|personas/i
+const PROHIBIDO = /^(finanzas\.|auth\.|storage\.)|movimientos_caja|cotizacion|contrasena|auditoria|membresias|personas|visitas_centro/i
 const COLUMNA_DINERO = /precio|monto|costo|importe|pago|factur|credito|utilidad|saldo/i
 
 /** Revisa la lista: lanza si alguien agregó una vista prohibida. La función lo corre al empezar. */

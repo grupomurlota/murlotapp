@@ -4,7 +4,7 @@ import type { NombreIcono } from '../../components/Icono'
 import { tieneAlgunRol } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
-import { ROLES_CREAN_PENDIENTES } from './permisosCentros'
+import { ROLES_CREAN_PENDIENTES, ROLES_VISITAS } from './permisosCentros'
 import { rutinasPorEvento, rutinasSiempreALaMano } from './rutinasCentro'
 import { useCapturasDelDia } from './useCapturasDelDia'
 import { useCatalogoActivo } from './useCatalogoActivo'
@@ -27,8 +27,8 @@ const PEDIDO_INSUMOS = 'R-24'
 /**
  * Capturar: rutinas por evento del centro (incubación, movimientos, vehículos, entregas, acopio,
  * caja chica…), un renglón para cada una, en el orden de sus módulos. Debajo del nombre, cuándo
- * se captura; si la rutina no lo dice, su módulo. Al final, «Pedir insumos», en todos los centros,
- * y la limpieza, que está a la mano todos los días.
+ * se captura; si la rutina no lo dice, su módulo. Al final, «Pedir insumos» y «Registrar una visita», en
+ * todos los centros, y la limpieza, que está a la mano todos los días.
  */
 export function PaginaCapturar() {
   const { centro, catalogo, aviso } = useCatalogoActivo()
@@ -41,9 +41,10 @@ export function PaginaCapturar() {
     .map((g) => ({ ...g, plantillas: g.plantillas.filter((p) => p.codigo !== PEDIDO_INSUMOS) }))
     .filter((g) => g.plantillas.length > 0)
   const pideInsumos = tieneAlgunRol(roles, ROLES_CREAN_PENDIENTES)
+  const recibeVisitas = tieneAlgunRol(roles, ROLES_VISITAS)
   const capturadas = new Set((locales ?? []).flatMap(({ captura: c }) => (c.tareaId && c.estado !== 'borrador' ? [c.tareaId] : [])))
   const siempre = rutinasSiempreALaMano(catalogo, centro, hoy, roles, capturadas)
-  if (grupos.length === 0 && siempre.length === 0 && !pideInsumos) {
+  if (grupos.length === 0 && siempre.length === 0 && !pideInsumos && !recibeVisitas) {
     return (
       <EstadoVacio
         nota="Tu centro no tiene rutinas por evento"
@@ -74,6 +75,7 @@ export function PaginaCapturar() {
         {pideInsumos ? (
           <FilaLista a="/centros/pendientes-centro/nuevo?tipo=abasto" icono="lista" titulo="Pedir insumos" detalle="Lo que falta en tu centro" />
         ) : null}
+        {recibeVisitas ? <FilaLista a="/centros/visitas/nueva" icono="cuenta" titulo="Registrar una visita" detalle="Quién entra al centro" /> : null}
         {siempre.map(({ plantilla, a }) => (
           <FilaLista
             key={plantilla.codigo}

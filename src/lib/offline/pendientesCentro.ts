@@ -5,8 +5,8 @@ import { sumarDiasFecha } from '../dominio/fechas'
 import { combinarIncidencias, type CambioIncidencia, type Incidencia } from '../dominio/incidencias'
 import { descargarParaCelular } from '../supabase/estadoAcceso'
 import { useSesion } from '../supabase/sesionContexto'
-import { db, esDeCola, esRegistro, TIPO_INCIDENCIA, TIPO_INCIDENCIA_CAMBIO, type EnvioCola, type PayloadRegistro } from './db'
-import { pendienteDelCambio } from './dependencias'
+import { db, esDeCola, esRegistro, TIPO_INCIDENCIA, TIPO_INCIDENCIA_CAMBIO, type EnvioCola, type PayloadRegistro, type TipoRegistro } from './db'
+import { altaDe, esDeOtro } from './dependencias'
 import { siExiste, useDescargaTrasEnvio } from './operacion'
 import { intentarEnviar } from './sincronizar'
 import { useEnLinea } from './useEnLinea'
@@ -42,7 +42,7 @@ const cambioDe = (e: EnvioCola) => payloadDe(e).fila as unknown as CambioInciden
 // --- Guardar -----------------------------------------------------------------------------------
 
 /** Guarda el envío y pide un intento. Repetirlo no duplica; si el servidor lo había rechazado, lo reemplaza. */
-async function encolar(tipo: string, fila: Record<string, unknown> & { id: string }, autorId: string | null, fotoId: string | null): Promise<void> {
+export async function encolarRegistro(tipo: TipoRegistro, fila: Record<string, unknown> & { id: string }, autorId: string | null, fotoId: string | null = null): Promise<void> {
   await db.transaction('rw', [db.cola, db.fotos], async () => {
     const actual = await db.cola.get(fila.id)
     if (actual && actual.estado !== 'error') return
@@ -72,7 +72,7 @@ export async function encolarIncidencia(i: Incidencia, fotoId: string | null, au
   const texto = i.texto.trim()
   if (!i.id || !i.centro_id || !i.abierta_el || !texto) throw new Error('Al pendiente le falta el centro, el día o qué hace falta.')
   const fila = { ...soloColumnas(i, COLUMNAS), id: i.id, texto, cantidad: i.cantidad?.trim() || null, estado: 'abierta', cerrada_el: null, foto_ruta: null }
-  await encolar(TIPO_INCIDENCIA, fila, autorId, fotoId)
+  await encolarRegistro(TIPO_INCIDENCIA, fila, autorId, fotoId)
 }
 
 /** Guarda un cambio a un pendiente: estado, prioridad, a quién le toca o una nota. Sale después de su pendiente. */
@@ -81,13 +81,13 @@ export async function encolarCambioIncidencia(c: CambioIncidencia, autorId: stri
   if (!c.id || !c.incidencia_id || !c.centro_id || !c.hecho_en) throw new Error('Al cambio le falta el pendiente, el centro o la hora.')
   if (!c.estado && !c.prioridad && !c.le_toca_a && !nota) throw new Error('El cambio no trae nada nuevo.')
   if (c.estado === 'cancelada' && !nota) throw new Error('Para cancelar hace falta una nota.')
-  await encolar(TIPO_INCIDENCIA_CAMBIO, { ...soloColumnas(c, COLUMNAS_CAMBIO), id: c.id, nota }, autorId, null)
+  await encolarRegistro(TIPO_INCIDENCIA_CAMBIO, { ...soloColumnas(c, COLUMNAS_CAMBIO), id: c.id, nota }, autorId)
 }
 
 // --- Descargar ---------------------------------------------------------------------------------
 
 async function registrosDelCentro(centroId: string): Promise<EnvioCola[]> {
-  return db.cola.filter((e) => esRegistro(e) && payloadDe(e).fila.centro_id === centroId).toArray()
+  return db.cola.filter((e) => (e.tipo === TIPO_INCIDENCIA || e.tipo === TIPO_INCIDENCIA_CAMBIO) && payloadDe(e).fila.centro_id === centroId).toArray()
 }
 
 async function filas<T>(consulta: PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
@@ -159,7 +159,7 @@ export async function leerPendientesCentro(centroId: string, personaId: string |
   for (const e of locales) {
     if (e.estado === 'enviado') continue
     sinEnviar.add(e.id)
-    if (e.tipo === TIPO_INCIDENCIA_CAMBIO) sinEnviar.add(pendienteDelCambio(e))
+    if (e.tipo === TIPO_INCIDENCIA_CAMBIO) sinEnviar.add(altaDe(e))
   }
   return {
     incidencias: combinarIncidencias(guardado?.incidencias ?? [], altas.map(incidenciaDe), [...descargados, ...vigentes.map(cambioDe)]),
@@ -246,7 +246,7 @@ export function usePendientesCentro(centroId: string | null, hoy: string): Estad
 
 // --- Lo que no se ha enviado -------------------------------------------------------------------
 
-/** Pendientes y cambios de esta persona que faltan por enviar, de todos los centros, del más antiguo al más nuevo. */
+/** Los registros de esta persona que faltan por enviar, de todos los centros, del más antiguo al más nuevo. */
 export async function listarRegistrosSinEnviar(personaId: string | undefined): Promise<EnvioCola[]> {
   const todos = await db.cola.where('estado').anyOf('pendiente', 'enviando', 'error').toArray()
   return todos.filter((e) => esRegistro(e) && esDeCola(e, personaId)).sort((a, b) => a.creadoEn.localeCompare(b.creadoEn))
@@ -255,7 +255,7 @@ export async function listarRegistrosSinEnviar(personaId: string | undefined): P
 /** El pendiente de cada uno de esos envíos, por su id: el que se agregó o al que se le hizo el cambio. Falta si el celular no lo tiene. */
 export async function pendientesDeRegistros(envios: readonly EnvioCola[]): Promise<Map<string, Incidencia>> {
   if (envios.length === 0) return new Map()
-  const ids = envios.map((e) => (e.tipo === TIPO_INCIDENCIA ? e.id : pendienteDelCambio(e)))
+  const ids = envios.map((e) => (esDeOtro(e) ? altaDe(e) : e.id))
   const guardados = (await db.pendientesCentro.toArray()).flatMap((p) => p.incidencias)
   const altas = (await db.cola.bulkGet(ids)).filter((e) => e?.tipo === TIPO_INCIDENCIA).map((e) => incidenciaDe(e!))
   const porId = new Map([...guardados, ...altas].map((i) => [i.id, i]))
@@ -264,16 +264,13 @@ export async function pendientesDeRegistros(envios: readonly EnvioCola[]): Promi
 
 /**
  * Borra del celular algo que el servidor rechazó; lo que va en camino no se toca. Con un pendiente se van su foto y los
- * cambios que lo esperaban, también los de otra persona: sin él, el servidor nunca los aceptaría.
+ * cambios que lo esperaban, también los de otra persona: sin él, el servidor nunca los aceptaría. Con una visita, su salida.
  */
 export async function descartarRegistro(id: string): Promise<void> {
   await db.transaction('rw', [db.cola, db.fotos], async () => {
     const e = await db.cola.get(id)
     if (!e || !esRegistro(e) || e.estado !== 'error') return
-    const cambios =
-      e.tipo === TIPO_INCIDENCIA
-        ? await db.cola.filter((x) => x.tipo === TIPO_INCIDENCIA_CAMBIO && x.estado !== 'enviado' && pendienteDelCambio(x) === id).primaryKeys()
-        : []
+    const cambios = await db.cola.filter((x) => esDeOtro(x) && x.estado !== 'enviado' && altaDe(x) === id).primaryKeys()
     await db.cola.bulkDelete([id, ...cambios])
     await db.fotos.where('colaId').equals(id).delete()
   })

@@ -69,7 +69,7 @@ describe('Avisos de Hoy', () => {
     for (const enlace of screen.getAllByRole('link')) {
       expect(clases(enlace)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'min-h-16']))
     }
-    const boton = screen.getByRole('button', { name: 'Ver 3 avisos más' })
+    const boton = screen.getByRole('button', { name: 'Ver 4 avisos más' })
     expect(clases(boton)).toContain('min-h-12')
     for (const e of [boton, ...screen.getAllByRole('link')]) {
       expect(clases(e).some((c) => /^(h-\d|truncate|whitespace-nowrap|line-clamp)/.test(c))).toBe(false)

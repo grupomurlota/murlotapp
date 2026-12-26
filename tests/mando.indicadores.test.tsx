@@ -26,7 +26,7 @@ vi.mock('../supabase/functions/_shared/paginas', () => ({
   },
 }))
 vi.mock('../src/lib/supabase/sesionContexto', () => {
-  const sesion = { cliente: {} }
+  const sesion = { cliente: {}, roles: [] }
   return { useSesion: () => sesion }
 })
 vi.mock('../src/features/mando/useDatosMando', () => ({
