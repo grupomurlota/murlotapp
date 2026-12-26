@@ -16,6 +16,7 @@ import { SeccionUsuarios } from '../src/features/admin/SeccionUsuarios'
 import { PaginaCapturaNueva } from '../src/features/centros/PaginaCaptura'
 import { PaginaCajaChica } from '../src/features/centros/operacion/PaginaCajaChica'
 import { PaginaFormularioParvada } from '../src/features/centros/operacion/PaginaFormularioParvada'
+import { FormularioVisita } from '../src/features/centros/FormularioVisita'
 import { FormularioPendiente } from '../src/features/centros/pendientes/FormularioPendiente'
 import { PaginaDetallePendiente } from '../src/features/centros/pendientes/PaginaDetallePendiente'
 import { PaginaAlertas } from '../src/features/mando/PaginaAlertas'
@@ -290,6 +291,7 @@ const PANTALLAS: [string, () => void | Promise<void>, () => Promise<void>][] = [
     async () => userEvent.setup().click(await screen.findByRole('button', { name: 'Sumar 1 a Hembras iniciales' })),
   ],
   ['Pendiente del centro', async () => { await guardarCatalogo(); montar(<FormularioPendiente />) }, () => escribir('¿Qué falta o qué pasó?', 'Foco fundido (inventado)')],
+  ['Visita al centro', async () => { await guardarCatalogo(); montar(<FormularioVisita />) }, () => escribir('Nombre', 'Visitante Inventado')],
   [
     'Nota de un pendiente del centro',
     async () => { await guardarCatalogo(); await guardarPendiente(); montar(<PaginaDetallePendiente />, {}, '/pendiente/i1') },

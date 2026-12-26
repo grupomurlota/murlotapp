@@ -139,7 +139,7 @@ describe('Datos distintos', () => {
     expect(choque).toHaveTextContent(/Quedó4 aves.*No quedó2 aves/)
 
     await user.click(within(choque).getByRole('button', { name: /Marcar revisado/ }))
-    expect(await screen.findByText('Ya revisaste todo')).toBeInTheDocument()
+    expect(await screen.findByText('Ya revisaste estos')).toBeInTheDocument()
     expect(within(choque).getByText('Revisado')).toBeInTheDocument()
     // El botón desaparece: el foco no se pierde.
     expect(within(choque).getByRole('heading', { name: 'Hembras muertas' })).toHaveFocus()
