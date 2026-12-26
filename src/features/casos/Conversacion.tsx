@@ -1,5 +1,6 @@
 import { FotoEvidencia } from '../../components/FotoEvidencia'
 import { BUCKET_PORTAL, type MensajeCaso } from '../../lib/dominio/casos'
+import { t } from '../../lib/idioma/idioma'
 import { cuandoFue } from '../centros/formatoHora'
 
 interface Props<M extends MensajeCaso> {
@@ -20,7 +21,7 @@ export function Conversacion<M extends MensajeCaso>({ mensajes, quien }: Props<M
           </p>
           {m.texto ? <p className="text-lg leading-snug wrap-anywhere whitespace-pre-line">{m.texto}</p> : null}
           {m.fotos.map((ruta, i) => (
-            <FotoEvidencia key={ruta} ruta={ruta} bucket={BUCKET_PORTAL} alt={`Foto ${i + 1} de ${quien(m)}`} cargar />
+            <FotoEvidencia key={ruta} ruta={ruta} bucket={BUCKET_PORTAL} alt={t('Foto {n} de {quien}', { n: i + 1, quien: quien(m) })} cargar />
           ))}
         </li>
       ))}

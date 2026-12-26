@@ -1,6 +1,9 @@
+import { idiomaActual, t } from '../idioma/idioma.ts'
+
 /**
  * Fechas `AAAA-MM-DD` (siempre de la Ciudad de México, ver `fechaHoyMexico`) en palabras.
  * Se arman a mano en lugar de con Intl para que el texto sea igual en todos los celulares.
+ * En inglés (solo en el portal) el día va antes del mes, con el mes escrito: así no se confunden 3/4 y 4/3.
  */
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'] as const
@@ -18,6 +21,9 @@ const MESES = [
   'noviembre',
   'diciembre',
 ] as const
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const
+const enIngles = () => idiomaActual() === 'en'
 
 function partes(fecha: string): { anio: number; mes: number; dia: number } {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(fecha ?? '')
@@ -34,21 +40,23 @@ export function diaDeLaSemana(fecha: string): number {
 /** «jueves 18 de diciembre» (en minúsculas, como se escribe en español). */
 export function fechaLarga(fecha: string): string {
   const { mes, dia } = partes(fecha)
+  if (enIngles()) return `${DAYS[diaDeLaSemana(fecha)]}, ${dia} ${MONTHS[mes - 1]}`
   return `${DIAS[diaDeLaSemana(fecha)]} ${dia} de ${MESES[mes - 1]}`
 }
 
 /** «18 de diciembre de 2026» */
 export function fechaConAnio(fecha: string): string {
   const { anio, mes, dia } = partes(fecha)
+  if (enIngles()) return `${dia} ${MONTHS[mes - 1]} ${anio}`
   return `${dia} de ${MESES[mes - 1]} de ${anio}`
 }
 
 /** «18 dic» (corta, para listas). Si la fecha no es válida, la regresa tal cual. */
 export function fechaCorta(fecha: string | null | undefined): string {
-  if (!fecha) return 'Sin fecha'
+  if (!fecha) return t('Sin fecha')
   try {
     const { mes, dia } = partes(fecha)
-    return `${dia} ${MESES[mes - 1]?.slice(0, 3) ?? ''}`
+    return `${dia} ${(enIngles() ? MONTHS : MESES)[mes - 1]?.slice(0, 3) ?? ''}`
   } catch {
     return fecha
   }

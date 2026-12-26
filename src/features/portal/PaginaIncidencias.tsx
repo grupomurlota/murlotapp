@@ -7,8 +7,8 @@ import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { Icono } from '../../components/Icono'
 import { Insignia } from '../../components/Insignia'
 import { SeccionPlegada } from '../../components/SeccionPlegada'
-import { plural } from '../../components/trenteraConteo'
 import { NOMBRE_CATEGORIA_CASO } from '../../lib/dominio/casos'
+import { t } from '../../lib/idioma/idioma'
 import { cuandoFue } from '../centros/formatoHora'
 import { ESTADO_PARA_CLIENTE, useIncidencias, type CasoPortal } from './incidenciasPortal'
 import { ReporteSinEnviar } from './ReporteSinEnviar'
@@ -29,7 +29,7 @@ export function PaginaIncidencias() {
     <div className="flex flex-col gap-5">
       <EnlaceBoton to="/portal/incidencias/nueva" tamano="captura" ancho>
         <Icono nombre="sumar" className="size-6" />
-        Reportar un problema
+        {t('Reportar un problema')}
       </EnlaceBoton>
       <ReporteSinEnviar />
       {/* Con casos en pantalla y sin señal, la franja de arriba ya lo dice. */}
@@ -40,25 +40,25 @@ export function PaginaIncidencias() {
           accion={
             enLinea ? (
               <Boton variante="enlace" onClick={recargar}>
-                Intentar otra vez
+                {t('Intentar otra vez')}
               </Boton>
             ) : undefined
           }
         >
-          {enLinea ? 'No pudimos traer sus casos.' : 'Sus casos aparecen cuando vuelva la señal.'}
+          {enLinea ? t('No pudimos traer sus casos.') : t('Sus casos aparecen cuando vuelva la señal.')}
         </Aviso>
       ) : null}
       {!casos && !error ? <Cargando /> : null}
-      {casos?.length === 0 ? <EstadoVacio vacia nota="Aún no hay casos" detalle="Si algo pasa con sus aves, su equipo o una entrega, repórtelo aquí." /> : null}
+      {casos?.length === 0 ? <EstadoVacio vacia nota={t('Aún no hay casos')} detalle={t('Si algo pasa con sus aves, su equipo o una entrega, repórtelo aquí.')} /> : null}
       {abiertos.length > 0 ? (
-        <ListaFilas fuerte aria-label="Casos abiertos">
+        <ListaFilas fuerte aria-label={t('Casos abiertos')}>
           {abiertos.map(fila)}
         </ListaFilas>
       ) : cerrados.length > 0 ? (
-        <p className="text-lg leading-snug">No tiene casos abiertos.</p>
+        <p className="text-lg leading-snug">{t('No tiene casos abiertos.')}</p>
       ) : null}
       {cerrados.length > 0 ? (
-        <SeccionPlegada titulo="Cerrados" detalle={plural(cerrados.length, 'caso', 'casos')}>
+        <SeccionPlegada titulo={t('Cerrados')} detalle={cerrados.length === 1 ? t('1 caso') : t('{n} casos', { n: cerrados.length })}>
           <ListaFilas>{cerrados.map(fila)}</ListaFilas>
         </SeccionPlegada>
       ) : null}
@@ -70,15 +70,15 @@ function FilaCaso({ caso: c, nueva }: { caso: CasoPortal; nueva: boolean }) {
   return (
     <FilaLista
       a={`/portal/incidencias/${c.id}`}
-      titulo={NOMBRE_CATEGORIA_CASO[c.categoria]}
-      detalle={[c.granja, `Caso ${c.folio}`].filter(Boolean).join(', ')}
+      titulo={t(NOMBRE_CATEGORIA_CASO[c.categoria])}
+      detalle={[c.granja, t('Caso {folio}', { folio: c.folio })].filter(Boolean).join(', ')}
       masDetalle={
         <>
-          {c.medio ? <span className="block">Registrado por Murlota a su petición</span> : null}
-          <span className="block">Último mensaje: {cuandoFue(c.ultimo_en)}</span>
+          {c.medio ? <span className="block">{t('Registrado por Murlota a su petición')}</span> : null}
+          <span className="block">{t('Último mensaje: {cuando}', { cuando: cuandoFue(c.ultimo_en) })}</span>
           <span className="mt-0.5 flex flex-wrap gap-x-4 gap-y-1">
-            {nueva ? <Insignia estado="aviso" icono="campana" texto="Le respondieron" /> : null}
-            <InsigniaEstadoCaso estado={c.estado} texto={ESTADO_PARA_CLIENTE[c.estado]} />
+            {nueva ? <Insignia estado="aviso" icono="campana" texto={t('Le respondieron')} /> : null}
+            <InsigniaEstadoCaso estado={c.estado} texto={t(ESTADO_PARA_CLIENTE[c.estado])} />
           </span>
         </>
       }

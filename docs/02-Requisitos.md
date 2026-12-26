@@ -79,7 +79,7 @@
 | RF-POR-12 | Mi centro (socios de CIIDENNA): por semana, las cifras de su centro que Dirección le encienda (aves, postura, incubación, vacunas y bitácoras hechas), solo cuando el informe de esa semana ya está firmado. Nunca montos, nombres del equipo, fotos, acopio, entregas ni vehículos. Todavía no lleva el cumplimiento de todas las rutinas ni solicitudes de abasto propias del centro. Lo demás, según su acuerdo. | Debería | 2 |
 | RF-POR-13 | Todos los textos del portal respetan el FAQ: sin promesas de producción, rentabilidad, sobrevivencia, compra del huevo ni financiamiento. | Debe | 2 |
 | RF-POR-14 | Aviso de privacidad y aceptación al primer acceso. Lo publica Dirección; cada versión nueva se vuelve a aceptar, y el cliente puede leerlo después en Cuenta. El aviso dice cómo pedir ver, corregir o borrar sus datos, y la ayuda del portal lleva a él. Sin aviso publicado no se dan de alta granjas ni cuentas de clientes. | Debe | 2 |
-| RF-POR-15 | Portal en inglés para socios y aliados internacionales. | Podría | 3 |
+| RF-POR-15 | Portal en inglés para socios y aliados internacionales. Se elige en el portal y se recuerda en ese celular. Traduce lo que escribe la app; lo que escribió una persona, los documentos y el aviso de privacidad se quedan como están. Centros, Mando, la entrada y el cambio de contraseña van en español. | Podría | 3 |
 
 ## 5. Avisos
 

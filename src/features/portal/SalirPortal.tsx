@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
+import { EspacioIdioma } from '../../lib/idioma/EspacioIdioma'
+import { t } from '../../lib/idioma/idioma'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { MarcoAcceso } from '../acceso/MarcoAcceso'
@@ -10,6 +12,14 @@ import { dejarElegida, estaAbierta } from './usePortal'
 
 /** «Salir» para clientes. Al salir se borra lo que el portal guardó en ese celular (`salir` de la sesión), también un reporte sin enviar: antes se dice. */
 export function SalirPortal() {
+  return (
+    <EspacioIdioma>
+      <Despedida />
+    </EspacioIdioma>
+  )
+}
+
+function Despedida() {
   const { salir, sesion } = useSesion()
   const navigate = useNavigate()
   const { key } = useLocation()
@@ -38,26 +48,26 @@ export function SalirPortal() {
   }
 
   return (
-    <MarcoAcceso titulo="¿Quiere salir?">
+    <MarcoAcceso titulo={t('¿Quiere salir?')}>
       {reportes.length > 0 ? (
-        <Aviso tipo="atencion" tamano="captura" titulo={reportes.length === 1 ? 'Tiene un reporte sin enviar' : `Tiene ${reportes.length} reportes sin enviar`}>
-          {reportes.length === 1 ? 'Si sale, se borra.' : 'Si sale, se borran.'}
+        <Aviso tipo="atencion" tamano="captura" titulo={reportes.length === 1 ? t('Tiene un reporte sin enviar') : t('Tiene {n} reportes sin enviar', { n: reportes.length })}>
+          {reportes.length === 1 ? t('Si sale, se borra.') : t('Si sale, se borran.')}
         </Aviso>
       ) : null}
       <p className="text-lg leading-snug text-tinta">
-        Se borra lo que el portal guardó en este celular. Para volver a entrar necesita su correo y su contraseña.
+        {t('Se borra lo que el portal guardó en este celular. Para volver a entrar necesita su correo y su contraseña.')}
       </p>
       <div role="status">
         {enLinea ? null : (
           <Aviso tipo="atencion" icono="sinSenal">
-            No tiene señal. Si sale, no podrá volver a entrar hasta tenerla.
+            {t('No tiene señal. Si sale, no podrá volver a entrar hasta tenerla.')}
           </Aviso>
         )}
       </div>
       <div className="flex flex-col gap-3">
         {/* El amarillo es lo que más conviene: sin señal o con un reporte sin enviar, quedarse. */}
-        <Boton variante={mejorQuedarse ? 'secundario' : 'primario'} tamano="captura" ancho onClick={confirmar} ocupado={saliendo} textoOcupado="Saliendo…">
-          Salir
+        <Boton variante={mejorQuedarse ? 'secundario' : 'primario'} tamano="captura" ancho onClick={confirmar} ocupado={saliendo} textoOcupado={t('Saliendo…')}>
+          {t('Salir')}
         </Boton>
         <Boton
           variante={mejorQuedarse ? 'primario' : 'secundario'}
@@ -66,7 +76,7 @@ export function SalirPortal() {
           disabled={saliendo}
           onClick={quedarse}
         >
-          {conReporte ? 'Seguir con el reporte' : 'Quedarme'}
+          {conReporte ? t('Seguir con el reporte') : t('Quedarme')}
         </Boton>
       </div>
     </MarcoAcceso>

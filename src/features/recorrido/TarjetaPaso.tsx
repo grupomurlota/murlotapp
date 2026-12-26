@@ -3,6 +3,7 @@ import { Boton } from '../../components/Boton'
 import type { TamanoBoton } from '../../components/estilosBoton'
 import { Huevo } from '../../components/Huevo'
 import { Icono } from '../../components/Icono'
+import { t } from '../../lib/idioma/idioma'
 import type { Colocacion } from './colocar'
 import { DibujoFoto } from './dibujos'
 
@@ -70,7 +71,7 @@ export function TarjetaPaso({
           ))}
         </div>
         <p id={`${id}-avance`} className="text-base text-tinta-2">
-          Paso {numero} de {total}
+          {t('Paso {numero} de {total}', { numero, total })}
         </p>
       </div>
       <h2 id={`${id}-titulo`} className="text-[1.625rem] leading-[1.1]">
@@ -81,19 +82,19 @@ export function TarjetaPaso({
         {texto}
       </p>
       <Boton variante={principal ? 'primario' : 'secundario'} tamano={tamano} ancho onClick={alSeguir}>
-        {ultimo ? 'Terminar' : 'Siguiente'}
+        {ultimo ? t('Terminar') : t('Siguiente')}
         <Icono nombre={ultimo ? 'palomita' : 'siguiente'} />
       </Boton>
       {numero > 1 || !ultimo ? (
         <div className="flex flex-wrap justify-center gap-x-8">
           {numero > 1 ? (
             <Boton variante="enlace" onClick={alVolver}>
-              Atrás
+              {t('Atrás')}
             </Boton>
           ) : null}
           {ultimo ? null : (
             <Boton variante="enlace" onClick={alSaltar}>
-              Saltar recorrido
+              {t('Saltar recorrido')}
             </Boton>
           )}
         </div>

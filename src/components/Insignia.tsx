@@ -1,3 +1,4 @@
+import { m, t } from '../lib/idioma/idioma'
 import { Icono, type NombreIcono } from './Icono'
 
 export type EstadoInsignia = 'pendiente' | 'enviado' | 'alerta' | 'completo' | 'aviso'
@@ -5,11 +6,11 @@ export type EstadoInsignia = 'pendiente' | 'enviado' | 'alerta' | 'completo' | '
 /** El color nunca va solo: cada estado lleva ícono y palabra. */
 const ESTILOS: Record<EstadoInsignia, { palabra: string; icono: NombreIcono; clases: string }> = {
   // Neutro: pendiente, borrador y por enviar no son un problema (docs/05 §3).
-  pendiente: { palabra: 'Pendiente', icono: 'pendiente', clases: 'text-tinta-2' },
-  aviso: { palabra: 'Con aviso', icono: 'alertas', clases: 'text-tinta' },
-  enviado: { palabra: 'Enviado', icono: 'palomita', clases: 'text-exito' },
-  completo: { palabra: 'Completo', icono: 'completo', clases: 'text-exito' },
-  alerta: { palabra: 'Alerta', icono: 'alertas', clases: 'text-error' },
+  pendiente: { palabra: m('Pendiente'), icono: 'pendiente', clases: 'text-tinta-2' },
+  aviso: { palabra: m('Con aviso'), icono: 'alertas', clases: 'text-tinta' },
+  enviado: { palabra: m('Enviado'), icono: 'palomita', clases: 'text-exito' },
+  completo: { palabra: m('Completo'), icono: 'completo', clases: 'text-exito' },
+  alerta: { palabra: m('Alerta'), icono: 'alertas', clases: 'text-error' },
 }
 
 interface Props {
@@ -29,7 +30,7 @@ export function Insignia({ estado, texto, icono }: Props) {
   return (
     <span className={`-mx-1 inline-flex items-center gap-1.5 bg-costal px-1 text-base font-bold leading-snug ${e.clases}`}>
       <Icono nombre={icono ?? e.icono} className="size-5 shrink-0" />
-      <span>{texto ?? e.palabra}</span>
+      <span>{texto ?? t(e.palabra)}</span>
     </span>
   )
 }

@@ -1,3 +1,5 @@
+import { m } from '../idioma/idioma.ts'
+
 /** Incidencias de clientes («casos»). No son los pendientes de los centros (`incidencias.ts`). */
 
 export type CategoriaCaso = 'sanitaria' | 'produccion' | 'equipo' | 'entrega' | 'calidad' | 'administrativa' | 'seguridad'
@@ -9,15 +11,15 @@ export const LARGO_MENSAJE = 2000
 export const MAXIMO_FOTOS = 3
 export const BUCKET_PORTAL = 'portal'
 
-/** En el orden en que se ofrecen. */
+/** En el orden en que se ofrecen. En el portal se traducen al pintarlas. */
 export const NOMBRE_CATEGORIA_CASO: Record<CategoriaCaso, string> = {
-  sanitaria: 'Salud de las aves',
-  produccion: 'Producción de huevo',
-  equipo: 'Equipo o instalaciones',
-  entrega: 'Entregas',
-  calidad: 'Calidad de un producto',
-  administrativa: 'Pagos y trámites',
-  seguridad: 'Seguridad',
+  sanitaria: m('Salud de las aves'),
+  produccion: m('Producción de huevo'),
+  equipo: m('Equipo o instalaciones'),
+  entrega: m('Entregas'),
+  calidad: m('Calidad de un producto'),
+  administrativa: m('Pagos y trámites'),
+  seguridad: m('Seguridad'),
 }
 export const CATEGORIAS_CASO = Object.keys(NOMBRE_CATEGORIA_CASO) as CategoriaCaso[]
 

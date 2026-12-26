@@ -7,7 +7,9 @@ import { EstadoVacio } from '../../components/EstadoVacio'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import type { NombreIcono } from '../../components/Icono'
 import { Seccion } from '../../components/Seccion'
-import { esNuevo, type AvisoApp } from '../../lib/dominio/avisos'
+import { avisoEnIdioma, esNuevo, type AvisoApp } from '../../lib/dominio/avisos'
+import { diasEntreFechas } from '../../lib/dominio/fechas'
+import { m, t } from '../../lib/idioma/idioma'
 import { nombreCentro } from '../../lib/nombreCentro'
 import { useAvisos } from '../../lib/offline/avisos'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
@@ -49,9 +51,9 @@ const TEXTOS: Record<EspacioAvisos, typeof DEL_EQUIPO & { inicio: string }> = {
   portal: {
     inicio: '/portal',
     dias: 30,
-    abriendo: 'Abriendo sus avisos…',
-    fallo: { nota: 'No pudimos leer sus avisos', detalle: 'Revise su conexión e intente de nuevo.' },
-    sinSenal: { nota: 'Necesita señal para ver sus avisos', detalle: 'Aparecen solos cuando vuelva.' },
+    abriendo: m('Abriendo sus avisos…'),
+    fallo: { nota: m('No pudimos leer sus avisos'), detalle: m('Revise su conexión e intente de nuevo.') },
+    sinSenal: { nota: m('Necesita señal para ver sus avisos'), detalle: m('Aparecen solos cuando vuelva.') },
   },
 }
 
@@ -61,19 +63,20 @@ export function PaginaAvisos({ espacio }: { espacio: EspacioAvisos }) {
   const enLinea = useEnLinea()
   const { inicio, abriendo, fallo, sinSenal } = TEXTOS[espacio]
   if (!disponible) return <Navigate to={inicio} replace />
-  if (cargando) return <Cargando texto={abriendo} />
+  if (cargando) return <Cargando texto={t(abriendo)} />
   if (bandeja) return <Lista key={de} espacio={espacio} />
   return enLinea && error ? (
     <EstadoVacio
-      {...fallo}
+      nota={t(fallo.nota)}
+      detalle={t(fallo.detalle)}
       accion={
-        <Boton tamano={espacio === 'mando' ? 'normal' : 'captura'} onClick={actualizar} ocupado={actualizando} textoOcupado="Leyendo…">
-          Reintentar
+        <Boton tamano={espacio === 'mando' ? 'normal' : 'captura'} onClick={actualizar} ocupado={actualizando} textoOcupado={t('Leyendo…')}>
+          {t('Reintentar')}
         </Boton>
       }
     />
   ) : (
-    <EstadoVacio {...sinSenal} />
+    <EstadoVacio nota={t(sinSenal.nota)} detalle={t(sinSenal.detalle)} />
   )
 }
 
@@ -109,32 +112,32 @@ function Lista({ espacio }: { espacio: EspacioAvisos }) {
         ) : error ? (
           <Aviso
             tipo="error"
-            titulo="No se pudo actualizar"
+            titulo={t('No se pudo actualizar')}
             tamano="captura"
             accion={
               <Boton variante="enlace" onClick={actualizar}>
-                Reintentar
+                {t('Reintentar')}
               </Boton>
             }
           >
-            Esta lista es de {cuandoFue(descargadoEn)}.
+            {t('Esta lista es de {cuando}.', { cuando: cuandoFue(descargadoEn) })}
           </Aviso>
         ) : null}
         {bandeja.faltaron.length > 0 ? (
-          <Aviso tipo="atencion" titulo="Puede faltar algún aviso">
-            Una parte de la lista no se pudo leer. Lo demás está completo.
+          <Aviso tipo="atencion" titulo={t('Puede faltar algún aviso')}>
+            {t('Una parte de la lista no se pudo leer. Lo demás está completo.')}
           </Aviso>
         ) : null}
       </div>
       {bandeja.avisos.length === 0 ? (
-        <EstadoVacio vacia nota="No hay avisos" detalle={`Aquí aparece lo que pasó en los últimos ${dias} días.`} />
+        <EstadoVacio vacia nota={t('No hay avisos')} detalle={t('Aquí aparece lo que pasó en los últimos {dias} días.', { dias })} />
       ) : (
         <>
-          <Seccion titulo="Nuevos">
-            {lista.length > 0 ? <Renglones avisos={lista} espacio={espacio} /> : <p className="text-lg text-tinta-2">No hay avisos nuevos.</p>}
+          <Seccion titulo={t('Nuevos')}>
+            {lista.length > 0 ? <Renglones avisos={lista} espacio={espacio} /> : <p className="text-lg text-tinta-2">{t('No hay avisos nuevos.')}</p>}
           </Seccion>
           {anteriores.length > 0 ? (
-            <Seccion titulo="Anteriores" detalle={`De los últimos ${dias} días`}>
+            <Seccion titulo={t('Anteriores')} detalle={t('De los últimos {dias} días', { dias })}>
               <Renglones avisos={anteriores} espacio={espacio} />
             </Seccion>
           ) : null}
@@ -144,14 +147,20 @@ function Lista({ espacio }: { espacio: EspacioAvisos }) {
   )
 }
 
+/** «Hoy», «Ayer», «Hace 3 días». */
+function cuandoPaso(fecha: string, hoy: string): string {
+  const dias = diasEntreFechas(fecha, hoy)
+  return dias <= 0 ? t('Hoy') : dias === 1 ? t('Ayer') : t('Hace {n} días', { n: dias })
+}
+
 function Renglones({ avisos, espacio }: { avisos: AvisoApp[]; espacio: EspacioAvisos }) {
   const hoy = fechaHoyMexico()
   return (
     <ListaFilas>
-      {avisos.map((a) => {
-        const cuando = haceDias(fechaHoyMexico(new Date(a.fecha)), hoy)
+      {avisos.map(avisoEnIdioma).map((a) => {
+        const fecha = fechaHoyMexico(new Date(a.fecha))
         // En Centros todo es del mismo centro; en el portal, de la misma organización.
-        const donde = espacio === 'mando' && a.centro ? `${nombreCentro(a.centro)}, ${cuando}` : cuando.charAt(0).toUpperCase() + cuando.slice(1)
+        const donde = espacio === 'mando' && a.centro ? `${nombreCentro(a.centro)}, ${haceDias(fecha, hoy)}` : cuandoPaso(fecha, hoy)
         return (
           <FilaLista
             key={a.id}

@@ -58,6 +58,7 @@ import { PaginaIncidencias } from './features/portal/PaginaIncidencias'
 import { PaginaInicioPortal } from './features/portal/PaginaInicioPortal'
 import { PaginaSolicitudes } from './features/portal/PaginaSolicitudes'
 import { RequierePortal } from './features/portal/RequierePortal'
+import { m } from './lib/idioma/idioma'
 import { ROLES_ABASTO, ROLES_ADMINISTRACION, ROLES_PENDIENTES_RED, ROLES_REPORTES } from './lib/supabase/roles'
 import type { ManejoRuta } from './lib/useTituloRuta'
 import { Raiz } from './Raiz'
@@ -69,8 +70,8 @@ const A_MAS = { volver: { a: '/centros/mas', nombre: 'Más' } }
 const A_PENDIENTES = { volver: { a: '/centros/pendientes-centro', nombre: 'Pendientes del centro' } }
 const A_PARVADAS = { volver: { a: '/centros/parvadas', nombre: 'Parvadas' } }
 const A_PARVADA = { volver: { a: '/centros/parvadas/:id', nombre: 'Parvada' } }
-const A_INCIDENCIAS = { volver: { a: '/portal/incidencias', nombre: 'Incidencias' } }
-const A_SOLICITUDES = { volver: { a: '/portal/solicitudes', nombre: 'Solicitudes' } }
+const A_INCIDENCIAS = { volver: { a: '/portal/incidencias', nombre: m('Incidencias') } }
+const A_SOLICITUDES = { volver: { a: '/portal/solicitudes', nombre: m('Solicitudes') } }
 
 /** Rutas de la app (modo data router). Las pruebas las montan con createMemoryRouter. */
 export const rutas: RouteObject[] = [
@@ -294,17 +295,17 @@ export const rutas: RouteObject[] = [
               </RequierePortal>
             ),
             children: [
-              { index: true, element: <PaginaInicioPortal />, handle: titulo('Inicio', { tituloPropio: true }) },
-              { path: 'avisos', element: <PaginaAvisos espacio="portal" />, handle: titulo('Avisos', { volver: { a: '/portal', nombre: 'Inicio' } }) },
-              { path: 'biblioteca', element: <PaginaBiblioteca />, handle: titulo('Biblioteca') },
-              { path: 'incidencias', element: <PaginaIncidencias />, handle: titulo('Incidencias') },
-              { path: 'incidencias/nueva', element: <NuevaIncidencia />, handle: titulo('Reportar un problema', { ...A_INCIDENCIAS, sinBarra: true }) },
-              { path: 'incidencias/:id', element: <DetalleIncidencia />, handle: titulo('Caso', A_INCIDENCIAS) },
-              { path: 'solicitudes', element: <PaginaSolicitudes />, handle: titulo('Solicitudes') },
-              { path: 'solicitudes/nueva', element: <NuevaSolicitud />, handle: titulo('Nueva solicitud', { ...A_SOLICITUDES, sinBarra: true }) },
-              { path: 'solicitudes/:id', element: <DetalleSolicitud />, handle: titulo('Solicitud', A_SOLICITUDES) },
-              { path: 'cuenta', element: <PaginaCuenta />, handle: titulo('Cuenta', { volver: { a: '/portal', nombre: 'Inicio' } }) },
-              { path: 'ayuda', element: <PaginaAyudaPortal />, handle: titulo('Ayuda', { volver: { a: '/portal', nombre: 'Inicio' } }) },
+              { index: true, element: <PaginaInicioPortal />, handle: titulo(m('Inicio'), { tituloPropio: true }) },
+              { path: 'avisos', element: <PaginaAvisos espacio="portal" />, handle: titulo(m('Avisos'), { volver: { a: '/portal', nombre: m('Inicio') } }) },
+              { path: 'biblioteca', element: <PaginaBiblioteca />, handle: titulo(m('Biblioteca')) },
+              { path: 'incidencias', element: <PaginaIncidencias />, handle: titulo(m('Incidencias')) },
+              { path: 'incidencias/nueva', element: <NuevaIncidencia />, handle: titulo(m('Reportar un problema'), { ...A_INCIDENCIAS, sinBarra: true }) },
+              { path: 'incidencias/:id', element: <DetalleIncidencia />, handle: titulo(m('Caso'), A_INCIDENCIAS) },
+              { path: 'solicitudes', element: <PaginaSolicitudes />, handle: titulo(m('Solicitudes')) },
+              { path: 'solicitudes/nueva', element: <NuevaSolicitud />, handle: titulo(m('Nueva solicitud'), { ...A_SOLICITUDES, sinBarra: true }) },
+              { path: 'solicitudes/:id', element: <DetalleSolicitud />, handle: titulo(m('Solicitud'), A_SOLICITUDES) },
+              { path: 'cuenta', element: <PaginaCuenta />, handle: titulo(m('Cuenta'), { volver: { a: '/portal', nombre: m('Inicio') } }) },
+              { path: 'ayuda', element: <PaginaAyudaPortal />, handle: titulo(m('Ayuda'), { volver: { a: '/portal', nombre: m('Inicio') } }) },
               { path: '*', element: <Navigate to="/portal" replace /> },
             ],
           },

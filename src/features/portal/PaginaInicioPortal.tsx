@@ -4,11 +4,12 @@ import { Aviso } from '../../components/Aviso'
 import { Boton } from '../../components/Boton'
 import { clasesBoton } from '../../components/estilosBoton'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
-import { plural } from '../../components/trenteraConteo'
+import { t } from '../../lib/idioma/idioma'
 import type { TipoCliente } from '../../lib/supabase/tipos'
 import { useOtras } from './avisosPortal'
 import { usePortal } from './contextoPortal'
 import { useIncidencias } from './incidenciasPortal'
+import { CambiarIdioma } from './CambiarIdioma'
 import { MiCentro } from './MiCentro'
 import { MiGranja } from './MiGranja'
 import { MiPrograma } from './MiPrograma'
@@ -37,14 +38,14 @@ export function PaginaInicioPortal() {
           tipo="info"
           icono="campana"
           className="print:hidden"
-          titulo="Le respondieron"
+          titulo={t('Le respondieron')}
           accion={
             <Link to="/portal/incidencias" className={clasesBoton({ variante: 'enlace' })}>
-              Ver sus casos
+              {t('Ver sus casos')}
             </Link>
           }
         >
-          {plural(nuevas.size, 'caso con respuesta nueva', 'casos con respuesta nueva')}
+          {nuevas.size === 1 ? t('1 caso con respuesta nueva') : t('{n} casos con respuesta nueva', { n: nuevas.size })}
         </Aviso>
       ) : null}
       {otras.map((o) => (
@@ -53,7 +54,7 @@ export function PaginaInicioPortal() {
           tipo="info"
           icono="campana"
           className="print:hidden"
-          titulo={`Hay avisos nuevos en ${o.nombre}`}
+          titulo={t('Hay avisos nuevos en {nombre}', { nombre: o.nombre })}
           accion={
             <Boton
               variante="enlace"
@@ -63,7 +64,7 @@ export function PaginaInicioPortal() {
                 document.getElementById('contenido')?.focus()
               }}
             >
-              Cambiar a {o.nombre}
+              {t('Cambiar a {nombre}', { nombre: o.nombre })}
             </Boton>
           }
         />
@@ -72,11 +73,13 @@ export function PaginaInicioPortal() {
       <Pantalla key={organizacion.id} />
       {/* No caben en la barra: se abren desde aquí, con cualquier tipo de cliente. */}
       <ListaFilas fuerte className="print:hidden">
-        <FilaLista a="/portal/cuenta" icono="cuenta" titulo="Cuenta" detalle="Contraseña, aviso de privacidad y salir" />
+        <FilaLista a="/portal/cuenta" icono="cuenta" titulo={t('Cuenta')} detalle={t('Contraseña, aviso de privacidad y salir')} />
         <li data-recorrido="portal-ayuda">
-          <FilaLista como="div" a="/portal/ayuda" icono="informacion" titulo="Ayuda" detalle="Dudas, recorrido e instalar la app" />
+          <FilaLista como="div" a="/portal/ayuda" icono="informacion" titulo={t('Ayuda')} detalle={t('Dudas, recorrido e instalar la app')} />
         </li>
       </ListaFilas>
+      {/* También aquí, para quien no puede leer el menú. */}
+      <CambiarIdioma className="print:hidden" />
     </div>
   )
 }

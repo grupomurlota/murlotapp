@@ -1,3 +1,4 @@
+import { m } from '../../lib/idioma/idioma'
 import { ROLES_DE_RED, tieneAlgunRol } from '../../lib/supabase/roles'
 import type { Espacio, RolApp } from '../../lib/supabase/roles'
 import type { TipoCliente } from '../../lib/supabase/tipos'
@@ -5,6 +6,7 @@ import type { TipoCliente } from '../../lib/supabase/tipos'
 /**
  * Pasos del recorrido inicial, por rol; en el portal, por tipo de cliente. Cada paso busca en la pantalla la primera de sus `anclas`
  * (atributo `data-recorrido`) que esté a la vista, y `textoDe` elige qué decir según cuál ganó.
+ * Los del portal van con `m`: se traducen al pintarlos.
  */
 
 export interface TextoPaso {
@@ -272,35 +274,36 @@ const MANDO_RED: PasoRecorrido[] = [
 
 // Portal
 
-function pasoInicioPortal(titulo: string, texto: string): PasoRecorrido {
-  return { anclas: ['portal-inicio'], titulo, texto: `Aquí ve ${texto}`, sinAncla: { titulo, texto: `En Inicio ve ${texto}` } }
+/** `texto` señala («Aquí ve…»); `enInicio` dice lo mismo cuando no hay qué señalar. */
+function pasoInicioPortal(titulo: string, texto: string, enInicio: string): PasoRecorrido {
+  return { anclas: ['portal-inicio'], titulo, texto, sinAncla: { titulo, texto: enInicio } }
 }
 
 const PORTAL_BIBLIOTECA: PasoRecorrido = {
   anclas: ['portal-biblioteca'],
-  titulo: 'Manuales y guías',
-  texto: 'En Biblioteca están los documentos que compartimos con usted.',
+  titulo: m('Manuales y guías'),
+  texto: m('En Biblioteca están los documentos que compartimos con usted.'),
 }
 
 const PORTAL_INCIDENCIAS: PasoRecorrido = {
   anclas: ['portal-incidencias'],
-  titulo: 'Si algo pasa, escríbanos',
-  texto: 'En Incidencias nos cuenta qué pasó y lee nuestra respuesta. Puede agregar fotos.',
+  titulo: m('Si algo pasa, escríbanos'),
+  texto: m('En Incidencias nos cuenta qué pasó y lee nuestra respuesta. Puede agregar fotos.'),
 }
 
 const PORTAL_SOLICITUDES: PasoRecorrido = {
   anclas: ['portal-solicitudes'],
-  titulo: 'Pida lo que necesita',
-  texto: 'En Solicitudes elige productos y le preparamos una cotización.',
+  titulo: m('Pida lo que necesita'),
+  texto: m('En Solicitudes elige productos y le preparamos una cotización.'),
 }
 
 const PORTAL_AYUDA: PasoRecorrido = {
   anclas: ['portal-ayuda'],
-  titulo: 'Aquí está la Ayuda',
-  texto: 'Resuelve dudas y puede repetir este recorrido cuando quiera.',
+  titulo: m('Aquí está la Ayuda'),
+  texto: m('Resuelve dudas y puede repetir este recorrido cuando quiera.'),
   sinAncla: {
-    titulo: 'La Ayuda está en Inicio',
-    texto: 'Al final de Inicio, Ayuda resuelve dudas y puede repetir este recorrido cuando quiera.',
+    titulo: m('La Ayuda está en Inicio'),
+    texto: m('Al final de Inicio, Ayuda resuelve dudas y puede repetir este recorrido cuando quiera.'),
   },
 }
 
@@ -319,26 +322,42 @@ export const RECORRIDOS: Record<string, DefRecorrido> = {
   'mando.mvz': definir('mando', 'mvz', MANDO_MVZ),
   'mando.red': definir('mando', 'red', MANDO_RED),
   'portal.productor': definir('portal', 'productor', [
-    pasoInicioPortal('Su granja', 'sus aves, las visitas y las capacitaciones de su granja.'),
+    pasoInicioPortal(
+      m('Su granja'),
+      m('Aquí ve sus aves, las visitas y las capacitaciones de su granja.'),
+      m('En Inicio ve sus aves, las visitas y las capacitaciones de su granja.'),
+    ),
     PORTAL_BIBLIOTECA,
     PORTAL_INCIDENCIAS,
     PORTAL_SOLICITUDES,
     PORTAL_AYUDA,
   ]),
   'portal.empresa': definir('portal', 'empresa', [
-    pasoInicioPortal('Sus pedidos', 'sus próximas entregas y de dónde vino el huevo de las anteriores.'),
+    pasoInicioPortal(
+      m('Sus pedidos'),
+      m('Aquí ve sus próximas entregas y de dónde vino el huevo de las anteriores.'),
+      m('En Inicio ve sus próximas entregas y de dónde vino el huevo de las anteriores.'),
+    ),
     PORTAL_INCIDENCIAS,
     PORTAL_SOLICITUDES,
     PORTAL_AYUDA,
   ]),
   'portal.programa': definir('portal', 'programa', [
-    pasoInicioPortal('Su programa', 'el avance de su programa y sus documentos. Lo puede guardar en PDF.'),
+    pasoInicioPortal(
+      m('Su programa'),
+      m('Aquí ve el avance de su programa y sus documentos. Lo puede guardar en PDF.'),
+      m('En Inicio ve el avance de su programa y sus documentos. Lo puede guardar en PDF.'),
+    ),
     PORTAL_BIBLIOTECA,
     PORTAL_INCIDENCIAS,
     PORTAL_AYUDA,
   ]),
   'portal.socio': definir('portal', 'socio', [
-    pasoInicioPortal('Su centro', 'cómo va su centro cada semana.'),
+    pasoInicioPortal(
+      m('Su centro'),
+      m('Aquí ve cómo va su centro cada semana.'),
+      m('En Inicio ve cómo va su centro cada semana.'),
+    ),
     PORTAL_INCIDENCIAS,
     PORTAL_SOLICITUDES,
     PORTAL_AYUDA,

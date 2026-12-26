@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, Outlet } from 'react-router'
 import { Icono } from '../../components/Icono'
 import { SaltarAlContenido } from '../../components/SaltarAlContenido'
+import { m, t } from '../../lib/idioma/idioma'
 import { ContextoAvisos } from '../../lib/offline/avisos'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useFocoAlNavegar } from '../../lib/useFocoAlNavegar'
@@ -22,6 +23,7 @@ import { ContextoIncidencias, useIncidenciasPortal } from './incidenciasPortal'
 /**
  * Portal de clientes (celular primero), con el mismo orden que Centros: arriba el sello y la organización, o la
  * flecha y el título de una pantalla interior; abajo, las secciones. Lee `handle` de la ruta igual que Centros.
+ * El título de la ruta se traduce aquí; el que pone una pantalla con `usePantalla` ya viene en su idioma.
  * Quien tiene varias organizaciones cambia de una a otra desde su nombre. También como en Centros, la campana de avisos va en las secciones y no en las pantallas con flecha.
  */
 export function LayoutPortal() {
@@ -29,7 +31,7 @@ export function LayoutPortal() {
   const regreso = useRegreso()
   const { organizacion, organizaciones } = usePortal()
   const [pantalla, setPantalla] = useState<DatosPantalla | null>(null)
-  const titulo = pantalla?.titulo ?? manejo.titulo ?? 'Portal'
+  const titulo = pantalla?.titulo ?? t(manejo.titulo ?? m('Portal'))
   const tituloPropio = pantalla?.tituloPropio ?? manejo.tituloPropio ?? false
   const contenido = useFocoAlNavegar()
   const barra = useRef<HTMLDivElement>(null)
@@ -56,7 +58,7 @@ export function LayoutPortal() {
                 <Link
                   to={regreso.a}
                   onClick={regreso.onClick}
-                  aria-label={`Volver a ${regreso.nombre}`}
+                  aria-label={t('Volver a {nombre}', { nombre: t(regreso.nombre) })}
                   className="inline-flex size-12 shrink-0 items-center justify-center text-noche focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-tinta"
                 >
                   <Icono nombre="atras" className="size-6" />
@@ -73,7 +75,7 @@ export function LayoutPortal() {
                   >
                     <span className="line-clamp-2 font-bold wrap-anywhere">{organizacion.nombre}</span>{' '}
                     <span className="text-enlace underline">
-                      Cambiar <span className="sr-only">de organización</span>
+                      {t('Cambiar')} <span className="sr-only">{t('de organización')}</span>
                     </span>
                   </Link>
                 ) : (
@@ -93,7 +95,7 @@ export function LayoutPortal() {
           {enLinea ? null : (
             <div className="bg-noche text-white">
               <p className="mx-auto max-w-xl px-4 py-2 text-base leading-snug">
-                <span className="font-bold">Sin señal.</span> Puede faltar lo más reciente.
+                <span className="font-bold">{t('Sin señal.')}</span> {t('Puede faltar lo más reciente.')}
               </p>
             </div>
           )}

@@ -10,6 +10,7 @@ import { Seccion } from '../../components/Seccion'
 import { Selector } from '../../components/Selector'
 import { NOMBRE_CATEGORIA_CASO } from '../../lib/dominio/casos'
 import { POR_MEDIO } from '../../lib/dominio/medios'
+import { t } from '../../lib/idioma/idioma'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { usePantalla } from '../../lib/usePantalla'
@@ -60,7 +61,7 @@ function Detalle({ id }: { id: string }) {
   const { datos, error, recargar } = useCarga(cargar)
   useAlVolver(recargar)
   const caso = datos?.caso ?? null
-  usePantalla({ titulo: caso ? `Caso ${caso.folio}` : undefined })
+  usePantalla({ titulo: caso ? t('Caso {folio}', { folio: caso.folio }) : undefined })
 
   useEffect(() => {
     if (caso) marcarVisto(uid, caso)
@@ -75,23 +76,23 @@ function Detalle({ id }: { id: string }) {
         accion={
           enLinea ? (
             <Boton variante="enlace" onClick={recargar}>
-              Intentar otra vez
+              {t('Intentar otra vez')}
             </Boton>
           ) : undefined
         }
       >
-        {enLinea ? 'No pudimos traer su caso.' : 'Su caso aparece cuando vuelva la señal.'}
+        {enLinea ? t('No pudimos traer su caso.') : t('Su caso aparece cuando vuelva la señal.')}
       </Aviso>
     )
   }
   if (!caso) {
     return (
       <EstadoVacio
-        nota="No encontramos este caso"
-        detalle="Puede ser de otra organización."
+        nota={t('No encontramos este caso')}
+        detalle={t('Puede ser de otra organización.')}
         accion={
           <EnlaceBoton to="/portal/incidencias" replace tamano="captura">
-            Ver mis casos
+            {t('Ver mis casos')}
           </EnlaceBoton>
         }
       />
@@ -100,45 +101,47 @@ function Detalle({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-6">
       {sinCambios ? (
-        <Aviso tipo="atencion" tamano="captura" titulo="Su primer envío sí llegó, sin sus últimos cambios">
-          Su folio es {caso.folio}. Escriba abajo, como mensaje, lo que haya cambiado.
+        <Aviso tipo="atencion" tamano="captura" titulo={t('Su primer envío sí llegó, sin sus últimos cambios')}>
+          {t('Su folio es {folio}. Escriba abajo, como mensaje, lo que haya cambiado.', { folio: caso.folio })}
         </Aviso>
       ) : recien ? (
-        <Aviso tipo="exito" tamano="captura" titulo="Recibimos su reporte">
-          Su folio es {caso.folio}. Le respondemos en horario de oficina.
+        <Aviso tipo="exito" tamano="captura" titulo={t('Recibimos su reporte')}>
+          {t('Su folio es {folio}. Le respondemos en horario de oficina.', { folio: caso.folio })}
         </Aviso>
       ) : null}
       <div className="flex flex-col gap-1">
-        <h2 className="text-[min(1.5rem,9.5vw)] leading-tight">{NOMBRE_CATEGORIA_CASO[caso.categoria]}</h2>
+        <h2 className="text-[min(1.5rem,9.5vw)] leading-tight">{t(NOMBRE_CATEGORIA_CASO[caso.categoria])}</h2>
         {caso.granja ? <p className="text-lg leading-snug wrap-anywhere">{caso.granja}</p> : null}
         <p className="text-base text-tinta-2">
-          {caso.medio ? `Lo registramos a su petición, ${POR_MEDIO[caso.medio]}, ${cuandoFue(caso.abierta_en)}` : `Reportado ${cuandoFue(caso.abierta_en)}`}
+          {caso.medio
+            ? t('Lo registramos a su petición, {medio}, {cuando}', { medio: t(POR_MEDIO[caso.medio]), cuando: cuandoFue(caso.abierta_en) })
+            : t('Reportado {cuando}', { cuando: cuandoFue(caso.abierta_en) })}
         </p>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
-          <InsigniaEstadoCaso estado={caso.estado} texto={ESTADO_PARA_CLIENTE[caso.estado]} />
-          {caso.urgencia === 'urgente' && caso.estado !== 'cerrada' ? <Insignia estado="alerta" texto="Urgente" /> : null}
+          <InsigniaEstadoCaso estado={caso.estado} texto={t(ESTADO_PARA_CLIENTE[caso.estado])} />
+          {caso.urgencia === 'urgente' && caso.estado !== 'cerrada' ? <Insignia estado="alerta" texto={t('Urgente')} /> : null}
         </div>
       </div>
       {/* Ya resuelto no hace falta llamar. */}
       {caso.urgencia === 'urgente' && caso.estado !== 'resuelta' && caso.estado !== 'cerrada' ? (
         <div className="text-lg leading-snug">
-          <p className="font-bold">Como es urgente, llame también {contacto ? 'por teléfono' : 'a su contacto en Grupo Murlota'}.</p>
+          <p className="font-bold">{contacto ? t('Como es urgente, llame también por teléfono.') : t('Como es urgente, llame también a su contacto en Grupo Murlota.')}</p>
           {contacto ? <EnlaceTelefono contacto={contacto} /> : null}
         </div>
       ) : null}
-      <Seccion titulo="Conversación">
-        <Conversacion mensajes={caso.mensajes} quien={(m) => (caso.medio && m === caso.mensajes[0] ? 'Lo que nos contó' : m.del_cliente ? 'Su mensaje' : 'Equipo Murlota')} />
+      <Seccion titulo={t('Conversación')}>
+        <Conversacion mensajes={caso.mensajes} quien={(x) => (caso.medio && x === caso.mensajes[0] ? t('Lo que nos contó') : x.del_cliente ? t('Su mensaje') : t('Equipo Murlota'))} />
       </Seccion>
       {error && enLinea ? (
         <Aviso
           tipo="atencion"
           accion={
             <Boton variante="enlace" onClick={recargar}>
-              Actualizar
+              {t('Actualizar')}
             </Boton>
           }
         >
-          No pudimos actualizar el caso. Puede faltar lo más reciente.
+          {t('No pudimos actualizar el caso. Puede faltar lo más reciente.')}
         </Aviso>
       ) : null}
       <Acciones caso={caso} recargar={recargar} />
@@ -159,9 +162,9 @@ function Acciones({ caso, recargar }: { caso: DetalleCasoPortal; recargar: () =>
   if (caso.estado === 'cerrada') {
     return (
       <div ref={cerrado} tabIndex={-1} className="flex flex-col gap-1 text-lg leading-snug focus:outline-none">
-        <p className="font-bold">{recienCerrado ? 'Gracias. Este caso quedó cerrado.' : 'Este caso está cerrado.'}</p>
-        {caso.calificacion ? <p>Su calificación: {caso.calificacion} de 5.</p> : null}
-        <p className="text-tinta-2">Si vuelve a pasar, reporte un caso nuevo.</p>
+        <p className="font-bold">{recienCerrado ? t('Gracias. Este caso quedó cerrado.') : t('Este caso está cerrado.')}</p>
+        {caso.calificacion ? <p>{t('Su calificación: {n} de 5.', { n: caso.calificacion })}</p> : null}
+        <p className="text-tinta-2">{t('Si vuelve a pasar, reporte un caso nuevo.')}</p>
       </div>
     )
   }
@@ -192,11 +195,18 @@ function Acciones({ caso, recargar }: { caso: DetalleCasoPortal; recargar: () =>
     return esta ?? null
   }
   return (
-    <Seccion titulo="Contestar">
-      <FormularioMensaje usted etiqueta="Su mensaje" textoEnviar="Enviar mensaje" exito="Enviamos su mensaje. Le respondemos en horario de oficina." enviar={enviar} llego={llego} />
+    <Seccion titulo={t('Contestar')}>
+      <FormularioMensaje
+        usted
+        etiqueta={t('Su mensaje')}
+        textoEnviar={t('Enviar mensaje')}
+        exito={t('Enviamos su mensaje. Le respondemos en horario de oficina.')}
+        enviar={enviar}
+        llego={llego}
+      />
       {caso.estado === 'resuelta' ? (
         <Boton variante="secundario" tamano="captura" ancho onClick={() => setSigue(false)}>
-          Ya quedó, cerrar el caso
+          {t('Ya quedó, cerrar el caso')}
         </Boton>
       ) : null}
     </Seccion>
@@ -225,15 +235,15 @@ function CerrarCaso({ caso, alCerrar, alSeguir }: { caso: DetalleCasoPortal; alC
   }
 
   return (
-    <Seccion titulo="¿Quedó resuelto?">
-      <p className="text-lg leading-snug">Si ya quedó, cierre el caso; después ya no podrá contestar en él. Si no, contéstenos y lo seguimos viendo.</p>
-      <Selector etiqueta="¿Cómo le atendimos? 1 es mal y 5 es muy bien (opcional)" etiquetaVisible opciones={CALIFICACIONES} valor={calificacion} onCambio={setCalificacion} />
+    <Seccion titulo={t('¿Quedó resuelto?')}>
+      <p className="text-lg leading-snug">{t('Si ya quedó, cierre el caso; después ya no podrá contestar en él. Si no, contéstenos y lo seguimos viendo.')}</p>
+      <Selector etiqueta={t('¿Cómo le atendimos? 1 es mal y 5 es muy bien (opcional)')} etiquetaVisible opciones={CALIFICACIONES} valor={calificacion} onCambio={setCalificacion} />
       <MensajeCampo id="error-cerrar" tipo="error" mensajes={error ? [error] : []} />
-      <Boton tamano="captura" ancho ocupado={cerrando} textoOcupado="Cerrando…" onClick={() => void cerrar()}>
-        Sí, cerrar el caso
+      <Boton tamano="captura" ancho ocupado={cerrando} textoOcupado={t('Cerrando…')} onClick={() => void cerrar()}>
+        {t('Sí, cerrar el caso')}
       </Boton>
       <Boton variante="secundario" tamano="captura" ancho disabled={cerrando} onClick={alSeguir}>
-        No, sigue el problema
+        {t('No, sigue el problema')}
       </Boton>
     </Seccion>
   )

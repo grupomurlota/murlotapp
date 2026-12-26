@@ -1,6 +1,7 @@
 import { fechaConAnio } from '../../lib/dominio/fechas'
 import type { Medio } from '../../lib/dominio/medios'
 import type { CategoriaCatalogo, ConceptoCotizacion, EstadoSolicitud } from '../../lib/dominio/solicitudes'
+import { t } from '../../lib/idioma/idioma'
 
 /** Cada renglón de `portal_solicitudes(p_org)`. */
 export interface SolicitudPortal {
@@ -47,28 +48,41 @@ export interface ProductoPortal {
   proveedor_recomendado: string | null
 }
 
+/** `state` con el que «Nueva solicitud» abre la que se acaba de mandar: el texto en español y su folio. */
+export interface AvisoAlLlegar {
+  aviso: string
+  folio?: string
+}
+
 /** En qué va y qué sigue, en una línea. La cotización solo la ve y la acepta el administrador. */
 export function textoEstado({ estado, fecha_programada, cotizacion }: Pick<SolicitudPortal, 'estado' | 'fecha_programada' | 'cotizacion'>, esAdministrador: boolean): string {
   switch (estado) {
     case 'recibida':
-      return 'Recibida. Falta la cotización.'
+      return t('Recibida. Falta la cotización.')
     case 'cotizada':
       if (cotizacion === 'nueva_pedida')
-        return esAdministrador ? 'Pidió una cotización nueva. Aquí la verá cuando esté lista.' : 'El administrador de su organización pidió una cotización nueva.'
-      if (cotizacion === 'vencida') return `La cotización ya no está vigente. ${esAdministrador ? 'Puede' : 'El administrador de su organización puede'} pedir una nueva.`
-      return esAdministrador ? 'Su cotización está lista. Revísela.' : 'Cotizada. Falta que la acepte el administrador de su organización.'
+        return esAdministrador
+          ? t('Pidió una cotización nueva. Aquí la verá cuando esté lista.')
+          : t('El administrador de su organización pidió una cotización nueva.')
+      if (cotizacion === 'vencida')
+        return esAdministrador
+          ? t('La cotización ya no está vigente. Puede pedir una nueva.')
+          : t('La cotización ya no está vigente. El administrador de su organización puede pedir una nueva.')
+      return esAdministrador ? t('Su cotización está lista. Revísela.') : t('Cotizada. Falta que la acepte el administrador de su organización.')
     case 'confirmada':
-      return 'Confirmada. Falta la fecha de entrega.'
+      return t('Confirmada. Falta la fecha de entrega.')
     case 'programada':
-      return fecha_programada ? `Entrega programada para el ${fechaConAnio(fecha_programada)}.` : 'Entrega programada.'
+      return fecha_programada ? t('Entrega programada para el {fecha}.', { fecha: fechaConAnio(fecha_programada) }) : t('Entrega programada.')
     case 'entregada':
-      return 'Entregada.'
+      return t('Entregada.')
     case 'cancelada':
-      return 'Cancelada.'
+      return t('Cancelada.')
   }
 }
 
 /** Quién lo vende, si no es Murlota. */
 export function textoProveedor(proveedor: string | null): string {
-  return `Murlota no lo vende y no va en la cotización.${proveedor ? ` Le recomendamos: ${proveedor}.` : ''}`
+  return proveedor
+    ? t('Murlota no lo vende y no va en la cotización. Le recomendamos: {proveedor}.', { proveedor })
+    : t('Murlota no lo vende y no va en la cotización.')
 }

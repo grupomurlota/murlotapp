@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { Boton } from '../../components/Boton'
 import { FilaLista, ListaFilas } from '../../components/FilaLista'
 import { Seccion } from '../../components/Seccion'
+import { t } from '../../lib/idioma/idioma'
 import type { Espacio } from '../../lib/supabase/roles'
 import { useSesion } from '../../lib/supabase/sesionContexto'
 import { ESTADO_REPETIR } from '../recorrido/contexto'
@@ -26,13 +27,13 @@ export function PaginaAyuda({ espacio }: { espacio: Espacio }) {
           className={enCentros ? '' : 'self-start'}
           onClick={() => void navegar(recorrido.ruta, { state: ESTADO_REPETIR })}
         >
-          Repetir recorrido
+          {t('Repetir recorrido')}
         </Boton>
       ) : null}
 
       <DudasPorPantalla temas={temasPara(espacio, roles)} />
 
-      <Seccion titulo="Instalar la app">
+      <Seccion titulo={t('Instalar la app')}>
         <InstalarApp />
       </Seccion>
     </div>
@@ -42,19 +43,19 @@ export function PaginaAyuda({ espacio }: { espacio: Espacio }) {
 /** Las dudas, agrupadas por pantalla en el orden en que vienen. Una abierta a la vez. */
 export function DudasPorPantalla({ temas }: { temas: readonly Pick<TemaAyuda, 'id' | 'pantalla' | 'pregunta' | 'respuesta'>[] }) {
   const [abierta, setAbierta] = useState<string | null>(null)
-  const pantallas = [...new Set(temas.map((t) => t.pantalla))]
+  const pantallas = [...new Set(temas.map((tema) => tema.pantalla))]
   return (
-    <Seccion titulo="Dudas por pantalla">
+    <Seccion titulo={t('Dudas por pantalla')}>
       <div className="flex flex-col gap-6">
         {pantallas.map((pantalla) => (
           <div key={pantalla} className="flex flex-col gap-2">
-            <h3 className="text-xl">{pantalla}</h3>
+            <h3 className="text-xl">{t(pantalla)}</h3>
             <ListaFilas>
               {temas
-                .filter((t) => t.pantalla === pantalla)
-                .map((t) => (
-                  <FilaLista key={t.id} titulo={t.pregunta} abierta={abierta === t.id} alTocar={() => setAbierta(abierta === t.id ? null : t.id)}>
-                    <p className="max-w-prose text-lg leading-snug text-pretty">{t.respuesta}</p>
+                .filter((tema) => tema.pantalla === pantalla)
+                .map(({ id, pregunta, respuesta }) => (
+                  <FilaLista key={id} titulo={t(pregunta)} abierta={abierta === id} alTocar={() => setAbierta(abierta === id ? null : id)}>
+                    <p className="max-w-prose text-lg leading-snug text-pretty">{t(respuesta)}</p>
                   </FilaLista>
                 ))}
             </ListaFilas>

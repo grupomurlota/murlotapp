@@ -1,10 +1,11 @@
 import { NavLink } from 'react-router'
 import { Icono } from '../../components/Icono'
+import { t } from '../../lib/idioma/idioma'
 import { useAvisos } from '../../lib/offline/avisos'
 
 /** El número en la campana no pasa de dos cifras: no le quita lugar al centro. */
 const cuantos = (n: number) => (n > 99 ? '99+' : String(n))
-const enVoz = (n: number) => (n === 0 ? 'Avisos. Ninguno nuevo' : `Avisos: ${n === 1 ? '1 nuevo' : `${n} nuevos`}`)
+const enVoz = (n: number) => (n === 0 ? t('Avisos. Ninguno nuevo') : n === 1 ? t('Avisos: 1 nuevo') : t('Avisos: {n} nuevos', { n }))
 
 /**
  * Campana de la barra de arriba, con el número de avisos nuevos. No aparece si el rol no recibe avisos o si la base

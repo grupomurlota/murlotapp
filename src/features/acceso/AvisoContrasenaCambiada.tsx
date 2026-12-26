@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router'
 import { Aviso } from '../../components/Aviso'
+import { t } from '../../lib/idioma/idioma'
 
 /**
  * «Tu contraseña cambió», arriba de la pantalla a la que se regresa después del cambio voluntario. Viaja
@@ -12,11 +13,11 @@ export function AvisoContrasenaCambiada({ usted = false }: { usted?: boolean }) 
   return (
     <Aviso
       tipo="exito"
-      titulo={usted ? 'Su contraseña cambió' : 'Tu contraseña cambió'}
+      titulo={usted ? t('Su contraseña cambió') : 'Tu contraseña cambió'}
       className="mb-5"
       onCerrar={() => void navegar({ pathname, search }, { replace: true, state: null, preventScrollReset: true })}
     >
-      {usted ? 'Úsela la próxima vez que entre.' : 'Úsala la próxima vez que entres.'}
+      {usted ? t('Úsela la próxima vez que entre.') : 'Úsala la próxima vez que entres.'}
     </Aviso>
   )
 }

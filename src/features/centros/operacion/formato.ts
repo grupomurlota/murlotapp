@@ -1,19 +1,21 @@
+import { t } from '../../../lib/idioma/idioma'
+
 const entero = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 })
 const decimal = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 })
 
 /** «1,234» */
 export function numero(n: number | null | undefined): string {
-  return n === null || n === undefined ? 'Sin dato' : entero.format(n)
+  return n === null || n === undefined ? t('Sin dato') : entero.format(n)
 }
 
 /** «12.5» */
 export function numero1(n: number | null | undefined): string {
-  return n === null || n === undefined ? 'Sin dato' : decimal.format(n)
+  return n === null || n === undefined ? t('Sin dato') : decimal.format(n)
 }
 
 /** «84 %» */
 export function porciento(n: number | null | undefined): string {
-  return n === null || n === undefined ? 'Sin dato' : `${decimal.format(n)}\u00a0%`
+  return n === null || n === undefined ? t('Sin dato') : t('{n}\u00a0%', { n: decimal.format(n) })
 }
 
 export const NOMBRE_VIA: Record<string, string> = {

@@ -11,6 +11,7 @@ import { BUCKET_PORTAL } from '../../lib/dominio/casos'
 import { fechaConAnio, fechaLarga } from '../../lib/dominio/fechas'
 import { frecuenciaEnPalabras, lugarEnPalabras, resumenLineas, type EstadoPedido, type FrecuenciaPedido, type LineaEntrega, type LugarOrigen } from '../../lib/dominio/pedidos'
 import { cantidadConUnidad } from '../../lib/dominio/solicitudes'
+import { t } from '../../lib/idioma/idioma'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { ListaCorta } from '../centros/operacion/ListaCorta'
 import { usePortal } from './contextoPortal'
@@ -67,17 +68,17 @@ export function MisPedidos() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-[1.75rem]">Mis pedidos</h1>
-      <ErrorPedido que="sus pedidos" pedido={pedido} />
+      <h1 className="text-[1.75rem]">{t('Mis pedidos')}</h1>
+      <ErrorPedido que={t('sus pedidos')} pedido={pedido} />
       {pedido.cargando && !datos ? <Cargando /> : null}
       {vacio ? (
         <EstadoVacio
           vacia
-          nota="Aún no hay pedidos"
-          detalle="Aquí verá los que recibe cada semana o cada mes. Si necesita algo una sola vez, haga una solicitud."
+          nota={t('Aún no hay pedidos')}
+          detalle={t('Aquí verá los que recibe cada semana o cada mes. Si necesita algo una sola vez, haga una solicitud.')}
           accion={
             <EnlaceBoton to="/portal/solicitudes/nueva" tamano="captura">
-              Hacer una solicitud
+              {t('Hacer una solicitud')}
             </EnlaceBoton>
           }
         />
@@ -87,14 +88,14 @@ export function MisPedidos() {
           <Proximas proximas={datos.proximas} />
           <div className="flex flex-col gap-2">
             <EnlaceBoton to="/portal/incidencias/nueva?categoria=calidad" tamano="captura" ancho>
-              Reportar un problema
+              {t('Reportar un problema')}
             </EnlaceBoton>
             <EnlaceBoton to="/portal/incidencias/nueva?categoria=administrativa" variante="enlace" tamano="captura" className="self-start">
-              Pedir un cambio
+              {t('Pedir un cambio')}
             </EnlaceBoton>
           </div>
           {datos.pedidos.length > 0 ? (
-            <Seccion titulo="Sus pedidos">
+            <Seccion titulo={t('Sus pedidos')}>
               <ListaFilas>
                 {datos.pedidos.map((p) => (
                   <FilaLista
@@ -104,7 +105,7 @@ export function MisPedidos() {
                     masDetalle={
                       <>
                         <span className="block">{resumenLineas(p.lineas)}</span>
-                        {p.estado === 'pausado' ? <Insignia estado="pendiente" texto="En pausa" /> : p.estado === 'terminado' ? <Insignia estado="pendiente" icono="completo" texto="Terminado" /> : null}
+                        {p.estado === 'pausado' ? <Insignia estado="pendiente" texto={t('En pausa')} /> : p.estado === 'terminado' ? <Insignia estado="pendiente" icono="completo" texto={t('Terminado')} /> : null}
                       </>
                     }
                     abierta={abierto === p.id}
@@ -112,12 +113,12 @@ export function MisPedidos() {
                   >
                     <Datos
                       datos={[
-                        ['Se entrega en', p.lugar_entrega],
-                        ['Indicaciones', p.indicaciones],
-                        ['Empezó', p.inicio <= fechaHoyMexico() ? fechaConAnio(p.inicio) : null],
-                        ['Empieza', p.inicio > fechaHoyMexico() ? fechaConAnio(p.inicio) : null],
-                        ['Termina', p.fin && fechaConAnio(p.fin)],
-                        ['Folio', p.folio],
+                        [t('Se entrega en'), p.lugar_entrega],
+                        [t('Indicaciones'), p.indicaciones],
+                        [t('Empezó'), p.inicio <= fechaHoyMexico() ? fechaConAnio(p.inicio) : null],
+                        [t('Empieza'), p.inicio > fechaHoyMexico() ? fechaConAnio(p.inicio) : null],
+                        [t('Termina'), p.fin && fechaConAnio(p.fin)],
+                        [t('Folio'), p.folio],
                       ]}
                     />
                   </FilaLista>
@@ -125,18 +126,18 @@ export function MisPedidos() {
               </ListaFilas>
             </Seccion>
           ) : null}
-          <Seccion titulo="Últimas entregas">
+          <Seccion titulo={t('Últimas entregas')}>
             {datos.entregas.length === 0 ? (
-              <p className="text-lg leading-snug">Aquí verá cada entrega con lo que recibió y de dónde viene.</p>
+              <p className="text-lg leading-snug">{t('Aquí verá cada entrega con lo que recibió y de dónde viene.')}</p>
             ) : (
               <ListaCorta
-                nombre="entregas"
+                nombre={t('entregas')}
                 filas={datos.entregas.map((e) => (
                   <FilaLista
                     key={e.id}
                     titulo={fechaConAnio(e.fecha)}
                     detalle={e.nombre}
-                    masDetalle={e.estado === 'cancelada' ? <Insignia estado="pendiente" icono="cerrar" texto="Cancelada" /> : resumenLineas(e.lineas ?? [])}
+                    masDetalle={e.estado === 'cancelada' ? <Insignia estado="pendiente" icono="cerrar" texto={t('Cancelada')} /> : resumenLineas(e.lineas ?? [])}
                     abierta={abierto === e.id}
                     alTocar={() => alternar(e.id)}
                   >
@@ -155,23 +156,22 @@ export function MisPedidos() {
 
 function Proximas({ proximas: [primera, ...demas] }: { proximas: ProximaPortal[] }) {
   const hoy = fechaHoyMexico()
-  const cambio = (p: ProximaPortal) => (p.cambio_de ? `Cambió de fecha: era el ${fechaLarga(p.cambio_de)}.` : null)
+  const cambio = (p: ProximaPortal) => (p.cambio_de ? t('Cambió de fecha: era el {fecha}.', { fecha: fechaLarga(p.cambio_de) }) : null)
   return (
-    <Seccion titulo="Próxima entrega">
+    <Seccion titulo={t('Próxima entrega')}>
       {primera ? (
         <div>
           <p className="font-titulo text-3xl leading-tight font-extrabold text-balance text-noche">
-            {primera.fecha === hoy ? 'Hoy, ' : ''}
-            {fechaLarga(primera.fecha)}
+            {primera.fecha === hoy ? t('Hoy, {fecha}', { fecha: fechaLarga(primera.fecha) }) : fechaLarga(primera.fecha)}
           </p>
           <p className="mt-1 text-lg leading-snug wrap-anywhere">{primera.nombre}</p>
           {primera.cambio_de ? <p className="mt-1 text-lg leading-snug font-bold">{cambio(primera)}</p> : null}
         </div>
       ) : (
-        <p className="text-lg leading-snug">No hay entregas programadas por ahora.</p>
+        <p className="text-lg leading-snug">{t('No hay entregas programadas por ahora.')}</p>
       )}
       {demas.length > 0 ? (
-        <ListaFilas aria-label="Entregas que siguen">
+        <ListaFilas aria-label={t('Entregas que siguen')}>
           {demas.map((p) => (
             <FilaLista key={`${p.pedido_id}/${p.fecha}`} titulo={fechaLarga(p.fecha)} detalle={p.nombre} masDetalle={cambio(p)} />
           ))}
@@ -187,11 +187,11 @@ function Entrega({ entrega: e }: { entrega: EntregaPortal }) {
   const fotos = e.fotos ?? []
   return (
     <div className="flex flex-col gap-4">
-      {e.estado === 'entregada' ? <Datos datos={lineas.map((l) => [l.nombre, cantidadConUnidad(l.cantidad, l.unidad)])} /> : <p className="text-lg leading-snug">Esta entrega se canceló.</p>}
+      {e.estado === 'entregada' ? <Datos datos={lineas.map((l) => [l.nombre, cantidadConUnidad(l.cantidad, l.unidad)])} /> : <p className="text-lg leading-snug">{t('Esta entrega se canceló.')}</p>}
       {e.nota ? <p className="text-lg leading-snug wrap-anywhere whitespace-pre-line">{e.nota}</p> : null}
       {origen.length > 0 ? (
         <div>
-          <h3 className="text-xl">De dónde viene este huevo</h3>
+          <h3 className="text-xl">{t('De dónde viene este huevo')}</h3>
           <ul className="mt-1 list-disc pl-6 text-lg leading-snug">
             {origen.map((o) => (
               <li key={lugarEnPalabras(o)} className="wrap-anywhere">
@@ -202,7 +202,7 @@ function Entrega({ entrega: e }: { entrega: EntregaPortal }) {
         </div>
       ) : null}
       {fotos.map((ruta, i) => (
-        <FotoEvidencia key={ruta} ruta={ruta} bucket={BUCKET_PORTAL} alt={`Foto ${i + 1} de la entrega del ${fechaConAnio(e.fecha)}`} cargar />
+        <FotoEvidencia key={ruta} ruta={ruta} bucket={BUCKET_PORTAL} alt={t('Foto {n} de la entrega del {fecha}', { n: i + 1, fecha: fechaConAnio(e.fecha) })} cargar />
       ))}
     </div>
   )

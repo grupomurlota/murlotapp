@@ -1,15 +1,16 @@
 import { useRef } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Icono, type NombreIcono } from '../../components/Icono'
+import { m, t } from '../../lib/idioma/idioma'
 import { useMargenBarra } from '../../lib/useMargenBarra'
 import { useIncidencias } from './incidenciasPortal'
 
 /** `ancla`: lo que señala el recorrido inicial (`data-recorrido`). */
 const SECCIONES: { a: string; etiqueta: string; icono: NombreIcono; ancla: string }[] = [
-  { a: '/portal', etiqueta: 'Inicio', icono: 'inicio', ancla: 'portal-inicio' },
-  { a: '/portal/biblioteca', etiqueta: 'Biblioteca', icono: 'reportes', ancla: 'portal-biblioteca' },
-  { a: '/portal/incidencias', etiqueta: 'Incidencias', icono: 'alertas', ancla: 'portal-incidencias' },
-  { a: '/portal/solicitudes', etiqueta: 'Solicitudes', icono: 'lista', ancla: 'portal-solicitudes' },
+  { a: '/portal', etiqueta: m('Inicio'), icono: 'inicio', ancla: 'portal-inicio' },
+  { a: '/portal/biblioteca', etiqueta: m('Biblioteca'), icono: 'reportes', ancla: 'portal-biblioteca' },
+  { a: '/portal/incidencias', etiqueta: m('Incidencias'), icono: 'alertas', ancla: 'portal-incidencias' },
+  { a: '/portal/solicitudes', etiqueta: m('Solicitudes'), icono: 'lista', ancla: 'portal-solicitudes' },
 ]
 
 /**
@@ -25,7 +26,7 @@ export function BarraPortal() {
   return (
     <nav
       ref={barra}
-      aria-label="Secciones del portal"
+      aria-label={t('Secciones del portal')}
       className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-noche bg-costal pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] print:hidden"
     >
       <ul
@@ -50,8 +51,8 @@ export function BarraPortal() {
                   {marcada ? <span aria-hidden="true" className="absolute -top-0.5 -right-1.5 size-3 rounded-full border-2 border-costal bg-noche" /> : null}
                 </span>
                 <span className="max-w-full wrap-anywhere hyphens-auto">
-                  {s.etiqueta}
-                  {marcada ? <span className="sr-only">. Le respondieron</span> : null}
+                  {t(s.etiqueta)}
+                  {marcada ? <span className="sr-only">. {t('Le respondieron')}</span> : null}
                 </span>
               </Link>
             </li>

@@ -1,0 +1,106 @@
+import type { Diccionario } from '../idioma.ts'
+
+/** Lo que se usa en varias pantallas: botones, campos, fechas y errores. */
+export const comunes: Diccionario = {
+  // Botones y estados de espera.
+  Cancelar: 'Cancel',
+  'Cargando…': 'Loading…',
+  'Guardando…': 'Saving…',
+  'Enviando…': 'Sending…',
+  'Revisando…': 'Checking…',
+  'Abriendo…': 'Opening…',
+  'Saliendo…': 'Signing out…',
+  'Preparando foto…': 'Preparing photo…',
+  'Preparando fotos…': 'Preparing photos…',
+  'Descargando foto…': 'Downloading photo…',
+  'Intentar otra vez': 'Try again',
+  'Volver a intentar': 'Try again',
+  'Volver a cargar': 'Load again',
+  Reintentar: 'Try again',
+  'Revisar otra vez': 'Check again',
+  Recargar: 'Reload',
+  Siguiente: 'Next',
+  Atrás: 'Back',
+  Cerrar: 'Close',
+  'Cerrar aviso': 'Close message',
+  Salir: 'Sign out',
+  Quedarme: 'Stay',
+  Leer: 'Read',
+  'Ya está listo. Abrir': 'It is ready. Open',
+  'Ver menos': 'Show fewer',
+  'Ver {n} más': 'Show {n} more',
+  'Saltar al contenido': 'Skip to content',
+
+  // Títulos de las pantallas y secciones.
+  Inicio: 'Home',
+  Biblioteca: 'Library',
+  Incidencias: 'Cases',
+  Caso: 'Case',
+  Solicitudes: 'Requests',
+  Solicitud: 'Request',
+  'Nueva solicitud': 'New request',
+  'Hacer una solicitud': 'Make a request',
+  'Reportar un problema': 'Report a problem',
+  Avisos: 'Notifications',
+  Cuenta: 'Account',
+  Ayuda: 'Help',
+
+  // Mensajes.
+  Error: 'Error',
+  Atención: 'Attention',
+  Listo: 'Done',
+  Información: 'Information',
+  'Error:': 'Error:',
+  'Revisa:': 'Check:',
+  Pendiente: 'Pending',
+  'Con aviso': 'With a notice',
+  Enviado: 'Sent',
+  Completo: 'Complete',
+  Alerta: 'Alert',
+  'No pudimos abrirlo. Revise su señal e intente otra vez.': 'We could not open it. Please check your signal and try again.',
+  'La foto se ve con señal.': 'You need a signal to see the photo.',
+  'No se pudo abrir la foto.': 'The photo could not be opened.',
+  'Su contraseña cambió': 'Your password was changed',
+  'Úsela la próxima vez que entre.': 'Use it the next time you sign in.',
+
+  // Campos.
+  '(opcional)': '(optional)',
+  'Puedes marcar varias.': 'You can choose more than one.',
+  En: 'In',
+  ', en {campo}': ', in {campo}',
+  'Sumar 1 a {campo}': 'Add 1 to {campo}',
+  'Restar 1 a {campo}': 'Subtract 1 from {campo}',
+  'Usar {n}, como ayer': 'Use {n}, same as yesterday',
+  'Usar {n}, como el día anterior': 'Use {n}, same as the day before',
+  'Ayer {n}': 'Yesterday {n}',
+  'Día anterior: {n}': 'Day before: {n}',
+  'Paso {numero} de {total}': 'Step {numero} of {total}',
+  'Paso {numero} de {total}:': 'Step {numero} of {total}:',
+
+  // Fechas, números y listas.
+  'Sin fecha': 'No date',
+  'Sin dato': 'No data',
+  '{n}\u00a0%': '{n}%',
+  '{uno} y {otro}': '{uno} and {otro}',
+  '{lista} y {ultimo}': '{lista}, and {ultimo}',
+  '{dia} a las {hora}': '{dia} at {hora}',
+  'hoy a las {hora}': 'today at {hora}',
+  'ayer a las {hora}': 'yesterday at {hora}',
+
+  // En papel.
+  'Imprimir o guardar PDF': 'Print or save as PDF',
+  'Las fotos solo salen si están a la vista.': 'Photos are printed only if they are showing on the screen.',
+  'Para imprimirlo o guardarlo en PDF, abra la app en Safari o en una computadora.': 'To print it or save it as a PDF, open the app in Safari or on a computer.',
+  'Demostración: datos inventados.': 'Demo: made-up data.',
+
+  // Modo demostración.
+  'Modo demostración': 'Demo mode',
+  'Datos inventados': 'Made-up data',
+  'Modo demostración: datos inventados, guardados solo en este dispositivo': 'Demo mode: made-up data, saved only on this device',
+  'Qué es esto': 'What this is',
+  'La demostración se abrió en otra pestaña. Para seguir aquí hay que recargar esta.': 'The demo was opened in another tab. To continue here, reload this one.',
+  'Es una copia de prueba de MurlotApp para conocerla sin riesgo. Las personas, centros, parvadas y rutinas son inventados: nada es información real.':
+    'This is a trial copy of MurlotApp to explore without risk. The people, centers, flocks and routines are made up: nothing here is real information.',
+  'Lo que se captura se guarda solo en este dispositivo y no se envía a nadie. Se puede entrar como distintas personas para ver qué le toca a cada rol, y reiniciar los datos desde Más (en Centros) o desde el menú del Mando.':
+    'What is entered is saved only on this device and is not sent to anyone. You can sign in as different people to see what each role does, and reset the data from Más (in Centros) or from the Mando menu.',
+}

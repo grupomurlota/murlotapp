@@ -9,8 +9,8 @@ import { CampoTexto } from '../../components/CampoTexto'
 import { Cargando } from '../../components/Cargando'
 import { EstadoVacio } from '../../components/EstadoVacio'
 import { Seccion } from '../../components/Seccion'
-import { plural } from '../../components/trenteraConteo'
-import { CATEGORIAS_CATALOGO, codigoError, conDosDecimales, guardarConFolio, type CategoriaCatalogo } from '../../lib/dominio/solicitudes'
+import { CATEGORIAS_CATALOGO, codigoError, conDosDecimales, guardarConFolio, unidadParaLeer, type CategoriaCatalogo } from '../../lib/dominio/solicitudes'
+import { m, t } from '../../lib/idioma/idioma'
 import { aNumero } from '../../lib/routines/calcular'
 import { fechaHoyMexico } from '../../lib/supabase/tipos'
 import { useSesion } from '../../lib/supabase/sesionContexto'
@@ -18,7 +18,7 @@ import { useSinGuardar } from '../../lib/useSinGuardar'
 import { nuevoId } from '../centros/captura/logica'
 import { fechaMal } from '../clientes/datosClientes'
 import { usePortal, useRevisarPortal, type OrganizacionPortal } from './contextoPortal'
-import { textoProveedor, type ProductoPortal } from './datosSolicitudes'
+import { textoProveedor, type AvisoAlLlegar, type ProductoPortal } from './datosSolicitudes'
 import { ErrorPedido } from './ErrorPedido'
 import type { GranjaPortal } from './tiposPortal'
 import { mensajePortal, pedirPortal, usePedidoPortal } from './usePedidoPortal'
@@ -28,7 +28,7 @@ const MINIMO_PARA_BUSCAR = 10
 const MAXIMO_PRODUCTOS = 30
 const MAXIMA_CANTIDAD = 1_000_000
 const SIN_GRANJA = 'ninguna'
-const simple = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+const simple = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
 interface Elegido {
   nombre: string
@@ -74,10 +74,10 @@ function Formulario({ organizacion }: { organizacion: OrganizacionPortal }) {
   const sinRespuesta = useRef<string | null>(null)
   useSinGuardar(tocado)
 
-  if (!datos) return pedido.error ? <ErrorPedido que="los productos" pedido={pedido} /> : <Cargando />
+  if (!datos) return pedido.error ? <ErrorPedido que={t('los productos')} pedido={pedido} /> : <Cargando />
   const { catalogo, granjas } = datos
   if (catalogo.length === 0) {
-    return <EstadoVacio nota="Todavía no hay productos para solicitar" detalle="Cuando los publiquemos, podrá elegirlos aquí." />
+    return <EstadoVacio nota={t('Todavía no hay productos para solicitar')} detalle={t('Cuando los publiquemos, podrá elegirlos aquí.')} />
   }
 
   // Con una sola granja ya va elegida.
@@ -86,7 +86,9 @@ function Formulario({ organizacion }: { organizacion: OrganizacionPortal }) {
   // Se apagaron en el catálogo mientras llenaba la solicitud.
   const yaNo = Object.keys(elegidos).filter((x) => !catalogo.some((p) => p.id === x))
   const visibles = catalogo.filter((p) => elegidos[p.id] || simple(p.nombre).includes(simple(busca)))
-  const deCampo = (campo: string) => (errores[campo] ? [errores[campo]] : [])
+  /** Los errores se guardan en español y se traducen al pintarlos. */
+  const enPalabras = (falta: string) => t(falta, { n: MAXIMO_PRODUCTOS })
+  const deCampo = (campo: string) => (errores[campo] ? [enPalabras(errores[campo])] : [])
 
   const marcar = (p: ProductoPortal, si: boolean) =>
     setElegidos(({ [p.id]: _antes, ...demas }) => (si ? { ...demas, [p.id]: { nombre: p.nombre, cantidad: '' } } : demas))
@@ -96,19 +98,19 @@ function Formulario({ organizacion }: { organizacion: OrganizacionPortal }) {
     const mal: [campo: string, mensaje: string][] = []
     // Si la búsqueda no encontró nada, no hay casillas: el foco va a buscar.
     const primera = visibles[0] ? `producto-${visibles[0].id}` : 'buscar'
-    if (pedidos.length === 0) mal.push([primera, 'Elija al menos un producto.'])
-    else if (!pedidos.some((p) => p.vende_murlota)) mal.push([primera, 'Elija también al menos un producto que venda Murlota.'])
-    else if (pedidos.length > MAXIMO_PRODUCTOS) mal.push([primera, `Caben hasta ${MAXIMO_PRODUCTOS} productos por solicitud.`])
+    if (pedidos.length === 0) mal.push([primera, m('Elija al menos un producto.')])
+    else if (!pedidos.some((p) => p.vende_murlota)) mal.push([primera, m('Elija también al menos un producto que venda Murlota.')])
+    else if (pedidos.length > MAXIMO_PRODUCTOS) mal.push([primera, m('Caben hasta {n} productos por solicitud.')])
     const sinProductos = mal[0]?.[1]
     const lineas = pedidos.map((p) => {
       const cantidad = aNumero(elegidos[p.id]!.cantidad)
       if (!cantidad || cantidad < 0 || cantidad > MAXIMA_CANTIDAD || !conDosDecimales(cantidad)) {
-        mal.push([`cantidad-${p.id}`, 'Escriba cuánto necesita, con un número mayor que cero.'])
+        mal.push([`cantidad-${p.id}`, m('Escriba cuánto necesita, con un número mayor que cero.')])
       }
       return { producto_id: p.id, cantidad }
     })
-    if (granjas.length > 0 && !granja) mal.push(['granja', 'Elija para qué granja es.'])
-    if (fechaMal(formulario, 'fecha')) mal.push(['fecha', 'Escriba la fecha completa o bórrela. No puede ser antes de hoy.'])
+    if (granjas.length > 0 && !granja) mal.push(['granja', m('Elija para qué granja es.')])
+    if (fechaMal(formulario, 'fecha')) mal.push(['fecha', m('Escriba la fecha completa o bórrela. No puede ser antes de hoy.')])
     setErrores({ ...Object.fromEntries(mal), ...(sinProductos ? { productos: sinProductos } : {}) })
     if (mal[0]) {
       document.getElementById(mal[0][0])?.focus()
@@ -130,7 +132,7 @@ function Formulario({ organizacion }: { organizacion: OrganizacionPortal }) {
     const solicitud = preparar(evento.currentTarget)
     if (!solicitud || !cliente) return
     const firma = JSON.stringify(solicitud)
-    const abrir = (aviso: string) => navegar(`/portal/solicitudes/${id.current}`, { replace: true, state: { aviso } })
+    const abrir = (state: AvisoAlLlegar) => navegar(`/portal/solicitudes/${id.current}`, { replace: true, state })
     setEnviando(true)
     try {
       if (sinRespuesta.current && sinRespuesta.current !== firma) {
@@ -140,7 +142,7 @@ function Formulario({ organizacion }: { organizacion: OrganizacionPortal }) {
           throw e
         })
         if (anterior) {
-          void abrir('Su primer envío sí llegó, sin sus últimos cambios. Si algo no es correcto, cancele esta solicitud y haga otra.')
+          void abrir({ aviso: m('Su primer envío sí llegó, sin sus últimos cambios. Si algo no es correcto, cancele esta solicitud y haga otra.') })
           return
         }
       }
@@ -152,7 +154,7 @@ function Formulario({ organizacion }: { organizacion: OrganizacionPortal }) {
         if (codigoError(e)) sinRespuesta.current = null
         throw e
       })
-      void abrir(`Recibimos su solicitud. Su folio es ${folio}. Le respondemos en horario de oficina.`)
+      void abrir({ aviso: m('Recibimos su solicitud. Su folio es {folio}. Le respondemos en horario de oficina.'), folio })
     } catch (e) {
       const codigo = codigoError(e)
       if (codigo === '42501') void revisar()
@@ -165,19 +167,19 @@ function Formulario({ organizacion }: { organizacion: OrganizacionPortal }) {
   }
 
   return (
-    <form noValidate aria-label="Nueva solicitud" onSubmit={(e) => void enviar(e)} onChange={() => setTocado(true)} className="flex flex-col gap-6">
-      <ErrorPedido que="los productos" pedido={pedido} />
+    <form noValidate aria-label={t('Nueva solicitud')} onSubmit={(e) => void enviar(e)} onChange={() => setTocado(true)} className="flex flex-col gap-6">
+      <ErrorPedido que={t('los productos')} pedido={pedido} />
       <fieldset disabled={enviando} className="flex min-w-0 flex-col gap-6">
         <div className="flex flex-col gap-5">
-          <p className="text-lg leading-snug">Marque lo que necesita y escriba cuánto.</p>
+          <p className="text-lg leading-snug">{t('Marque lo que necesita y escriba cuánto.')}</p>
           {catalogo.length >= MINIMO_PARA_BUSCAR ? (
-            <CampoTexto id="buscar" etiqueta="Buscar un producto" tipo="busqueda" obligatorio valor={busca} onCambio={setBusca} autoComplete="off" />
+            <CampoTexto id="buscar" etiqueta={t('Buscar un producto')} tipo="busqueda" obligatorio valor={busca} onCambio={setBusca} autoComplete="off" />
           ) : null}
-          {visibles.length === 0 ? <p className="text-lg">Ningún producto coincide con lo que busca.</p> : null}
+          {visibles.length === 0 ? <p className="text-lg">{t('Ningún producto coincide con lo que busca.')}</p> : null}
           {(Object.keys(CATEGORIAS_CATALOGO) as CategoriaCatalogo[]).map((categoria) => {
             const suyos = visibles.filter((p) => p.categoria === categoria)
             return suyos.length > 0 ? (
-              <Seccion key={categoria} titulo={CATEGORIAS_CATALOGO[categoria]}>
+              <Seccion key={categoria} titulo={t(CATEGORIAS_CATALOGO[categoria])}>
                 <ul role="list">
                   {suyos.map((p) => (
                     <li key={p.id} className="border-t-2 border-linea py-1.5 first:border-t-0">
@@ -201,10 +203,10 @@ function Formulario({ organizacion }: { organizacion: OrganizacionPortal }) {
                         <div className="pb-3">
                           <CampoNumero
                             id={`cantidad-${p.id}`}
-                            etiqueta={`Cantidad de ${p.nombre}`}
+                            etiqueta={t('Cantidad de {producto}', { producto: p.nombre })}
                             obligatorio
                             decimal
-                            unidad={p.unidad}
+                            unidad={unidadParaLeer(p.unidad)}
                             max={MAXIMA_CANTIDAD}
                             valor={elegidos[p.id]!.cantidad}
                             onCambio={(cantidad) => setElegidos((antes) => ({ ...antes, [p.id]: { nombre: p.nombre, cantidad } }))}
@@ -220,15 +222,15 @@ function Formulario({ organizacion }: { organizacion: OrganizacionPortal }) {
           })}
         </div>
 
-        <Seccion titulo="Entrega">
+        <Seccion titulo={t('Entrega')}>
           <div className="flex flex-col gap-5">
             {granjas.length > 0 ? (
               <CampoEleccion
                 id="granja"
-                etiqueta="¿Para qué granja es?"
+                etiqueta={t('¿Para qué granja es?')}
                 obligatorio
                 modo="una"
-                opciones={[...granjas.map((g) => ({ valor: g.id, etiqueta: g.nombre })), { valor: SIN_GRANJA, etiqueta: 'Ninguna de mis granjas' }]}
+                opciones={[...granjas.map((g) => ({ valor: g.id, etiqueta: g.nombre })), { valor: SIN_GRANJA, etiqueta: t('Ninguna de mis granjas') }]}
                 valor={granja}
                 onCambio={(v) => setGranjaElegida(String(v))}
                 errores={deCampo('granja')}
@@ -237,40 +239,44 @@ function Formulario({ organizacion }: { organizacion: OrganizacionPortal }) {
             <CampoTexto
               id="fecha"
               name="fecha"
-              etiqueta="¿Para cuándo la quiere?"
+              etiqueta={t('¿Para cuándo la quiere?')}
               tipo="fecha"
               min={fechaHoyMexico()}
               valor={fecha}
               onCambio={setFecha}
-              ayuda="La fecha de entrega se la confirmamos después."
+              ayuda={t('La fecha de entrega se la confirmamos después.')}
               errores={deCampo('fecha')}
             />
-            <CampoTexto id="lugar" etiqueta="¿Dónde se entrega?" valor={lugar} onCambio={setLugar} maxLength={200} />
-            <CampoTexto id="notas" etiqueta="¿Algo más que debamos saber?" tipo="multilinea" valor={notas} onCambio={setNotas} maxLength={2000} />
+            <CampoTexto id="lugar" etiqueta={t('¿Dónde se entrega?')} valor={lugar} onCambio={setLugar} maxLength={200} />
+            <CampoTexto id="notas" etiqueta={t('¿Algo más que debamos saber?')} tipo="multilinea" valor={notas} onCambio={setNotas} maxLength={2000} />
           </div>
         </Seccion>
       </fieldset>
 
       {yaNo.length > 0 ? (
-        <Aviso tipo="atencion" titulo={`Ya no está disponible: ${yaNo.map((x) => elegidos[x]!.nombre).join(', ')}`}>
-          No irá en su solicitud. Lo demás sigue igual.
+        <Aviso tipo="atencion" titulo={t('Ya no está disponible: {productos}', { productos: yaNo.map((x) => elegidos[x]!.nombre).join(', ') })}>
+          {t('No irá en su solicitud. Lo demás sigue igual.')}
         </Aviso>
       ) : null}
       <div role="alert" className="empty:absolute">
         {errores.productos ? (
-          <Aviso tipo="error" anunciar={false} titulo={errores.productos} />
+          <Aviso tipo="error" anunciar={false} titulo={enPalabras(errores.productos)} />
         ) : error ? (
           <Aviso tipo="error" anunciar={false} titulo={error}>
-            Lo que escribió sigue aquí.
+            {t('Lo que escribió sigue aquí.')}
           </Aviso>
         ) : null}
       </div>
       <div className="flex flex-col gap-2">
         <p role="status" className="text-lg">
-          {pedidos.length === 0 ? 'Todavía no elige productos.' : plural(pedidos.length, 'producto elegido', 'productos elegidos')}
+          {pedidos.length === 0
+            ? t('Todavía no elige productos.')
+            : pedidos.length === 1
+              ? t('1 producto elegido')
+              : t('{n} productos elegidos', { n: pedidos.length })}
         </p>
-        <Boton type="submit" tamano="captura" ancho ocupado={enviando} textoOcupado="Enviando…">
-          Enviar solicitud
+        <Boton type="submit" tamano="captura" ancho ocupado={enviando} textoOcupado={t('Enviando…')}>
+          {t('Enviar solicitud')}
         </Boton>
       </div>
     </form>

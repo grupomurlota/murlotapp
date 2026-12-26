@@ -1,5 +1,6 @@
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { t } from '../../lib/idioma/idioma'
 import { useEnLinea } from '../../lib/offline/useEnLinea'
 import {
   guardarPaso,
@@ -333,13 +334,15 @@ function PasoSobrePantalla({ paso, numero, total, grande, alSeguir, alVolver, al
   }, [medida])
 
   const { lugar, altoMaximo } = colocacion ?? SIN_MEDIR
+  const { titulo, texto } = textoDe(paso, senalada)
   return (
     <>
       <div ref={orillas} hidden className="pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" />
       <Resaltado ancla={senalada} rect={vista.rect} alTocarHueco={alSeguir} />
       <TarjetaPaso
         ref={tarjeta}
-        {...textoDe(paso, senalada)}
+        titulo={t(titulo)}
+        texto={t(texto)}
         dibujo={paso.dibujo}
         numero={numero}
         total={total}
