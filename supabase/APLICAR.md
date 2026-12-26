@@ -2066,7 +2066,7 @@ select to_regprocedure('public.registrar_incidencia(jsonb)') is not null as ya_a
 
 > **Estado de `murlotapp-piloto`:** por aplicar.
 
-Con esto, Mando → Abasto deja de decir que está en preparación: propone qué pedir para cuatro semanas con lo que cada centro registró, y Compras lo ajusta. Nada de esto lleva montos. La base solo gana una tabla y dos funciones; no cambia nada de lo que ya hay.
+Con esto, Mando → Abasto deja de decir que está en preparación: propone qué pedir para cuatro semanas con lo que cada centro registró, y Compras lo ajusta. Nada de esto lleva montos. La base solo gana una tabla y tres funciones; no cambia nada de lo que ya hay.
 
 Va después de 0046 (sección 24) y antes de la app. No hay que volver a desplegar ninguna función del servidor. La app publicada funciona igual con la base nueva; si la app nueva sale antes que 0047, Abasto dice «Todavía no está listo» y lo demás funciona.
 
@@ -2098,13 +2098,13 @@ select to_regclass('public.abasto_ajustes') is not null as ya_aplicada,
     where c.oid = 'public.abasto_ajustes'::regclass;
    ```
 
-3. Revisa las funciones. Solo lee; deben salir 2 renglones, con `app` en `true` y `visitante` en `false`. `con_permisos_de_la_base` dice `false` en `abasto_de_la_red`, que lee con los permisos de cada quien, y `true` en `guardar_abasto`, que primero revisa el rol. Si algo no coincide, detente y pide ayuda.
+3. Revisa las funciones. Solo lee; deben salir 3 renglones, con `app` en `true` y `visitante` en `false`. `con_permisos_de_la_base` dice `false` en `abasto_de_la_red`, que lee con los permisos de cada quien, y `true` en `aves_por_dia` y `guardar_abasto`, que primero revisan el rol. Si algo no coincide, detente y pide ayuda.
 
    ```sql
    select p.proname as nombre, has_function_privilege('authenticated', p.oid, 'execute') as app,
           has_function_privilege('anon', p.oid, 'execute') as visitante, p.prosecdef as con_permisos_de_la_base
      from pg_proc p
-    where p.pronamespace = 'public'::regnamespace and p.proname in ('abasto_de_la_red', 'guardar_abasto')
+    where p.pronamespace = 'public'::regnamespace and p.proname in ('abasto_de_la_red', 'aves_por_dia', 'guardar_abasto')
     order by 1;
    ```
 

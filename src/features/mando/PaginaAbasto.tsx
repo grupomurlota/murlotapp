@@ -12,7 +12,7 @@ import { enLista, plural } from '../../components/trenteraConteo'
 import { fechaCorta } from '../../lib/dominio/fechas'
 import { nombreEstado } from '../../lib/dominio/incidencias'
 import {
-  aPedir, avisosDeCentros, conUnidad, consolidar, csvDeAbasto, fraseDeAbasto, haceCuanto, nombresDeCentros, pedirDeCentro, sobrantes, textoEnCamino, textoMotivo, textoPedir, textoQueda, textoUso, tituloDeLista,
+  aPedir, avisosDeCentros, conUnidad, consolidar, csvDeAbasto, fraseDeAbasto, haceCuanto, nombresDeCentros, pedirDeCentro, sobrantes, textoEnCamino, textoMotivo, textoPedir, textoQueda, textoQuizaLlego, textoSobrantes, textoUso, tituloDeLista,
   type AbastoRed, type AjusteAbasto, type CentroAbasto, type GrupoAbasto, type ProductoAbasto, type VacunaAbasto,
 } from '../../lib/mando/abasto'
 import { descargarCsv } from '../../lib/mando/csv'
@@ -26,7 +26,7 @@ import { diasDeAlimento, semaforoDias } from '../centros/operacion/alimento'
 import { numerosPegados } from '../centros/operacion/textos'
 import { Imprimir } from '../informe/Papel'
 import { useTituloAlImprimir } from '../informe/useTituloAlImprimir'
-import { AjustarAbasto } from './AjustarAbasto'
+import { AjustarAbasto, YA_LLEGO } from './AjustarAbasto'
 import { haySinGuardar, type BorradorAbasto } from './borradorAbasto'
 import { DatosDeLas } from './DatosDeLas'
 import { ListaDeCompra } from './ListaDeCompra'
@@ -150,7 +150,7 @@ function Abasto({ datos, recargar, children }: { datos: AbastoRed; recargar: () 
     olvidar(clave)
     setGuardado(`${nombre}, ${nombreDe(de.centro_id)}: ${queda}`)
     // Si mientras tanto se abrió otro, no se le cierra ni se le quita el foco: el aviso se lee solo.
-    if (abiertoAhora.current === clave) {
+    if (abiertoAhora.current === clave || abiertoAhora.current === null) {
       setAbierto(null)
       enfocar.current = idAviso
     }
@@ -209,7 +209,41 @@ function Abasto({ datos, recargar, children }: { datos: AbastoRed; recargar: () 
   }
 
   const cambiarProducto = (p: ProductoAbasto) => cambiar({ de: { centro_id: p.centro_id, insumo_id: p.insumo_id }, nombre: p.nombre, ajuste: p, unidad: p.unidad, propuesta: p.propuesta })
-  const deCentro = (p: ProductoAbasto) => <EnCentro key={p.centro_id} datos={datos} producto={p} centro={nombreDe(p.centro_id)} cambiar={cambiarProducto(p)} />
+  /** Lo que va en camino y quizá ya se contó. El botón no sale con algo escrito sin guardar: se perdería. */
+  const quizaLlego = (p: ProductoAbasto) => {
+    const texto = textoQuizaLlego(p)
+    if (!texto) return null
+    const clave = claveDe(p)
+    const falla = fallas[clave]
+    return (
+      <div className="flex flex-col items-start gap-2 pt-1">
+        <Lineas textos={[texto]} />
+        {cambiaTodo && abierto !== clave && !haySinGuardar(borradores[clave], p) ? (
+          <>
+            {falla ? (
+              <Aviso tipo="error" titulo="No se pudo guardar">
+                {falla}
+              </Aviso>
+            ) : null}
+            <Boton
+              variante="secundario"
+              ocupado={guardando === clave}
+              textoOcupado="Guardando…"
+              onClick={() => void guardar({ centro_id: p.centro_id, insumo_id: p.insumo_id }, p.nombre, { en_camino: null }, YA_LLEGO)}
+            >
+              <span>
+                Ya llegó{' '}
+                <span className="sr-only">
+                  {p.nombre}, {nombreDe(p.centro_id)}
+                </span>
+              </span>
+            </Boton>
+          </>
+        ) : null}
+      </div>
+    )
+  }
+  const deCentro = (p: ProductoAbasto) => <EnCentro key={p.centro_id} datos={datos} producto={p} centro={nombreDe(p.centro_id)} quizaLlego={quizaLlego(p)} cambiar={cambiarProducto(p)} />
   const avisos = avisosDeCentros(centros)
   const hayLista = datos.productos.length > 0 || Boolean(datos.vacunas?.length)
 
@@ -270,7 +304,7 @@ function Abasto({ datos, recargar, children }: { datos: AbastoRed; recargar: () 
           {consolidado.pedir.length === 0
             ? NADA
             : consolidado.pedir.map((g) => (
-                <GrupoProducto key={g.insumo_id} grupo={g} resumen={`Pedir ${textoPedir(g.pedir, g.unidad, g.bultos)}`}>
+                <GrupoProducto key={g.insumo_id} grupo={g} resumen={`Pedir ${textoPedir(g.pedir, g.unidad, g.bultos)}`} nota={textoSobrantes(sobrantes(datos, g.insumo_id), g.unidad)}>
                   {g.renglones.map(deCentro)}
                 </GrupoProducto>
               ))}
@@ -281,6 +315,7 @@ function Abasto({ datos, recargar, children }: { datos: AbastoRed; recargar: () 
               {consolidado.faltan.map((p) => (
                 <Renglon key={claveDe(p)} titulo={`${p.nombre}, ${nombreDe(p.centro_id)}`}>
                   <Lineas textos={[textoMotivo(p, nombreDe(p.centro_id)), textoUso(p), textoEnCamino(p, p.unidad), p.nota && `Nota: ${p.nota}`]} />
+                  {quizaLlego(p)}
                   {cambiarProducto(p)}
                 </Renglon>
               ))}
@@ -356,7 +391,7 @@ function Abasto({ datos, recargar, children }: { datos: AbastoRed; recargar: () 
           {centros.map((c) => (
             <ExistenciasDeCentro key={c.id} centro={c} productos={datos.productos.filter((p) => p.centro_id === c.id)} hoy={datos.hoy} />
           ))}
-          <p className="pt-2 text-base text-tinta-2">Las existencias no restan el alimento servido desde el conteo.</p>
+          <p className="pt-2 text-base text-tinta-2">Las existencias no restan el alimento servido desde el conteo. Los días que alcanza sí lo restan: salen de las mismas cifras que la propuesta.</p>
         </Seccion>
 
         {hayLista ? (
@@ -403,7 +438,8 @@ function Renglon({ titulo, insignia, children }: { titulo: string; insignia?: Re
   )
 }
 
-function GrupoProducto({ grupo, resumen, children }: { grupo: GrupoAbasto; resumen: string; children: ReactNode }) {
+/** `nota`: lo que vale para todos los centros y se dice una sola vez. */
+function GrupoProducto({ grupo, resumen, nota = null, children }: { grupo: GrupoAbasto; resumen: string; nota?: string | null; children: ReactNode }) {
   const sinDato = grupo.sinDato.length > 0 ? `. Sin contar a ${enLista(grupo.sinDato)}` : ''
   const texto = numerosPegados(`${resumen}${sinDato}`)
   return (
@@ -411,6 +447,11 @@ function GrupoProducto({ grupo, resumen, children }: { grupo: GrupoAbasto; resum
       <Plegable nivel={3} titulo={grupo.nombre} resumen={texto}>
         {/* Plegado lo dice el resumen; abierto, aquí. */}
         <p className="pb-2 text-lg leading-snug font-bold">{texto}</p>
+        {nota ? (
+          <div className="pb-2">
+            <Lineas textos={[nota]} />
+          </div>
+        ) : null}
         <ul role="list">{children}</ul>
       </Plegable>
     </div>
@@ -418,7 +459,7 @@ function GrupoProducto({ grupo, resumen, children }: { grupo: GrupoAbasto; resum
 }
 
 /** Lo de un producto en un centro: cuánto pedir y de dónde sale. */
-function EnCentro({ datos, producto: p, centro, cambiar }: { datos: AbastoRed; producto: ProductoAbasto; centro: string; cambiar: ReactNode }) {
+function EnCentro({ datos, producto: p, centro, quizaLlego, cambiar }: { datos: AbastoRed; producto: ProductoAbasto; centro: string; quizaLlego: ReactNode; cambiar: ReactNode }) {
   const pedir = aPedir(p)!
   return (
     <Renglon titulo={pedir > 0 ? `${centro}: pedir ${pedirDeCentro(p)}` : `${centro}: no hace falta`}>
@@ -429,9 +470,9 @@ function EnCentro({ datos, producto: p, centro, cambiar }: { datos: AbastoRed; p
           textoUso(p),
           textoQueda(p, datos.hoy),
           textoEnCamino(p, p.unidad),
-          ...sobrantes(datos, p).map((s) => `A ${s.centro} le sobran unos ${conUnidad(s.cantidad, p.unidad)}: revisa si conviene moverlos.`),
         ]}
       />
+      {quizaLlego}
       {cambiar}
     </Renglon>
   )
@@ -459,26 +500,32 @@ function Vacuna({ vacuna: v, centro, children }: { vacuna: VacunaAbasto; centro:
 
 /** Lo contado en un centro. Sin conteo no hay cifras. */
 function ExistenciasDeCentro({ centro: c, productos, hoy }: { centro: CentroAbasto; productos: ProductoAbasto[]; hoy: string }) {
-  const conteo = c.ultimo_conteo ? `Contó ${haceCuanto(c.ultimo_conteo, hoy)}` : 'No ha contado su bodega'
-  const dias = diasDeAlimento(c.dias_alimento?.existencia_kg, c.dias_alimento?.consumo_diario_kg)
-  const semaforo = semaforoDias(dias)
+  const conteo = c.ultimo_conteo ? `Contó ${haceCuanto(c.ultimo_conteo, hoy)}` : 'No ha contado su bodega en los últimos cuatro meses'
+  const alcanza = (p: ProductoAbasto) => (p.categoria === 'alimento' ? diasDeAlimento(p.disponible, p.uso?.diario) : null)
+  // El alimento que se acaba primero: juntar las etapas escondería la que ya casi no tiene.
+  const primero = productos.flatMap((p) => (alcanza(p) === null ? [] : [{ nombre: p.nombre, dias: alcanza(p)! }])).sort((a, b) => a.dias - b.dias)[0]
+  const sinDias = !primero && productos.some((p) => p.categoria === 'alimento' && p.motivo !== 'sin_permiso')
+  const detalle = (p: ProductoAbasto) => {
+    const dias = alcanza(p)
+    return [p.conteo_fecha ? `Contado ${haceCuanto(p.conteo_fecha, hoy)}` : 'Sin contar', dias === null ? '' : `Alcanza para ${plural(dias, 'día', 'días')}`].filter(Boolean).join('. ')
+  }
   return (
     <div className="border-t-2 border-linea first:border-t-0">
       <Plegable
         nivel={3}
         titulo={nombreCentro(c.nombre)}
         resumen={numerosPegados(conteo)}
-        insignia={c.dias_alimento && dias !== null ? <Insignia estado={semaforo.estado} texto={`${plural(dias, 'día', 'días')} de alimento: ${semaforo.palabra.toLowerCase()}`} /> : null}
+        insignia={primero ? <Insignia estado={semaforoDias(primero.dias).estado} texto={`${primero.nombre}, ${plural(primero.dias, 'día', 'días')}: ${semaforoDias(primero.dias).palabra.toLowerCase()}`} /> : null}
       >
         <p className="pb-2 text-base text-tinta-2">{numerosPegados(conteo)}</p>
-        {c.dias_alimento && dias === null ? <p className="pb-2 text-base text-tinta-2">Días de alimento: sin dato.</p> : null}
+        {sinDias ? <p className="pb-2 text-base text-tinta-2">Días de alimento: sin dato.</p> : null}
         {productos.length > 0 ? (
           <ListaFilas>
             {productos.map((p) => (
               <FilaLista
                 key={p.insumo_id}
                 titulo={p.nombre}
-                detalle={p.conteo_fecha ? numerosPegados(`Contado ${haceCuanto(p.conteo_fecha, hoy)}`) : 'Sin contar'}
+                detalle={numerosPegados(detalle(p))}
                 valor={p.existencia === null ? undefined : numerosPegados(conUnidad(p.existencia, p.unidad))}
               />
             ))}

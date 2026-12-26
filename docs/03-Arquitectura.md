@@ -142,10 +142,11 @@ Más adelante (fase 3), un agente puede proponer el comentario en lenguaje senci
 ### 5.9 Propuesta de compra (Abasto)
 
 1. Nadie la guarda: `abasto_de_la_red()` la calcula cada vez que alguien abre la pantalla, con las bitácoras y los conteos que ya registraron los centros. Corre con los permisos de quien pregunta.
-2. Por centro y producto: lo que usa en cuatro semanas, menos lo que le queda y lo que va en camino. En alimento cuentan solo las parvadas activas, con la etapa de su última bitácora, y los días sin bitácora desde el conteo se estiman con su promedio. Si no hay datos suficientes, contesta el motivo y ninguna cantidad.
+2. Por centro y producto: lo que usa en cuatro semanas, menos lo que le queda y lo que va en camino. El alimento se calcula por ave y no por parvada: los kilos servidos en una etapa entre las aves de esas mismas bitácoras, por las aves que hoy comen esa etapa. Así, separar, juntar o cerrar una parvada no duplica ni pierde aves. Las aves de cada día salen del libro de aves (`aves_por_dia()`). Los días sin bitácora desde el conteo se estiman con la etapa que se comía ese día. Si no hay datos suficientes, contesta el motivo y ninguna cantidad. Solo lee el periodo que usa: 28 días de bitácoras y 120 de bodega.
 3. Lo único que se guarda es lo que cambia una persona, con `guardar_abasto()`: cuánto pedir, una nota y lo que va en camino. Las entradas que registra el centro lo van descontando.
 4. Las vacunas van en aves por vacunar. Cuántos frascos son lo escriben Compras o el MVZ.
-5. La app suma los centros y arma la hoja para imprimir y el archivo CSV (`src/lib/mando/abasto.ts`). Ninguno lleva montos.
+5. Los días de alimento de «Existencias por centro» salen de las mismas cifras que la propuesta, y se muestra el alimento que se acaba primero.
+6. La app suma los centros y arma la hoja para imprimir y el archivo CSV (`src/lib/mando/abasto.ts`). Ninguno lleva montos.
 
 ## 6. Datos y seguridad
 

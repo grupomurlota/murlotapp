@@ -32,6 +32,9 @@ interface Props {
   alCancelar: () => void
 }
 
+/** Lo que se dice al marcar que llegó, desde aquí o desde el renglón. */
+export const YA_LLEGO = 'ya llegó. Si el centro no registró la entrada, no cuenta hasta su siguiente conteo.'
+
 const texto = (n: number | null) => (n === null ? '' : String(n))
 
 /** Cuánto pedir, qué va ya en camino y una nota. Solo sale lo que cambió. */
@@ -100,6 +103,8 @@ export function AjustarAbasto({ id, ajuste, unidad, propuesta, vacuna = false, m
           max={MAXIMO}
           valor={enCaminoEscrito}
           onCambio={(v) => cambiar({ enCamino: v })}
+          // La base la quita (guardar_abasto): lo que ya se pidió no se vuelve a pedir. Si también la cambió aquí, vale la suya.
+          ayuda={ajuste.cantidad !== null && cantidad === ajuste.cantidad ? `Al marcar algo en camino se quita la cantidad que cambiaste (${conUnidad(ajuste.cantidad, unidad)}).` : undefined}
           errores={errorDe('enCamino')}
         />
       ) : null}
@@ -141,7 +146,7 @@ export function AjustarAbasto({ id, ajuste, unidad, propuesta, vacuna = false, m
             variante="secundario"
             disabled={guardando}
             onClick={() => {
-              if (revisar(['nota'])) alGuardar({ en_camino: null, ...conNota }, 'ya llegó. Si el centro no registró la entrada, no cuenta hasta su siguiente conteo.')
+              if (revisar(['nota'])) alGuardar({ en_camino: null, ...conNota }, YA_LLEGO)
             }}
           >
             Ya llegó

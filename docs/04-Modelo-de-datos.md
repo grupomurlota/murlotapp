@@ -260,17 +260,23 @@ Está en la migración 0047, por aplicar en el piloto. Los pasos están en [supa
 |---|---|---|
 | `abasto_ajustes` | Lo que se cambió a mano, una fila por centro y producto o vacuna: `cantidad` (nula usa la propuesta), `nota` (hasta 200 letras, sin `$`), `en_camino` y `en_camino_en` | La leen Dirección, MVZ, Compras, Administración y `admin_app`, de toda la red. Nadie con sesión la escribe directo |
 | `abasto_de_la_red()` | Existencias, propuesta por centro y producto, vacunas por aplicar, pendientes de abasto y lo que aceptaron los clientes | Los mismos. Corre con los permisos de quien pregunta: lo que no ve llega nulo |
+| `aves_por_dia(parvadas, desde)` | Las aves con que cada parvada empezó cada día, según el libro de aves; nulo si no se sabe | La usa la anterior. Solo da renglones a Dirección, MVZ, Compras y `admin_app` |
 | `guardar_abasto(cambio)` | Cambia solo los datos que vienen; nulo borra | Compras, todo; el MVZ, cantidad y nota de las vacunas |
 
 - **Propuesta:** lo que el centro usa al día por 28, menos lo que le queda y lo que va en camino, hacia arriba y nunca menor que cero.
-- **Uso del alimento:** el promedio de los días con bitácora de las últimas cuatro semanas. Pide 7 días con dato y alguno en los últimos 7. Un día sin una de sus bitácoras cuenta con lo que sí se registró.
-- **Uso de lo demás:** lo que bajó entre conteos seguidos de los últimos 56 días, más lo que entró y menos lo que salió. Un tramo donde subió sin una entrada no cuenta. Pide 7 días útiles.
-- **Lo que le queda:** el último conteo, con lo que entró y salió después y menos lo usado desde entonces. Un conteo de más de 14 días ya no sirve para proponer.
+- **Uso del alimento,** por centro y etapa: lo que come un ave al día por las aves que hoy comen esa etapa en parvadas activas. Lo que come un ave son los kilos servidos en las últimas cuatro semanas entre las aves de esas mismas bitácoras, sumadas día por día, sin importar en qué parvada estaban ni si ya se cerró. Pide 7 días con dato y alguno en los últimos 7.
+- **Qué bitácoras no entran en esa división:** las que no tienen aves conocidas, las de una parvada con dos etapas el mismo día y las del día en que se separó o se juntó. Sus kilos sí se restan de la bodega.
+- **Etapa de una parvada:** la de su última bitácora hasta ese día; si no tiene, la de la parvada de la que se separó. Sin bitácora en cuatro semanas no entra, y `parvadas_sin_bitacora` dice cuántas son.
+- **Aves sin contar:** si a una parvada que come esa etapa le faltan sus aves, no hay cifra (`sin_aves`).
+- **Uso de lo demás:** lo que bajó entre conteos seguidos de los últimos 56 días, más lo que entró y menos lo que salió. Un tramo donde subió sin una entrada no cuenta, y uno entre dos conteos en cero tampoco: no había qué usar. Pide 7 días útiles.
+- **Lo que le queda:** el último conteo, con lo que entró y salió después y menos lo usado desde entonces. En alimento, un día completo sin bitácora se estima con las aves y la etapa de ese día. Un conteo de más de 14 días ya no sirve para proponer.
 - **Sin propuesta:** `motivo` dice qué falta y la cantidad va nula, nunca en cero. Un centro que prepara su alimento no recibe propuesta de alimento preparado.
-- **En camino:** al marcarlo se quita la cantidad ajustada. Las entradas que registra el centro lo van descontando.
+- **En camino:** al marcarlo se quita la cantidad ajustada. Las entradas que registra el centro lo van descontando. `contado_despues` dice si el centro contó después de marcarlo: quizá ya está en ese conteo.
+- **Días de alimento:** la pantalla divide lo que queda entre el uso, de esas mismas cifras. No usa `v_dias_alimento`, que junta todas las etapas y no estima los días sin bitácora; esa vista sigue en Centros, Alertas y Red.
+- **Lo que se lee:** 28 días de bitácoras y 120 de movimientos de bodega. Un producto sin movimientos en 120 días no sale.
 - **Vacunas:** las del calendario de parvadas activas, de vencidas a 28 días, en aves por vacunar. Los frascos los escriben Compras o el MVZ.
 - **No se suman** los pendientes de los centros ni las solicitudes de clientes: no están ligados a un producto de la bodega.
-- **SUPUESTO:** los plazos de 28, 56, 14 y 7 días están por confirmar.
+- **SUPUESTO:** los plazos de 28, 56, 120, 14 y 7 días están por confirmar.
 - **Sin montos.**
 
 ## 6. Clientes, programas y portal

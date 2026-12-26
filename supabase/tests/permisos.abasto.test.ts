@@ -4,7 +4,7 @@
  * propuesta: hay un motivo. Productos, vacunas y cantidades inventados.
  */
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { MARCA_INTERNA } from './datosDeTodas'
 import { crearBaseDePrueba, type BaseDePrueba, type CodigoCentro } from './harness'
 
@@ -15,11 +15,12 @@ interface Producto {
   unidad: string
   conteo_fecha: string | null
   existencia: number | null
-  uso: { por: string; diario: number; desde: string; hasta: string; dias_con_dato: number; dias: number; dias_estimados: number } | null
+  uso: { por: string; diario: number; aves: number | null; desde: string; hasta: string; dias_con_dato: number; dias: number; dias_estimados: number } | null
   necesita: number | null
   disponible: number | null
   en_camino: number | null
   en_camino_en: string | null
+  contado_despues: boolean
   propuesta: number | null
   motivo: string | null
   cantidad: number | null
@@ -28,7 +29,7 @@ interface Producto {
 interface Abasto {
   hoy: string
   por_ligar: number
-  centros: { id: string; codigo: string; ultimo_conteo: string | null; dias_alimento: { existencia_kg: number; consumo_diario_kg: number } | null; etapas_sin_producto: string[] }[]
+  centros: { id: string; codigo: string; ultimo_conteo: string | null; etapas_sin_producto: string[]; parvadas_sin_bitacora: number }[]
   productos: Producto[]
   vacunas: { centro_id: string; vacuna: string; nombre: string; dosis: number; aves: number | null; desde: string; vencidas: number; cantidad: number | null; nota: string | null; en_camino: number | null }[] | null
   pedidos: { id: string; texto: string; categoria: string; prioridad: string }[] | null
@@ -53,11 +54,12 @@ const hace = async (dias: number) => (await base.db.query<{ f: string }>('select
 
 /** Una captura de hace `dias` días, a esa hora de México. */
 const capturar = (centro: CodigoCentro, codigo: string, dias: number, datos: Record<string, unknown>, parvada: string | null = null, hora = '12:00') =>
-  base.db.query(
+  base.db.query<{ id: string }>(
     `insert into public.capturas (id, centro_id, plantilla_id, plantilla_version, parvada_id, fecha, datos, capturado_en, capturado_inicial_en)
      select gen_random_uuid(), $1, id, version, $5, f, $4::text::jsonb, t, t
        from public.plantillas_rutina, lateral (select public.hoy_mx() - $3::int as f) x, lateral (select ((f::text || ' ' || $6 || '-06')::timestamptz) as t) y
-      where vigente and codigo = $2`,
+      where vigente and codigo = $2
+     returning id`,
     [c[centro], codigo, dias, JSON.stringify(datos), parvada, hora],
   )
 const mover = (centro: CodigoCentro, dias: number, tipo: string, nombre: string, cantidad: number, unidad = 'kg', hora?: string) =>
@@ -194,7 +196,7 @@ describe('de dónde sale la propuesta', () => {
     const id = await insumo('Alimento crecimiento')
     expect(await producto('VER', 'Alimento crecimiento')).toMatchObject({
       unidad: 'kg', existencia: 100, conteo_fecha: await hace(5), necesita: 280, disponible: 60, en_camino: null, propuesta: 220, motivo: null, cantidad: null,
-      uso: { por: 'bitacoras', diario: 10, desde: await hace(28), hasta: await hace(1), dias_con_dato: 20, dias: 28, dias_estimados: 0 },
+      uso: { por: 'bitacoras', diario: 10, desde: await hace(28), hasta: await hace(1), dias_con_dato: 20, dias: 28, dias_estimados: 0, aves: 100 },
     })
     await guardar('compras', { centro_id: c.VER, insumo_id: id, en_camino: 120 })
     expect(await producto('VER', 'Alimento crecimiento')).toMatchObject({ en_camino: 120, propuesta: 100 })
@@ -240,6 +242,27 @@ describe('de dónde sale la propuesta', () => {
     expect(await producto('VER', 'Paja')).toMatchObject({ existencia: 0, disponible: 0, uso: { diario: 10, dias_con_dato: 7 }, propuesta: 280, motivo: null })
   })
 
+  it('un tramo entre dos conteos en cero no baja el uso; si todos son en cero, se dice', async () => {
+    await mover('VER', 28, 'conteo', 'Gas', 0, 'litros')
+    await mover('VER', 14, 'conteo', 'Gas', 0, 'litros')
+    expect(await producto('VER', 'Gas')).toMatchObject({ propuesta: null, uso: null, motivo: 'en_cero' })
+    await mover('VER', 14, 'entrada', 'Gas', 100, 'litros', '13:00')
+    await mover('VER', 4, 'conteo', 'Gas', 40, 'litros')
+    // 60 litros en 10 días; las dos semanas en cero no cuentan como días sin usar.
+    expect(await producto('VER', 'Gas')).toMatchObject({ motivo: null, uso: { diario: 6, dias_con_dato: 10 }, disponible: 16, propuesta: 152 })
+  })
+
+  it('avisa si el centro contó después de marcar algo en camino', async () => {
+    await mover('VER', 9, 'conteo', 'Nitrógeno', 70, 'litros')
+    await mover('VER', 2, 'conteo', 'Nitrógeno', 35, 'litros')
+    const id = await insumo('Nitrógeno')
+    expect(await producto('VER', 'Nitrógeno')).toMatchObject({ en_camino: null, contado_despues: false })
+    await guardar('compras', { centro_id: c.VER, insumo_id: id, en_camino: 30 })
+    expect(await producto('VER', 'Nitrógeno')).toMatchObject({ en_camino: 30, contado_despues: false })
+    await base.db.query(`update public.abasto_ajustes set en_camino_en = now() - interval '5 days' where insumo_id = $1`, [id])
+    expect(await producto('VER', 'Nitrógeno')).toMatchObject({ en_camino: 30, contado_despues: true })
+  })
+
   it('lo que no está ligado a un producto se cuenta aparte y no entra', async () => {
     await mover('VER', 2, 'conteo', 'Cosa sin ligar inventada', 5)
     const r = await leer()
@@ -248,75 +271,183 @@ describe('de dónde sale la propuesta', () => {
   })
 })
 
-describe('alimento: solo lo que comen las parvadas de hoy', () => {
+describe('alimento: por ave, no por parvada', () => {
+  // Cada prueba empieza con COL vacío. Las cuentas están hechas a mano; casi todas son de 0.1 kg por ave al día.
   const sinCifra = { propuesta: null, necesita: null, disponible: null, uso: null }
-  const cerrar = (id: string) => base.db.query('update public.parvadas set activa = false where id = $1', [id])
+  const POSTURA = 'Alimento postura'
+  /** Parvada con `aves`, en la app desde hace `alta` días (o desde siempre). */
+  const parvada = async (codigo: string, aves: number, alta: number | null = null) => {
+    const id = await nuevaParvada('COL', codigo, 700, aves)
+    await base.db.query('update public.parvadas set fecha_alta = public.hoy_mx() - $2::int where id = $1', [id, alta])
+    return id
+  }
+  const mueveAves = async (dias: number, tipo: string, id: string, datos: Record<string, unknown> = {}) =>
+    (await capturar('COL', 'R-07', dias, { tipo, parvada: id, ...datos })).rows[0]!.id
+  const contar = (dias: number, kg: number, nombre = POSTURA) => mover('COL', dias, 'conteo', nombre, kg)
+  const postura = () => producto('COL', POSTURA)
 
-  it('si la única parvada que lo comía se cerró, no hay cifra', async () => {
-    const cerrada = await nuevaParvada('COL', 'CERRADA-1', 700, 100)
-    await servir('COL', 'postura', del(4, 28), 50, cerrada)
-    await mover('COL', 3, 'conteo', 'Alimento postura', 100)
-    expect(await producto('COL', 'Alimento postura')).toMatchObject({ motivo: null, uso: { diario: 50 } })
-    await cerrar(cerrada)
-    expect(await producto('COL', 'Alimento postura')).toMatchObject({ ...sinCifra, motivo: 'nadie_lo_come', existencia: 100 })
+  afterEach(async () => {
+    await base.db.query('delete from public.capturas where centro_id = $1', [c.COL])
+    await base.db.query('delete from public.parvadas where centro_id = $1', [c.COL])
   })
 
-  it('una cerrada entre varias no cuenta, sea reciente o de hace dos semanas', async () => {
-    const sigue = await nuevaParvada('COL', 'SIGUE-1', 700, 100)
-    const reciente = await nuevaParvada('COL', 'CERRADA-2', 700, 100)
-    const vieja = await nuevaParvada('COL', 'CERRADA-3', 700, 100)
-    await servir('COL', 'crecimiento', del(1, 28), 10, sigue)
-    await servir('COL', 'crecimiento', del(2, 28), 90, reciente)
-    await servir('COL', 'crecimiento', del(15, 28), 90, vieja)
-    await cerrar(reciente)
-    await cerrar(vieja)
-    // Lo que comieron antes del cierre sí se gastó: 200 contados hace 3 días, menos 90 y menos 20.
-    await mover('COL', 3, 'conteo', 'Alimento crecimiento', 200)
-    expect(await producto('COL', 'Alimento crecimiento')).toMatchObject({ motivo: null, uso: { diario: 10, dias_con_dato: 28 }, disponible: 90, propuesta: 190 })
+  it('separar: las aves no se cuentan dos veces ni se pierden', async () => {
+    const origen = await parvada('SEPARA', 100)
+    await servir('COL', 'postura', del(10, 28), 10, origen)
+    const nueva = await mueveAves(10, 'separar', origen, { hembras: 40 })
+    await servir('COL', 'postura', del(1, 9), 6, origen)
+    await contar(3, 100)
+    // La nueva todavía no tiene bitácoras: sus 40 aves comen lo de su origen. Quedan 100 - 12 servidos - 8 estimados.
+    const esperado = { motivo: null, necesita: 280, disponible: 80, propuesta: 200 }
+    expect(await postura()).toMatchObject({ ...esperado, uso: { aves: 100, diario: 10, dias_con_dato: 27, dias_estimados: 2 } })
+    await servir('COL', 'postura', del(1, 9), 4, nueva)
+    expect(await postura()).toMatchObject({ ...esperado, uso: { aves: 100, diario: 10, dias_con_dato: 27, dias_estimados: 0 } })
   })
 
-  it('de cada parvada cuenta la etapa de su última bitácora', async () => {
-    const cambia = await nuevaParvada('COL', 'CAMBIA-1', 700, 100)
-    await servir('COL', 'iniciador', del(6, 28), 30, cambia)
-    await servir('COL', 'desarrollo', del(1, 5), 40, cambia)
-    for (const nombre of ['Alimento iniciador', 'Alimento desarrollo']) await mover('COL', 1, 'conteo', nombre, 50)
+  it('juntar: la que se quedó sin aves no suma, y ese día no se estima', async () => {
+    const una = await parvada('JUNTA-1', 40)
+    const otra = await parvada('JUNTA-2', 60)
+    await servir('COL', 'postura', del(11, 28), 4, una)
+    await servir('COL', 'postura', del(11, 28), 6, otra)
+    await mueveAves(10, 'juntar', una, { hembras: 40, parvada_destino: otra })
+    await servir('COL', 'postura', del(1, 10), 10, otra)
+    await contar(12, 200)
+    // 200 menos 11 días a 10 kg.
+    expect(await postura()).toMatchObject({ motivo: null, uso: { aves: 100, diario: 10, dias_con_dato: 27, dias_estimados: 0 }, disponible: 90, propuesta: 190 })
+  })
+
+  it('cerrar una de varias: lo que comió antes sí se gastó, y desde que se cerró no cuenta', async () => {
+    const sigue = await parvada('SIGUE', 100)
+    const cierra = await parvada('CIERRA', 50)
+    await servir('COL', 'postura', del(1, 28), 10, sigue)
+    await servir('COL', 'postura', [5, ...del(7, 28)], 5, cierra)
+    await mueveAves(5, 'cierre', cierra)
+    await contar(8, 200)
+    // 70 de la que sigue, 10 de la otra en los días 7 y 5, y 5 estimados del día 6.
+    expect(await postura()).toMatchObject({ motivo: null, uso: { aves: 100, diario: 10, dias_estimados: 1 }, disponible: 115, propuesta: 165 })
+    // Si se cierra también la última, ya nadie lo come.
+    await mueveAves(0, 'cierre', sigue)
+    expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'nadie_lo_come', existencia: 200 })
+  })
+
+  it('una desactivada a mano deja de contar en su última bitácora', async () => {
+    await servir('COL', 'postura', del(1, 28), 10, await parvada('SIGUE', 100))
+    const fuera = await parvada('FUERA', 50)
+    await servir('COL', 'postura', del(4, 28), 5, fuera)
+    await base.db.query('update public.parvadas set activa = false where id = $1', [fuera])
+    await contar(6, 200)
+    // 50 de la que sigue y 10 de la otra (días 5 y 4).
+    expect(await postura()).toMatchObject({ uso: { aves: 100, diario: 10, dias_estimados: 0 }, disponible: 140, propuesta: 140 })
+  })
+
+  it('cambio de etapa: un día sin bitácora se estima con lo que comía entonces, no con lo de ahora', async () => {
+    const cambia = await parvada('CAMBIA', 100)
+    await servir('COL', 'iniciador', del(10, 28), 30, cambia)
+    await servir('COL', 'desarrollo', del(1, 7), 40, cambia)
+    await servir('COL', 'iniciador', del(1, 28), 15, await parvada('INICIA', 50))
+    await contar(12, 500, 'Alimento iniciador')
+    await contar(12, 400, 'Alimento desarrollo')
+    // Iniciador: 500 - 165 de la chica - 60 de los días 11 y 10 - 60 estimados de los días 9 y 8. Hoy lo comen 50 aves.
+    expect(await producto('COL', 'Alimento iniciador')).toMatchObject({ motivo: null, uso: { aves: 50, diario: 15, dias_estimados: 2 }, disponible: 215, propuesta: 205 })
+    // Desarrollo: 400 - 280 en siete días.
+    expect(await producto('COL', 'Alimento desarrollo')).toMatchObject({ motivo: null, uso: { aves: 100, diario: 40, dias_con_dato: 7, dias_estimados: 0 }, disponible: 120, propuesta: 1000 })
+  })
+
+  it('cambio de etapa después del conteo: cada alimento resta solo sus días', async () => {
+    const cambia = await parvada('CAMBIA', 100)
+    await servir('COL', 'iniciador', del(3, 28), 30, cambia)
+    await servir('COL', 'desarrollo', del(1, 2), 40, cambia)
+    await contar(5, 100, 'Alimento iniciador')
+    await contar(5, 100, 'Alimento desarrollo')
     expect(await producto('COL', 'Alimento iniciador')).toMatchObject({ ...sinCifra, motivo: 'nadie_lo_come' })
     expect(await producto('COL', 'Alimento desarrollo')).toMatchObject({ ...sinCifra, motivo: 'pocos_dias' })
-    // Con otra que ya lo comía, se suma lo que come cada una: 40 y 10, no un promedio con los días en que faltaba la primera.
-    await servir('COL', 'desarrollo', del(1, 28), 10, await nuevaParvada('COL', 'SIGUE-2', 700, 100))
-    expect(await producto('COL', 'Alimento desarrollo')).toMatchObject({ motivo: null, uso: { diario: 50, dias_con_dato: 28 }, propuesta: 1350 })
+    // Con otra que ya lo comía a 0.4 kg por ave: 100 - 80 - 80 no alcanza, y hoy lo comen 200 aves.
+    await servir('COL', 'desarrollo', del(1, 28), 40, await parvada('YA-COMIA', 100))
+    expect(await producto('COL', 'Alimento desarrollo')).toMatchObject({ motivo: null, uso: { aves: 200, diario: 80 }, disponible: 0, propuesta: 2240 })
+  })
+
+  it('mortalidad: la propuesta es para las aves que quedan', async () => {
+    const id = await parvada('MUEREN', 100)
+    await servir('COL', 'postura', del(15, 28), 10, id)
+    await capturar('COL', 'R-02', 14, { alimento_etapa: 'postura', alimento_kg: 5, mortalidad: 50 }, id)
+    await servir('COL', 'postura', del(1, 13), 5, id)
+    await contar(3, 100)
+    expect(await postura()).toMatchObject({ uso: { aves: 50, diario: 5, dias_con_dato: 28 }, necesita: 140, disponible: 90, propuesta: 50 })
+  })
+
+  it('parvada nueva: cuenta completa desde que llegó; sin bitácoras no entra y se dice', async () => {
+    await servir('COL', 'postura', del(1, 28), 10, await parvada('SIGUE', 100))
+    await servir('COL', 'postura', [1, 2], 5, await parvada('NUEVA', 50, 3))
+    await parvada('SIN-BITACORA', 80, 1)
+    await contar(6, 200)
+    // 50 de la primera, 10 de la nueva y 5 estimados del día en que llegó. Antes de llegar no comía.
+    expect(await postura()).toMatchObject({ uso: { aves: 150, diario: 15, dias_estimados: 1 }, disponible: 135, propuesta: 285 })
+    expect((await leer()).centros.find((x) => x.id === c.COL)).toMatchObject({ parvadas_sin_bitacora: 1 })
   })
 
   it('un día sin bitácora desde el conteo se estima; no se lee como que las aves no comieron', async () => {
-    const parvada = await nuevaParvada('COL', 'HUECOS-1', 700, 100)
-    await servir('COL', 'reproductora', [...del(15, 28), 3, 8], 40, parvada)
-    await mover('COL', 14, 'conteo', 'Alimento reproductora', 600)
+    const id = await parvada('HUECOS', 100)
+    await servir('COL', 'reproductora', [...del(15, 28), 3, 8], 40, id)
+    await contar(14, 600, 'Alimento reproductora')
     // 13 días completos a 40 kg: 2 con bitácora y 11 estimados.
     expect(await producto('COL', 'Alimento reproductora')).toMatchObject({
       motivo: null, uso: { diario: 40, dias_con_dato: 16, dias_estimados: 11 }, disponible: 80, propuesta: 1040,
     })
-    // Cero kilos sí es un dato, y un día con otra etapa también: esos no se estiman.
-    await servir('COL', 'reproductora', [5], 0, parvada)
-    await servir('COL', 'postura', [6], 40, parvada)
-    expect(await producto('COL', 'Alimento reproductora')).toMatchObject({ uso: { diario: 40, dias_estimados: 9 }, disponible: 160 })
-    // Nunca queda menos que nada.
+    // Un día con otra etapa también es un dato: ese no se estima.
+    await servir('COL', 'postura', [1], 40, id)
+    await servir('COL', 'reproductora', [2], 40, id)
+    expect(await producto('COL', 'Alimento reproductora')).toMatchObject({ ...sinCifra, motivo: 'nadie_lo_come' })
+    await servir('COL', 'reproductora', [0], 40, id)
+    // 600 - 4 servidos (hoy incluido) - 9 estimados. Nunca queda menos que nada.
+    expect(await producto('COL', 'Alimento reproductora')).toMatchObject({ uso: { diario: 40, dias_estimados: 9 }, disponible: 80 })
     await mover('COL', 14, 'salida', 'Alimento reproductora', 590, 'kg', '13:00')
     expect(await producto('COL', 'Alimento reproductora')).toMatchObject({ disponible: 0, propuesta: 1120 })
   })
 
-  it('si falta la bitácora de una de varias, se estima solo la suya, y desde que llegó', async () => {
-    const completa = await nuevaParvada('CDMX', 'COMPLETA-1', 700, 100)
-    const conHuecos = await nuevaParvada('CDMX', 'HUECOS-2', 700, 100)
-    const nueva = await nuevaParvada('CDMX', 'NUEVA-1', 700, 100)
-    await servir('CDMX', 'crecimiento', del(1, 10), 10, completa)
-    await servir('CDMX', 'crecimiento', [1, 2, 4, 5, 6, 7, 8, 9, 10], 20, conHuecos)
-    await servir('CDMX', 'crecimiento', [1, 2], 5, nueva)
-    await mover('CDMX', 6, 'conteo', 'Alimento crecimiento', 200)
-    // 5 días: 50 de la primera, 80 y 20 estimados de la segunda, 10 de la que llegó hace 2 días.
-    const p = await producto('CDMX', 'Alimento crecimiento')
-    // CDMX queda como la esperan las pruebas de abajo.
-    await base.db.query('delete from public.capturas where centro_id = $1', [c.CDMX])
-    expect(p).toMatchObject({ uso: { diario: 35, dias_estimados: 1 }, disponible: 40, propuesta: 940 })
+  it('una parvada sin aves contadas: no hay cifra hasta contarlas, y sus kilos no cambian lo que come un ave', async () => {
+    await servir('COL', 'postura', del(1, 28), 10, await parvada('CONTADA', 100))
+    const sin = await parvada('SIN-CONTAR', 0)
+    await servir('COL', 'postura', del(1, 28), 20, sin)
+    await contar(3, 300)
+    expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'sin_aves' })
+    await mueveAves(0, 'conteo', sin, { hembras: 50, machos: 0 })
+    // 0.1 kg por ave de la contada, para 150 aves. Lo que se sirvió a las dos sí salió de la bodega.
+    expect(await postura()).toMatchObject({ motivo: null, uso: { aves: 150, diario: 15, dias_con_dato: 28 }, disponible: 240, propuesta: 180 })
+  })
+
+  it('si solo hay bitácoras sin aves conocidas, lo que falta son las aves', async () => {
+    const sin = await parvada('SIN-CONTAR', 0)
+    await servir('COL', 'postura', del(1, 28), 20, sin)
+    await contar(3, 300)
+    await mueveAves(0, 'conteo', sin, { hembras: 50, machos: 0 })
+    expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'sin_aves' })
+  })
+
+  it('una parvada en cero a la que le siguen sirviendo: hay que contarla', async () => {
+    const id = await parvada('EN-CERO', 100)
+    await servir('COL', 'postura', del(5, 28), 10, id)
+    await mueveAves(5, 'salida_cliente', id, { hembras: 100 })
+    await contar(3, 300)
+    expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'nadie_lo_come' })
+    await servir('COL', 'postura', [1, 2], 10, id)
+    expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'sin_aves' })
+  })
+
+  it('una etapa contada en dos unidades: los bultos se pasan a kilos; las piezas no', async () => {
+    await servir('COL', 'postura', del(1, 28), 10, await parvada('SIGUE', 100))
+    await mover('COL', 3, 'conteo', POSTURA, 2, 'bulto_40')
+    await mover('COL', 2, 'entrada', POSTURA, 40)
+    expect(await postura()).toMatchObject({ motivo: null, unidad: 'kg', existencia: 120, disponible: 100, propuesta: 180 })
+    await mover('COL', 1, 'conteo', POSTURA, 3, 'piezas')
+    expect(await postura()).toMatchObject({ ...sinCifra, motivo: 'otra_unidad' })
+  })
+
+  it('las aves por día solo las leen los roles de red que ven las parvadas', async () => {
+    const id = await parvada('PERMISO', 100)
+    const dias = (quien: string) => filas(quien, 'select 1 from public.aves_por_dia(array[$1]::uuid[], public.hoy_mx())', [id])
+    for (const quien of ['direccion', 'mvz', 'compras', 'admin']) expect(await dias(quien), quien).toHaveLength(2)
+    for (const quien of ['administracion', 'comercial', 'responsable_centro', 'campo', 'cliente', 'inactiva', 'vencida', 'comprasDeUnCentro']) expect(await dias(quien), quien).toEqual([])
+    await expect(base.comoAnon((tx) => tx.query('select 1 from public.aves_por_dia(array[]::uuid[], current_date)'))).rejects.toMatchObject({ code: '42501' })
   })
 })
 
@@ -352,9 +483,9 @@ describe('sin datos suficientes hay un motivo, nunca una cifra', () => {
     await nuevoInsumo('Alimento desarrollo dos inventado', 'alimento', 'kg', 'desarrollo')
     for (const nombre of ['Alimento sin etapa inventado', 'Alimento desarrollo', 'Alimento desarrollo dos inventado', 'Alimento crecimiento', 'Alimento postura', 'Alimento iniciador']) await mover('TET', 3, 'conteo', nombre, 100)
     await servir('TET', 'desarrollo', del(1, 10))
-    await servir('TET', 'crecimiento', del(1, 6))
+    await servir('TET', 'crecimiento', del(1, 6), 10, await nuevaParvada('TET', 'POCOS-DIAS', 700, 100))
     await servir('TET', 'postura', del(8, 17), 10, await nuevaParvada('TET', 'SIN-RECIENTES', 700, 100))
-    await servir('TET', 'iniciador', del(1, 7))
+    await servir('TET', 'iniciador', del(1, 7), 10, await nuevaParvada('TET', 'SIETE-DIAS', 700, 100))
     const motivo = async (nombre: string) => (await producto('TET', nombre))!
     expect(await motivo('Alimento sin etapa inventado')).toMatchObject({ ...sinCifra, motivo: 'sin_etapa' })
     expect(await motivo('Alimento desarrollo')).toMatchObject({ ...sinCifra, motivo: 'varios_productos' })
@@ -374,16 +505,15 @@ describe('sin datos suficientes hay un motivo, nunca una cifra', () => {
   it('Administración no ve las bitácoras: el alimento va sin cifras y tampoco ve pedidos ni vacunas; el MVZ no ve clientes', async () => {
     const administracion = await leer('administracion')
     expect(administracion.productos.find((p) => p.centro_id === c.VER && p.nombre === 'Alimento crecimiento')).toMatchObject({ ...sinCifra, motivo: 'sin_permiso', existencia: 230 })
-    expect(administracion.centros.every((x) => x.dias_alimento === null)).toBe(true)
     expect(administracion).toMatchObject({ vacunas: null, pedidos: null, clientes: [] })
     expect(await leer('mvz')).toMatchObject({ clientes: null, vacunas: [], pedidos: [] })
   })
 
-  it('por centro: su último conteo, sus días de alimento y qué etapa sirve sin tenerla en la bodega', async () => {
+  it('por centro: su último conteo y qué etapa sirve sin tenerla en la bodega', async () => {
     await servir('VER', 'postura', [2])
     const de = Object.fromEntries((await leer()).centros.map((x) => [x.codigo, x]))
-    expect(de.VER).toMatchObject({ ultimo_conteo: await hace(2), etapas_sin_producto: ['postura'], dias_alimento: { consumo_diario_kg: expect.any(Number) } })
-    expect(de.CDMX).toMatchObject({ ultimo_conteo: null, etapas_sin_producto: [], dias_alimento: null })
+    expect(de.VER).toMatchObject({ ultimo_conteo: await hace(2), etapas_sin_producto: ['postura'], parvadas_sin_bitacora: 0 })
+    expect(de.CDMX).toMatchObject({ ultimo_conteo: null, etapas_sin_producto: [], parvadas_sin_bitacora: 1 })
   })
 })
 

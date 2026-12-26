@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
-  aPedir, avisosDeCentros, consolidar, csvDeAbasto, fraseDeAbasto, haceCuanto, pedirDeCentro, sobrantes, textoMotivo, textoPedir, textoQueda, textoUso, tituloDeLista,
+  aPedir, avisosDeCentros, consolidar, csvDeAbasto, fraseDeAbasto, haceCuanto, pedirDeCentro, sobrantes, textoMotivo, textoPedir, textoQueda, textoQuizaLlego, textoSobrantes, textoUso, tituloDeLista,
   type AbastoRed, type CentroAbasto, type ProductoAbasto, type VacunaAbasto,
 } from './abasto'
 
 /* Centros, productos y cantidades INVENTADOS. */
 const HOY = '2026-12-25'
-const centro = (id: string, nombre: string, cambios: Partial<CentroAbasto> = {}): CentroAbasto => ({ id, codigo: id.toUpperCase(), nombre, ultimo_conteo: '2026-12-21', dias_alimento: null, etapas_sin_producto: [], ...cambios })
+const centro = (id: string, nombre: string, cambios: Partial<CentroAbasto> = {}): CentroAbasto => ({ id, codigo: id.toUpperCase(), nombre, ultimo_conteo: '2026-12-21', etapas_sin_producto: [], parvadas_sin_bitacora: 0, ...cambios })
 const producto = (centro_id: string, insumo_id: string, cambios: Partial<ProductoAbasto> = {}): ProductoAbasto => ({
   centro_id, insumo_id, nombre: insumo_id, categoria: 'otro', unidad: 'kg', unidad_habitual: null, conteo_fecha: '2026-12-21', existencia: 100,
-  uso: { por: 'conteos', diario: 5, desde: '2026-11-27', hasta: '2026-12-21', dias_con_dato: 18, dias: 24, dias_estimados: 0 },
-  necesita: 140, disponible: 80, propuesta: 60, motivo: null, cantidad: null, nota: null, en_camino: null, en_camino_en: null, ...cambios,
+  uso: { por: 'conteos', diario: 5, aves: null, desde: '2026-11-27', hasta: '2026-12-21', dias_con_dato: 18, dias: 24, dias_estimados: 0 },
+  necesita: 140, disponible: 80, propuesta: 60, motivo: null, cantidad: null, nota: null, en_camino: null, en_camino_en: null, contado_despues: false, ...cambios,
 })
 const sinDato = { uso: null, necesita: null, disponible: null, propuesta: null } as const
 const datos = (productos: ProductoAbasto[], cambios: Partial<AbastoRed> = {}): AbastoRed => ({
@@ -54,12 +54,14 @@ describe('consolidar', () => {
 })
 
 describe('sobrantes', () => {
-  it('dice a quién le sobra, solo si se sabe y si a este le falta', () => {
-    const falta = producto('a', 'cal')
-    const d = datos([falta, producto('b', 'cal', { disponible: 440.9, propuesta: 0 }), producto('g', 'cal', { disponible: 900, propuesta: null, motivo: 'se_prepara' })])
-    expect(sobrantes(d, falta)).toEqual([{ centro: 'Beta', cantidad: 300 }])
-    expect(sobrantes(d, { ...falta, propuesta: 0 })).toEqual([])
-    expect(sobrantes(d, { ...falta, propuesta: null })).toEqual([])
+  it('dice a quién le sobra, solo si se sabe, y una vez para toda la red', () => {
+    const d = datos([producto('a', 'cal'), producto('b', 'cal', { disponible: 440.9, propuesta: 0 }), producto('g', 'cal', { disponible: 900, propuesta: null, motivo: 'se_prepara' })])
+    expect(sobrantes(d, 'cal')).toEqual([{ centro: 'Beta', cantidad: 300 }])
+    expect(sobrantes(d, 'paja')).toEqual([])
+    expect(textoSobrantes([], 'kg')).toBeNull()
+    expect(textoSobrantes([{ centro: 'Beta', cantidad: 300 }, { centro: 'Gama', cantidad: 50 }], 'kg')).toBe(
+      'A Beta le sobran unos 300 kg y a Gama le sobran unos 50 kg, para repartir entre toda la red. Revisa si conviene moverlos antes de comprar.',
+    )
   })
 })
 
@@ -75,11 +77,14 @@ describe('en palabras', () => {
 
   it('de dónde sale el uso, cuántos días tenían dato y de cuándo es el conteo', () => {
     expect(textoUso(producto('a', 'cal'))).toBe('Usa 5 kg al día, según sus conteos del 27 nov al 21 dic: 18 de 24 días con dato.')
-    const deBitacoras = (dias_estimados: number) => textoUso(producto('a', 'postura', { uso: { por: 'bitacoras', diario: 42.04, desde: '', hasta: '', dias_con_dato: 26, dias: 28, dias_estimados } }))
-    expect(deBitacoras(0)).toBe('Usa 42 kg al día: 26 de 28 días con bitácora.')
-    expect(deBitacoras(1)).toBe('Usa 42 kg al día: 26 de 28 días con bitácora. Desde el conteo faltaron bitácoras en 1 día: lo que comieron se estimó.')
+    const deBitacoras = (dias_estimados: number) => textoUso(producto('a', 'postura', { uso: { por: 'bitacoras', diario: 42.04, aves: 420, desde: '', hasta: '', dias_con_dato: 26, dias: 28, dias_estimados } }))
+    expect(deBitacoras(0)).toBe('Usa 42 kg al día para 420 aves: 26 de 28 días con dato en sus bitácoras.')
+    expect(deBitacoras(1)).toBe('Usa 42 kg al día para 420 aves: 26 de 28 días con dato en sus bitácoras. Desde el conteo faltaron bitácoras en 1 día: lo que comieron se estimó.')
     expect(deBitacoras(11)).toMatch(/faltaron bitácoras en 11 días: lo que comieron se estimó\.$/)
     expect(textoMotivo(producto('a', 'postura', { ...sinDato, motivo: 'nadie_lo_come' }), 'Alfa')).toBe('Según las bitácoras, ninguna parvada activa come este alimento.')
+    expect(textoMotivo(producto('a', 'postura', { ...sinDato, motivo: 'sin_aves' }), 'Alfa')).toBe('A una parvada que lo come le faltan sus aves. Alfa tiene que contarla, o cerrarla si ya no está.')
+    expect(textoQuizaLlego(producto('a', 'cal', { en_camino: 5, contado_despues: true }))).toBe('El centro lo contó el 21 dic, después de marcarlo: si ya llegó, puede estar en ese conteo.')
+    expect(textoQuizaLlego(producto('a', 'cal', { en_camino: 5 }))).toBeNull()
     expect(textoQueda(producto('a', 'cal', { disponible: 80.4 }), HOY)).toBe('Hoy quedan unos 80 kg. Contado el 21 dic, hace 4 días.')
     expect([haceCuanto(HOY, HOY), haceCuanto('2026-12-24', HOY)]).toEqual(['hoy', 'ayer'])
     expect(textoMotivo(producto('a', 'postura', { motivo: 'se_prepara', necesita: 1176, disponible: 536.2 }), 'Alfa')).toMatch(/Cuatro semanas son 1,176 kg y hay unos 536 kg\.$/)
@@ -88,9 +93,10 @@ describe('en palabras', () => {
   it('un aviso por tema', () => {
     const sinContar = { ultimo_conteo: null }
     expect(avisosDeCentros([centro('a', 'Alfa', sinContar), centro('b', 'Beta', { etapas_sin_producto: ['postura'] })])).toEqual([
-      'Alfa no ha contado su bodega: no entra en la propuesta.', 'Beta sirve alimento de postura y no lo tiene en su bodega.',
+      'Alfa no ha contado su bodega en los últimos cuatro meses: no entra en la propuesta.', 'Beta sirve alimento de postura y no lo tiene en su bodega.',
     ])
-    expect(avisosDeCentros([centro('a', 'Alfa', sinContar), centro('b', 'Beta', sinContar)])).toEqual(['Alfa y Beta no han contado su bodega: no entran en la propuesta.'])
+    expect(avisosDeCentros([centro('a', 'Alfa', sinContar), centro('b', 'Beta', sinContar)])).toEqual(['Alfa y Beta no han contado su bodega en los últimos cuatro meses: no entran en la propuesta.'])
+    expect(avisosDeCentros([centro('a', 'Alfa', { parvadas_sin_bitacora: 2 })])).toEqual(['Alfa tiene 2 parvadas activas sin bitácoras en cuatro semanas: su alimento no entra en la propuesta.'])
   })
 })
 
@@ -103,7 +109,7 @@ describe('csvDeAbasto', () => {
     const filas = leer(csv)
     expect(filas).toMatchObject([
       { Producto: 'cal', Centro: 'Alfa', 'A pedir': '60', 'Hay hoy': '80', 'Contado el': '2026-12-21', 'Uso por día': '5', 'Días con dato': '18', 'De cuántos días': '24', 'En camino': '10' },
-      { Producto: 'cal', Centro: 'Beta', 'A pedir': '', 'Hay hoy': '', 'Contado el': '', 'Qué falta': 'Beta no lo ha contado.' },
+      { Producto: 'cal', Centro: 'Beta', 'A pedir': '', 'Hay hoy': '', 'Contado el': '', 'Qué falta': 'Beta no lo ha contado en los últimos cuatro meses.' },
       { Producto: 'cal', Centro: 'Toda la red', 'A pedir': '60', 'En camino': '10', 'Qué falta': 'Sin contar a Beta' },
       { Producto: 'gas', Centro: 'Beta', 'A pedir': '' },
       { Producto: 'gas', Centro: 'Toda la red', 'A pedir': '' },

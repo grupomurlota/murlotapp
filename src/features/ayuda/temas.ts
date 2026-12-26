@@ -223,7 +223,7 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     roles: ROLES_ABASTO,
     pregunta: '¿De dónde sale la cantidad a pedir?',
     respuesta:
-      'De lo que cada centro registró: el alimento, de las bitácoras de sus parvadas activas; lo demás, de la diferencia entre sus conteos. Es lo que usa en cuatro semanas, menos lo que tiene y lo que va en camino. Al abrir un producto dice cuántos días tenían dato.',
+      'De lo que cada centro registró: el alimento, de lo que come un ave según sus bitácoras, por las aves que hay hoy; lo demás, de la diferencia entre sus conteos. Es lo que usa en cuatro semanas, menos lo que tiene y lo que va en camino. Al abrir un producto dice cuántos días tenían dato.',
   },
   {
     id: 'abasto-faltan-datos',
@@ -239,7 +239,7 @@ export const TEMAS_AYUDA: TemaAyuda[] = [
     pantalla: 'Abasto',
     roles: ROLES_CAMBIAN_ABASTO,
     pregunta: '¿Qué pasa cuando llega lo que pedí?',
-    respuesta: 'Cuando el centro registra la entrada en Inventario, se descuenta solo de lo que va en camino. Si no la registró, toca «Ya llegó».',
+    respuesta: 'Cuando el centro registra la entrada en Inventario, se descuenta solo de lo que va en camino. Si no la registró, toca «Ya llegó». Si el centro contó después de que lo marcaste, el renglón te avisa: quizá ya está en ese conteo.',
   },
   {
     id: 'indicadores-de-cuando',

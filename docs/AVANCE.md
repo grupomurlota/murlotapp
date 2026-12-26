@@ -1186,12 +1186,15 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 ### Qué quedó
 
-- **Qué pedir:** por producto y por centro, para cuatro semanas, en kilos y en bultos. Dice cuánto usa al día, con cuántos días de datos y de cuándo es el conteo.
-- **Sale solo de lo que registró cada centro:** el alimento, de las bitácoras de sus parvadas activas, cada una con la etapa que come ahora; lo demás, de la diferencia entre sus conteos.
+- **Qué pedir:** por producto y por centro, para cuatro semanas, en kilos y en bultos. Dice cuánto usa al día, para cuántas aves, con cuántos días de datos y de cuándo es el conteo.
+- **Sale solo de lo que registró cada centro:** el alimento, de lo que come un ave según sus bitácoras, por las aves que hoy comen esa etapa; lo demás, de la diferencia entre sus conteos.
 - **Faltan datos:** donde no alcanza, dice qué falta y no pone ninguna cantidad.
 - **Vacunas:** aves por vacunar en cuatro semanas, según el calendario de las parvadas que ya existen. Los frascos los escriben el MVZ o Compras: la app no sabe cuántas dosis trae cada uno, y lo dice.
 - **También se ven,** sin sumarse a la propuesta, lo que piden los centros y lo que aceptaron los clientes; y las existencias de cada centro con la fecha de su conteo.
-- **Compras** cambia la cantidad, pone una nota y marca «Ya pedí» o «Ya llegó». Lo que va en camino se descuenta solo cuando el centro registra la entrada.
+- **Compras** cambia la cantidad, pone una nota y marca «Ya pedí» o «Ya llegó». Lo que va en camino se descuenta solo cuando el centro registra la entrada. Si el centro contó después de marcarlo, el renglón lo dice y trae «Ya llegó». El formulario avisa que marcar algo en camino quita la cantidad cambiada.
+- **Lo que sobra** en un centro se dice una vez por producto, para toda la red.
+- **Días de alimento** de cada centro: salen de las mismas cifras que la propuesta, con el alimento que se acaba primero a la vista.
+- **Rapidez:** solo lee el periodo que usa. Con cinco centros y dos años de datos inventados (33,430 capturas), en la base local de las pruebas pasó de 23.4 a 1.1 segundos. En el piloto falta medirlo.
 - **Papel y archivo:** la lista se imprime, se guarda en PDF o se descarga en CSV. Sin montos.
 - **Quién entra:** Dirección, MVZ, Compras, Administración y quien administra la app. Comercial ya no ve esa opción en el menú.
 - **Demostración:** Veranda tiene ingredientes por pedir, uno en camino y otro con la cantidad cambiada, y hay una solicitud aceptada de una clienta.
@@ -1209,18 +1212,22 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 ### Supuestos
 
 - **Plazos:** el uso del alimento sale de los últimos 28 días; el de lo demás, de los conteos de los últimos 56. Hacen falta al menos 7 días con dato y un conteo de 14 días o menos.
-- **Un día sin bitácora no es un día sin comer:** desde el conteo, lo que comió esa parvada se estima con su promedio, y la pantalla dice en cuántos días.
+- **Un día sin bitácora no es un día sin comer:** desde el conteo, se estima con las aves y la etapa que tenía ese día, y la pantalla dice en cuántos días.
+- **Se cuentan aves, no parvadas:** separar, juntar o cerrar no cambia la cuenta. Las aves de un día son las del libro al empezar ese día, ya sin las muertas.
+- **No entran en lo que come un ave** las bitácoras sin aves conocidas, las de dos etapas el mismo día ni las del día en que la parvada se separó o se juntó. Lo servido sí se resta de la bodega.
+- **Una parvada sin bitácora en cuatro semanas** no entra, y la pantalla lo dice. Una recién separada come lo de su origen hasta que tenga la suya.
+- **Lo que no se movió en 120 días** no sale en Abasto.
 - **Un alimento que ya no come ninguna parvada activa** no lleva cantidad: dice el motivo.
 - **Una salida de la bodega no es consumo:** puede ir a otro centro, y allá ya cuenta.
 - **Un centro que cuenta ingredientes quizá prepara su alimento.** Por eso la app dice cuánto alimento usa, sin proponer que lo compre.
-- **Una parvada activa con cero aves** es una que nadie ha contado: dice que falta el dato.
+- **Una parvada activa con cero aves** es una que nadie ha contado: dice que falta el dato. En alimento, si se vació con una salida o al juntarse, sí es cero.
 - **Las próximas cuatro semanas se parecen a las últimas:** no cuenta las aves por nacer ni las que van a cambiar de etapa.
 
 ### Lo que todavía no hace
 
 - Calcular por edad con una tabla de consumo, ni la dosis de aminoácidos: esas tablas no están en la app y no se inventan. Los aminoácidos salen como cualquier producto que un centro cuente.
-- Decir a qué parvada y qué día le faltó la bitácora: la pantalla solo dice en cuántos días se estimó. Los días de alimento de «Existencias por centro» todavía no hacen esa estimación y pueden salir más altos.
-- Avisar en el formulario que marcar algo en camino quita la cantidad que se había cambiado.
+- Decir a qué parvada y qué día le faltó la bitácora: la pantalla solo dice en cuántos días se estimó.
+- Usar esa misma cuenta en los días de alimento de Centros, Alertas y Red: ahí se juntan todas las etapas y no se estiman los días sin bitácora, así que pueden salir distintos.
 - Mostrar centros inactivos: Veracruz, Tetela y Colmena salen cuando se activen.
 - Proveedores, precios y órdenes de compra.
 
@@ -1228,7 +1235,7 @@ P-059 y P-060 siguen abiertas: lo de arriba es una propuesta para verla funciona
 
 - **P-064 · Compras y responsables:** ¿qué centros preparan su propio alimento y cuáles lo compran hecho?
 - **P-065 · MVZ:** ¿cuántas dosis trae el frasco de cada vacuna?
-- **P-066 · Compras y MVZ:** ¿están bien los plazos de 28, 56, 14 y 7 días? ¿Hay que pedir algo de más por si se retrasa una entrega?
+- **P-066 · Compras y MVZ:** ¿están bien los plazos de 28, 56, 120, 14 y 7 días? ¿Hay que pedir algo de más por si se retrasa una entrega?
 - **P-067 · Compras y logística:** ¿lo que sale de la bodega de un centro va siempre a otro centro?
 
 ### Pendiente

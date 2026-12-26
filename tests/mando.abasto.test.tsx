@@ -13,13 +13,13 @@ import { crearClienteFalso, RESPUESTA_SIN_FUNCION } from './apoyo/clienteFalso'
 
 /* Abasto en el Mando (RF-MAN-06). Centros, productos y cantidades INVENTADOS. */
 const centro = (id: string, codigo: string, nombre: string, cambios: Partial<CentroAbasto> = {}): CentroAbasto => ({
-  id, codigo, nombre, ultimo_conteo: '2026-12-21', dias_alimento: { existencia_kg: 600, consumo_diario_kg: 42 }, etapas_sin_producto: [], ...cambios,
+  id, codigo, nombre, ultimo_conteo: '2026-12-21', etapas_sin_producto: [], parvadas_sin_bitacora: 0, ...cambios,
 })
 const SIN_AJUSTE = { cantidad: null, nota: null, en_camino: null, en_camino_en: null }
 const producto = (centro_id: string, insumo_id: string, nombre: string, cambios: Partial<ProductoAbasto> = {}): ProductoAbasto => ({
   centro_id, insumo_id, nombre, categoria: 'otro', unidad: 'kg', unidad_habitual: null, conteo_fecha: '2026-12-21', existencia: 700,
-  uso: { por: 'bitacoras', diario: 42, desde: '2026-11-27', hasta: '2026-12-24', dias_con_dato: 26, dias: 28, dias_estimados: 0 },
-  necesita: 1176, disponible: 536, propuesta: 640, motivo: null, ...SIN_AJUSTE, ...cambios,
+  uso: { por: 'bitacoras', diario: 42, aves: 420, desde: '2026-11-27', hasta: '2026-12-24', dias_con_dato: 26, dias: 28, dias_estimados: 0 },
+  necesita: 1176, disponible: 536, propuesta: 640, motivo: null, contado_despues: false, ...SIN_AJUSTE, ...cambios,
 })
 const sinDato = { uso: null, necesita: null, disponible: null, propuesta: null } as const
 const vacuna = (nombre: string, cambios: Partial<VacunaAbasto> = {}): VacunaAbasto => ({ centro_id: 'c1', vacuna: nombre.toLowerCase(), nombre, dosis: 1, aves: 462, desde: '2026-12-29', vencidas: 0, ...SIN_AJUSTE, ...cambios })
@@ -28,7 +28,7 @@ const POSTURA = producto('c1', 'postura', 'Postura', { categoria: 'alimento', un
 const DATOS: AbastoRed = {
   hoy: '2026-12-25',
   por_ligar: 2,
-  centros: [centro('c1', 'VER', 'Demo', { etapas_sin_producto: ['desarrollo'] }), centro('c2', 'CDMX', 'Prueba'), centro('c3', 'TET', 'Ensayo', { ultimo_conteo: null, dias_alimento: null })],
+  centros: [centro('c1', 'VER', 'Demo', { etapas_sin_producto: ['desarrollo'] }), centro('c2', 'CDMX', 'Prueba'), centro('c3', 'TET', 'Ensayo', { ultimo_conteo: null })],
   productos: [
     POSTURA,
     producto('c2', 'postura', 'Postura', { categoria: 'alimento', unidad_habitual: 'bulto_40', disponible: 1476, propuesta: 0 }),
@@ -73,11 +73,12 @@ describe('Abasto', () => {
     const pedir = await parte('Qué pedir')
     expect(pedir).toHaveTextContent('Pedir 640 kg (16 bultos de 40). Sin contar a Ensayo')
     expect(pedir).toHaveTextContent('Demo: pedir 640 kg (16 bultos de 40)')
-    expect(pedir).toHaveTextContent('Usa 42 kg al día: 26 de 28 días con bitácora.')
+    expect(pedir).toHaveTextContent('Usa 42 kg al día para 420 aves: 26 de 28 días con dato en sus bitácoras.')
     expect(pedir).toHaveTextContent('Hoy quedan unos 536 kg. Contado el 21 dic, hace 4 días.')
-    expect(pedir).toHaveTextContent('A Prueba le sobran unos 300 kg: revisa si conviene moverlos.')
+    expect(within(pedir).getAllByText(/le sobran/)).toHaveLength(1)
+    expect(pedir).toHaveTextContent('A Prueba le sobran unos 300 kg, para repartir entre toda la red.')
     expect(pedir).toHaveTextContent('Prueba: no hace falta')
-    expect(screen.getByText('Ensayo no ha contado su bodega: no entra en la propuesta.')).toBeInTheDocument()
+    expect(screen.getByText('Ensayo no ha contado su bodega en los últimos cuatro meses: no entra en la propuesta.')).toBeInTheDocument()
     expect(screen.getByText('Demo sirve alimento de desarrollo y no lo tiene en su bodega.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver en Productos' })).toHaveAttribute('href', '/mando/administracion/productos')
     expect(amarillos()).toEqual([])
@@ -91,7 +92,7 @@ describe('Abasto', () => {
     const cal = renglon('Cal, Demo')
     expect(cal).toHaveTextContent('Hacen falta dos conteos con una semana entre ellos.')
     expect(cal).not.toHaveTextContent(/\d/)
-    expect(renglon('Postura, Ensayo')).toHaveTextContent('Ensayo no lo ha contado.')
+    expect(renglon('Postura, Ensayo')).toHaveTextContent('Ensayo no lo ha contado en los últimos cuatro meses.')
   })
 
   it('vacunas, pedidos, clientes y existencias', async () => {
@@ -107,8 +108,8 @@ describe('Abasto', () => {
     expect(within(pedidos).getByRole('link', { name: 'Atender en Pendientes' })).toHaveAttribute('href', '/mando/pendientes?tipo=todos&toca=compras')
     expect(await parte('Lo que aceptaron los clientes')).toHaveTextContent(/Alimento de ejemplo: 5 costales.*S-0001\. Prueba\. Sin fecha/)
     const existencias = await parte('Existencias por centro')
-    expect(existencias).toHaveTextContent(/CIIDENNA Demo.*Contó el 21 dic, hace 4 días.*14 días de alimento/)
-    expect(existencias).toHaveTextContent(/CIIDENNA Ensayo.*No ha contado su bodega.*Sin contar/)
+    expect(existencias).toHaveTextContent(/CIIDENNA Demo.*Postura, 12 días: pocos días.*Contó el 21 dic, hace 4 días.*Alcanza para 12 días/)
+    expect(existencias).toHaveTextContent(/CIIDENNA Ensayo.*No ha contado su bodega.*Días de alimento: sin dato.*Sin contar/)
   })
 
   it('lo que el rol no ve no se dibuja; lo vacío lo dice', async () => {
@@ -175,6 +176,26 @@ describe('Abasto', () => {
     await abrirPostura(user)
     await user.click(screen.getByRole('button', { name: 'Ya llegó' }))
     await waitFor(() => expect(guardados()).toEqual([{ centro_id: 'c1', insumo_id: 'postura', en_camino: 640 }, { centro_id: 'c1', insumo_id: 'postura', en_camino: null }]))
+  })
+
+  it('si el centro contó después de marcarlo, lo dice y «Ya llegó» sale en el renglón', async () => {
+    const enCamino = { ...POSTURA, propuesta: 440, en_camino: 200, en_camino_en: '2026-12-20T18:00:00Z', contado_despues: true }
+    const { user, guardados } = abrir({ datos: { ...DATOS, productos: [enCamino] } })
+    expect(await parte('Qué pedir')).toHaveTextContent('El centro lo contó el 21 dic, después de marcarlo: si ya llegó, puede estar en ese conteo.')
+    await user.click(screen.getByRole('button', { name: 'Ya llegó Postura, Demo' }))
+    const aviso = await screen.findByText(/^Postura, Demo: ya llegó/)
+    expect(guardados()).toEqual([{ centro_id: 'c1', insumo_id: 'postura', en_camino: null }])
+    expect(document.activeElement).toContainElement(aviso)
+  })
+
+  it('el formulario avisa que marcar algo en camino quita la cantidad cambiada', async () => {
+    const { user } = abrir({ datos: { ...DATOS, productos: [{ ...POSTURA, cantidad: 600 }] } })
+    await abrirPostura(user)
+    const aviso = 'Al marcar algo en camino se quita la cantidad que cambiaste (600 kg).'
+    expect(screen.getByText(aviso)).toBeInTheDocument()
+    // Si también la cambia aquí, se guarda la que escribió.
+    await user.type(screen.getByLabelText('Cantidad a pedir (kg)'), '0')
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument()
   })
 
   it('«Cancelar» regresa el foco; lo escrito sobrevive a abrir otro renglón', async () => {

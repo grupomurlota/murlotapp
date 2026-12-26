@@ -12,17 +12,19 @@ import { fechaHoyMexico } from '../supabase/tipos'
 import { textoCsv, type CeldaCsv } from './csv'
 
 export type MotivoSinDato =
-  | 'otra_unidad' | 'sin_conteo' | 'conteo_viejo' | 'sin_permiso' | 'sin_etapa' | 'varios_productos' | 'nadie_lo_come' | 'pocos_dias' | 'se_prepara' | 'un_conteo' | 'no_cuadra'
+  | 'otra_unidad' | 'sin_conteo' | 'conteo_viejo' | 'sin_permiso' | 'sin_etapa' | 'varios_productos' | 'nadie_lo_come' | 'sin_aves' | 'pocos_dias'
+  | 'se_prepara' | 'un_conteo' | 'en_cero' | 'no_cuadra'
 
 export interface CentroAbasto {
   id: string
   codigo: string
   nombre: string
+  /** Nulo si no contó nada en los últimos cuatro meses. */
   ultimo_conteo: string | null
-  /** Nulo si nunca contó o si el rol no ve las bitácoras. */
-  dias_alimento: { existencia_kg: number | null; consumo_diario_kg: number | null } | null
   /** Las que sirvió en los últimos 7 días y no tiene en su bodega. */
   etapas_sin_producto: EtapaAlimento[]
+  /** Parvadas activas de las que no se sabe qué comen: ninguna bitácora en cuatro semanas. */
+  parvadas_sin_bitacora: number
 }
 
 /** Lo que Compras cambia, en un producto o en una vacuna. */
@@ -43,13 +45,18 @@ export interface ProductoAbasto extends AjusteAbasto {
   unidad_habitual: string | null
   conteo_fecha: string | null
   existencia: number | null
-  /** `dias_estimados`: días desde el conteo en que faltó la bitácora de una parvada; lo que comió se estimó. */
-  uso: { por: 'bitacoras' | 'conteos'; diario: number; desde: string; hasta: string; dias_con_dato: number; dias: number; dias_estimados: number } | null
+  /**
+   * `aves`: las que hoy comen ese alimento; nulo en lo demás. `dias_estimados`: días desde el conteo en que faltó la
+   * bitácora de una parvada; lo que comió se estimó.
+   */
+  uso: { por: 'bitacoras' | 'conteos'; diario: number; aves: number | null; desde: string; hasta: string; dias_con_dato: number; dias: number; dias_estimados: number } | null
   /** Para cuatro semanas. */
   necesita: number | null
   /** Lo que queda hoy, calculado. */
   disponible: number | null
   propuesta: number | null
+  /** El centro lo contó después de que se marcó en camino: quizá ya está en ese conteo. */
+  contado_despues: boolean
   /** Por qué no hay propuesta. */
   motivo: MotivoSinDato | null
 }
@@ -159,12 +166,14 @@ export function consolidar(datos: Pick<AbastoRed, 'centros' | 'productos'>, cent
   }
 }
 
-/** Centros a los que hoy les sobra ese producto, aun después de sus cuatro semanas. */
-export function sobrantes(datos: Pick<AbastoRed, 'centros' | 'productos'>, p: ProductoAbasto): { centro: string; cantidad: number }[] {
-  if (!(aPedir(p)! > 0)) return []
+/**
+ * Centros a los que hoy les sobra ese producto, aun después de sus cuatro semanas. Es una sola cantidad para toda la
+ * red: se dice una vez por producto, no en cada centro que lo pide.
+ */
+export function sobrantes(datos: Pick<AbastoRed, 'centros' | 'productos'>, insumoId: string): { centro: string; cantidad: number }[] {
   const nombres = nombresDeCentros(datos)
   return datos.productos.flatMap((o) => {
-    if (o.insumo_id !== p.insumo_id || o.centro_id === p.centro_id || o.motivo || o.disponible === null || o.necesita === null) return []
+    if (o.insumo_id !== insumoId || o.motivo || o.disponible === null || o.necesita === null) return []
     const cantidad = Math.floor(o.disponible - o.necesita)
     return cantidad > 0 ? [{ centro: nombres.get(o.centro_id) ?? 'otro centro', cantidad }] : []
   })
@@ -203,14 +212,14 @@ export function haceCuanto(fecha: string, hoy: string): string {
   return dias <= 0 ? 'hoy' : dias === 1 ? 'ayer' : `el ${fechaCorta(fecha)}, hace ${dias} días`
 }
 
-/** «Usa 42 kg al día: 26 de 28 días con bitácora. Desde el conteo faltaron bitácoras en 2 días: lo que comieron se estimó.» */
+/** «Usa 42 kg al día para 420 aves: 26 de 28 días con dato en sus bitácoras. Desde el conteo faltaron bitácoras en 2 días: lo que comieron se estimó.» */
 export function textoUso(p: ProductoAbasto): string | null {
   if (!p.uso) return null
-  const { por, diario, desde, hasta, dias_con_dato, dias, dias_estimados } = p.uso
+  const { por, diario, aves, desde, hasta, dias_con_dato, dias, dias_estimados } = p.uso
   const usa = `Usa ${conUnDecimal(diario, p.unidad)} al día`
   const estimado = dias_estimados > 0 ? ` Desde el conteo faltaron bitácoras en ${dias_estimados === 1 ? '1 día' : `${dias_estimados} días`}: lo que comieron se estimó.` : ''
   return por === 'bitacoras'
-    ? `${usa}: ${dias_con_dato} de ${dias} días con bitácora.${estimado}`
+    ? `${usa} para ${conUnidad(aves ?? 0, 'aves')}: ${dias_con_dato} de ${dias} días con dato en sus bitácoras.${estimado}`
     : `${usa}, según sus conteos del ${fechaCorta(desde)} al ${fechaCorta(hasta)}: ${dias_con_dato} de ${dias} días con dato.`
 }
 
@@ -226,20 +235,34 @@ export function textoEnCamino({ en_camino, en_camino_en }: AjusteAbasto, unidad:
   return `En camino: ${conUnidad(en_camino, unidad)}${en_camino_en ? `, desde el ${fechaCorta(fechaHoyMexico(new Date(en_camino_en)))}` : ''}.`
 }
 
+/** «El centro lo contó el 24 dic, después de marcarlo: si ya llegó, puede estar en ese conteo.» */
+export function textoQuizaLlego(p: ProductoAbasto): string | null {
+  return p.contado_despues && p.en_camino !== null ? `El centro lo contó el ${fechaCorta(p.conteo_fecha)}, después de marcarlo: si ya llegó, puede estar en ese conteo.` : null
+}
+
+/** «A Prueba le sobran unos 300 kg y a Demo unos 50 kg. Alcanza una sola vez para toda la red: …» */
+export function textoSobrantes(sobran: readonly { centro: string; cantidad: number }[], unidad: string): string | null {
+  if (sobran.length === 0) return null
+  const cuanto = sobran.map((s, i) => `${i === 0 ? 'A' : 'a'} ${s.centro} le sobran unos ${conUnidad(s.cantidad, unidad)}`)
+  return `${enLista(cuanto)}, para repartir entre toda la red. Revisa si conviene moverlos antes de comprar.`
+}
+
 /** Qué falta para poder proponer. */
 export function textoMotivo(p: ProductoAbasto, centro: string): string {
   switch (p.motivo) {
     case 'otra_unidad': return 'Se capturó en más de una unidad.'
-    case 'sin_conteo': return `${centro} no lo ha contado.`
+    case 'sin_conteo': return `${centro} no lo ha contado en los últimos cuatro meses.`
     case 'conteo_viejo': return `El último conteo es del ${fechaCorta(p.conteo_fecha)}. Hace falta uno nuevo.`
     case 'sin_permiso': return 'Tu rol no ve cuánto alimento se sirve.'
     case 'sin_etapa': return 'Falta decir qué etapa lo come, en Administración → Productos.'
     case 'varios_productos': return 'Hay varios alimentos de la misma etapa y no se sabe cuál se sirvió.'
     case 'nadie_lo_come': return 'Según las bitácoras, ninguna parvada activa come este alimento.'
+    case 'sin_aves': return `A una parvada que lo come le faltan sus aves. ${centro} tiene que contarla, o cerrarla si ya no está.`
     case 'pocos_dias': return 'Hay menos de 7 días con bitácora en las últimas cuatro semanas, o ninguna reciente.'
     case 'se_prepara':
       return `Este centro cuenta ingredientes. Si prepara este alimento, pide los ingredientes; si lo compra, escribe cuánto. Cuatro semanas son ${conUnidad(p.necesita ?? 0, p.unidad)} y hay unos ${conUnidad(Math.round(p.disponible ?? 0), p.unidad)}.`
     case 'un_conteo': return 'Hacen falta dos conteos con una semana entre ellos.'
+    case 'en_cero': return 'Se contó siempre en cero: no se sabe cuánto usa.'
     case 'no_cuadra': return 'El conteo subió y no hay una entrada registrada.'
     default: return 'Falta un dato para calcularlo.'
   }
@@ -265,11 +288,14 @@ export function avisosDeCentros(centros: readonly CentroAbasto[]): string[] {
   const sinContar = centros.filter((c) => !c.ultimo_conteo).map((c) => c.nombre)
   return [
     ...(sinContar.length > 0
-      ? [`${enLista(sinContar)} ${sinContar.length === 1 ? 'no ha contado su bodega: no entra' : 'no han contado su bodega: no entran'} en la propuesta.`]
+      ? [`${enLista(sinContar)} ${sinContar.length === 1 ? 'no ha contado su bodega en los últimos cuatro meses: no entra' : 'no han contado su bodega en los últimos cuatro meses: no entran'} en la propuesta.`]
       : []),
     ...centros
       .filter((c) => c.etapas_sin_producto.length > 0)
       .map((c) => `${c.nombre} sirve alimento de ${enLista(c.etapas_sin_producto)} y no lo tiene en su bodega.`),
+    ...centros
+      .filter((c) => c.parvadas_sin_bitacora > 0)
+      .map((c) => `${c.nombre} tiene ${c.parvadas_sin_bitacora === 1 ? '1 parvada activa' : `${c.parvadas_sin_bitacora} parvadas activas`} sin bitácoras en cuatro semanas: su alimento no entra en la propuesta.`),
   ]
 }
 
